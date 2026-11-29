@@ -1,3 +1,4 @@
+import { MINUTES_PER_DAY, WORLD_CLOCK } from "../content/worldClock";
 import type { GameState } from "../core/GameState";
 import type { GangWorldView } from "../systems/gang";
 import { NPC_COLLISION_RADIUS, resolveWorldCollision } from "./derivedNavMap";
@@ -46,6 +47,72 @@ const SOCIAL_RANGE = 2.6;
 const YIELD_RANGE = 1.15;
 const MAX_DECISION_LOG = 60;
 const TIME_JUMP_THRESHOLD_MIN = 2.0;
+
+const DAYLIGHT_SEC_PER_GAME_MIN =
+  WORLD_CLOCK.daylightMs / 1000 / (WORLD_CLOCK.duskMinute - WORLD_CLOCK.dawnMinute);
+const NIGHTTIME_SEC_PER_GAME_MIN =
+  WORLD_CLOCK.nighttimeMs / 1000 / (MINUTES_PER_DAY - (WORLD_CLOCK.duskMinute - WORLD_CLOCK.dawnMinute));
+
+/**
+ * Converts a World Clock V3 `(day, minuteOfDay)` pair into monotonically increasing
+ * campaign minutes since Day 1 dawn (`06:00`), matching `TimeSystem.worldTime`.
+ */
+export function campaignTotalMinutes(day: number, minuteOfDay: number): number {
+  const wrapped = ((minuteOfDay % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+  const offsetFromDawn =
+    (((wrapped - WORLD_CLOCK.dawnMinute) % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+  return (day - 1) * MINUTES_PER_DAY + offsetFromDawn;
+}
+
+/**
+ * Converts an elapsed in-world minute span starting at `startMinuteOfDay` into equivalent
+ * real-time seconds under World Clock V3's daylight/nighttime cycle rates.
+ */
+export function worldMinutesToRealSec(
+  startMinuteOfDay: number,
+  elapsedWorldMinutes: number,
+): number {
+  if (elapsedWorldMinutes <= 0) return 0;
+  const fullDays = Math.floor(elapsedWorldMinutes / MINUTES_PER_DAY);
+  const fullDaySec = (WORLD_CLOCK.daylightMs + WORLD_CLOCK.nighttimeMs) / 1000;
+  let remaining = elapsedWorldMinutes - fullDays * MINUTES_PER_DAY;
+  let cursor = ((startMinuteOfDay % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+  let sec = fullDays * fullDaySec;
+
+  while (remaining > 1e-6) {
+    const isDay = cursor >= WORLD_CLOCK.dawnMinute && cursor < WORLD_CLOCK.duskMinute;
+    const boundary = isDay
+      ? WORLD_CLOCK.duskMinute
+      : cursor < WORLD_CLOCK.dawnMinute
+        ? WORLD_CLOCK.dawnMinute
+        : MINUTES_PER_DAY + WORLD_CLOCK.dawnMinute;
+    const span = Math.min(remaining, boundary - cursor);
+    sec += span * (isDay ? DAYLIGHT_SEC_PER_GAME_MIN : NIGHTTIME_SEC_PER_GAME_MIN);
+    cursor = (cursor + span) % MINUTES_PER_DAY;
+    remaining -= span;
+  }
+  return sec;
+}
+
+/**
+ * Deterministic per-NPC, per-day schedule variation (in minutes) scaled by `100 - punctuality`.
+ * Keeps individual NPCs from departing in lockstep while preserving bit-for-bit determinism.
+ */
+function dailyScheduleJitterMinutes(
+  seed: number,
+  day: number,
+  npcId: string,
+  punctuality: number,
+): number {
+  const maxJitter = Math.round(((100 - Math.max(0, Math.min(100, punctuality))) / 100) * 10);
+  if (maxJitter <= 0) return 0;
+  let h = (seed ^ (day * 374761393)) >>> 0;
+  for (let i = 0; i < npcId.length; i++) {
+    h ^= npcId.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return (h % (maxJitter * 2 + 1)) - maxJitter;
+}
 
 export interface LivingBlockSimOptions {
   seed?: number;
@@ -360,69 +427,321 @@ export class LivingBlockSim {
   }
 
   /**
+   * Returns the active schedule slot for an NPC at `(day, minuteOfDay)`, applying
+   * deterministic per-NPC daily variation in campaign mode so NPCs do not depart in lockstep.
+   */
+  private effectiveSlotForNpc(
+    profile: SimNpcProfile,
+    day: number,
+    minuteOfDay: number,
+  ): { slot: SimNpcProfile["schedule"][number]; slotIndex: number; jitter: number; effectiveMinute: number } {
+    const jitter =
+      this.clockMode === "campaign"
+        ? dailyScheduleJitterMinutes(this.rng.seed, day, profile.id, profile.traits.punctuality)
+        : 0;
+    const effectiveMinute = ((minuteOfDay - jitter) % MINUTES_PER_DAY + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+    const slot = activeSlotForMinute(profile.schedule, effectiveMinute);
+    const slotIndex = Math.max(0, profile.schedule.findIndex((s) => s.id === slot.id));
+    return { slot, slotIndex, jitter, effectiveMinute };
+  }
+
+  /**
    * Applies authoritative World Clock V3 (`day`, `minuteOfDay`) in campaign mode.
-   * Handles ordinary advancement, dawn transitions, and time jumps by resampling
-   * schedules from existing NPC positions without respawning or resetting identities.
+   * For ordinary foreground ticks, updates the clock smoothly.
+   * For time jumps (work shifts, overnight skips, dawn transitions), processes elapsed
+   * scheduled activities and route progression so NPCs who completed journeys are already
+   * settled at their destination and mid-journey NPCs resume along their route.
    */
   applyAuthoritativeClock(clock: AuthoritativeClockInput): void {
     const prevDay = this.clock.engineDay;
     const prevMin = this.clock.minuteOfDay;
-    const nextMin = ((clock.minuteOfDay % 1440) + 1440) % 1440;
+    const nextMin = ((clock.minuteOfDay % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
 
+    const prevTotal = campaignTotalMinutes(prevDay, prevMin);
+    const nextTotal = campaignTotalMinutes(clock.day, nextMin);
+    const elapsedWorldMinutes = nextTotal - prevTotal;
     const dayChanged = clock.day !== prevDay;
-    const rawDelta = Math.abs(nextMin - prevMin);
-    const wrappedDelta = Math.min(rawDelta, 1440 - rawDelta);
-    const isTimeJump = dayChanged || wrappedDelta > TIME_JUMP_THRESHOLD_MIN;
 
     this.clock.engineDay = clock.day;
     this.clock.minuteOfDay = nextMin;
     this.clock.dayWrapPending = false;
 
-    if (isTimeJump) {
-      this.resampleSchedulesInPlace(dayChanged ? "dawn_transition" : "time_jump");
+    if (dayChanged || elapsedWorldMinutes > TIME_JUMP_THRESHOLD_MIN) {
+      this.advanceAcrossTimeSkip(
+        prevDay,
+        prevMin,
+        clock.day,
+        nextMin,
+        Math.max(0, elapsedWorldMinutes),
+        dayChanged ? "dawn_transition" : "time_jump",
+      );
     }
   }
 
-  private resampleSchedulesInPlace(reason: "dawn_transition" | "time_jump"): void {
+  /**
+   * Processes elapsed scheduled routines and physical route progress across an authoritative
+   * time jump (e.g. 4-hour work shift, overnight skip, dawn transition) without triggering
+   * synchronized mass rerouting or duplicating gameplay settlement.
+   */
+  private advanceAcrossTimeSkip(
+    prevDay: number,
+    prevMin: number,
+    nextDay: number,
+    nextMin: number,
+    elapsedWorldMinutes: number,
+    reason: "dawn_transition" | "time_jump",
+  ): void {
+    const elapsedRealSec = worldMinutesToRealSec(prevMin, elapsedWorldMinutes);
+
+    // 1. Decay time-bounded disturbances across the skipped interval.
+    for (let i = this.disturbances.length - 1; i >= 0; i--) {
+      this.disturbances[i]!.remainingSec -= elapsedRealSec;
+      if (this.disturbances[i]!.remainingSec <= 0) {
+        const ended = this.disturbances.splice(i, 1)[0]!;
+        this.logDecision("world", "disturbance_cleared", ended.label);
+      }
+    }
+
+    const settledDuringSkip: SimNpcState[] = [];
+
+    // 2. Progress each NPC through elapsed activities, interrupts, and journeys.
     for (const npc of this.npcs) {
       const profile = this.profiles.get(npc.id);
       if (!profile) continue;
-      // Preserve active player conversation or disturbance interrupts; update underlying slot cleanly.
-      const slot = activeSlotForMinute(profile.schedule, this.clock.minuteOfDay);
-      if (npc.goal.priority > BEHAVIOR_PRIORITY.schedule) {
-        if (npc.interruptedGoal && npc.interruptedGoal.slotId !== slot.id) {
-          npc.interruptedGoal = {
-            slotId: slot.id,
-            targetNodeId: slot.targetNodeId,
-            destinationId: slot.destinationId,
-            destinationLabel: slot.destinationLabel,
-            activity: slot.activity,
-            reason: slot.reason,
-            priority: BEHAVIOR_PRIORITY.schedule,
-            remainingSec: null,
-          };
-        }
-        continue;
-      }
-      if (slot.id !== npc.goal.slotId) {
-        const nextGoal: SimGoal = {
-          slotId: slot.id,
-          targetNodeId: slot.targetNodeId,
-          destinationId: slot.destinationId,
-          destinationLabel: slot.destinationLabel,
-          activity: slot.activity,
-          reason: slot.reason,
+
+      npc.socialCooldownSec = Math.max(0, npc.socialCooldownSec - elapsedRealSec);
+      npc.yieldTimerSec = Math.max(0, npc.yieldTimerSec - elapsedRealSec);
+
+      const { slot: currentSlot, slotIndex, effectiveMinute } = this.effectiveSlotForNpc(
+        profile,
+        nextDay,
+        nextMin,
+      );
+
+      // 2a. Preserve active player conversation interrupt; update its resume target cleanly.
+      if (npc.goal.activity === "player_talk") {
+        npc.interruptedGoal = {
+          slotId: currentSlot.id,
+          targetNodeId: currentSlot.targetNodeId,
+          destinationId: currentSlot.destinationId,
+          destinationLabel: currentSlot.destinationLabel,
+          activity: currentSlot.activity,
+          reason: currentSlot.reason,
           priority: BEHAVIOR_PRIORITY.schedule,
           remainingSec: null,
         };
-        this.assignGoalWithRouting(npc, profile, nextGoal, reason);
+        npc.prevX = npc.x;
+        npc.prevZ = npc.z;
+        npc.prevFacing = npc.facing;
+        continue;
+      }
+
+      // 2b. Decay timed interrupts (disturbance, social chat, yield, recovery).
+      if (npc.goal.priority > BEHAVIOR_PRIORITY.schedule && npc.goal.remainingSec !== null) {
+        npc.goal.remainingSec -= elapsedRealSec;
+        if (npc.goal.remainingSec > 0) {
+          npc.prevX = npc.x;
+          npc.prevZ = npc.z;
+          npc.prevFacing = npc.facing;
+          continue;
+        }
+        // Interrupt finished during the skipped time; clear and continue routine progression.
+        npc.interruptedGoal = null;
+      }
+
+      const freshGoal: SimGoal = {
+        slotId: currentSlot.id,
+        targetNodeId: currentSlot.targetNodeId,
+        destinationId: currentSlot.destinationId,
+        destinationLabel: currentSlot.destinationLabel,
+        activity: currentSlot.activity,
+        reason: currentSlot.reason,
+        priority: BEHAVIOR_PRIORITY.schedule,
+        remainingSec: null,
+      };
+
+      // 2c. Same schedule slot & within the same day: advance along existing path if still walking.
+      if (
+        currentSlot.id === npc.goal.slotId &&
+        prevDay === nextDay &&
+        elapsedWorldMinutes < 720
+      ) {
+        if (npc.pathIndex < npc.path.length) {
+          const settled = this.advanceNpcAlongPath(npc, profile, profile.walkSpeed * elapsedRealSec);
+          if (settled) settledDuringSkip.push(npc);
+        } else {
+          npc.prevX = npc.x;
+          npc.prevZ = npc.z;
+          npc.prevFacing = npc.facing;
+        }
+        continue;
+      }
+
+      // 2d. Schedule slot changed or day wrapped: determine elapsed time inside the current slot
+      //     and where the NPC departed from when this slot began.
+      const minutesIntoCurrentSlot =
+        ((effectiveMinute - currentSlot.startMinute) % MINUTES_PER_DAY + MINUTES_PER_DAY) %
+        MINUTES_PER_DAY;
+      const effectiveIntoSlot = Math.min(elapsedWorldMinutes, minutesIntoCurrentSlot);
+      const minutesBeforeCurrentSlot = Math.max(0, elapsedWorldMinutes - effectiveIntoSlot);
+
+      const prevSlot =
+        profile.schedule[
+          (slotIndex - 1 + profile.schedule.length) % profile.schedule.length
+        ]!;
+
+      let originNodeId: string;
+      let travelRealSec: number;
+
+      if (minutesBeforeCurrentSlot >= 20 || elapsedWorldMinutes >= 60) {
+        // Sufficient time elapsed before the current slot began for the NPC to have completed
+        // their prior routine and departed from the prior slot's anchor when this slot started.
+        originNodeId = this.navIndex.nodeById.has(prevSlot.targetNodeId)
+          ? prevSlot.targetNodeId
+          : profile.homeNodeId;
+        travelRealSec = worldMinutesToRealSec(currentSlot.startMinute, effectiveIntoSlot);
+      } else {
+        // Short skip across a single slot boundary: depart from current physical position.
+        const nearest =
+          findNearestNavNode(this.navMap, npc.x, npc.z, this.blockedNodes) ??
+          this.navIndex.nodeById.get(npc.currentNodeId);
+        originNodeId = nearest?.id ?? npc.currentNodeId;
+        travelRealSec = elapsedRealSec;
+      }
+
+      const route = findNavPath(
+        this.navIndex,
+        originNodeId,
+        freshGoal.targetNodeId,
+        this.blockedNodes,
+      );
+
+      if (!route) {
+        // Destination blocked: assign normal recovery routing from current position.
+        this.assignGoalWithRouting(npc, profile, freshGoal, reason);
+        npc.prevX = npc.x;
+        npc.prevZ = npc.z;
+        npc.prevFacing = npc.facing;
+        continue;
+      }
+
+      npc.goal = freshGoal;
+      npc.interruptedGoal = null;
+      npc.blockedTicks = 0;
+      npc.path = route;
+
+      // Place at origin node if the NPC transitioned from a completed prior slot.
+      const originNode = this.navIndex.nodeById.get(originNodeId);
+      if (originNode && originNodeId !== npc.currentNodeId) {
+        const resolved = resolveWorldCollision(
+          originNode.x,
+          originNode.z,
+          this.navMap,
+          NPC_COLLISION_RADIUS,
+        );
+        npc.x = resolved.x;
+        npc.z = resolved.z;
+        npc.currentNodeId = originNode.id;
+      }
+
+      npc.pathIndex = route.length > 1 ? 1 : route.length;
+      const settled = this.advanceNpcAlongPath(npc, profile, profile.walkSpeed * travelRealSec);
+      if (settled) settledDuringSkip.push(npc);
+    }
+
+    // 3. Final pass: settle co-located NPCs into deterministic non-overlapping doorway slots
+    //    with synced prev poses so the first rendered frame after a time skip has zero snaps.
+    for (const npc of settledDuringSkip) {
+      const targetNode = this.navIndex.nodeById.get(npc.goal.targetNodeId);
+      if (!targetNode) continue;
+      const slotPos = this.settleSlot(npc, targetNode);
+      npc.x = slotPos.x;
+      npc.z = slotPos.z;
+      npc.prevX = slotPos.x;
+      npc.prevZ = slotPos.z;
+      if (targetNode.facing !== undefined) {
+        npc.facing = targetNode.facing;
+        npc.prevFacing = targetNode.facing;
       }
     }
+
     this.logDecision(
       "system",
       reason,
-      `Resampled schedules in place at D${this.clock.engineDay} ${formatSimClock(this.clock.minuteOfDay)}`,
+      `Progressed elapsed routines (${elapsedWorldMinutes.toFixed(1)}m) to D${this.clock.engineDay} ${formatSimClock(this.clock.minuteOfDay)}`,
     );
+  }
+
+  /**
+   * Advances an NPC deterministically along `npc.path` by `distanceBudget` metres during
+   * a time skip. Returns `true` if the NPC reached their destination, `false` if mid-journey.
+   */
+  private advanceNpcAlongPath(
+    npc: SimNpcState,
+    profile: SimNpcProfile,
+    distanceBudget: number,
+  ): boolean {
+    let remaining = Math.max(0, distanceBudget);
+
+    while (remaining > 1e-4 && npc.pathIndex < npc.path.length) {
+      const wp = this.navIndex.nodeById.get(npc.path[npc.pathIndex]!);
+      if (!wp) {
+        npc.pathIndex++;
+        continue;
+      }
+      const dx = wp.x - npc.x;
+      const dz = wp.z - npc.z;
+      const dist = Math.hypot(dx, dz);
+
+      if (dist <= ARRIVAL_EPSILON || dist <= remaining) {
+        const resolved = resolveWorldCollision(wp.x, wp.z, this.navMap, NPC_COLLISION_RADIUS);
+        npc.x = resolved.x;
+        npc.z = resolved.z;
+        npc.currentNodeId = wp.id;
+        npc.pathIndex++;
+        remaining = Math.max(0, remaining - dist);
+        if (dist > 1e-4) {
+          npc.facing = Math.atan2(dx, dz);
+        }
+      } else {
+        const stepX = npc.x + (dx / dist) * remaining;
+        const stepZ = npc.z + (dz / dist) * remaining;
+        const resolved = resolveWorldCollision(stepX, stepZ, this.navMap, NPC_COLLISION_RADIUS);
+        npc.x = resolved.x;
+        npc.z = resolved.z;
+        npc.facing = Math.atan2(dx, dz);
+        remaining = 0;
+      }
+    }
+
+    if (npc.pathIndex >= npc.path.length) {
+      const destNode = this.navIndex.nodeById.get(npc.goal.targetNodeId);
+      npc.currentNodeId = destNode?.id ?? npc.currentNodeId;
+      npc.atDestinationId = destNode?.homeId ?? destNode?.locationId ?? npc.goal.destinationId;
+      npc.speed = 0;
+      npc.locomotion =
+        npc.goal.activity === "work_shift" ||
+        npc.goal.activity === "shop_errand" ||
+        npc.goal.activity === "visit_neighbor"
+          ? "interact"
+          : "idle";
+      if (destNode?.facing !== undefined) {
+        npc.facing = destNode.facing;
+      }
+      npc.prevX = npc.x;
+      npc.prevZ = npc.z;
+      npc.prevFacing = npc.facing;
+      return true;
+    }
+
+    // Mid-journey: keep path active from current interpolated position so NPC walks smoothly onward.
+    npc.atDestinationId = null;
+    npc.speed = profile.walkSpeed;
+    npc.locomotion = "walk";
+    npc.prevX = npc.x;
+    npc.prevZ = npc.z;
+    npc.prevFacing = npc.facing;
+    return false;
   }
 
   private consumeWorldEvents(world: Pick<GangWorldView, "worldEvents" | "eventCursor" | "time">): void {
@@ -721,7 +1040,11 @@ export class LivingBlockSim {
 
     // 4c. Schedule evaluation (only when at schedule/idle priority).
     if (npc.goal.priority <= BEHAVIOR_PRIORITY.schedule) {
-      const slot = activeSlotForMinute(profile.schedule, this.clock.minuteOfDay);
+      const { slot } = this.effectiveSlotForNpc(
+        profile,
+        this.clock.engineDay,
+        this.clock.minuteOfDay,
+      );
       if (slot.id !== npc.goal.slotId) {
         const nextGoal: SimGoal = {
           slotId: slot.id,
@@ -836,7 +1159,11 @@ export class LivingBlockSim {
   }
 
   private resumeOrReplan(npc: SimNpcState, profile: SimNpcProfile): void {
-    const currentSlot = activeSlotForMinute(profile.schedule, this.clock.minuteOfDay);
+    const { slot: currentSlot } = this.effectiveSlotForNpc(
+      profile,
+      this.clock.engineDay,
+      this.clock.minuteOfDay,
+    );
     const saved = npc.interruptedGoal;
     npc.interruptedGoal = null;
 
@@ -1300,6 +1627,7 @@ export class LivingBlockSim {
       characterId: npc.id,
       displayName: npc.displayName,
       isCanonical: npc.isCanonical,
+      classification: rec?.classification ?? profile?.classification,
       affiliation: npc.affiliation,
       internalSocialGroup: rec?.internalSocialGroup ?? profile?.internalSocialGroup,
       inPlayerSet: rec?.inPlayerSet ?? profile?.inPlayerSet,

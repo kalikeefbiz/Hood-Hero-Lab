@@ -134,11 +134,15 @@ export interface DecisionLogEntry {
   detail: string;
 }
 
+export type CharacterClassification = "hero" | "ordinary" | "unclassified";
+
 export interface SimNpcProfile {
   id: string;
   displayName: string;
   /** True when backed by an engine Character record; false for clearly labeled test residents. */
   isCanonical: boolean;
+  /** Authoritative Hero vs. ordinary classification from Codex when provided; never inferred by sim. */
+  classification?: CharacterClassification;
   /** Faction from canonical GameState ("angels" | "backstreet" | "blocks" | "blips" | "muds" | null). */
   affiliation: FactionId | null;
   /** Internal social group within a faction (e.g. "splash-gang" within "blocks"), never a 6th faction. */
@@ -178,6 +182,8 @@ export interface NpcStatusRecord {
   id: string;
   displayName: string;
   homeZone: ZoneId;
+  /** Authoritative Hero vs. ordinary classification from Codex when provided; never inferred by sim. */
+  classification: CharacterClassification;
   affiliation: FactionId | null;
   internalSocialGroup: "splash-gang" | null;
   inPlayerSet: boolean;
@@ -297,6 +303,7 @@ export interface PeopleHereEntry {
   characterId: string;
   displayName: string;
   isCanonical: boolean;
+  classification?: CharacterClassification;
   affiliation: FactionId | null;
   internalSocialGroup?: "splash-gang" | null;
   inPlayerSet?: boolean;
