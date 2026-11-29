@@ -1,3 +1,4 @@
+import { isRetiredCharacter } from "../content/characterInteractions";
 import { pabloError } from "./StreetAccess";
 import {
   clamp,
@@ -45,6 +46,11 @@ export function change(
 }
 function seedRelationship(s: GameState, a: Character, b: Character) {
   if (a.id === b.id) return;
+  if ([a.id, b.id].includes("quanny") && [a.id, b.id].includes("ty-ty")) {
+    change(a, b.id, { trust: 8 });
+    if (!a.known.includes(b.id)) a.known.push(b.id);
+    return;
+  }
   if (a.affiliation && a.affiliation === b.affiliation) {
     change(a, b.id, {
       trust: 18 + a.traits.loyalty / 10,
@@ -76,7 +82,7 @@ export function initializeResidentRelationships(s: GameState, added: ReadonlySet
   }
   for (const [contactId, residentId, trust, affection] of [
     ["quanny", "baby-reek", 18, 35],
-    ["contact-blocks", "ty-ty", 0, 0],
+    ["quanny", "ty-ty", 0, 0],
     ["resident-reservoir", "miss-denise", 0, 0],
   ] as const) {
     const contact = s.characters[contactId];
@@ -87,6 +93,11 @@ export function initializeResidentRelationships(s: GameState, added: ReadonlySet
     connect(s, contact.id, resident.id);
     change(contact, resident.id, { trust, affection });
     change(resident, contact.id, { trust, affection });
+  }
+  const p = s.characters[s.playerId];
+  if (added.has("ty-ty") && p.home === "reservoir") {
+    seedRelationship(s, p, s.characters["ty-ty"]);
+    connect(s, p.id, "ty-ty");
   }
 }
 
@@ -170,6 +181,7 @@ export function contactError(
   actor: string,
   target: string,
 ): string | null {
+  if (isRetiredCharacter(target)) return "This contact is retired.";
   if (actor === s.playerId && pabloError(s, target)) return pabloError(s,target);
   const c = s.characters[actor],
     n = s.characters[target];
@@ -202,6 +214,7 @@ export function introductionCandidates(
     );
     return (
       (actor !== s.playerId || (!pabloError(s,id) && id!=="contact-angels")) &&
+      !isRetiredCharacter(id) &&
       id !== actor &&
       x?.status === "active" &&
       !c.connections.includes(id) &&

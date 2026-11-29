@@ -1,3 +1,4 @@
+import { isRetiredCharacter } from "../content/characterInteractions";
 import type { GameState } from "../core/GameState";
 import { worldTime } from "../core/TimeSystem";
 import { isValidSimSnapshotV1 } from "../sim/persistence";
@@ -106,6 +107,7 @@ export function campaignSimulationSnapshot(
       npc.pathIndex > npc.path.length
     )
       return;
+    if (isRetiredCharacter(npc.id)) return;
     ids.add(npc.id);
     const actor = Object.hasOwn(state.characters, npc.id)
       ? state.characters[npc.id]

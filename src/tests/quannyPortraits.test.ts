@@ -20,9 +20,9 @@ import { quannyExpression } from "../ui/quannyExpression";
 function intro(stock = false) {
   const s = newGame("Morgan", "south", 9009);
   if (stock) {
-    connect(s, s.playerId, "contact-blocks");
-    s.characters["contact-blocks"].relationships.player.trust = 45;
-    acquire(s, "contact-blocks", "cash");
+    connect(s, s.playerId, "mega");
+    s.characters["mega"].relationships.player.trust = 45;
+    acquire(s, "mega", "cash");
   }
   return moveTo(s, "reservoir.lil-jays");
 }

@@ -1,33 +1,27 @@
+import { performAction } from "../core/ActionEngine";
 import {
-  ACTIONS,
-  actionExecutionError,
-  performAction,
-} from "../core/ActionEngine";
-import {
-  dayEndWarning,
   type DayEndDecision,
   type TimedActionResult,
 } from "../core/ActionTiming";
-import { player, type GameState, type ZoneId } from "../core/GameState";
-import { worldTime, type WorldTime } from "../core/TimeSystem";
-import { worldCharacterStatus } from "../systems/CharacterAvailability";
-import { streetConversation } from "../systems/Danger";
-import { currentEncounter } from "../systems/EncounterLifecycle";
-import { quannyConversation } from "../systems/QuannyState";
-import { contactError } from "../systems/Relationships";
+import { type GameState, type ZoneId } from "../core/GameState";
+import { isRetiredCharacter } from "../content/characterInteractions";
 import { resolveReservoirLocation } from "./reservoirLocations";
+import { isCurrentPresenceTime, type PresenceTime } from "./Presence";
+import {
+  characterInteractionError,
+  characterInteractionView,
+  queryCharacterSocialActions,
+  type CharacterAction,
+  type CharacterSocialAction,
+} from "./CharacterInteractions";
+import {
+  executeLocationAction,
+  queryLocation,
+  type LocationCommand,
+} from "./LocationInteractions";
 
-export type PresenceTime = Pick<WorldTime, "day" | "minuteOfDay">;
-
-export function isCurrentPresenceTime(
-  state: GameState,
-  observation: PresenceTime | null | undefined,
-) {
-  const now = worldTime(state);
-  return (
-    now.day === observation?.day && now.minuteOfDay === observation.minuteOfDay
-  );
-}
+export { isCurrentPresenceTime, type PresenceTime } from "./Presence";
+export { STREET_SOCIAL_ACTIONS } from "./CharacterInteractions";
 
 export interface StreetPresenceObservation {
   time: PresenceTime;
@@ -38,20 +32,11 @@ export interface StreetPresenceObservation {
   nearbyCharacterIds: readonly string[];
 }
 
-export const STREET_SOCIAL_ACTIONS = [
-  "contact",
-  "socialize",
-  "inquire",
-  "introduce",
-  "offer",
-  "transfer",
-] as const;
-export interface StreetConversationCommand {
-  targetId: string;
-  type: (typeof STREET_SOCIAL_ACTIONS)[number];
-}
+export type StreetConversationCommand =
+  | { targetId: string; type: "greet" | CharacterSocialAction }
+  | { targetId: string; type: "location"; command: LocationCommand };
 
-/** The host verifies physical proximity. Gameplay owns willingness, story and action eligibility. */
+/** Host verifies physical proximity. Gameplay owns classification, prompts and consequences. */
 export function queryStreetConversation(
   state: GameState,
   observation: StreetPresenceObservation,
@@ -59,94 +44,69 @@ export function queryStreetConversation(
 ) {
   const { time, zone, locationId, playerPresent, nearbyCharacterIds } =
     observation;
-  const target = Object.hasOwn(state.characters, targetId)
-    ? state.characters[targetId]
-    : undefined;
-  if (!target || targetId === state.playerId)
-    return {
-      error: "Choose a canonical NPC.",
-      present: false,
-      target: null,
-      actions: [],
-    };
+  const actions: CharacterAction<StreetConversationCommand>[] = [];
+  const absent = (error: string) => ({
+    error,
+    present: false,
+    target: null,
+    actions,
+    prompts: [],
+    preferredPrompt: null,
+  });
+  if (
+    !Object.hasOwn(state.characters, targetId) ||
+    targetId === state.playerId ||
+    isRetiredCharacter(targetId)
+  )
+    return absent("Choose a canonical NPC.");
   if (
     !Object.hasOwn(state.zones, zone) ||
     (locationId !== undefined &&
       resolveReservoirLocation(locationId)?.zone !== zone)
   )
-    return {
-      error: "Unknown street location.",
-      present: false,
-      target: null,
-      actions: [],
-    };
+    return absent("Unknown street location.");
   if (!isCurrentPresenceTime(state, time))
-    return {
-      error: "That observation is out of date.",
-      present: false,
-      target: null,
-      actions: [],
-    };
+    return absent("That observation is out of date.");
   if (
     playerPresent !== true ||
     !Array.isArray(nearbyCharacterIds) ||
     !nearbyCharacterIds.includes(targetId)
   )
-    return {
-      error: "That person isn’t here.",
-      present: false,
-      target: null,
-      actions: [],
-    };
-
-  const encounter = currentEncounter(state);
-  const status = worldCharacterStatus(state, target);
-  const p = player(state);
-  const error = state.end
-    ? "This story has ended."
-    : encounter || streetConversation(state) || quannyConversation(state)
-      ? "Finish the active encounter first."
-      : state.activeRobbery && state.activeRobbery.status !== "ended"
-        ? "Finish the job you’re on first."
-        : worldCharacterStatus(state, p) !== "active"
-          ? "You’re unavailable right now."
-          : status === "hospitalized"
-            ? "They’re in the hospital."
-            : contactError(state, p.id, targetId);
-
+    return absent("That person isn’t here.");
+  actions.push(...queryCharacterSocialActions(state, state.playerId, targetId));
+  if (locationId) {
+    const mapped = queryLocation(state, {
+      actorId: state.playerId,
+      locationId,
+      peopleHere: nearbyCharacterIds,
+      time,
+    });
+    // Reuse the existing mapped validators and commands for services and authored scenes.
+    for (const action of mapped.actions) {
+      if (
+        !action.interaction?.characterIds.includes(targetId) ||
+        (!["business", "encounter"].includes(action.interaction.kind) &&
+          action.command.type !== "meetQuanny")
+      )
+        continue;
+      actions.push({
+        ...action,
+        command: { type: "location", targetId, command: action.command },
+      });
+    }
+  }
+  const view = characterInteractionView(state, targetId, actions);
   return {
+    ...view,
     present: true,
-    target: { id: targetId, name: target.name, alias: target.alias, status },
-    error,
-    actions: error
-      ? []
-      : STREET_SOCIAL_ACTIONS.map((type) => {
-          const { ap, label, durationMinutes, endsDay } = ACTIONS[type];
-          const timing = { durationMinutes, endsDay };
-          const error = actionExecutionError(state, {
-            type,
-            actor: p.id,
-            target: targetId,
-          });
-          return {
-            command: { type, targetId },
-            label,
-            cost: {
-              ap,
-              ...(type === "offer" || type === "transfer"
-                ? { cash: ACTIONS[type].amount }
-                : {}),
-            },
-            timing,
-            confirmation: error ? null : dayEndWarning(state, ap, timing),
-            error,
-          };
-        }),
+    error: view.preferredPrompt
+      ? null
+      : characterInteractionError(state, state.playerId, targetId),
+    actions,
   };
 }
 
 export type StreetConversationView = ReturnType<typeof queryStreetConversation>;
-
 export interface StreetConversationResult extends TimedActionResult {
   eventIds: string[];
 }
@@ -159,33 +119,56 @@ export function executeStreetConversationAction(
 ): StreetConversationResult {
   const view = queryStreetConversation(state, observation, command.targetId);
   const action = view.actions.find(
-    ({ command: offered }) => offered.type === command.type,
+    ({ command: offered }) =>
+      offered.type === command.type &&
+      offered.targetId === command.targetId &&
+      (offered.type !== "location" ||
+        (command.type === "location" &&
+          offered.command.type === command.command.type &&
+          offered.command.targetId === command.command.targetId &&
+          offered.command.responseId === command.command.responseId &&
+          offered.command.cursor === command.command.cursor)),
   );
-  if (!action || view.error || action.error)
+  if (!action || action.error)
     return {
       state,
       error:
-        view.error ??
         action?.error ??
+        view.error ??
         "That isn’t a street conversation action.",
       eventIds: [],
     };
-  const result = performAction(
-    state,
-    {
-      actor: state.playerId,
-      target: command.targetId,
-      type: command.type,
-    },
-    {
-      decision,
-      observedSocialContext: {
-        zone: observation.zone,
-        locationId: observation.locationId,
-        peopleHere: observation.nearbyCharacterIds,
-      },
-    },
-  );
+  if (decision === "cancel" || command.type === "greet")
+    return { state, error: null, eventIds: [] };
+  const result =
+    command.type === "location"
+      ? executeLocationAction(
+          state,
+          {
+            actorId: state.playerId,
+            locationId: observation.locationId!,
+            time: observation.time,
+            peopleHere: observation.nearbyCharacterIds,
+          },
+          command.command,
+          decision,
+        )
+      : performAction(
+          state,
+          {
+            actor: state.playerId,
+            target: command.targetId,
+            type: command.type,
+          },
+          {
+            decision,
+            observedSocialContext: {
+              zone: observation.zone,
+              locationId: observation.locationId,
+              peopleHere: observation.nearbyCharacterIds,
+            },
+          },
+        );
   return {
     ...result,
     eventIds: result.state.events

@@ -206,14 +206,14 @@ export function residents(): Character[] {
         traits: { loyalty: 65, ambition: 35, risk: 20, lawful: 80 },
       },
     ),
-    ...(zone === "reservoir" || zone === "nawf" || zone === "rio"
+    ...(zone === "nawf" || zone === "rio"
       ? [
-          (zone === "rio" ? "angels" : zone === "nawf" ? "blips" : "blocks") as FactionId,
+          (zone === "rio" ? "angels" : "blips") as FactionId,
           ...(zone === "nawf" ? ["muds" as FactionId] : []),
         ].map((f) =>
           character(
             `contact-${f}`,
-            `${f === "angels" ? "Angels street" : f === "blocks" ? "Block Boys" : f === "blips" ? "Blips" : "Mudgang"} contact`,
+            `${f === "angels" ? "Angels street" : f === "blips" ? "Blips" : "Mudgang"} contact`,
             zone,
             f,
             "A regular member. Could vouch for you if you want in.",

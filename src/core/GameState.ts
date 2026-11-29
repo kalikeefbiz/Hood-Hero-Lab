@@ -223,7 +223,7 @@ export interface Asset {
   provenance: "clean" | "illicit";
   recurringIncome: number;
 }
-export const GAME_SAVE_VERSION = 13;
+export const GAME_SAVE_VERSION = 14;
 
 export interface GameState {
   /** Strategy-board lab: the player's physical presence in the city. */

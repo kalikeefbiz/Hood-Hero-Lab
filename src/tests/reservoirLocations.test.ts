@@ -328,18 +328,18 @@ describe("Reservoir location gameplay without rendering", () => {
 
   it("builds trust at the court only with a present contact and offers home-district rest", () => {
     let s = campaign(court);
-    const contact = { type: "contact", targetId: "contact-blocks" } as const;
+    const contact = { type: "contact", targetId: "ty-ty" } as const;
     blocked(s, context(court), contact, /unavailable/);
-    const c = context(court, { peopleHere: ["contact-blocks"] });
+    const c = context(court, { peopleHere: ["ty-ty"] });
     const factionScores = structuredClone(
       s.strategic.territories.reservoir.factions,
     );
     const trust =
-      s.characters["contact-blocks"].relationships.player?.trust ?? 0;
+      s.characters["ty-ty"].relationships.player?.trust ?? 0;
     const spoken = run(s, c, contact);
     expect(spoken.changes.apSpent).toBe(1);
     expect(
-      spoken.state.characters["contact-blocks"].relationships.player.trust,
+      spoken.state.characters["ty-ty"].relationships.player.trust,
     ).toBeGreaterThan(trust);
     expect(spoken.state.strategic.territories.reservoir.factions).toEqual(
       factionScores,
@@ -366,14 +366,14 @@ describe("Reservoir location gameplay without rendering", () => {
       s.strategic.territories.reservoir.factions,
     );
     const event = record(s, "risk", "Old bad blood.", [
-      "contact-blocks",
+      "ty-ty",
       "player",
     ]);
-    addGrievance(s, "contact-blocks", "player", event.text, event.id, 35);
+    addGrievance(s, "ty-ty", "player", event.text, event.id, 35);
     s.danger.rng = 8;
     expose(s, court, "activity", "court-visit");
     syncEncounters(s);
-    const withContact = context(court, { peopleHere: ["contact-blocks"] });
+    const withContact = context(court, { peopleHere: ["ty-ty"] });
     const response = queryLocation(s, withContact).actions.find(
       (a) => a.command.responseId === "leave",
     )!;
@@ -381,7 +381,7 @@ describe("Reservoir location gameplay without rendering", () => {
     blocked(s, context(court), response.command, /unavailable/);
     blocked(
       s,
-      context(tower, { peopleHere: ["contact-blocks"] }),
+      context(tower, { peopleHere: ["ty-ty"] }),
       response.command,
       /unavailable/,
     );
@@ -409,7 +409,7 @@ describe("Reservoir location gameplay without rendering", () => {
     blocked(
       s,
       context(tower),
-      { type: "standing", targetId: "contact-blocks" },
+      { type: "standing", targetId: "ty-ty" },
       /unavailable/,
     );
     expect(serialize(s)).toBe(snapshot);
@@ -613,10 +613,10 @@ describe("Reservoir location gameplay without rendering", () => {
     });
     s = worked.state;
     s.day++;
-    connect(s, actorId, "contact-blocks");
+    connect(s, actorId, "ty-ty");
     const atCourt = context(court, {
       actorId,
-      peopleHere: [actorId, "contact-blocks", s.playerId],
+      peopleHere: [actorId, "ty-ty", s.playerId],
     });
     blocked(
       s,
@@ -625,13 +625,13 @@ describe("Reservoir location gameplay without rendering", () => {
       /unavailable/,
     );
     const trust =
-      s.characters["contact-blocks"].relationships[actorId]?.trust ?? 0;
+      s.characters["ty-ty"].relationships[actorId]?.trust ?? 0;
     const talked = run(s, atCourt, {
       type: "contact",
-      targetId: "contact-blocks",
+      targetId: "ty-ty",
     });
     expect(
-      talked.state.characters["contact-blocks"].relationships[actorId].trust,
+      talked.state.characters["ty-ty"].relationships[actorId].trust,
     ).toBeGreaterThan(trust);
     expect(talked.state.presence?.location).toBe(tower);
     expect(deserialize(serialize(talked.state))).toEqual(talked.state);

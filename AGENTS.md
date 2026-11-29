@@ -51,6 +51,14 @@ Every save in Hood-Hero-Lab belongs to the owner's own playtesting. None needs p
 
 Codex and Gemini build character models (mesh, rig, idle/walk/run) by following `docs/CHARACTER_PIPELINE.md` exactly, using Meshy, Blender 5.3 and the pinned `EL4CTEO/blender-skills` agent skills. They write **only** to `art/incoming/<id>/`, which is an exception to Claude's `art/**` ownership for that folder alone. They never edit `public/assets/**`, `src/**` or `characterModels.ts`. A delivery must pass `node scripts/check-character.mjs art/incoming/<id>`. Claude reviews it in the city, moves it into place and wires it up. Only canonical character ids with owner-approved art.
 
+## 00D. Character interaction production scope (owner-approved 2026-11-29)
+
+Codex owns canonical Hero/ordinary registration, character-specific interaction registration, dialogue eligibility, authored content support and authoritative gameplay consequences. Gemini retains personality-driven behavior, autonomous decisions, personal agendas, contextual encounter generation, NPC-to-NPC social dynamics and behavioral reactions. Claude retains character assets, animations and interaction presentation. Codex must not duplicate Gemini's behavioral simulation.
+
+For this assignment, Ty Ty replaces `contact-blocks` as the Reservoir introduction/sponsorship/local representation contact, with a starting Reservoir acquaintance and limited Quanny acquaintance. No inherited history, leadership or wholesale role. The anonymous contact is retired; Mookie's supplier role remains deferred. The eight-Hero roster is provisional; ordinary is the default and Loco/Justice await owner confirmation. Gameplay exposes both classification and interaction eligibility through the existing world/street/location contracts. See `docs/CHARACTER_INTERACTION_CONTRACT.md` for registration, save cutoff and integration details.
+
+The frozen-board exception for this assignment is **only** the two player-facing “Block Boys” → “Blocc Boys” spelling corrections in `src/board/locations.ts`. No other board changes are authorized. Submit a dedicated PR; do not merge.
+
 ## 0. The city comes first (read this before designing anything)
 
 The Actions menu is being retired. Players do things **in the city**: at a

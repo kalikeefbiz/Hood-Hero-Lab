@@ -69,12 +69,12 @@ describe("living rivalry consequences", () => {
     for (let d = 0; d < 60 && s.zones.reservoir.controller !== "blocks"; d++) {
       s.day++;
       s.ap = 2;
-      if (!politicalError(s, "challenge", "reservoir", "contact-blocks")) {
+      if (!politicalError(s, "challenge", "reservoir", "ty-ty")) {
         const result = politicalAction(
           s,
           "challenge",
           "reservoir",
-          "contact-blocks",
+          "ty-ty",
         );
         expect(result.error).toBeNull();
         s = result.state;
@@ -106,7 +106,7 @@ describe("living rivalry consequences", () => {
       "cooperate",
       "priority",
     ] as const) {
-      const result = politicalAction(s, action, "reservoir", "contact-blocks");
+      const result = politicalAction(s, action, "reservoir", "ty-ty");
       expect(result.error).toBeNull();
       expect(
         result.state.strategic.territories.reservoir.factions.blocks.support,

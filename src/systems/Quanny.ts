@@ -39,7 +39,7 @@ const evidenceScore = (s: GameState) => {
     Math.min(30, s.strategic.contributions.blocks) +
     Math.max(
       0,
-      ...["mega", "contact-blocks", "mr-lewis"].map(
+      ...["mega", "ty-ty", "mr-lewis"].map(
         (id) => (s.characters[id]?.relationships[p.id]?.trust ?? 0) - 35,
       ),
     )
