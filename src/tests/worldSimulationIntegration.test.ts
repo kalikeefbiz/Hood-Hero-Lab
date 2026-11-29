@@ -503,8 +503,9 @@ it("provides trusted event identities and causes while keeping private metadata 
   expect(deserialize(serialize(state)).events).toEqual(state.events);
 });
 
-it("round-trips a native simulation snapshot and safely drops invalid or stale snapshots", () => {
-  const state = fresh();
+it.each([0, 200])("round-trips valid snapshots at %i ms", (elapsedMs) => {
+  const state = advanceActiveTime(fresh(), elapsedMs);
+  arrest(state, "dizzy", "Tested custody");
   const now = worldTime(state);
   const native = new LivingBlockSim({
     engineDay: now.day,
@@ -518,18 +519,34 @@ it("round-trips a native simulation snapshot and safely drops invalid or stale s
   expect(captured.sim).not.toBe(snapshot);
   const loaded = deserialize(serialize(captured));
   expect(loaded.version).toBe(GAME_SAVE_VERSION);
-  expect(loaded.sim).toEqual(snapshot);
-  expect(
-    restoreSimFromSave(loaded, { engineState: loaded }).sim.serialize(),
-  ).toEqual(snapshot);
+  expect(loaded).toEqual({ ...state, sim: snapshot });
+  const restored = restoreSimFromSave(loaded, { engineState: loaded });
+  expect(restored.restoredFromSnapshot).toBe(true);
+  expect(restored.sim.serialize()).toEqual(snapshot);
+
+  const laterInSameMinute = advanceActiveTime(state, 100);
+  expect(worldTime(laterInSameMinute).minuteOfDay).toBeGreaterThan(
+    now.minuteOfDay,
+  );
+  expect(campaignSimulationSnapshot(laterInSameMinute, snapshot)).toEqual(
+    snapshot,
+  );
   expect(deserialize(serialize(state)).sim).toBeUndefined();
   const cyclic = { ...snapshot, extra: {} };
   Object.assign(cyclic.extra, { cyclic });
   expect(withSimulationSnapshot(state, cyclic).sim).toBeUndefined();
   expect(deserialize(serialize({ ...state, sim: cyclic }))).toEqual(state);
 
+  const stale = {
+    ...snapshot,
+    clock: { ...snapshot.clock, minuteOfDay: now.minuteOfDay - 1 },
+  };
+  expect(withSimulationSnapshot(state, stale).sim).toBeUndefined();
+  expect(deserialize(serialize({ ...state, sim: stale }))).toEqual(state);
+
   const raw = JSON.parse(serialize(captured));
   for (const invalid of [
+    stale,
     { ...snapshot, schemaVersion: 0 },
     { ...snapshot, disturbances: undefined },
     { ...snapshot, npcs: [null] },
