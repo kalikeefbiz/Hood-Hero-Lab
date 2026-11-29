@@ -1,13 +1,14 @@
 import type { GameState, Relationship } from "../core/GameState";
+import type { GangWorldView } from "../systems/gang";
 import type { EngineRelationshipAdapter, RelationshipDelta } from "./types";
 
 /**
- * Read-only cache + delta emitter around the engine's authoritative relationship records.
+ * Read-only cache + optional delta emitter around the engine's authoritative relationship records.
  * `src/systems/Relationships.ts` remains the single source of truth; the sim never
- * mutates `GameState.characters[*].relationships` directly.
+ * mutates `GameState.characters[*].relationships` directly or settles relationship changes.
  */
 export class SimRelationshipCache {
-  private readonly adapter: EngineRelationshipAdapter;
+  private adapter: EngineRelationshipAdapter;
   private readonly affinityCache = new Map<string, number>();
   private readonly pendingDeltas: RelationshipDelta[] = [];
 
@@ -17,6 +18,22 @@ export class SimRelationshipCache {
 
   private key(a: string, b: string): string {
     return `${a}=>${b}`;
+  }
+
+  /** Replaces the read adapter (e.g. after syncing a fresh detached GangWorldView) and clears cache. */
+  setAdapter(adapter: EngineRelationshipAdapter): void {
+    this.adapter = adapter;
+    this.affinityCache.clear();
+  }
+
+  /** Refreshes the read-only adapter from a detached `GangWorldView` snapshot (never settles changes). */
+  syncFromGangWorld(world: GangWorldView): void {
+    this.setAdapter(createGangWorldRelationshipAdapter(() => world));
+  }
+
+  /** Returns the raw read-only relationship record from the authoritative engine adapter. */
+  getRelationship(actorId: string, targetId: string): Relationship | null {
+    return this.adapter.getRelationship(actorId, targetId);
   }
 
   /**
@@ -48,8 +65,8 @@ export class SimRelationshipCache {
   }
 
   /**
-   * Emits a non-authoritative proposed relationship delta to the engine adapter.
-   * Codex's integration decides whether/how to apply it in `Relationships.ts`.
+   * Emits a non-authoritative proposed relationship delta (standalone preview/diagnostics only;
+   * campaign mode does not connect a settlement callback).
    */
   proposeDelta(delta: RelationshipDelta): void {
     this.pendingDeltas.push(delta);
@@ -72,5 +89,33 @@ export function createGameStateRelationshipAdapter(
       return state.characters[actorId]?.relationships[targetId] ?? null;
     },
     onRelationshipDelta: onDelta,
+  };
+}
+
+/**
+ * Strictly read-only relationship adapter backed by Codex's detached `GangWorldView`.
+ * Intentionally omits `onRelationshipDelta` so visual simulation routines never settle
+ * canonical relationship changes.
+ */
+export function createGangWorldRelationshipAdapter(
+  getWorld: () => GangWorldView | null,
+): EngineRelationshipAdapter {
+  let lastWorld: GangWorldView | null = null;
+  let index = new Map<string, Record<string, Relationship>>();
+
+  const ensureIndex = (world: GangWorldView) => {
+    if (world !== lastWorld) {
+      lastWorld = world;
+      index = new Map(world.characters.map((c) => [c.id, c.relationships]));
+    }
+    return index;
+  };
+
+  return {
+    getRelationship(actorId, targetId) {
+      const world = getWorld();
+      if (!world) return null;
+      return ensureIndex(world).get(actorId)?.[targetId] ?? null;
+    },
   };
 }
