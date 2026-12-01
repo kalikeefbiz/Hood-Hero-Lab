@@ -170,6 +170,10 @@ test("the Reservoir population lives on the campaign clock; walk up to Quanny an
   await page.locator("#prompt").click();
   const card = page.locator(".place.person");
   await expect(card.locator("h2")).toHaveText("Quanny");
+  // His authorized portrait, as gameplay's dialogue contract resolves it, beside his name.
+  const face = card.locator('header .portrait[data-portrait="quanny"] img');
+  await expect(face).toHaveAttribute("src", /assets\/characters\/quanny\/quanny-/);
+  await expect.poll(() => face.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
   // He stops to talk: the simulation pauses his routine for the conversation.
   expect(await page.evaluate(() => (window as any).__strip.sim.getNpc("quanny").goal.activity)).toBe("player_talk");
   // A Hero's authored content, never a blanket dialogue verb.
