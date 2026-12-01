@@ -85,8 +85,10 @@ test("walk and run with the touch stick, collide with a wall, camera follows and
   const atDoor = await player(page);
   expect(atDoor.nearby).toContain("reservoir.lil-jays");
   expect(atDoor.offered).toBe("reservoir.lil-jays");
-  // Either the door, or Quanny if the simulation has him right beside you there.
-  await expect(page.locator("#prompt")).toHaveText(/Go in · Lil Jay's Market|Talk to Quanny/);
+  // The door is always offered; when someone stands within talking range (Mr. Lewis, Quanny) they
+  // take the main prompt and the door gets its own button.
+  const door = page.locator('[data-anchor="reservoir.lil-jays"]:visible');
+  await expect(door).toHaveText("Go in · Lil Jay's Market");
 
   // Blocked: push right (north, into the store front) and stay outside the wall.
   await stick.hold(90, 0.7);
@@ -109,8 +111,8 @@ test("walk and run with the touch stick, collide with a wall, camera follows and
   expect(cam.shown).toBeLessThan(cam.distance);
 
   // Use the door: the engine's arrival runs and its real actions show.
-  await page.locator("#prompt").click();
-  const card = page.locator(".place");
+  await door.click();
+  const card = page.locator(".place:not(.person)");
   await expect(card.locator("h2")).toHaveText("Lil Jay's Market");
   await card.locator(".act[data-command=respondEncounter]:not([disabled])").first().click();
   await expect(card.locator(".result")).toContainText("Quanny");
@@ -135,30 +137,34 @@ test("pins point the way in walk mode; they never teleport the player", async ({
   await expect(page.locator(".toast")).toContainText("walk up to it");
   const after = await player(page);
   expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeLessThan(0.01);
-  await expect(page.locator(".place")).toBeHidden();
+  await expect(page.locator(".place:visible")).toHaveCount(0);
   await expect(page.locator("#places")).toBeHidden();
 });
 
 test("the Reservoir population lives on the campaign clock; walk up to Quanny and talk to him through the engine", async ({ page }) => {
   test.setTimeout(420_000);
-  await ready(page, "?sandbox");
+  // The Lab campaign (fresh in a new browser context), with the developer clock lever.
+  await ready(page, "?dev");
   const npcs = () => page.evaluate(() => (window as any).__strip.sim.getNpcs().map((n: any) => ({ id: n.id, x: n.x, z: n.z })));
   const first = await npcs();
   // The whole canonical Reservoir cast from gameplay, with Ty Ty and without the retired contact.
   expect(first.length).toBeGreaterThanOrEqual(20);
   expect(first.map((n: any) => n.id)).toContain("ty-ty");
   expect(first.map((n: any) => n.id)).not.toContain("contact-blocks");
+  // Skip to the morning commute on the campaign clock (World Clock V3); the simulation follows it.
   const t0 = await page.evaluate(() => (window as any).__strip.session.time.minuteOfDay);
-  await page.evaluate(() => (window as any).__strip.setSpeed(10));
-  await page.waitForTimeout(6_000);
-  await page.evaluate(() => (window as any).__strip.setSpeed(1));
-  // The simulation reads the campaign's World Clock V3, not a clock of its own.
+  await page.evaluate(() => (window as any).__strip.dev.skip(120));
   const t1 = await page.evaluate(() => [(window as any).__strip.session.time.minuteOfDay, (window as any).__strip.sim.getClock().minuteOfDay]);
-  expect(t1[0]).toBeGreaterThan(t0);
-  expect(Math.floor(t1[1])).toBe(Math.floor(t1[0]));
-  const later = await npcs();
-  const moved = later.filter((n: any) => { const a = first.find((f: any) => f.id === n.id); return a && Math.hypot(n.x - a.x, n.z - a.z) > 0.5; });
-  expect(moved.length, "some NPCs walk while the player stands still").toBeGreaterThan(0);
+  expect(t1[0]).toBeGreaterThanOrEqual(t0 + 120);
+  await page.waitForFunction(() => {
+    const s = (window as any).__strip;
+    return Math.floor(s.sim.getClock().minuteOfDay) === Math.floor(s.session.time.minuteOfDay);
+  }, null, { timeout: 30_000 });
+  // People walk while the player stands still.
+  const before = await npcs();
+  await page.waitForFunction((b: { id: string; x: number; z: number }[]) =>
+    (window as any).__strip.sim.getNpcs().some((n: any) => { const a = b.find((f) => f.id === n.id); return a && Math.hypot(n.x - a.x, n.z - a.z) > 0.5; }),
+  before, { timeout: 120_000 });
 
   // Quanny is posted up outside Lil Jay's in the morning; walk toward him until he is offered.
   const stick = await makeStick(page);

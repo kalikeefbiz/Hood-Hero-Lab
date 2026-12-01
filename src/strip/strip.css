@@ -23,7 +23,11 @@ html, body { margin: 0; height: 100%; background: #0b0d12; overflow: hidden; tou
 .hud { flex-wrap: wrap; row-gap: 6px; }
 .hud button { min-height: 44px; }
 body.place-open #pad, body.place-open .hint { display: none; }
-.place, .places, .simsheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: min(62vh, 560px); overflow-y: auto;
+/* Sheets stop below the HUD and the note button (top right, 64-108 px), measured against the
+   visible viewport: iPhone Safari's vh is the toolbar-hidden height, which let the sheet rise
+   under the note button and cut off the card title. */
+.place, .places, .simsheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: min(62vh, 560px);
+  max-height: min(62dvh, 560px, calc(100dvh - 124px - env(safe-area-inset-top))); overflow-y: auto;
   -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior: contain;
   background: #0f1116f2; border-top: 1px solid #ffffff22; border-radius: 18px 18px 0 0;
   padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -10px 30px #0009; z-index: 5; }
@@ -85,10 +89,15 @@ body[data-view="walk"] .select-only, body[data-view="select"] .walk-only { displ
   font: 700 15px/1.25 system-ui; text-align: left; box-shadow: 0 6px 20px #0009; z-index: 3; }
 #prompt[hidden] { display: none; }
 body.place-open #prompt { display: none; }
+#prompt-door { position: fixed; right: 16px; bottom: calc(102px + env(safe-area-inset-bottom)); max-width: calc(100vw - 160px);
+  min-height: 48px; padding: 8px 14px; border-radius: 14px; border: 1px solid #ffffff44; background: #101215f0; color: #f2f1ed;
+  font: 700 14px/1.25 system-ui; text-align: left; box-shadow: 0 6px 20px #0009; z-index: 3; }
+#prompt-door[hidden], body.place-open #prompt-door { display: none; }
 .toast { position: fixed; left: 50%; top: calc(120px + env(safe-area-inset-top)); transform: translateX(-50%); max-width: calc(100vw - 32px);
   margin: 0; padding: 10px 14px; border-radius: 12px; background: #0f1116ee; border: 1px solid #ffffff22; font: 600 13px/1.35 system-ui; color: #f2f1ed; z-index: 6; }
 .toast[hidden] { display: none; }
 body[data-view="walk"] .hint { bottom: calc(104px + env(safe-area-inset-bottom)); }
+body:has(#prompt-door:not([hidden])) .hint { display: none; }
 
 /* ---------------------------------------------------------------- living block */
 #simclock { pointer-events: auto; order: -1; min-width: 64px; font: 700 13px ui-monospace, monospace; color: #f0c24b; }
@@ -128,3 +137,7 @@ body.place-open #waiting { display: none; }
 .place .confirm { margin: 10px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid #f0c24b66; background: #f0c24b14; }
 .place .confirm .actions { grid-template-columns: 1fr; }
 .place .act.ghost { background: transparent; }
+
+/* Shown only if the browser drops the WebGL context mid-play (main.ts). */
+#glreset { position: fixed; left: 16px; right: 16px; top: 40%; z-index: 80; min-height: 56px; padding: 12px 16px; border-radius: 16px;
+  border: 1px solid #f0c24b; background: #16130bf5; color: #f6e7b8; font: 700 15px/1.3 system-ui; }

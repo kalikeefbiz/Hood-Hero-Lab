@@ -97,6 +97,13 @@ export function startWalk(host: WalkHost) {
   prompt.type = "button";
   prompt.hidden = true;
   document.body.append(prompt);
+  // A second prompt for the door when someone is also within talking range (Mr. Lewis by his own
+  // door, a crowd on the stoop): you can always go in, as well as talk.
+  const doorPrompt = document.createElement("button");
+  doorPrompt.id = "prompt-door";
+  doorPrompt.type = "button";
+  doorPrompt.hidden = true;
+  document.body.append(doorPrompt);
   let offered: CityAnchor | null = null;
   let offerKey = "";
   let offeredPerson: string | null = null;
@@ -135,20 +142,18 @@ export function startWalk(host: WalkHost) {
   }
 
   function offer() {
-    // A person first (someone the simulation has right next to you, standing or walking past),
-    // then doors.
+    // A person (someone the simulation has right next to you, standing or walking past) and/or a
+    // door. With both, the person takes the main prompt and the door gets its own button.
     const person = people.open ? null : living.peopleNear(player.x, player.z, TALK_RADIUS)[0];
     const near = player.nearby;
-    let pick: CityAnchor | null = null;
-    let text = "";
+    const pick = people.open ? null : near.find(isInteractive) ?? near.find((a) => a.kind === "storefront") ?? null;
+    const doorText = pick ? (pick.kind === "storefront" ? `${pick.label} · look` : `Go in · ${nameOf(pick)}`) : "";
+    let text = doorText;
     let disabled = false;
     if (person) {
       const o = personOffer(person);
       text = o.text;
       disabled = o.disabled;
-    } else if (!people.open) {
-      pick = near.find(isInteractive) ?? near.find((a) => a.kind === "storefront") ?? null;
-      if (pick) text = pick.kind === "storefront" ? `${pick.label} · look` : `Go in · ${nameOf(pick)}`;
     }
     const key = `${pick?.id ?? ""}|${person?.characterId ?? ""}|${text}|${disabled}`;
     if (key === offerKey) return;
@@ -158,9 +163,13 @@ export function startWalk(host: WalkHost) {
     prompt.hidden = !text;
     prompt.disabled = disabled;
     prompt.textContent = text;
-    if (pick) prompt.dataset.anchor = pick.id; else delete prompt.dataset.anchor;
+    if (pick && !person) prompt.dataset.anchor = pick.id; else delete prompt.dataset.anchor;
     if (offeredPerson) prompt.dataset.person = offeredPerson; else delete prompt.dataset.person;
+    doorPrompt.hidden = !(person && pick);
+    doorPrompt.textContent = doorText;
+    if (person && pick) doorPrompt.dataset.anchor = pick.id; else delete doorPrompt.dataset.anchor;
   }
+  doorPrompt.onclick = () => { if (offered) preview.use(offered); };
   prompt.onclick = () => {
     if (offeredPerson) {
       const id = offeredPerson;

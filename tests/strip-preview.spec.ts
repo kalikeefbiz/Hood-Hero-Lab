@@ -71,8 +71,8 @@ test("presence follows the simulation: Quanny walks off and his actions go; Mr. 
   await expect(card.locator(".act[data-command=contact][data-target=quanny]")).toHaveCount(1);
   await expect(card.locator(".act[data-command=socialize][data-target=quanny]")).toHaveCount(0);
 
-  // Speed the neighborhood clock up. Quanny leaves for Blocc Boy Blvd at 09:30.
-  await page.evaluate(() => (window as any).__strip.setSpeed(10));
+  // Move the test clock to just before 09:30, when Quanny leaves for Blocc Boy Blvd, then speed up.
+  await page.evaluate(() => { const s = (window as any).__strip; s.session.skip(Math.max(0, 565 - s.session.time.minuteOfDay)); s.setSpeed(10); });
   await page.waitForFunction(
     () => !(window as any).__strip.sim.peopleHere("reservoir.lil-jays").some((p: any) => p.characterId === "quanny"),
     null, { timeout: 120_000 },
@@ -82,6 +82,7 @@ test("presence follows the simulation: Quanny walks off and his actions go; Mr. 
   await expect(card.locator(".act[data-target=quanny]:not([disabled])")).toHaveCount(0);
 
   // Mr. Lewis's shift: once the simulation has him at the market, the engine offers his work.
+  await page.evaluate(() => { const s = (window as any).__strip; s.session.skip(Math.max(0, 615 - s.session.time.minuteOfDay)); });
   await page.waitForFunction(
     () => (window as any).__strip.sim.peopleHere("reservoir.lil-jays").some((p: any) => p.characterId === "mr-lewis"),
     null, { timeout: 420_000 },

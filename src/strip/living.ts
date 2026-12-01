@@ -60,7 +60,10 @@ class PlaceholderPerson {
   dispose() { this.mat.dispose(); }
 }
 
-/** Name tag over an NPC's head, shown when the player is close. Stand-ins say so. */
+/** Name tags show for the nearest few people within this range, never stacked on each other. */
+const TAG_RANGE = 14, MAX_TAGS = 3, TAG_PX = 22;
+
+/** Name tag over an NPC's head, shown when the player is close. Stand-ins get a slightly tinted tag. */
 function nameTag(text: string, temporary: boolean) {
   const c = document.createElement("canvas");
   const g = c.getContext("2d")!;
@@ -118,7 +121,7 @@ export function startLiving(host: LivingHost) {
     const spec = specFor(p.assets);
     const draw = spec ? new Avatar(spec, host.loader, host.url) : new PlaceholderPerson(p.accentColor);
     draw.root.name = `npc:${p.id}`;
-    const tag = nameTag(p.isTemporaryVisual ? `${p.displayName} · stand-in` : p.displayName, p.isTemporaryVisual);
+    const tag = nameTag(p.displayName, p.isTemporaryVisual);
     tag.name = `tag:${p.id}`;
     host.scene.add(draw.root, tag);
     f = { draw, tag, temporary: p.isTemporaryVisual };
@@ -144,6 +147,8 @@ export function startLiving(host: LivingHost) {
 
   const tmp = new THREE.Vector3();
   const live = new Set<string>();
+  const tagCandidates: { f: Figure; d: number; x: number; z: number }[] = [];
+  const shownTags: { x: number; y: number; w: number }[] = [];
   function update(dt: number, player: { x: number; z: number }, camera: THREE.PerspectiveCamera) {
     const state = host.state();
     seenRevision = host.revision();
@@ -157,6 +162,7 @@ export function startLiving(host: LivingHost) {
     const poses = adapter.sync(sim, alpha);
     const unitsPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / (innerHeight || 800);
     live.clear();
+    tagCandidates.length = 0;
     for (const p of poses) {
       live.add(p.id);
       const d = Math.hypot(p.x - player.x, p.z - player.z);
@@ -166,12 +172,26 @@ export function startLiving(host: LivingHost) {
       const f = figureFor(p);
       f.draw.root.visible = visible;
       if (visible) f.draw.update(dt, { x: p.x, z: p.z, heading: p.facing, speed: p.speed, motion: motionOf(p), nearby: [] });
-      f.tag.visible = d < 14;
-      if (f.tag.visible) {
-        f.tag.position.copy(tmp.set(p.x, 2.15, p.z));
-        const h = 22 * unitsPerPx;
-        f.tag.scale.set(h * f.tag.userData.aspect, h, 1);
-      }
+      f.tag.visible = false;
+      if (visible && d < TAG_RANGE) tagCandidates.push({ f, d, x: p.x, z: p.z });
+    }
+    // Only the nearest few get a tag, and a tag that would land on top of a nearer one is skipped,
+    // so a crowd reads as people, not a pile of labels.
+    tagCandidates.sort((a, b) => a.d - b.d);
+    shownTags.length = 0;
+    const W = innerWidth || 390, H = innerHeight || 800;
+    for (const c of tagCandidates) {
+      if (shownTags.length >= MAX_TAGS) break;
+      tmp.set(c.x, 2.15, c.z).project(camera);
+      if (tmp.z > 1) continue; // behind the camera
+      const sx = (tmp.x * 0.5 + 0.5) * W, sy = (-tmp.y * 0.5 + 0.5) * H;
+      const w = TAG_PX * c.f.tag.userData.aspect;
+      if (shownTags.some((t) => Math.abs(t.x - sx) < (t.w + w) / 2 + 4 && Math.abs(t.y - sy) < TAG_PX + 4)) continue;
+      shownTags.push({ x: sx, y: sy, w });
+      c.f.tag.visible = true;
+      c.f.tag.position.set(c.x, 2.15, c.z);
+      const h = TAG_PX * unitsPerPx;
+      c.f.tag.scale.set(h * c.f.tag.userData.aspect, h, 1);
     }
     for (const id of [...figures.keys()]) if (!live.has(id)) dropFigure(id);
   }

@@ -327,7 +327,31 @@ const save = (key: "auto" | "manual" = "auto") => session.save(living.withCheckp
 let saveDue = false;
 session.onChange(() => { saveDue = true; });
 let saveTimer = 0;
-addEventListener("pagehide", () => save());
+// iPhone Safari can start a reload while the old page still holds its WebGL memory, and the new
+// page's context then fails or is lost under memory pressure, leaving a city you can't walk in.
+// Leaving for good: save, then hand the GPU memory back. Coming back from the back-forward cache
+// with a dead context: reload. A context lost mid-play: save and offer a one-tap reload.
+let leaving = false;
+addEventListener("pagehide", (e) => {
+  save();
+  if (e.persisted) return;
+  leaving = true;
+  renderer.dispose();
+  renderer.forceContextLoss();
+});
+addEventListener("pageshow", (e) => { if (e.persisted && renderer.getContext().isContextLost()) location.reload(); });
+canvas.addEventListener("webglcontextlost", (e) => {
+  e.preventDefault();
+  if (leaving) return;
+  save();
+  const b = document.createElement("button");
+  b.id = "glreset";
+  b.type = "button";
+  b.textContent = "The phone dropped the 3D view. Tap to reload (your game is saved).";
+  b.onclick = () => location.reload();
+  document.body.append(b);
+});
+canvas.addEventListener("webglcontextrestored", () => { if (!leaving) location.reload(); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
 
 // Where the player stands when the city opens: the door of the place the engine has them at.
