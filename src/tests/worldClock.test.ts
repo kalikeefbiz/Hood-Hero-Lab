@@ -279,7 +279,8 @@ describe("authoritative clock", () => {
   });
 
   it("runs deadlines once across natural dawns, including after reload", () => {
-    let s = newGame("Test", "south");
+    // Seed 2 keeps the incident active until its day-7 sale with the canonical roster.
+    let s = newGame("Test", "south", 2);
     const intro = s.encounters.find(
       (e) => e.definitionId === "mega-chains-request",
     )!;
@@ -309,9 +310,9 @@ describe("authoritative clock", () => {
     expect(s.cycleElapsedMs).toBe(32_123);
     expect(deserialize(serialize(s))).toEqual(s);
     const raw = JSON.parse(serialize(s));
-    for (const version of [8, 9, 10, 11, 12]) {
+    for (const version of [8, 9, 10, 11, 12, 13]) {
       raw.version = raw.state.version = version;
-      expect(() => deserialize(JSON.stringify(raw))).toThrow(/version 13/);
+      expect(() => deserialize(JSON.stringify(raw))).toThrow(/version 14/);
     }
   });
 });

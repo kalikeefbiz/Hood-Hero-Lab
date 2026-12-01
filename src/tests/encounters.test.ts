@@ -187,7 +187,8 @@ describe("character-driven Chains playthroughs", () => {
   });
 
   it("evaluates a final-day autonomous settlement before expiring the promise", () => {
-    let s = answer(fresh(5), "promise");
+    // Seed 1 reaches autonomous settlement exactly on day 7 with the canonical roster.
+    let s = answer(fresh(1), "promise");
     while (s.day < 7) s = advanceDay(s);
     expect(s.incidents["the-chains"].resolution).toBe("settlement");
     expect(

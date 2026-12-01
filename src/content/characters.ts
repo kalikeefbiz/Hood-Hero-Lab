@@ -63,7 +63,7 @@ export function canonicalCharacters(): Character[] {
       "Quanny",
       "reservoir",
       "blocks",
-      "18. A certified Blocc Boys hitter from the Reservoir, Westside. His own set, Splash Gang, is all Blocc Boys. Hotheaded, calculating, unforgiving, ambitious and about his money. Knows Cuzzo and Panic (Rick/Ricky) by reputation: cordial, not close, not intimidated. Panic is locked up for murder.",
+      "18. A certified Blocc Boys hitter from the Reservoir, Westside. His twin brother is Ty Ty. His own set, Splash Gang, is all Blocc Boys. Hotheaded, calculating, unforgiving, ambitious and about his money. Knows Cuzzo and Panic (Rick/Ricky) by reputation: cordial, not close, not intimidated. Panic is locked up for murder.",
       {
         traits: { loyalty: 90, ambition: 90, risk: 92, lawful: 8 },
         skills: { social: 65, work: 45, recovery: 92 },
@@ -206,14 +206,14 @@ export function residents(): Character[] {
         traits: { loyalty: 65, ambition: 35, risk: 20, lawful: 80 },
       },
     ),
-    ...(zone === "reservoir" || zone === "nawf" || zone === "rio"
+    ...(zone === "nawf" || zone === "rio"
       ? [
-          (zone === "rio" ? "angels" : zone === "nawf" ? "blips" : "blocks") as FactionId,
+          (zone === "rio" ? "angels" : "blips") as FactionId,
           ...(zone === "nawf" ? ["muds" as FactionId] : []),
         ].map((f) =>
           character(
             `contact-${f}`,
-            `${f === "angels" ? "Angels street" : f === "blocks" ? "Block Boys" : f === "blips" ? "Blips" : "Mudgang"} contact`,
+            `${f === "angels" ? "Angels street" : f === "blips" ? "Blips" : "Mudgang"} contact`,
             zone,
             f,
             "A regular member. Could vouch for you if you want in.",

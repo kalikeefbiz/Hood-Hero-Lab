@@ -82,9 +82,9 @@ async function visitReservoir(page: Page, place = "Lil Jay's Market") {
 }
 function fronted() {
   let s = newGame("Morgan", "south", 9009);
-  connect(s, s.playerId, "contact-blocks");
-  s.characters["contact-blocks"].relationships.player.trust = 45;
-  acquire(s, "contact-blocks", "cash");
+  connect(s, s.playerId, "mega");
+  s.characters["mega"].relationships.player.trust = 45;
+  acquire(s, "mega", "cash");
   s = moveTo(s, "reservoir.lil-jays");
   for (const choice of ["claim:unaffiliated", "terms", "front"])
     s = respondEncounter(s, currentEncounter(s)!.id, choice).state;
@@ -95,9 +95,9 @@ test("intentional board visit introduces Quanny once, fronts physical stock and 
 }) => {
   test.setTimeout(120000);
   let s = newGame("Morgan", "south", 9009);
-  connect(s, s.playerId, "contact-blocks");
-  s.characters["contact-blocks"].relationships.player.trust = 45;
-  acquire(s, "contact-blocks", "cash");
+  connect(s, s.playerId, "mega");
+  s.characters["mega"].relationships.player.trust = 45;
+  acquire(s, "mega", "cash");
   await seed(page, s);
   expect((await snapshot(page)).quanny.met).toBe(false);
   await expect(page.locator(".board-canvas")).toBeVisible({ timeout: 30000 });

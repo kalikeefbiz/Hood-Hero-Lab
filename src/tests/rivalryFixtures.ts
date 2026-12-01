@@ -13,8 +13,8 @@ export function threatenedReservoir() {
   p.wallet.clean = 20000;
   p.legitimacy = 60;
   p.neighborhoodStanding.reservoir = 10;
-  connect(s, p.id, "contact-blocks");
-  s.characters["contact-blocks"].relationships[p.id].trust = 60;
+  connect(s, p.id, "ty-ty");
+  s.characters["ty-ty"].relationships[p.id].trust = 60;
   const t = s.strategic.territories.reservoir;
   t.factions.angels = {
     presence: 88,

@@ -56,11 +56,18 @@ import {
   validateStartStreetSession,
 } from "../systems/StreetSessions";
 import { resolveReservoirLocation } from "./reservoirLocations";
+import { isCurrentPresenceTime, type PresenceTime } from "./Presence";
 import {
-  isCurrentPresenceTime,
   STREET_SOCIAL_ACTIONS,
-  type PresenceTime,
-} from "./StreetInteractions";
+  characterInteractionError,
+  characterSocialActions,
+  characterInteractionView,
+  type CharacterInteractionTag,
+} from "./CharacterInteractions";
+import {
+  CHARACTER_LOCATION_INTERACTIONS,
+  isRetiredCharacter,
+} from "../content/characterInteractions";
 
 export {
   resolveReservoirLocation,
@@ -78,7 +85,7 @@ export interface LocationContext {
   time?: PresenceTime;
 }
 
-const socialActions = [...STREET_SOCIAL_ACTIONS, "affiliate"] as const;
+const socialActions = STREET_SOCIAL_ACTIONS;
 const npcSettlementError = "The daily gameplay resolver settles NPC actions.";
 const deliveryTiming: ActionTiming = { durationMinutes: 60, endsDay: false };
 const businessActions = ["buy", "maintain", "sell", "close"] as const;
@@ -86,6 +93,7 @@ type BusinessAction = (typeof businessActions)[number];
 type LocationActionType =
   | Action["type"]
   | `business:${BusinessAction}`
+  | "greet"
   | "lewisDelivery"
   | "meetQuanny"
   | "pawn"
@@ -116,6 +124,7 @@ export interface LocationAction {
   proceeds?: number;
   detail?: string;
   error: string | null;
+  interaction?: CharacterInteractionTag;
 }
 
 type EngineResult = {
@@ -147,7 +156,8 @@ function inspect(state: GameState, context: LocationContext) {
       ? "Unknown property at this location."
       : !actor
         ? "Unknown actor."
-        : context.time !== undefined && !isCurrentPresenceTime(state, context.time)
+        : context.time !== undefined &&
+            !isCurrentPresenceTime(state, context.time)
           ? "That observation is out of date."
           : peopleHere !== undefined && !Array.isArray(peopleHere)
             ? "That observation has no valid character list."
@@ -176,6 +186,7 @@ function inspect(state: GameState, context: LocationContext) {
       detail?: string;
       timing?: ActionTiming;
       daytimeOnly?: boolean;
+      interaction?: CharacterInteractionTag;
     } = {},
   ) => {
     const { cash, timing = INSTANT_ACTION, daytimeOnly, ...details } = quote;
@@ -184,7 +195,21 @@ function inspect(state: GameState, context: LocationContext) {
       (daytimeOnly && !daytime
         ? "This service is closed after dark."
         : validate());
+    const registration = CHARACTER_LOCATION_INTERACTIONS.find(
+      (entry) =>
+        entry.type === command.type &&
+        entry.locationId === locationId &&
+        entry.characterId === command.targetId,
+    );
     actions.push({
+      ...(registration
+        ? {
+            interaction: {
+              kind: registration.kind,
+              characterIds: [registration.characterId],
+            },
+          }
+        : {}),
       command,
       label,
       cost: { ap, ...(cash === undefined ? {} : { cash }) },
@@ -208,12 +233,20 @@ function inspect(state: GameState, context: LocationContext) {
       { type, targetId },
       ACTIONS[type].label,
       isPlayer ? ACTIONS[type].ap : 0,
-      () => actionExecutionError(state, action),
+      () =>
+        (isPlayer &&
+        targetId &&
+        socialActions.includes(type as (typeof socialActions)[number])
+          ? characterInteractionError(state, actorId, targetId)
+          : null) ?? actionExecutionError(state, action),
       (decision) =>
         performAction(state, action, {
           decision,
           observedSocialContext:
-            location && targetId && isPlayer && context.time &&
+            location &&
+            targetId &&
+            isPlayer &&
+            context.time &&
             (socialActions as readonly string[]).includes(type)
               ? { zone: location.zone, locationId, peopleHere: observedPeople }
               : undefined,
@@ -252,19 +285,43 @@ function inspect(state: GameState, context: LocationContext) {
     for (const target of people) {
       if (
         target === actorId ||
+        isRetiredCharacter(target) ||
         !Object.hasOwn(state.characters, target) ||
         (target === state.playerId && presenceOf(state).location !== locationId)
       )
         continue;
-      for (const type of socialActions) {
-        if (!isPlayer && type === "affiliate") continue;
+      if (isPlayer)
+        add(
+          { type: "greet", targetId: target },
+          "Greet",
+          0,
+          () => characterInteractionError(state, actorId, target),
+          () => fromState(state),
+          { interaction: { kind: "greet", characterIds: [target] } },
+        );
+      const topics = isPlayer
+        ? characterSocialActions(state, actorId, target)
+        : (
+            [
+              "contact",
+              "socialize",
+              "inquire",
+              "introduce",
+              "offer",
+              "transfer",
+            ] as const
+          ).map((type) => ({ type, kind: "contextual" as const }));
+      for (const { type, kind } of topics) {
         engine(
           type,
           target,
           { target },
-          type === "offer" || type === "transfer"
-            ? { cash: ACTIONS[type].amount }
-            : {},
+          {
+            ...(type === "offer" || type === "transfer"
+              ? { cash: ACTIONS[type].amount }
+              : {}),
+            interaction: { kind, characterIds: [target] },
+          },
         );
       }
     }
@@ -340,12 +397,12 @@ function inspect(state: GameState, context: LocationContext) {
                 !!encounter.sourceEventId &&
                 e.eventIds.includes(encounter.sourceEventId),
             )
-          : false;
+          : ["crew-conversation", "crew-offer"].includes(
+              encounter.definitionId,
+            );
     if (
       !here ||
-      !encounter.participants.every(
-        (id) => id === actorId || people.has(id),
-      )
+      !encounter.participants.every((id) => id === actorId || people.has(id))
     )
       continue;
     const definition = encounterDefinition(encounter);
@@ -359,7 +416,13 @@ function inspect(state: GameState, context: LocationContext) {
         0,
         () => (safeStory(state) ? null : "Finish what you’re doing first."),
         () => fromState(openEncounter(state, targetId)),
-        { detail },
+        {
+          detail,
+          interaction: {
+            kind: "encounter",
+            characterIds: encounter.participants,
+          },
+        },
       );
     else
       for (const response of definition.responses(state, encounter)) {
@@ -377,6 +440,10 @@ function inspect(state: GameState, context: LocationContext) {
           {
             detail: response.detail ?? detail,
             timing: { durationMinutes, endsDay },
+            interaction: {
+              kind: "encounter",
+              characterIds: encounter.participants,
+            },
           },
         );
       }
@@ -500,13 +567,26 @@ function inspect(state: GameState, context: LocationContext) {
 
 export function queryLocation(state: GameState, context: LocationContext) {
   const { actions, ...location } = inspect(state, context);
+  const publicActions = actions.map(({ run: _run, ...action }) =>
+    structuredClone(action),
+  );
   const territory = location.location?.links.politics
     ? state.strategic.territories[location.location.zone]
     : undefined;
   const controller = territory?.controller ?? null;
   return {
     ...location,
-    actions: actions.map(({ run: _run, ...action }) => action),
+    actions: publicActions,
+    characters: location.error
+      ? []
+      : [...new Set(context.peopleHere ?? [])]
+          .filter(
+            (id) =>
+              id !== context.actorId &&
+              Object.hasOwn(state.characters, id) &&
+              !isRetiredCharacter(id),
+          )
+          .map((id) => characterInteractionView(state, id, publicActions)),
     politics: territory
       ? {
           territory: structuredClone(territory),
@@ -619,17 +699,26 @@ export function executeNpcLocationIntent(
   presence: NpcPresenceObservation,
 ) {
   const { actorId, day } = intent;
-  const rejected = (error: string) => ({ state, error, eventIds: [] as string[] });
+  const rejected = (error: string) => ({
+    state,
+    error,
+    eventIds: [] as string[],
+  });
   if (!Object.hasOwn(state.characters, actorId) || actorId === state.playerId)
     return rejected("Choose a simulated character.");
   if (day !== state.day || !isCurrentPresenceTime(state, presence.time))
     return rejected("That observation is out of date.");
   const location = resolveReservoirLocation(presence.locationId);
   if (!location) return rejected("Unknown Reservoir location.");
-  if (presence.propertyId !== undefined &&
-      !location.properties.some(({ id }) => id === presence.propertyId)
-  ) return rejected("Unknown property at this location.");
-  if (!Array.isArray(presence.peopleHere) || !presence.peopleHere.includes(actorId))
+  if (
+    presence.propertyId !== undefined &&
+    !location.properties.some(({ id }) => id === presence.propertyId)
+  )
+    return rejected("Unknown property at this location.");
+  if (
+    !Array.isArray(presence.peopleHere) ||
+    !presence.peopleHere.includes(actorId)
+  )
     return rejected("Actor must be at this location.");
   return rejected(npcSettlementError);
 }

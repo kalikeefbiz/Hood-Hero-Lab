@@ -541,7 +541,7 @@ export const LOCATIONS: LocationDef[] = [
     name: "The lot court",
     kind: "hangout",
     archetype: "court",
-    description: "A hoop on a vacant lot. Block Boys' roots run through here.",
+    description: "A hoop on a vacant lot. Blocc Boys' roots run through here.",
     at: [0.63, 0.37],
     palette: ["#4d6b5a", "#3678c6", "#f0e6d8", "#2a2a2a"],
     faction: "blocks",
@@ -556,7 +556,7 @@ export const LOCATIONS: LocationDef[] = [
     kind: "street",
     archetype: "house",
     description:
-      "Plywood windows, a working back door. Block Boys hustle runs quietly.",
+      "Plywood windows, a working back door. Blocc Boys hustle runs quietly.",
     at: [0.88, 0.63],
     palette: ["#7f8b84", "#3678c6", "#f0e6d8", "#2a2a2a"],
     faction: "blocks",

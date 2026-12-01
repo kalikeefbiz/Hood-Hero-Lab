@@ -57,9 +57,9 @@ function choices(s: GameState) {
 }
 function stocked(seed = 2026, arrangement: "cash" | "consignment" = "cash") {
   const s = newGame("Morgan", "south", seed);
-  connect(s, s.playerId, "contact-blocks");
-  s.characters["contact-blocks"].relationships.player.trust = 45;
-  acquire(s, "contact-blocks", arrangement);
+  connect(s, s.playerId, "mega");
+  s.characters["mega"].relationships.player.trust = 45;
+  acquire(s, "mega", arrangement);
   return s;
 }
 function agreement(notoriety = 0) {
@@ -325,10 +325,10 @@ describe("Quanny first intentional contact", () => {
     advanceQuanny(s);
     expect(s.quanny.deception).toBe("unknown");
     const e = record(s, "social", "A genuine sponsor confirms membership", [
-      "contact-blocks",
+      "ty-ty",
     ]);
     s.danger.recognition.push({
-      observer: "contact-blocks",
+      observer: "ty-ty",
       subject: s.playerId,
       affiliation: "blocks",
       source: "sponsorship",
