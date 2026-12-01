@@ -28,6 +28,8 @@ export interface CityAnchor {
   radius: number;
   /** Direction the doorway or person faces (radians about +Y, 0 = +Z). */
   facing: number;
+  /** Hangout spots: how many people fit (GATHERING_SPOTS capacity). */
+  capacity?: number;
 }
 
 const householdOf = new Map(HOUSEHOLDS.map((h) => [h.propertyId, h]));
@@ -47,8 +49,8 @@ export const CITY_ANCHORS: readonly CityAnchor[] = Object.freeze([
     x: s.x, z: s.z, radius: s.radius, facing: s.facing,
   })),
   ...GATHERING_SPOTS.map((g): CityAnchor => ({
-    id: g.id, kind: "gathering", label: g.label, locationId: g.locationId,
-    x: g.x, z: g.z, radius: g.radius, facing: 0,
+    id: g.id, kind: "gathering", label: g.label, locationId: g.locationId, propertyId: g.propertyId,
+    street: g.street, capacity: g.capacity, x: g.x, z: g.z, radius: g.radius, facing: 0,
   })),
   ...NPC_SPOTS.map((n): CityAnchor => ({
     id: `npc:${n.characterId}`, kind: "npc", label: n.characterId, locationId: n.locationId,
@@ -64,7 +66,7 @@ function householdLabel(h: Household) {
 
 export const anchorById = (id: string) => CITY_ANCHORS.find((a) => a.id === id);
 
-/** Anchors whose radius contains (x, z), nearest first. Cheap enough to call every frame (~35 anchors). */
+/** Anchors whose radius contains (x, z), nearest first. Cheap enough to call every frame (~50 anchors). */
 export function anchorsAt(x: number, z: number, kinds?: readonly AnchorKind[]): CityAnchor[] {
   const hits: { a: CityAnchor; d: number }[] = [];
   for (const a of CITY_ANCHORS) {

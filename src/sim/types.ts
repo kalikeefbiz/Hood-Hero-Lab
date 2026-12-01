@@ -30,6 +30,8 @@ export interface NavNode {
   facing?: number;
   /** Interaction / arrival radius in metres. */
   radius?: number;
+  /** Hangout spots: how many people fit before it reads as a crowd (src/strip/cityMap.ts GATHERING_SPOTS). */
+  capacity?: number;
 }
 
 export type NavEdgeKind = "sidewalk" | "crosswalk" | "approach" | "portal";

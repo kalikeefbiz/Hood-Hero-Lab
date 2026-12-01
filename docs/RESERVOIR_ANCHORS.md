@@ -11,7 +11,7 @@ Every anchor has `id`, `kind`, `locationId`, a standing point `x, z` (metres, th
 | `place` | the game location id, e.g. `reservoir.lil-jays` | 7 | A business or landmark door with gameplay |
 | `home` | `res-home-01` … `res-home-16` | 16 | A house front door; `locationId` is `reservoir.homes`, `propertyId` is the house id |
 | `storefront` | `res-store-barber`, `res-store-liquor-deli`, `res-store-beauty-supply`, `res-store-auto` | 4 | Scenery storefronts; `locationId` stays `null` until a mechanic is approved (canon F) |
-| `gathering` | `res-court-sideline`, `res-lil-jays-stoop` | 2 | Where people gather at a place, not tied to one person |
+| `gathering` | `res-lil-jays-stoop`, `res-yard-*`, `res-corner-*`, `res-court-*`, `res-porch-*`, … | 16 | Hangout spots: where people gather at a place, not tied to one person. Each has a `capacity` |
 | `npc` | `npc:<characterId>` | 2 | A character's usual standing spot at a place (`NPC_SPOTS`) |
 
 `anchorsAt(x, z, kinds?)` returns the anchors whose radius contains a point, nearest first. The player controller and the NPC simulation should both use it, so "arrived" means the same thing for everyone.
@@ -39,8 +39,29 @@ Codex: these ids are proposals for household records. If the engine stores house
 
 - `quanny` at `reservoir.lil-jays` (existing), outside the market.
 - `mr-lewis` at `reservoir.lil-jays`, by his door (Codex map request 3).
-- `res-court-sideline` inside the Lot Court gate (Codex map request 3).
-- `res-lil-jays-stoop`, where the Blocc Boys link up outside the market without involving Mr. Lewis.
+
+Hangout spots (`GATHERING_SPOTS`, 2026-12-01). Each has a real `locationId`, a `capacity` (how many stand there before it's a crowd; the simulation should send the rest elsewhere), a `street`, and `propertyId` when it is part of a house's lot. On the nav map they are `spot:<id>` nodes carrying `capacity`, `locationId` and `homeId`.
+
+| Id | Street | Location | Capacity | Notes |
+| --- | --- | --- | --- | --- |
+| `res-lil-jays-stoop` | Lil Bit Lane | `reservoir.lil-jays` | 5 | Blocc Boys link up outside the market without involving Mr. Lewis |
+| `res-yard-splash-bando` | Lil Bit Lane | `reservoir.homes` / `res-home-03` | 6 | Side yard west of Splash Gang's bando, reached past its porch |
+| `res-yard-bb-lil-bit` | Lil Bit Lane | `reservoir.homes` / `res-home-05` | 5 | Blocc Boys bando yard |
+| `res-corner-blocc-kirkwood` | Blocc Boy Blvd | `reservoir.pawn` | 5 | Corner by the pawn shop |
+| `res-corner-blocc-kirkwood-sw` | Blocc Boy Blvd | `reservoir.pawn` | 4 | Opposite corner, across Blocc Boy Blvd |
+| `res-corner-blocc-west` | Blocc Boy Blvd | `reservoir.pawn` | 4 | West end, by the barber's lot |
+| `res-court-sideline` | No Refund Road | `reservoir.lot-court` | 8 | Inside the gate |
+| `res-court-east-hoop` | No Refund Road | `reservoir.lot-court` | 6 | Under the east hoop |
+| `res-court-fence` | No Refund Road | `reservoir.lot-court` | 4 | Outside the fence, watching |
+| `res-warehouse-dock` | No Refund Road | `reservoir.warehouse` | 3 | |
+| `res-front-327` | Big Mouth Blvd | `reservoir.boarded-house` | 3 | |
+| `res-porch-big-mouth` | Big Mouth Blvd | `reservoir.homes` / `res-home-09` | 3 | |
+| `res-yard-bb-dirty-money` | Dirty Money Dr | `reservoir.homes` / `res-home-15` | 6 | Blocc Boys bando yard |
+| `res-stoop-duplex` | Dirty Money Dr | `reservoir.homes` / `res-home-13` | 3 | Shared stoop of 721-723 |
+| `res-porch-miss-pat` | Dirty Money Dr | `reservoir.homes` / `res-home-16` | 2 | |
+| `res-laundry-bench` | Dirty Money Dr | `reservoir.laundry` | 3 | |
+
+Blocc Boy Blvd's corners use `reservoir.pawn` because the frozen board has no other place on that block; a storefront that becomes a place can take its corner over.
 
 ## Presence seam
 

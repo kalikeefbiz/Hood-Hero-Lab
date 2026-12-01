@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LivingBlockSim, createReservoirNpcProfiles } from "../sim";
 import { RESERVOIR_NAV_MAP, edgeBlocked } from "../strip/navMap";
-import { WALLS, DOORS, HOUSES, NPC_SPOTS, HOUSEHOLDS } from "../strip/cityMap";
+import { WALLS, DOORS, HOUSES, NPC_SPOTS, HOUSEHOLDS, GATHERING_SPOTS } from "../strip/cityMap";
 import { newGame } from "../core/Simulation";
 
 const nav = RESERVOIR_NAV_MAP;
@@ -38,6 +38,17 @@ describe("authored nav map (src/strip/navMap.ts)", () => {
     for (const d of DOORS) expect(ids.has(`door:${d.locationId}`)).toBe(true);
     for (const h of HOUSES) expect(ids.has(`home:${h.id}`)).toBe(true);
     for (const s of NPC_SPOTS) expect(ids.has(`spot:${s.characterId}`)).toBe(true);
+  });
+
+  it("puts every hangout spot on the graph with its capacity, place and property", () => {
+    for (const g of GATHERING_SPOTS) {
+      const n = nav.nodes.find((q) => q.id === `spot:${g.id}`);
+      expect(n, g.id).toBeDefined();
+      expect(n!.capacity).toBe(g.capacity);
+      expect(n!.locationId).toBe(g.locationId);
+      expect(n!.homeId ?? null).toBe(g.propertyId ?? null);
+      expect(nav.edges.some((e) => e.from === n!.id || e.to === n!.id), g.id).toBe(true);
+    }
   });
 
   it("reaches all five streets", () => {
