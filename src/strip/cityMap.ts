@@ -135,15 +135,57 @@ export const NPC_SPOTS: NpcSpot[] = [
 ];
 
 /**
- * Places where people gather that aren't a single character's spot. NPC simulation can send
- * anyone here; the location's social actions use whoever is verified present.
+ * Hangout anchors: places where people gather that aren't a single character's spot. The NPC
+ * simulation (Gemini) decides who goes where and when; these say only where the spot is, which
+ * game location it belongs to, and how many people fit before it reads as a crowd.
+ *
+ * `locationId` is always a real Reservoir location (src/board/locations.ts via the location API),
+ * so co-presence works: someone at the Blocc Boy Blvd corner is at Reservoir Pawn & Resale, the
+ * only real place on that block; someone in a bando's yard is at that house (`propertyId`).
+ * `via` names the nav node a spot is reached from when it isn't on a sidewalk (inside the court
+ * fence, a side yard behind a porch). Spot ids are stable: never reuse one.
  */
-export interface GatheringSpot { id: string; locationId: string; label: string; x: number; z: number; radius: number }
+export interface GatheringSpot {
+  id: string;
+  locationId: string;
+  label: string;
+  street: string;
+  x: number; z: number;
+  radius: number;
+  /** How many people stand here comfortably. The simulation should send others elsewhere. */
+  capacity: number;
+  /** HOUSES id when the spot is part of a house's lot (porch, yard). */
+  propertyId?: string;
+  /** Nav node this spot is reached from, when it isn't reached from the nearest sidewalk. */
+  via?: string;
+}
 export const GATHERING_SPOTS: GatheringSpot[] = [
-  // Inside the Lot Court gate, on the sideline (the fence gate is at x -18.8..-15.1, z 88.7).
-  { id: "res-court-sideline", locationId: "reservoir.lot-court", label: "Lot Court sideline", x: -16.98, z: 86.4, radius: 3.0 },
+  // ---- Lil Bit Lane
   // The stoop outside Lil Jay's, where the Blocc Boys link up without making Mr. Lewis part of it.
-  { id: "res-lil-jays-stoop", locationId: "reservoir.lil-jays", label: "Outside Lil Jay's", x: 3.6, z: 2.6, radius: 2.4 },
+  { id: "res-lil-jays-stoop", locationId: "reservoir.lil-jays", label: "Outside Lil Jay's", street: "Lil Bit Lane", x: 3.6, z: 2.6, radius: 2.4, capacity: 5 },
+  // Splash Gang's bando: the open side yard west of the house, reached past its porch.
+  { id: "res-yard-splash-bando", locationId: "reservoir.homes", propertyId: "res-home-03", via: "home:res-home-03", label: "Splash Gang's bando yard", street: "Lil Bit Lane", x: -34.6, z: -0.8, radius: 2.2, capacity: 6 },
+  // Second Blocc Boys bando: the lawn between it and the dark house, in front of the side yard.
+  { id: "res-yard-bb-lil-bit", locationId: "reservoir.homes", propertyId: "res-home-05", label: "Blocc Boys bando yard (Lil Bit Lane)", street: "Lil Bit Lane", x: -19.6, z: 17.0, radius: 1.8, capacity: 5 },
+  // ---- Blocc Boy Blvd (Reservoir Pawn & Resale is the block's only real place)
+  { id: "res-corner-blocc-kirkwood", locationId: "reservoir.pawn", label: "Blocc Boy Blvd & Kirkwood corner", street: "Blocc Boy Blvd", x: 5.0, z: 45.0, radius: 1.8, capacity: 5 },
+  { id: "res-corner-blocc-kirkwood-sw", locationId: "reservoir.pawn", label: "Blocc Boy Blvd, across from the pawn", street: "Blocc Boy Blvd", x: 4.6, z: 60.0, radius: 1.8, capacity: 4 },
+  { id: "res-corner-blocc-west", locationId: "reservoir.pawn", label: "Blocc Boy Blvd, by the barber lot", street: "Blocc Boy Blvd", x: -27.4, z: 46.6, radius: 1.8, capacity: 4 },
+  // ---- No Refund Road
+  // Inside the Lot Court gate, on the sideline (the fence gate is at x -18.8..-15.1, z 88.7).
+  { id: "res-court-sideline", locationId: "reservoir.lot-court", via: "door:reservoir.lot-court", label: "Lot Court sideline", street: "No Refund Road", x: -16.98, z: 86.4, radius: 3.0, capacity: 8 },
+  { id: "res-court-east-hoop", locationId: "reservoir.lot-court", via: "spot:res-court-sideline", label: "Lot Court, under the east hoop", street: "No Refund Road", x: -10.5, z: 82.2, radius: 2.4, capacity: 6 },
+  { id: "res-court-fence", locationId: "reservoir.lot-court", label: "Outside the Lot Court fence", street: "No Refund Road", x: -23.0, z: 90.4, radius: 1.8, capacity: 4 },
+  { id: "res-warehouse-dock", locationId: "reservoir.warehouse", label: "Westside Warehouse dock", street: "No Refund Road", x: -40.5, z: 91.0, radius: 1.8, capacity: 3 },
+  // ---- Big Mouth Blvd
+  { id: "res-front-327", locationId: "reservoir.boarded-house", label: "Out front of 327", street: "Big Mouth Blvd", x: -55.6, z: -43.9, radius: 1.6, capacity: 3 },
+  { id: "res-porch-big-mouth", locationId: "reservoir.homes", propertyId: "res-home-09", label: "Big Mouth Blvd porch (dark house)", street: "Big Mouth Blvd", x: -27.0, z: -44.6, radius: 1.3, capacity: 3 },
+  // ---- Dirty Money Dr
+  // Blocc Boys bando: the wide lawn west of the house.
+  { id: "res-yard-bb-dirty-money", locationId: "reservoir.homes", propertyId: "res-home-15", label: "Blocc Boys bando yard (Dirty Money Dr)", street: "Dirty Money Dr", x: -33.6, z: -76.2, radius: 2.4, capacity: 6 },
+  { id: "res-stoop-duplex", locationId: "reservoir.homes", propertyId: "res-home-13", label: "Duplex stoop (721-723)", street: "Dirty Money Dr", x: -5.0, z: -79.3, radius: 1.3, capacity: 3 },
+  { id: "res-porch-miss-pat", locationId: "reservoir.homes", propertyId: "res-home-16", label: "Miss Pat's porch", street: "Dirty Money Dr", x: -45.2, z: -78.6, radius: 1.2, capacity: 2 },
+  { id: "res-laundry-bench", locationId: "reservoir.laundry", label: "Bench outside the laundry", street: "Dirty Money Dr", x: 2.8, z: -93.2, radius: 1.4, capacity: 3 },
 ];
 
 /**

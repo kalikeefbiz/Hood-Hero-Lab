@@ -31,8 +31,8 @@ const LINES: Line[] = [
   { id: "lilbit-n", street: "Lil Bit Lane", axis: "x", at: 2.2, from: -28.4, to: KIRKWOOD_X },
   { id: "lilbit-s", street: "Lil Bit Lane", axis: "x", at: 14.6, from: -25.9, to: KIRKWOOD_EAST_X },
   { id: "lilbit-se", street: "Lil Bit Lane", axis: "x", at: 14.6, from: KIRKWOOD_EAST_X, to: 21.6 },
-  { id: "blocc-n", street: "Blocc Boy Blvd", axis: "x", at: 47.1, from: -22.6, to: KIRKWOOD_X },
-  { id: "norefund-n", street: "No Refund Road", axis: "x", at: 91.6, from: -33.85, to: KIRKWOOD_X },
+  { id: "blocc-n", street: "Blocc Boy Blvd", axis: "x", at: 47.1, from: -27.4, to: KIRKWOOD_X },
+  { id: "norefund-n", street: "No Refund Road", axis: "x", at: 91.6, from: -40.5, to: KIRKWOOD_X },
   { id: "bigmouth-n", street: "Big Mouth Blvd", axis: "x", at: -41.8, from: -60.2, to: KIRKWOOD_X },
   { id: "dirty-n", street: "Dirty Money Dr", axis: "x", at: -92.9, from: -41.4, to: KIRKWOOD_X },
   { id: "dirty-s", street: "Dirty Money Dr", axis: "x", at: -81.4, from: -47.1, to: KIRKWOOD_X },
@@ -127,9 +127,9 @@ export function buildReservoirNavMap(): NavMap {
   for (const h of HOUSES) dest({ id: `home:${h.id}`, kind: "porch", x: h.x, z: h.z, street: h.street, locationId: h.locationId, homeId: h.id, facing: h.facing, radius: h.radius });
   for (const s of NPC_SPOTS) dest({ id: `spot:${s.characterId}`, kind: "spot", x: s.x, z: s.z, locationId: s.locationId, facing: s.rotY, radius: 1.5 });
   for (const g of GATHERING_SPOTS) {
-    // The court sideline is inside the fence: reach it from the court gate, not a sidewalk.
-    if (g.id === "res-court-sideline") { add({ id: `spot:${g.id}`, kind: "spot", x: g.x, z: g.z, locationId: g.locationId, radius: g.radius }); continue; }
-    dest({ id: `spot:${g.id}`, kind: "spot", x: g.x, z: g.z, locationId: g.locationId, radius: g.radius });
+    const n: NavNode = { id: `spot:${g.id}`, kind: "spot", x: g.x, z: g.z, street: g.street, locationId: g.locationId, homeId: g.propertyId ?? null, radius: g.radius, capacity: g.capacity };
+    // Spots off the sidewalk (inside the court fence, a side yard) are reached from `via` instead.
+    if (g.via) add(n); else dest(n);
   }
 
   // Sidewalk lines: endpoints + each destination's foot point + crosswalk ends + subdivisions.
@@ -174,9 +174,13 @@ export function buildReservoirNavMap(): NavMap {
     if (foot) link(d.node, foot, "approach", 1.4);
     else missing.push(`No sidewalk node in front of ${d.node.id}`);
   }
-  // Court sideline: through the gate from the court door.
-  const court = byId.get("door:reservoir.lot-court"), side = byId.get("spot:res-court-sideline");
-  if (court && side) link(court, side, "approach", 3.0);
+  // Off-sidewalk spots: from the node they're reached through (court gate, porch).
+  for (const g of GATHERING_SPOTS) {
+    if (!g.via) continue;
+    const from = byId.get(g.via), spot = byId.get(`spot:${g.id}`)!;
+    if (from) link(from, spot, "approach", 2.4);
+    else missing.push(`No node ${g.via} to reach spot:${g.id}`);
+  }
 
   // Crosswalks.
   for (const [id, ax, az, bx, bz] of CROSSWALKS) {

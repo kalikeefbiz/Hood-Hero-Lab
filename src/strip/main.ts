@@ -10,7 +10,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { STREETS, START, STREET_LAMPS, BOUNDS, type Placed } from "./layout";
 import { createSharedTextures } from "./sharedTextures";
-import { WALLS, FENCES, DOORS, STOREFRONTS, HOUSES, PLAYER_START } from "./cityMap";
+import { WALLS, FENCES, DOORS, STOREFRONTS, HOUSES, PLAYER_START, GATHERING_SPOTS } from "./cityMap";
 import { anchorById } from "./anchors";
 import { arrest } from "../systems/Incarceration";
 import { startPreview } from "./preview";
@@ -131,6 +131,7 @@ if (params.has("map")) {
     line(Array.from({ length: 25 }, (_, i) => [x + r * Math.cos((i / 24) * Math.PI * 2), z + r * Math.sin((i / 24) * Math.PI * 2)]), color);
   for (const d of DOORS) ring(d.x, d.z, d.radius, 0x30ff60);
   for (const d of [...STOREFRONTS, ...HOUSES]) ring(d.x, d.z, d.radius, 0x30c0ff);
+  for (const g of GATHERING_SPOTS) ring(g.x, g.z, g.radius, 0xffe040);
   ring(PLAYER_START.x, PLAYER_START.z, 0.5, 0xffffff);
   g.renderOrder = 999;
   scene.add(g);
