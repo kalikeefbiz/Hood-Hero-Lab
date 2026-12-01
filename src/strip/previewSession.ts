@@ -1,15 +1,30 @@
-// Isolated test state for the strip preview. It runs the real engine and Codex's real location
-// API, but on a throwaway campaign that lives only in this tab's memory: nothing here reads or
-// writes localStorage, the save system, or a real player's campaign.
+// The game state behind the walkable city. It runs the real engine and Codex's real location and
+// street-conversation APIs; the city only shows what they return.
+//
+// Two modes:
+// - "campaign" (default on strip.html): the player's Lab campaign. Loads the Lab autosave (or the
+//   manual slot), starts a fresh open-city campaign when there is none, and saves through the
+//   existing SaveSystem keys with the NPC simulation checkpoint attached.
+// - "sandbox" (?sandbox, and the ?select developer selector): a throwaway campaign that lives only
+//   in this tab's memory. Nothing here reads or writes localStorage.
 import { newGame } from "../core/Simulation";
-import { advanceDay } from "../core/TimeSystem";
+import { advanceActiveTime, advanceDay, advanceWorldTime, worldTime } from "../core/TimeSystem";
 import type { GameState } from "../core/GameState";
+import type { DayEndDecision } from "../core/ActionTiming";
 import { moveTo, presenceOf } from "../board/presence";
 import {
   queryLocation,
   executeLocationAction,
   type LocationCommand,
 } from "../city/LocationInteractions";
+import {
+  executeStreetConversationAction,
+  queryStreetConversation,
+  type StreetConversationCommand,
+  type StreetPresenceObservation,
+} from "../city/StreetInteractions";
+import { resolveReservoirLocation } from "../city/reservoirLocations";
+import { AUTO_KEY, SAVE_KEY, loadGame, saveGame } from "../persistence/SaveSystem";
 import type { CityAnchor } from "./anchors";
 import { quannyConversation, quannyLocation } from "../systems/QuannyState";
 import { streetConversation } from "../systems/Danger";
@@ -17,20 +32,91 @@ import { locationById } from "../board/locations";
 
 export type LocationQuery = ReturnType<typeof queryLocation>;
 export type LocationResult = ReturnType<typeof executeLocationAction>;
+export type StreetView = ReturnType<typeof queryStreetConversation>;
+export type StreetResult = ReturnType<typeof executeStreetConversationAction>;
+export type SessionMode = "campaign" | "sandbox";
 
 export interface PresenceSource {
   /** Verified people at a game location (the strip uses Gemini's NPC simulation, living.ts). */
   peopleAt(locationId: string): string[];
 }
 
+/** Where a fresh campaign came from, for the HUD and the test hooks. */
+export type CampaignOrigin = "autosave" | "manual" | "fresh" | "sandbox";
+
 export class PreviewSession {
   state: GameState;
-  constructor(private presence: PresenceSource, seed = 2026) {
-    this.state = newGame("Preview", "reservoir", seed);
+  readonly mode: SessionMode;
+  readonly origin: CampaignOrigin;
+  /** Set when the Lab save could not be loaded (for example an older schema). */
+  readonly loadNote: string | null = null;
+  /** Bumps on every committed gameplay change, so the simulation knows to resync. */
+  revision = 0;
+  private listeners = new Set<(reason: string) => void>();
+
+  constructor(private presence: PresenceSource, opts: { mode?: SessionMode; seed?: number } = {}) {
+    this.mode = opts.mode ?? "sandbox";
+    if (this.mode === "sandbox") {
+      this.state = newGame("Preview", "reservoir", opts.seed ?? 2026);
+      this.origin = "sandbox";
+      return;
+    }
+    let loaded: GameState | null = null;
+    let origin: CampaignOrigin = "fresh";
+    try {
+      loaded = loadGame(localStorage, AUTO_KEY);
+      if (loaded) origin = "autosave";
+      else {
+        loaded = loadGame(localStorage, SAVE_KEY);
+        if (loaded) origin = "manual";
+      }
+    } catch (e) {
+      // An older Lab schema is rejected by the save system (Lab saves are disposable, AGENTS 00B).
+      this.loadNote = e instanceof Error ? e.message : "The Lab save could not be loaded.";
+      loaded = null;
+    }
+    // A fresh campaign starts in the open city, past The Chains (AGENTS 00B). The board's
+    // enterGameplay() is not called: there Quanny walks up to you wherever you stand, but in the
+    // walkable city he is physically outside Lil Jay's, and the engine's arrival hook opens his
+    // first contact when you first arrive at a Reservoir place.
+    this.state = loaded ?? newGame("", "reservoir", opts.seed, { openCity: true });
+    this.origin = loaded ? origin : "fresh";
   }
 
   get player() { return this.state.characters[this.state.playerId]; }
   get placeId() { return presenceOf(this.state).location; }
+  get time() { return worldTime(this.state); }
+
+  /** Listen for committed changes ("action", "dawn", "time"). */
+  onChange(fn: (reason: string) => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  private commit(next: GameState, reason: string) {
+    const dawn = next.day !== this.state.day;
+    this.state = next;
+    this.revision++;
+    for (const fn of this.listeners) fn(dawn ? "dawn" : reason);
+  }
+
+  /** Foreground wall-clock time passing in the city (World Clock V3). */
+  advance(elapsedMs: number) {
+    if (elapsedMs <= 0 || this.state.end) return;
+    const day = this.state.day;
+    const next = advanceActiveTime(this.state, elapsedMs);
+    if (next.day !== day) this.commit(next, "dawn");
+    else this.state = next; // a clock tick alone changes nobody's status or relationships
+  }
+
+  /**
+   * Developer lever (?dev only, wired in main.ts): run an engine function on a copy of the state
+   * and commit it, e.g. the engine's own arrest() to check that a status change shows physically.
+   */
+  devApply(fn: (s: GameState) => void) {
+    const next = structuredClone(this.state);
+    fn(next);
+    this.commit(next, "dev");
+  }
+
+  /** Developer time skip (?dev): advances the campaign clock by in-world minutes. */
+  skip(minutes: number) { this.commit(advanceWorldTime(this.state, minutes), "time"); }
 
   private context(anchor: CityAnchor) {
     return {
@@ -38,17 +124,18 @@ export class PreviewSession {
       locationId: anchor.locationId!,
       propertyId: anchor.propertyId,
       peopleHere: this.presence.peopleAt(anchor.locationId!),
+      time: this.time,
     };
   }
 
   /**
    * The player has reached an anchor. Uses the engine's normal location transition (arrival
-   * hooks, encounters) on the test state. Returns false if the engine refused the move
-   * (for example, a conversation is still open).
+   * hooks, encounters). Returns false if the engine refused the move (for example, a
+   * conversation is still open).
    */
   arrive(anchor: CityAnchor): boolean {
     if (!anchor.locationId) return false;
-    this.state = moveTo(this.state, anchor.locationId);
+    if (this.placeId !== anchor.locationId) this.commit(moveTo(this.state, anchor.locationId), "move");
     return this.placeId === anchor.locationId;
   }
 
@@ -56,15 +143,58 @@ export class PreviewSession {
     return queryLocation(this.state, this.context(anchor));
   }
 
-  run(anchor: CityAnchor, command: LocationCommand): LocationResult {
-    const result = executeLocationAction(this.state, this.context(anchor), command);
-    if (!result.error) this.state = result.state;
+  run(anchor: CityAnchor, command: LocationCommand, decision?: DayEndDecision): LocationResult {
+    const result = executeLocationAction(this.state, this.context(anchor), command, decision);
+    if (!result.error && result.state !== this.state) this.commit(result.state, "action");
     return result;
   }
 
+  // ------------------------------------------------------------ street conversations
+  /**
+   * A fresh observation for a person the host has verified is physically next to the player.
+   * `locationId` is only given when both stand at a mapped Reservoir place and the engine has the
+   * player there, so place-bound services and scenes come back too.
+   */
+  observe(nearbyCharacterIds: readonly string[], locationId?: string | null, targetId?: string): StreetPresenceObservation {
+    // A scene the engine is holding with this person, where the engine has the player, counts as
+    // the place (the person is verified next to the player).
+    const scene = this.blocker();
+    const where = targetId && scene?.id === targetId && scene.locationId === this.placeId ? scene.locationId : locationId;
+    const mapped = where && resolveReservoirLocation(where) && this.placeId === where ? where : undefined;
+    return {
+      time: this.time,
+      zone: "reservoir",
+      ...(mapped ? { locationId: mapped } : {}),
+      playerPresent: true,
+      nearbyCharacterIds,
+    };
+  }
+
+  talk(observation: StreetPresenceObservation, targetId: string): StreetView {
+    return queryStreetConversation(this.state, observation, targetId);
+  }
+
+  say(observation: StreetPresenceObservation, command: StreetConversationCommand, decision?: DayEndDecision): StreetResult {
+    const result = executeStreetConversationAction(this.state, observation, command, decision);
+    if (!result.error && result.state !== this.state) this.commit(result.state, "action");
+    return result;
+  }
+
+  // ------------------------------------------------------------ saving
+  /** Campaign only. `withSim` attaches the simulation checkpoint (sim captured at the same minute). */
+  save(withSim: (s: GameState) => GameState, key: "auto" | "manual" = "auto"): string | null {
+    if (this.mode !== "campaign") return null;
+    try {
+      saveGame(localStorage, withSim(this.state), key === "auto" ? AUTO_KEY : SAVE_KEY);
+      return null;
+    } catch (e) {
+      return e instanceof Error ? e.message : "Could not save.";
+    }
+  }
+
   /** Text of the engine events a result created, newest last. */
-  eventsOf(result: LocationResult) {
-    const ids = new Set(result.changes.eventIds);
+  eventsOf(result: { changes?: { eventIds: string[] }; eventIds?: string[]; state: GameState }) {
+    const ids = new Set(result.changes?.eventIds ?? result.eventIds ?? []);
     return result.state.events.filter((e) => ids.has(e.id));
   }
 
@@ -72,7 +202,7 @@ export class PreviewSession {
    * A conversation the engine won't let you walk out of (the same ones that hold you in place in
    * the main game): who, and the place it's happening.
    */
-  blocker(): { name: string; locationId: string; place: string } | null {
+  blocker(): { id: string; name: string; locationId: string; place: string } | null {
     const st = this.state;
     const scene = streetConversation(st);
     const q = quannyConversation(st);
@@ -80,11 +210,13 @@ export class PreviewSession {
     if (!who) return null;
     const locationId = scene?.location ?? quannyLocation(st);
     return {
+      id: who,
       name: st.characters[who]?.name ?? who,
       locationId,
       place: locationById(locationId)?.name ?? locationId,
     };
   }
 
-  nextDay() { this.state = advanceDay(this.state); }
+  /** Sandbox lever on the developer card. The campaign moves through days by living them. */
+  nextDay() { if (this.mode === "sandbox") this.commit(advanceDay(this.state), "dawn"); }
 }

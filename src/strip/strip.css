@@ -110,3 +110,11 @@ body[data-view] .devfb-fab { left: auto; right: 12px; bottom: auto; top: calc(64
   font: 600 13px/1.3 system-ui; z-index: 3; }
 #waiting[hidden] { display: none; }
 body.place-open #waiting { display: none; }
+
+/* Street conversations (personPanel.ts): one group per gameplay prompt, the preferred one first. */
+.place.person .prompt { margin: 12px 0 4px; }
+.place.person .prompt .actions { margin-top: 6px; }
+.place.person .prompt.preferred > .lbl { color: #f0c24b; }
+.place .confirm { margin: 10px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid #f0c24b66; background: #f0c24b14; }
+.place .confirm .actions { grid-template-columns: 1fr; }
+.place .act.ghost { background: transparent; }

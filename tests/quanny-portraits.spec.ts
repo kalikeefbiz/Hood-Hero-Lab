@@ -59,9 +59,9 @@ test("all five Quanny portraits display and follow real iPhone encounter states 
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const s = newGame("Morgan", "south", 9009);
-  connect(s, s.playerId, "contact-blocks");
-  s.characters["contact-blocks"].relationships.player.trust = 45;
-  acquire(s, "contact-blocks", "cash");
+  connect(s, s.playerId, "mega");
+  s.characters["mega"].relationships.player.trust = 45;
+  acquire(s, "mega", "cash");
   const intro = moveTo(s, "reservoir.lil-jays");
   intro.acknowledgedEvents = intro.events.map((e) => e.id);
   for (const e of intro.encounters)

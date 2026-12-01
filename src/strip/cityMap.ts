@@ -172,27 +172,32 @@ export const HOUSEHOLDS: Household[] = [
   },
   {
     id: "household.splash-gang", propertyId: "res-home-03", kind: "bando",
-    residents: ["quanny"], canonResidents: ["baby-reek", "tay-savage", "lil-deuce", "k3"],
+    residents: ["quanny", "baby-reek", "tay-savage", "lil-deuce", "k3"], canonResidents: [],
     note: "Splash Gang's shared bando: the abandoned house at the west end of Lil Bit Lane, the Blocc Boys' link-up street. Separate from the 327 boarded house (reservoir.boarded-house), which stays street work.",
   },
   {
     id: "household.bb-dirty-money", propertyId: "res-home-15", kind: "bando",
-    residents: [], canonResidents: [],
-    note: "Shared bando for other Blocc Boys. Occupants unassigned until their engine records exist.",
+    residents: ["ty-ty", "mookie", "big-riq", "dooda", "j-money"], canonResidents: [],
+    note: "Shared bando for other Blocc Boys (canon: other BB share bandos or live with relatives).",
+  },
+  {
+    id: "household.bb-lil-bit-south", propertyId: "res-home-05", kind: "bando",
+    residents: ["bam", "trell", "boogie", "nook"], canonResidents: [],
+    note: "Second Blocc Boys bando: the abandoned house on the south side of Lil Bit Lane, the link-up street.",
   },
   {
     id: "household.duplex-721", propertyId: "res-home-13", kind: "family",
-    residents: [], canonResidents: ["shay-reservoir"],
+    residents: ["shay-reservoir"], canonResidents: [],
     note: "Shay and the relatives she raises her child with.",
   },
   {
     id: "household.duplex-723", propertyId: "res-home-14", kind: "family",
-    residents: [], canonResidents: ["keisha-reservoir"],
+    residents: ["keisha-reservoir"], canonResidents: [],
     note: "Keisha's family. Works an ordinary job; stays out of gang business.",
   },
   {
     id: "household.pat", propertyId: "res-home-16", kind: "owner-occupied",
-    residents: [], canonResidents: ["miss-pat"],
+    residents: ["miss-pat"], canonResidents: [],
     note: "Miss Pat's house; she has been on Dirty Money Drive since its better years.",
   },
 ];

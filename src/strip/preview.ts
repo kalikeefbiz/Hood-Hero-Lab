@@ -1,5 +1,6 @@
 // Reservoir integration preview: the real location API on the five streets, reached through
-// the physical anchors. Developer preview only (strip.html). Runs on isolated test state.
+// the physical anchors. In walk mode it runs on the Lab campaign; the ?select developer
+// selector runs on an isolated sandbox campaign.
 import * as THREE from "three";
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CITY_ANCHORS, anchorById, isInteractive, type CityAnchor } from "./anchors";
@@ -42,6 +43,8 @@ export function startPreview(host: PreviewHost) {
     peopleAt: (id) => presence.peopleAt(id),
     onClose: () => pins.select(null),
   });
+  const openListeners = new Set<() => void>();
+  const showPanel = (a: CityAnchor, note?: string) => { for (const fn of openListeners) fn(); panel.show(a, note); };
 
   // ------------------------------------------------------------ camera flights
   let flight: { start: number; t: number; fromT: THREE.Vector3; toT: THREE.Vector3; fromE: THREE.Vector3; toE: THREE.Vector3 } | null = null;
@@ -81,14 +84,14 @@ export function startPreview(host: PreviewHost) {
         pins.select(home.id);
         if (mode === "select") {
           flyTo(home);
-          panel.show(home, `${b.name} is still talking to you. Answer before you go anywhere else.`);
+          showPanel(home, `${b.name} is still talking to you. Answer before you go anywhere else.`);
         } else {
           toast(`${b.name} is still talking to you at ${b.place}. Go back and answer first.`);
         }
         return;
       }
     }
-    panel.show(target);
+    showPanel(target);
   }
 
   function select(a: CityAnchor) {
@@ -216,7 +219,7 @@ export function startPreview(host: PreviewHost) {
     const home = b && anchorById(b.locationId);
     if (!b || !home) return;
     pins.select(home.id);
-    if (mode === "select") { flyTo(home); panel.show(home); }
+    if (mode === "select") { flyTo(home); showPanel(home); }
     else toast(`Walk back to ${b.place} to answer ${b.name}.`);
   };
   let waitCheck = 0;
@@ -236,6 +239,8 @@ export function startPreview(host: PreviewHost) {
 
   const api = {
     mode, session, pins, panel, use, toast,
+    /** Called just before a place card opens (walk mode closes a conversation card). */
+    onPanelOpen: (fn: () => void) => { openListeners.add(fn); },
     /** Where pins measure "near" from (the player in walk mode, the orbit target otherwise). */
     setFocus: (fn: () => THREE.Vector3) => { focusFn = fn; },
     select: (id: string) => { const a = anchorById(id); if (a) select(a); },

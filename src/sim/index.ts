@@ -4,5 +4,7 @@ export * from "./derivedNavMap";
 export * from "./pathfinding";
 export * from "./relationships";
 export * from "./schedules";
+export * from "./population";
+export * from "./worldEvents";
 export * from "./engine";
 export * from "./persistence";

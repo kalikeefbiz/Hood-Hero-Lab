@@ -1,11 +1,16 @@
+import type { GameState } from "../core/GameState";
+import { campaignSimulationSnapshot } from "../persistence/SimulationSnapshot";
+import { RESERVOIR_NAV_MAP } from "../strip/navMap";
+import { queryGangWorld } from "../systems/gang";
 import { LivingBlockSim, type LivingBlockSimOptions } from "./engine";
-import { SIM_SNAPSHOT_VERSION, type SimSnapshotV1 } from "./types";
+import { SIM_SNAPSHOT_VERSION, type NavMap, type SimSnapshotV1 } from "./types";
 
 /**
- * Persistence contract for Codex's `SaveSystem.ts` integration.
+ * Persistence contract for Codex's `SaveSystem.ts` and `SimulationSnapshot.ts` integration.
  * The sim does NOT create a separate authoritative save file or rename the save slot.
  * Codex attaches `sim?: SimSnapshotV1` to the existing GameState / save envelope and calls
- * `extractSimSnapshot` / `restoreSimFromSave`.
+ * `withSimulationSnapshot(state, extractSimSnapshot(sim))` on save and
+ * `reconcileSimFromCampaign(state)` on load.
  */
 export interface SaveEnvelopeWithOptionalSim {
   day?: number;
@@ -28,14 +33,15 @@ export function isValidSimSnapshotV1(value: unknown): value is SimSnapshotV1 {
 }
 
 /**
- * Extracts a versioned snapshot suitable for storing inside the existing Lab save slot.
+ * Extracts a versioned snapshot suitable for storing inside the existing Lab save slot
+ * via `withSimulationSnapshot(state, extractSimSnapshot(sim))`.
  */
 export function extractSimSnapshot(sim: LivingBlockSim): SimSnapshotV1 {
   return sim.serialize();
 }
 
 /**
- * Restores a `LivingBlockSim` from an existing save object.
+ * Restores a `LivingBlockSim` from an existing save object (standalone / legacy compatibility).
  * - Backward compatible: legacy saves without `save.sim` (or with malformed/old sim data)
  *   cleanly boot a fresh deterministic simulation synced to `save.day`.
  */
@@ -53,5 +59,97 @@ export function restoreSimFromSave(
   return {
     sim: new LivingBlockSim({ ...options, engineDay }),
     restoredFromSnapshot: false,
+  };
+}
+
+export interface CampaignRestoreOptions {
+  navMap?: NavMap;
+  seed?: number;
+  cameraInArea?: boolean;
+}
+
+export interface CampaignRestoreResult {
+  sim: LivingBlockSim;
+  restoredFromSnapshot: boolean;
+  reconciled: boolean;
+  droppedReason?: string;
+}
+
+function isNavCompatible(snapshot: SimSnapshotV1, navMap: NavMap): boolean {
+  if (snapshot.hood !== navMap.hood) return false;
+  const nodeIds = new Set(navMap.nodes.map((n) => n.id));
+  for (const npc of snapshot.npcs) {
+    if (!nodeIds.has(npc.currentNodeId)) return false;
+    if (!nodeIds.has(npc.goal.targetNodeId)) return false;
+    if (!nodeIds.has(npc.homeNodeId)) return false;
+  }
+  return true;
+}
+
+/**
+ * Campaign-authoritative restoration and reconciliation (PR #87 contract).
+ * - Validates `state.sim` via Codex's `campaignSimulationSnapshot(state)` and verifies map compatibility.
+ * - Reconciles restored NPCs against live `queryGangWorld(state)` (adding missing canonical NPCs from
+ *   older subset snapshots, suspending any newly unavailable NPCs, and preserving exact identities).
+ * - Deterministically rebuilds from `queryGangWorld(state)` when the snapshot is missing or incompatible.
+ * - Never mutates `GameState` or overwrites canonical gameplay outcomes.
+ */
+export function reconcileSimFromCampaign(
+  state: GameState,
+  options: CampaignRestoreOptions = {},
+): CampaignRestoreResult {
+  const navMap = options.navMap ?? RESERVOIR_NAV_MAP;
+  const world = queryGangWorld(state);
+  const setMemberIds = state.crew.members;
+  const seed = options.seed ?? 20261122;
+
+  const validated = campaignSimulationSnapshot(state);
+  if (!validated) {
+    const sim = new LivingBlockSim({
+      clockMode: "campaign",
+      navMap,
+      seed,
+      gangWorld: world,
+      setMemberIds,
+      cameraInArea: options.cameraInArea,
+    });
+    return {
+      sim,
+      restoredFromSnapshot: false,
+      reconciled: true,
+      droppedReason: state.sim === undefined ? "missing_snapshot" : "rejected_by_campaign_guard",
+    };
+  }
+
+  if (!isNavCompatible(validated, navMap)) {
+    const sim = new LivingBlockSim({
+      clockMode: "campaign",
+      navMap,
+      seed: validated.seed,
+      gangWorld: world,
+      setMemberIds,
+      cameraInArea: options.cameraInArea,
+    });
+    return {
+      sim,
+      restoredFromSnapshot: false,
+      reconciled: true,
+      droppedReason: "incompatible_nav_map",
+    };
+  }
+
+  const sim = LivingBlockSim.fromSnapshot(validated, {
+    clockMode: "campaign",
+    navMap,
+    gangWorld: world,
+    setMemberIds,
+    cameraInArea: options.cameraInArea,
+  });
+  sim.syncCampaignState(world, { setMemberIds });
+
+  return {
+    sim,
+    restoredFromSnapshot: true,
+    reconciled: true,
   };
 }

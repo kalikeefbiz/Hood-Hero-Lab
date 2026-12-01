@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 // The Reservoir integration preview (strip.html?select, developer location selector): physical anchors open Codex's location API on an
-// isolated test campaign. Tapping uses the real on-screen pin position.
+// isolated test campaign (never saved). Tapping uses the real on-screen pin position.
 
 async function ready(page: Page) {
   await page.goto("strip.html?select");
@@ -25,7 +25,7 @@ test("tap Lil Jay's: people come from the NPC simulation, answers and purchases 
   await tapPin(page, "reservoir.lil-jays");
   const card = page.locator(".place");
   await expect(card.locator("h2")).toHaveText("Lil Jay's Market");
-  // 08:05: the simulation has Quanny posted up outside.
+  // Dawn on day 1: the simulation has Quanny posted up outside.
   await expect(card.locator(".people .chip")).toContainText(["Quanny"]);
 
   // Arrival opened the engine's Quanny introduction: his line shows above your answers.
@@ -67,10 +67,12 @@ test("presence follows the simulation: Quanny walks off and his actions go; Mr. 
     if (!(await r.count())) break;
     await r.first().click();
   }
-  await expect(card.locator(".act[data-command=socialize][data-target=quanny]")).toHaveCount(1);
+  // Presence exposes the contextual trust-building action, never a blanket Hero dialogue verb.
+  await expect(card.locator(".act[data-command=contact][data-target=quanny]")).toHaveCount(1);
+  await expect(card.locator(".act[data-command=socialize][data-target=quanny]")).toHaveCount(0);
 
   // Speed the neighborhood clock up. Quanny leaves for Blocc Boy Blvd at 09:30.
-  await page.evaluate(() => (window as any).__strip.sim.setSpeedMultiplier(10));
+  await page.evaluate(() => (window as any).__strip.setSpeed(10));
   await page.waitForFunction(
     () => !(window as any).__strip.sim.peopleHere("reservoir.lil-jays").some((p: any) => p.characterId === "quanny"),
     null, { timeout: 120_000 },
@@ -84,7 +86,7 @@ test("presence follows the simulation: Quanny walks off and his actions go; Mr. 
     () => (window as any).__strip.sim.peopleHere("reservoir.lil-jays").some((p: any) => p.characterId === "mr-lewis"),
     null, { timeout: 420_000 },
   );
-  await page.evaluate(() => (window as any).__strip.sim.setSpeedMultiplier(1));
+  await page.evaluate(() => (window as any).__strip.setSpeed(1));
   await expect(card.locator(".people .chip")).toContainText(["Mr. Lewis"], { timeout: 5_000 });
   await card.locator(".act[data-command=lewisDelivery]:not([disabled])").click();
   await expect(card.locator(".result")).toContainText("Mr. Lewis");

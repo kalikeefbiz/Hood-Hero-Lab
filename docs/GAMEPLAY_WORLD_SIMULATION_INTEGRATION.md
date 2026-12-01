@@ -4,7 +4,7 @@ This foundation extends World Clock V3 (#68) and the Gang System Foundation (#86
 
 ## 1. Canonical Reservoir population
 
-`src/content/reservoirResidents.ts` registers all 22 additional IDs from [Reservoir canon §D](RESERVOIR_CANON.md). `registerReservoirResidents` adds missing identities at campaign creation and after schema-13 load. It preserves existing characters and seeds directed ties for the additions without resetting established relationships. Numeric traits, skills, wallets and other new-character gameplay defaults are provisional. Canon names, affiliations, stated dispositions and occupations are content.
+`src/content/reservoirResidents.ts` registers all 22 additional IDs from [Reservoir canon §D](RESERVOIR_CANON.md). `registerReservoirResidents` adds missing identities at campaign creation and after supported schema-14 load. It preserves existing characters and seeds directed ties for the additions without resetting established relationships. Numeric traits, skills, wallets and other new-character gameplay defaults are provisional. Canon names, affiliations, stated dispositions and occupations are content.
 
 | Affiliation and group | Registered identities |
 | --- | --- |
@@ -12,7 +12,7 @@ This foundation extends World Clock V3 (#68) and the Gang System Foundation (#86
 | Blocc Boys | Ty Ty `ty-ty`, Mookie `mookie`, Big Riq `big-riq`, Dooda `dooda`, J-Money `j-money`, Bam `bam`, Trell `trell`, Boogie `boogie`, Nook `nook` |
 | Unaffiliated | Miss Denise `miss-denise`, Unc Ray `unc-ray`, Ms. Tonya `ms-tonya`, Darnell “Nell” Price `nell-price`, Mr. Harris `mr-harris`, Reggie `reggie-auto`, Keisha `keisha-reservoir`, Miss Pat `miss-pat`, Shay `shay-reservoir` |
 
-Quanny keeps his ID, authored rank and story. His established connection with Baby Reek is seeded in both directions. Existing contacts can introduce the player to the expanded network through ordinary relationship actions. Mr. Lewis and `contact-blocks` keep their current records and responsibilities. Splash Gang is a social group within the five-faction registry and has no Personal Set membership implications. Occupation text provides context for Gemini's schedules. Employment still comes from the campaign's job and shift records. The additional cast has no wholesale supplier roles in this phase.
+Quanny keeps his ID, authored rank and story. His established connection with Baby Reek is seeded in both directions. Existing contacts can introduce the player to the expanded network through ordinary relationship actions. Mr. Lewis keeps his record and responsibilities. The character interaction production approval retires `contact-blocks`; Ty Ty handles introductions, sponsorship and local representation without inheriting history or a supplier role. See [the character interaction contract](CHARACTER_INTERACTION_CONTRACT.md). Splash Gang is a social group within the five-faction registry and has no Personal Set membership implications. Occupation text provides context for Gemini's schedules. Employment still comes from the campaign's job and shift records. The additional cast has no wholesale supplier roles in this phase.
 
 ## 2. Trusted world read contract
 
@@ -22,6 +22,8 @@ Import `queryGangWorld` and `GangWorldView` from `src/systems/gang`. Call `query
 | --- | --- |
 | `time` | World Clock V3 campaign day, civil minute and daylight flag |
 | `characters[]` | Identity, description, player flag, home zone, affiliation, existing rank, internal group, authored occupation, provisional defaults flag, traits, goals, stress, personal police scrutiny and directed relationships |
+| `characters[].classification` | Authoritative `hero` or `ordinary`, derived from content registration; never inferred from rank, occupation, Set membership or assets. Retired `contact-blocks` is excluded from the projection, including focused reads. |
+| `characters[].familyRelations` | Detached canonical family facts, currently the symmetric Quanny–Ty Ty `twin-brother` relation. These are independent of numeric trust, affection, grievance and memories, and cause no autonomous behavior or emotional changes. |
 | `characters[].employment` | Current employment ID, job, employer and zone, workdays, time-off days, today's pending shift ID or attendance, next scheduled day, and today's shift eligibility from campaign state |
 | Availability fields | World status, raw gameplay status, public routine eligibility, general availability day, custody or hospital release day when known, last action/assignment days and daily action eligibility |
 | `factions[]` | Existing faction identities and current `allies` and `rivals` edges |
@@ -36,7 +38,7 @@ Player UI should use `queryGangMenu`, `visibleEvents` and its existing filters f
 
 `src/city/LocationInteractions.ts` uses verified `peopleHere` for ordinary mapped social actions. Quanny and Mr. Lewis can be ordinary targets away from Lil Jay's. The market still gates the mapped Quanny introduction/business and Lewis delivery commands. The gameplay encounter's authored location and participants still gate opening and responding to scenes. The integrated host includes current `time` with mapped observations. Existing untimed callers serve the isolated developer preview and headless fixtures.
 
-`src/city/StreetInteractions.ts` exports `StreetPresenceObservation`, `StreetConversationCommand`, `StreetConversationView`, `StreetConversationResult`, `queryStreetConversation` and `executeStreetConversationAction`. The query can identify a verified target and show why conversation is unavailable. It consumes no AP, money, time or relationship changes. It quotes the existing reach-out, socialize, inquire, introduction, offer and transfer actions, using the engine's relationship, agency, resources and AP checks.
+`src/city/StreetInteractions.ts` exports `StreetPresenceObservation`, `StreetConversationCommand`, `StreetConversationView`, `StreetConversationResult`, `queryStreetConversation` and `executeStreetConversationAction`. The query can identify a verified target and show why conversation is unavailable. It consumes no AP, money, time or relationship changes. It returns the registered and relevant existing actions using the engine's relationship, agency, resources and AP checks. Both this API and `queryLocation().characters` expose character-specific `authoredContent` inventories plus greet/contextual/conversation/business/encounter prompts with preferred prompt, availability, blocking reason and quoted commands. See [the character contract](CHARACTER_INTERACTION_CONTRACT.md) for mapped command delegation and free greetings.
 
 ```ts
 const observation: StreetPresenceObservation = {
@@ -86,7 +88,7 @@ No separate incident ledger is introduced. Preserve source linkage for deduplica
 
 ## 6. Persistence contract
 
-The existing `SaveSystem` serializes optional `state.sim` in the same `syndicate` envelope, with campaign version 13 and existing manual/autosave keys. Gemini's `SimSnapshotV1` has its own version. For capture, call `withSimulationSnapshot(state, extractSimSnapshot(sim))` from `src/persistence/SimulationSnapshot.ts` and `src/sim/persistence.ts`, then save that state through the existing save entry point. Capture against the same campaign day and civil minute. The optional payload is detached when attached to campaign state.
+The existing `SaveSystem` serializes optional `state.sim` in the same `syndicate` envelope, with campaign version 14 and existing manual/autosave keys. Gemini's `SimSnapshotV1` has its own version. For capture, call `withSimulationSnapshot(state, extractSimSnapshot(sim))` from `src/persistence/SimulationSnapshot.ts` and `src/sim/persistence.ts`, then save that state through the existing save entry point. Capture against the same campaign day and civil minute. The optional payload is detached when attached to campaign state.
 
 `campaignSimulationSnapshot(state)` returns a restorable checkpoint or `undefined`. The campaign boundary uses Gemini's version check, checks required restore inputs, and rejects stale clock, duplicate IDs, missing or misclassified canonical identities, conflicting homes/affiliations and public-ineligible NPCs. The persisted campaign is loaded independently. A discarded checkpoint leaves all gameplay records intact.
 

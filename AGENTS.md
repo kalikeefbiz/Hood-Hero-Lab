@@ -51,6 +51,24 @@ Every save in Hood-Hero-Lab belongs to the owner's own playtesting. None needs p
 
 Codex and Gemini build character models (mesh, rig, idle/walk/run) by following `docs/CHARACTER_PIPELINE.md` exactly, using Meshy, Blender 5.3 and the pinned `EL4CTEO/blender-skills` agent skills. They write **only** to `art/incoming/<id>/`, which is an exception to Claude's `art/**` ownership for that folder alone. They never edit `public/assets/**`, `src/**` or `characterModels.ts`. A delivery must pass `node scripts/check-character.mjs art/incoming/<id>`. Claude reviews it in the city, moves it into place and wires it up. Only canonical character ids with owner-approved art.
 
+## 00D. Character interaction production scope (owner-approved 2026-11-29)
+
+Codex owns canonical Hero/ordinary registration, character-specific interaction registration, dialogue eligibility, authored content support and authoritative gameplay consequences. Gemini retains personality-driven behavior, autonomous decisions, personal agendas, contextual encounter generation, NPC-to-NPC social dynamics and behavioral reactions. Claude retains character assets, animations and interaction presentation. Codex must not duplicate Gemini's behavioral simulation.
+
+For this assignment, Ty Ty replaces `contact-blocks` as the Reservoir introduction/sponsorship/local representation contact, with a starting Reservoir acquaintance. BHWE review confirms Ty Ty is Quanny’s twin brother; family identity is registered independently of trust, affection, grievances and history. No inherited history, leadership or wholesale role. The anonymous contact is retired; Mookie's supplier role remains deferred. The approved ten-Hero roster includes Loco and Justice; ordinary remains the default for other identities. Hero status grants no blanket dialogue topics. Register only established character-specific authored content and leave unwritten standalone dialogue pending. Gameplay exposes both classification and interaction eligibility through the existing world/street/location contracts. See `docs/CHARACTER_INTERACTION_CONTRACT.md` for registration, save cutoff and integration details.
+
+The frozen-board exception for this assignment is **only** the two player-facing “Block Boys” → “Blocc Boys” spelling corrections in `src/board/locations.ts`. No other board changes are authorized. Update the existing character-interaction PR #91; do not open a competing implementation or merge it.
+
+## 00E. BHWE live host (BHWE 0.1 foundation integration, 2026-12-01)
+
+BlackHouse World Engine (BHWE) is the name for the shared runtime: Codex's gameplay engine and contracts, Gemini's world simulation and Claude's city host, running as one. The walkable Reservoir (`strip.html`, `src/strip/**`) is now the live host. See `docs/BHWE_0_1_INTEGRATION.md`.
+
+- **Default `strip.html` plays the Lab campaign.** It loads the Lab autosave (then the manual slot) through `SaveSystem`, or starts a fresh open-city campaign past The Chains, and autosaves with the simulation checkpoint attached. `?sandbox` and the `?select` developer selector keep the isolated throwaway campaign that never touches storage. `?dev` adds developer levers (time skip, engine arrest) and Gemini's inspector.
+- **One clock:** foreground play advances World Clock V3 (`advanceActiveTime`); the simulation reads `worldTime(state)` every frame and `queryGangWorld` after every committed change and dawn. Do not add another clock or settlement path.
+- **Character models** are registered in Claude's `src/strip/characterAssets.ts` (the `CharacterAssetRegistry` contract). Unregistered canonical NPCs render as labeled stand-ins.
+- **People:** walking up to anyone (standing or mid-walk) asks Codex's street-conversation API what is possible; the card renders the returned prompts, costs, confirmations and results. The NPC pause/resume is Gemini's `begin/endPlayerConversation`.
+- Physical household assignments stay in `cityMap.ts` `HOUSEHOLDS` (Claude).
+
 ## 0. The city comes first (read this before designing anything)
 
 The Actions menu is being retired. Players do things **in the city**: at a

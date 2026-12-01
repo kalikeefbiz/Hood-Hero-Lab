@@ -1,8 +1,11 @@
-import type { FactionId, Relationship, ZoneId } from "../core/GameState";
+import type { FactionId, Relationship, Status, ZoneId } from "../core/GameState";
+import type { WorldTime } from "../core/TimeSystem";
+import type { WorldEventDetails } from "../core/WorldEvents";
+import type { WorldCharacterStatus } from "../systems/CharacterAvailability";
 import type { Rect, Segment } from "../strip/cityMap";
 
 /**
- * Navigation node kinds shared between the derived test graph and Claude's future
+ * Navigation node kinds shared between the derived test graph and Claude's
  * `src/strip/navMap.ts`.
  */
 export type NavNodeKind =
@@ -55,6 +58,12 @@ export interface NavMap {
   missingConnections: string[];
 }
 
+export type ClockMode = "campaign" | "standalone";
+
+export type AuthoritativeClockInput = Pick<WorldTime, "day" | "minuteOfDay"> & {
+  isDaytime?: boolean;
+};
+
 export type LocomotionState =
   | "idle"
   | "walk"
@@ -71,6 +80,7 @@ export type ActivityKind =
   | "visit_neighbor"
   | "stroll"
   | "social_chat"
+  | "player_talk"
   | "yield_wait"
   | "react_disturbance"
   | "recover_route";
@@ -80,6 +90,7 @@ export const BEHAVIOR_PRIORITY = {
   schedule: 20,
   social: 45,
   yield: 60,
+  playerConversation: 75,
   disturbance: 80,
   recovery: 90,
 } as const;
@@ -123,13 +134,27 @@ export interface DecisionLogEntry {
   detail: string;
 }
 
+export type CharacterClassification = "hero" | "ordinary" | "unclassified";
+
 export interface SimNpcProfile {
   id: string;
   displayName: string;
   /** True when backed by an engine Character record; false for clearly labeled test residents. */
   isCanonical: boolean;
+  /** Authoritative Hero vs. ordinary classification from Codex when provided; never inferred by sim. */
+  classification?: CharacterClassification;
   /** Faction from canonical GameState ("angels" | "backstreet" | "blocks" | "blips" | "muds" | null). */
   affiliation: FactionId | null;
+  /** Internal social group within a faction (e.g. "splash-gang" within "blocks"), never a 6th faction. */
+  internalSocialGroup?: "splash-gang" | null;
+  /** True only when the character is in the player's independent personal Set (never inferred from gang/group). */
+  inPlayerSet?: boolean;
+  /** Canonical occupation text from engine content when authored (never invented). */
+  occupation?: string | null;
+  /** Canonical gang rank when established by engine authority. */
+  rank?: string | null;
+  /** True when bound to an explicit HOUSEHOLDS property in cityMap.ts; false when no household is assigned yet. */
+  hasExplicitHousehold?: boolean;
   homeZone: ZoneId;
   homeNodeId: string;
   homeDestinationId: string;
@@ -147,6 +172,29 @@ export interface SimNpcProfile {
   /** Optional model id matching public/assets/models/characters/<id>.glb. */
   modelId?: string;
   schedule: ScheduleSlot[];
+}
+
+/**
+ * Persistent canonical status record retained even when an NPC is excluded from
+ * active public routines (laying-low, hospitalized, incarcerated, dead).
+ */
+export interface NpcStatusRecord {
+  id: string;
+  displayName: string;
+  homeZone: ZoneId;
+  /** Authoritative Hero vs. ordinary classification from Codex when provided; never inferred by sim. */
+  classification: CharacterClassification;
+  affiliation: FactionId | null;
+  internalSocialGroup: "splash-gang" | null;
+  inPlayerSet: boolean;
+  occupation: string | null;
+  rank: string | null;
+  worldStatus: WorldCharacterStatus;
+  gameplayStatus: Status;
+  canRunPublicRoutine: boolean;
+  availableDay: number;
+  custodyReleaseDay: number | null;
+  hospitalReleaseDay: number | null;
 }
 
 export interface SimNpcState {
@@ -200,6 +248,26 @@ export interface DisturbanceEvent {
   label: string;
 }
 
+export interface WorldEventReaction {
+  eventId: string;
+  sourceEventId?: string;
+  kind: WorldEventDetails["kind"];
+  scope: "located" | "regional";
+  zone?: ZoneId;
+  locationId?: string;
+  appliedDay: number;
+  appliedMinute: number;
+  disturbanceId?: string;
+}
+
+export interface ConversationOutcomeInput {
+  npcId: string;
+  ended: boolean;
+  relationshipChanged?: boolean;
+  statusChanged?: boolean;
+  summary?: string;
+}
+
 export interface PlayerContextInput {
   x: number;
   z: number;
@@ -209,7 +277,8 @@ export interface PlayerContextInput {
 
 /**
  * Read/write adapter so the engine (`src/systems/Relationships.ts`) stays the single
- * source of truth for relationships. The sim caches affinity scores and emits deltas.
+ * source of truth for relationships. The sim caches affinity scores and never settles
+ * relationship changes in campaign mode.
  */
 export interface RelationshipDelta {
   actorId: string;
@@ -234,7 +303,11 @@ export interface PeopleHereEntry {
   characterId: string;
   displayName: string;
   isCanonical: boolean;
+  classification?: CharacterClassification;
   affiliation: FactionId | null;
+  internalSocialGroup?: "splash-gang" | null;
+  inPlayerSet?: boolean;
+  worldStatus?: WorldCharacterStatus;
   destinationId: string | null;
   activity: ActivityKind;
   reason: string;
@@ -252,7 +325,7 @@ export interface SimClockState {
   minuteOfDay: number;
   /** Total fixed sim ticks processed. */
   tickCount: number;
-  /** True if minuteOfDay wrapped past midnight while waiting for engine day sync. */
+  /** True if minuteOfDay wrapped past midnight while waiting for engine day sync (standalone mode only). */
   dayWrapPending: boolean;
 }
 
@@ -279,13 +352,16 @@ export interface SimSnapshotV1 {
 }
 
 export interface SimInspectorSnapshot {
+  clockMode: ClockMode;
   clock: SimClockState;
   paused: boolean;
   speedMultiplier: number;
   cameraInArea: boolean;
   perf: SimPerformanceStats;
   npcs: SimNpcState[];
+  statusRecords: NpcStatusRecord[];
   disturbances: DisturbanceEvent[];
+  worldEventReactions: WorldEventReaction[];
   blockedNodeIds: string[];
   recentDecisions: DecisionLogEntry[];
 }

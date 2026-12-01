@@ -1,0 +1,200 @@
+// Bottom sheet for talking to someone you walked up to on the street. It only displays: who they
+// are, which prompts and choices exist, their costs and refusals, and what happened all come from
+// Codex's street-conversation API (src/city/StreetInteractions.ts). The NPC pausing to face you and
+// picking their routine back up afterwards is Gemini's simulation (begin/endPlayerConversation).
+import type { LivingBlockSim } from "../sim";
+import type { DayEndDecision } from "../core/ActionTiming";
+import type { StreetConversationCommand, StreetPresenceObservation } from "../city/StreetInteractions";
+import type { PreviewSession, StreetResult, StreetView } from "./previewSession";
+import { confirmBlock, conversationLine, el } from "./placePanel";
+
+export interface PersonPanelHost {
+  session: PreviewSession;
+  sim: LivingBlockSim;
+  /** A fresh observation built from this frame's verified proximity (walk.ts owns range checks). */
+  observe(targetId: string): StreetPresenceObservation | null;
+  player(): { x: number; z: number };
+  onClose(): void;
+}
+
+type Action = StreetView["actions"][number];
+
+const relationText: Record<string, string> = { "twin-brother": "twin brother" };
+
+export class PersonPanel {
+  readonly root = el("section", "place person");
+  private targetId: string | null = null;
+  private last: { label: string; result: StreetResult; greet: boolean } | null = null;
+  private pending: { act: Action; warning: NonNullable<StreetResult["confirmation"]> } | null = null;
+  private relationshipChanged = false;
+
+  constructor(private host: PersonPanelHost) {
+    this.root.setAttribute("aria-live", "polite");
+    this.root.hidden = true;
+    document.body.append(this.root);
+  }
+
+  get open() { return !this.root.hidden; }
+  get current() { return this.targetId; }
+
+  /** Start a conversation: the NPC stops and turns to you, then the card opens. */
+  show(targetId: string) {
+    if (this.targetId && this.targetId !== targetId) this.end();
+    this.targetId = targetId;
+    this.last = null;
+    this.pending = null;
+    this.relationshipChanged = false;
+    this.host.sim.beginPlayerConversation(targetId, this.host.player());
+    this.root.hidden = false;
+    document.body.classList.add("place-open");
+    this.render();
+  }
+
+  /** Close the card; the NPC resumes or replans their routine. */
+  hide() {
+    if (!this.targetId) return;
+    this.end();
+    this.root.hidden = true;
+    document.body.classList.remove("place-open");
+    this.host.onClose();
+  }
+
+  private end() {
+    const id = this.targetId!;
+    this.host.sim.endPlayerConversation(id, { npcId: id, ended: true, relationshipChanged: this.relationshipChanged });
+    this.targetId = null;
+  }
+
+  refresh() { if (this.targetId) this.render(); }
+
+  private render() {
+    const id = this.targetId!;
+    const s = this.host.session;
+    const r = this.root;
+    r.replaceChildren();
+    r.dataset.person = id;
+    const obs = this.host.observe(id);
+    const view = obs ? s.talk(obs, id) : null;
+
+    const head = el("header");
+    const titles = el("div", "titles");
+    const who = view?.target ?? null;
+    titles.append(el("h2", "", who ? who.name : s.state.characters[id]?.name ?? id));
+    const sub = [
+      who?.alias && who.alias !== who.name ? `“${who.alias}”` : "",
+      ...(who?.familyRelations ?? []).map((f) => `${s.state.characters[f.characterId]?.name ?? f.characterId}'s ${relationText[f.relation] ?? f.relation}`),
+      who && who.status !== "active" ? who.status.replace(/-/g, " ") : "",
+    ].filter(Boolean);
+    if (sub.length) titles.append(el("small", "", sub.join(" · ")));
+    const close = el("button", "close", "✕");
+    close.type = "button";
+    close.setAttribute("aria-label", "Close");
+    close.onclick = () => this.hide();
+    head.append(titles, close);
+    r.append(head);
+
+    const p = s.player;
+    r.append(el("p", "status", `Day ${s.state.day} · ${s.state.ap} AP · $${p.wallet.clean} clean · $${p.wallet.illicit} street`));
+
+    if (this.pending) r.append(confirmBlock(this.pending.warning, (d) => this.run(this.pending!.act, d)));
+    if (this.last) r.append(this.resultBlock());
+
+    if (!view || !view.present) {
+      r.append(el("p", "error", view?.error ?? "They're not close enough to talk."));
+      return;
+    }
+
+    // An authored scene in progress: their line above your answers, from the engine's dialogue.
+    for (const a of view.actions) {
+      const c = a.command;
+      if (c.type === "location" && c.command.type === "respondEncounter" && c.command.targetId) {
+        const line = conversationLine(s.state, c.command.targetId);
+        if (line) { r.append(line); break; }
+      }
+    }
+
+    if (!view.prompts.length) r.append(el("p", "empty", view.error ?? "Nothing to say right now."));
+    for (const prompt of view.prompts) {
+      const box = el("div", `prompt k-${prompt.kind}`);
+      box.dataset.prompt = prompt.kind;
+      if (prompt.kind === view.preferredPrompt) box.classList.add("preferred");
+      box.append(el("span", "lbl", prompt.label));
+      const list = el("div", "actions");
+      const ready = prompt.actions.filter((x) => !x.error);
+      const blocked = prompt.actions.filter((x) => x.error);
+      for (const act of ready) list.append(this.button(act));
+      box.append(list);
+      if (blocked.length) {
+        const fold = el("details", "blocked");
+        fold.append(el("summary", "", ready.length ? `Not available now (${blocked.length})` : blocked[0].error!));
+        const g = el("div", "actions");
+        for (const act of blocked) g.append(this.button(act));
+        fold.append(g);
+        box.append(fold);
+      }
+      r.append(box);
+    }
+  }
+
+  private button(act: Action) {
+    const b = el("button", "act");
+    b.type = "button";
+    const c = act.command;
+    b.dataset.command = c.type === "location" ? `location:${c.command.type}` : c.type;
+    b.dataset.target = c.targetId;
+    b.append(el("span", "name", act.label));
+    const minutes = act.timing.durationMinutes;
+    const cost = [
+      act.cost.ap ? `${act.cost.ap} AP` : "",
+      act.cost.cash ? `$${act.cost.cash}` : "",
+      minutes ? `${minutes} min` : "",
+      act.timing.endsDay ? "ends the day" : "",
+    ].filter(Boolean).join(" · ");
+    if (cost) b.append(el("span", "cost", cost));
+    if (act.error) {
+      b.disabled = true;
+      b.append(el("span", "why", act.error));
+    }
+    b.onclick = () => this.run(act);
+    return b;
+  }
+
+  /** Run a choice with a fresh observation (proximity and the clock are re-checked by gameplay). */
+  private run(act: Action, decision?: DayEndDecision) {
+    const id = this.targetId!;
+    const obs = this.host.observe(id);
+    this.pending = null;
+    if (!obs) {
+      this.last = { label: act.label, result: { state: this.host.session.state, error: "They're not close enough any more.", eventIds: [] }, greet: false };
+      this.render();
+      return;
+    }
+    const result = this.host.session.say(obs, act.command as StreetConversationCommand, decision);
+    if (result.confirmation && !result.error && !decision) {
+      this.pending = { act, warning: result.confirmation };
+    } else if (decision !== "cancel") {
+      this.last = { label: act.label, result, greet: act.command.type === "greet" };
+      if (!result.error && result.eventIds.length) this.relationshipChanged = true;
+    }
+    this.render();
+    this.root.scrollTop = 0;
+  }
+
+  private resultBlock() {
+    const { label, result, greet } = this.last!;
+    const s = this.host.session;
+    const box = el("div", result.error ? "result bad" : "result");
+    box.append(el("span", "lbl", label));
+    if (result.error) {
+      box.append(el("p", "", result.error));
+      return box;
+    }
+    const name = s.state.characters[this.targetId!]?.name ?? "They";
+    // A greeting changes nothing in the game; the person acknowledging you is the whole exchange.
+    if (greet) { box.append(el("p", "", `${name} greets you back.`)); return box; }
+    const events = s.eventsOf(result);
+    for (const e of events) box.append(el("p", "", e.text));
+    if (!events.length) box.append(el("p", "dim", "Done."));
+    return box;
+  }
+}

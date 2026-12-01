@@ -6,8 +6,8 @@ import { test, expect, type Page, type CDPSession } from "@playwright/test";
 
 const LIL_JAYS_FRONT = 0.95; // z of Lil Jay's front wall (cityMap WALLS "lil-jays")
 
-async function ready(page: Page) {
-  await page.goto("strip.html");
+async function ready(page: Page, query = "") {
+  await page.goto("strip.html" + query);
   await page.waitForFunction(
     () => !document.querySelector("#progress") && (window as any).__strip.walk?.avatarLoaded(),
     null,
@@ -53,7 +53,8 @@ async function makeStick(page: Page) {
 
 test("walk and run with the touch stick, collide with a wall, camera follows and stays out of buildings, then use Lil Jay's", async ({ page }) => {
   test.setTimeout(420_000);
-  await ready(page);
+  // The sandbox campaign: the same city and engine, never saved.
+  await ready(page, "?sandbox");
   const storageBefore = await page.evaluate(() => JSON.stringify(Object.keys(localStorage).sort()));
   const start = await player(page);
   expect(start.motion).toBe("idle");
@@ -133,29 +134,75 @@ test("pins point the way in walk mode; they never teleport the player", async ({
   await expect(page.locator("#places")).toBeHidden();
 });
 
-test("NPCs move on their own; walk up to Quanny and talk to him through the engine", async ({ page }) => {
+test("the Reservoir population lives on the campaign clock; walk up to Quanny and talk to him through the engine", async ({ page }) => {
   test.setTimeout(420_000);
-  await ready(page);
-  const npcs = () => page.evaluate(() => (window as any).__strip.sim.getNpcs().map((n: any) => ({ id: n.id, x: n.x, z: n.z, loco: n.locomotion })));
+  await ready(page, "?sandbox");
+  const npcs = () => page.evaluate(() => (window as any).__strip.sim.getNpcs().map((n: any) => ({ id: n.id, x: n.x, z: n.z })));
   const first = await npcs();
-  expect(first).toHaveLength(5);
-  // Software rendering here is slow; run the neighborhood clock fast for a moment.
-  await page.evaluate(() => (window as any).__strip.sim.setSpeedMultiplier(10));
+  // The whole canonical Reservoir cast from gameplay, with Ty Ty and without the retired contact.
+  expect(first.length).toBeGreaterThanOrEqual(20);
+  expect(first.map((n: any) => n.id)).toContain("ty-ty");
+  expect(first.map((n: any) => n.id)).not.toContain("contact-blocks");
+  const t0 = await page.evaluate(() => (window as any).__strip.session.time.minuteOfDay);
+  await page.evaluate(() => (window as any).__strip.setSpeed(10));
   await page.waitForTimeout(6_000);
-  await page.evaluate(() => (window as any).__strip.sim.setSpeedMultiplier(1));
+  await page.evaluate(() => (window as any).__strip.setSpeed(1));
+  // The simulation reads the campaign's World Clock V3, not a clock of its own.
+  const t1 = await page.evaluate(() => [(window as any).__strip.session.time.minuteOfDay, (window as any).__strip.sim.getClock().minuteOfDay]);
+  expect(t1[0]).toBeGreaterThan(t0);
+  expect(Math.floor(t1[1])).toBe(Math.floor(t1[0]));
   const later = await npcs();
-  const moved = later.filter((n: any) => { const a = first.find((f: any) => f.id === n.id); return Math.hypot(n.x - a.x, n.z - a.z) > 0.5; });
+  const moved = later.filter((n: any) => { const a = first.find((f: any) => f.id === n.id); return a && Math.hypot(n.x - a.x, n.z - a.z) > 0.5; });
   expect(moved.length, "some NPCs walk while the player stands still").toBeGreaterThan(0);
 
-  // Quanny is posted up outside Lil Jay's at 08:05; walk toward him until the prompt offers him.
+  // Quanny is posted up outside Lil Jay's in the morning; walk toward him until he is offered.
   const stick = await makeStick(page);
   await stick.hold(0, 0.5);
   await page.waitForFunction(() => (window as any).__strip.walk.offeredPerson() === "quanny", null, { timeout: 120_000 });
   await stick.release();
-  await expect(page.locator("#prompt")).toHaveText("Talk to Quanny");
+  // Gameplay names the prompt (his authored scene or business comes first, then a greeting).
+  await expect(page.locator("#prompt")).toHaveText(/· Quanny$/);
   await page.locator("#prompt").click();
-  const card = page.locator(".place");
-  await expect(card.locator(".people .chip")).toContainText(["Quanny"]);
-  await card.locator(".act[data-command=respondEncounter]:not([disabled])").first().click();
+  const card = page.locator(".place.person");
+  await expect(card.locator("h2")).toHaveText("Quanny");
+  // He stops to talk: the simulation pauses his routine for the conversation.
+  expect(await page.evaluate(() => (window as any).__strip.sim.getNpc("quanny").goal.activity)).toBe("player_talk");
+  // A Hero's authored content, never a blanket dialogue verb.
+  await expect(card.locator('.act[data-command="socialize"]')).toHaveCount(0);
+  await card.locator('.act[data-command^="location:"]:not([disabled])').first().click();
   await expect(card.locator(".result")).toContainText("Quanny");
+  await card.locator(".close").click();
+  expect(await page.evaluate(() => (window as any).__strip.sim.getNpc("quanny").goal.activity)).not.toBe("player_talk");
+});
+
+test("the Lab campaign saves the world with the game and restores it on reload", async ({ page }) => {
+  test.setTimeout(420_000);
+  await ready(page, "?dev");
+  expect(await page.evaluate(() => (window as any).__strip.session.origin)).toBe("fresh");
+  // An engine arrest takes someone off the street.
+  await page.evaluate(() => (window as any).__strip.dev.arrest("bam"));
+  await page.waitForFunction(() => !(window as any).__strip.sim.getNpc("bam"));
+  await page.evaluate(() => (window as any).__strip.save("auto"));
+  const saved = await page.evaluate(() => ({
+    day: (window as any).__strip.session.state.day,
+    ids: (window as any).__strip.sim.getNpcs().map((n: any) => n.id).sort(),
+  }));
+  const envelope = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.endsWith(".auto"))!;
+    const v = JSON.parse(localStorage.getItem(key)!);
+    return { version: v.version, sim: !!v.state.sim };
+  });
+  expect(envelope).toEqual({ version: 14, sim: true });
+  await ready(page, "?dev");
+  const back = await page.evaluate(() => ({
+    origin: (window as any).__strip.session.origin,
+    restored: (window as any).__strip.living.boot.restoredFromSnapshot,
+    day: (window as any).__strip.session.state.day,
+    ids: (window as any).__strip.sim.getNpcs().map((n: any) => n.id).sort(),
+  }));
+  expect(back.origin).toBe("autosave");
+  expect(back.restored).toBe(true);
+  expect(back.day).toBe(saved.day);
+  expect(back.ids).toEqual(saved.ids);
+  expect(back.ids).not.toContain("bam");
 });

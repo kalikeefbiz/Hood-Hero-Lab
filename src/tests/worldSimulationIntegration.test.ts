@@ -118,7 +118,7 @@ it("registers each approved identity exactly once and preserves existing records
       provisionalGameplayDefaults: true,
       home: "reservoir",
     });
-  expect(cast.get("contact-blocks")?.affiliation).toBe("blocks");
+  expect(cast.has("contact-blocks")).toBe(false);
   expect(cast.get("mr-lewis")?.occupation).toBe("Market owner and operator");
   expect(cast.get("mr-harris")?.occupation).toBe("Warehouse manager");
   expect(
@@ -128,7 +128,7 @@ it("registers each approved identity exactly once and preserves existing records
     0,
   );
 
-  // Simulate a schema-13 campaign from before the roster was registered.
+  // Missing content registration in a supported campaign is repaired without resetting existing ties.
   const old = fresh();
   for (const id of additions) delete old.characters[id];
   for (const actor of Object.values(old.characters)) {
@@ -138,10 +138,10 @@ it("registers each approved identity exactly once and preserves existing records
     );
     for (const id of additions) delete actor.relationships[id];
   }
-  old.characters["contact-blocks"].wallet.clean = 123;
+  old.characters["mr-lewis"].wallet.clean = 123;
   old.characters.mega.relationships.player.trust = 13;
   const loaded = deserialize(serialize(old));
-  expect(loaded.characters["contact-blocks"].wallet.clean).toBe(123);
+  expect(loaded.characters["mr-lewis"].wallet.clean).toBe(123);
   expect(loaded.characters.mega.relationships.player.trust).toBe(13);
   expect(queryGangWorld(loaded, additions).characters).toHaveLength(22);
   expect(deserialize(serialize(loaded))).toEqual(loaded);
@@ -289,10 +289,9 @@ it("rejects invalid location or identities, lack of proximity, unwillingness and
   const state = fresh();
   const target = "quanny";
   const observation = observe(state, target);
-  expect(queryStreetConversation(state, observation, target)).toMatchObject({
-    present: true,
-    error: expect.stringMatching(/learn who/),
-  });
+  const stranger = queryStreetConversation(state, observation, target);
+  expect(stranger).toMatchObject({ present: true, error: null, preferredPrompt: "greet" });
+  expect(stranger.actions.find(({ command }) => command.type === "contact")?.error).toMatch(/learn who/);
   connect(state, state.playerId, target);
   const command = { type: "contact", targetId: target } as const;
   for (const bad of [
@@ -503,8 +502,9 @@ it("provides trusted event identities and causes while keeping private metadata 
   expect(deserialize(serialize(state)).events).toEqual(state.events);
 });
 
-it("round-trips a native simulation snapshot and safely drops invalid or stale snapshots", () => {
-  const state = fresh();
+it.each([0, 200])("round-trips valid snapshots at %i ms", (elapsedMs) => {
+  const state = advanceActiveTime(fresh(), elapsedMs);
+  arrest(state, "dizzy", "Tested custody");
   const now = worldTime(state);
   const native = new LivingBlockSim({
     engineDay: now.day,
@@ -518,18 +518,34 @@ it("round-trips a native simulation snapshot and safely drops invalid or stale s
   expect(captured.sim).not.toBe(snapshot);
   const loaded = deserialize(serialize(captured));
   expect(loaded.version).toBe(GAME_SAVE_VERSION);
-  expect(loaded.sim).toEqual(snapshot);
-  expect(
-    restoreSimFromSave(loaded, { engineState: loaded }).sim.serialize(),
-  ).toEqual(snapshot);
+  expect(loaded).toEqual({ ...state, sim: snapshot });
+  const restored = restoreSimFromSave(loaded, { engineState: loaded });
+  expect(restored.restoredFromSnapshot).toBe(true);
+  expect(restored.sim.serialize()).toEqual(snapshot);
+
+  const laterInSameMinute = advanceActiveTime(state, 100);
+  expect(worldTime(laterInSameMinute).minuteOfDay).toBeGreaterThan(
+    now.minuteOfDay,
+  );
+  expect(campaignSimulationSnapshot(laterInSameMinute, snapshot)).toEqual(
+    snapshot,
+  );
   expect(deserialize(serialize(state)).sim).toBeUndefined();
   const cyclic = { ...snapshot, extra: {} };
   Object.assign(cyclic.extra, { cyclic });
   expect(withSimulationSnapshot(state, cyclic).sim).toBeUndefined();
   expect(deserialize(serialize({ ...state, sim: cyclic }))).toEqual(state);
 
+  const stale = {
+    ...snapshot,
+    clock: { ...snapshot.clock, minuteOfDay: now.minuteOfDay - 1 },
+  };
+  expect(withSimulationSnapshot(state, stale).sim).toBeUndefined();
+  expect(deserialize(serialize({ ...state, sim: stale }))).toEqual(state);
+
   const raw = JSON.parse(serialize(captured));
   for (const invalid of [
+    stale,
     { ...snapshot, schemaVersion: 0 },
     { ...snapshot, disturbances: undefined },
     { ...snapshot, npcs: [null] },

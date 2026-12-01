@@ -1,3 +1,5 @@
+import { characterFamilyRelations } from "../../content/characterFamilies";
+import { characterClassification, isRetiredCharacter } from "../../content/characterInteractions";
 import { player, type FactionId, type GameState } from "../../core/GameState";
 import { visibleEvents } from "../../core/EventLog";
 import { worldTime } from "../../core/TimeSystem";
@@ -96,7 +98,7 @@ export function queryGangWorld(
     ? state.events.findIndex((event) => event.id === afterEventId)
     : -1;
   const characters = Object.values(state.characters).filter((actor) =>
-    requested.has(actor.id),
+    requested.has(actor.id) && !isRetiredCharacter(actor.id),
   );
   const factionIds = new Set(Object.values(state.factions).map(({ id }) => id));
 
@@ -117,6 +119,8 @@ export function queryGangWorld(
         description: actor.description,
         home: actor.home,
         isPlayer,
+        classification: characterClassification(actor.id),
+        familyRelations: characterFamilyRelations(actor.id),
         affiliation: actor.affiliation,
         rank: rankFor(state, actor),
         ...reservoirIdentity(actor),

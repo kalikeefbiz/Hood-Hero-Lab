@@ -48,7 +48,7 @@ const additions: readonly ResidentDefinition[] = [
     name: "Ty Ty",
     affiliation: "blocks",
     description:
-      "Personable neighborhood hustler who knows everyone and can make introductions.",
+      "Quanny’s twin brother. A personable neighborhood hustler who knows everyone and can make introductions.",
   },
   {
     id: "mookie",

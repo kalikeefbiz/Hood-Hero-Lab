@@ -9,7 +9,7 @@ import { encounterDefinition } from "../systems/Encounters";
 import { playerText } from "../presentation/PlayerInformation";
 import type { GameState } from "../core/GameState";
 
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
+export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (text !== undefined) e.textContent = text;
@@ -28,6 +28,8 @@ export class PlacePanel {
   readonly root = el("section", "place");
   private anchor: CityAnchor | null = null;
   private lastResult: { label: string; result: LocationResult } | null = null;
+  /** An action the engine asked the player to confirm (it would end the day). */
+  private pending: { act: LocationAction; label: string; warning: NonNullable<LocationResult["confirmation"]> } | null = null;
 
   constructor(private host: PlacePanelHost) {
     this.root.setAttribute("aria-live", "polite");
@@ -41,6 +43,7 @@ export class PlacePanel {
   show(anchor: CityAnchor, note?: string) {
     this.anchor = anchor;
     this.lastResult = null;
+    this.pending = null;
     this.render(note);
     this.root.hidden = false;
     document.body.classList.add("place-open");
@@ -98,6 +101,13 @@ export class PlacePanel {
     if (q.politics) r.append(politicsBlock(q));
     if (q.error) r.append(el("p", "error", q.error));
 
+    if (this.pending) r.append(confirmBlock(this.pending.warning, (decision) => {
+      const p = this.pending!;
+      this.pending = null;
+      const result = s.run(a, p.act.command, decision);
+      this.lastResult = decision === "cancel" ? null : { label: p.label, result };
+      this.render();
+    }));
     if (this.lastResult) r.append(resultBlock(this.lastResult.label, this.lastResult.result, s));
 
     // An open conversation: show what they're saying above your answers (as the main game's
@@ -131,11 +141,13 @@ export class PlacePanel {
     }
 
     const foot = el("footer");
-    const day = el("button", "ghost", "Next day (test state)");
-    day.type = "button";
-    day.onclick = () => { s.nextDay(); this.lastResult = null; this.render(); };
-    foot.append(day);
-    r.append(foot);
+    if (s.mode === "sandbox") {
+      const day = el("button", "ghost", "Next day (test state)");
+      day.type = "button";
+      day.onclick = () => { s.nextDay(); this.lastResult = null; this.render(); };
+      foot.append(day);
+      r.append(foot);
+    }
   }
 
   private actionButton(a: CityAnchor, act: LocationAction, showWhy = true) {
@@ -160,7 +172,15 @@ export class PlacePanel {
     }
     b.onclick = () => {
       const result = s.run(a, act.command);
-      this.lastResult = { label: act.label + (target && !act.label.includes(target) ? ` · ${target}` : ""), result };
+      const label = act.label + (target && !act.label.includes(target) ? ` · ${target}` : "");
+      if (result.confirmation && !result.error) {
+        this.pending = { act, label, warning: result.confirmation };
+        this.lastResult = null;
+        this.render();
+        this.root.scrollTop = 0;
+        return;
+      }
+      this.lastResult = { label, result };
       this.render();
       this.root.scrollTop = 0;
     };
@@ -169,7 +189,7 @@ export class PlacePanel {
 }
 
 /** The speaker's current line in an open engine conversation (EncounterScene's wording). */
-function conversationLine(state: GameState, encounterId: string) {
+export function conversationLine(state: GameState, encounterId: string) {
   const e = state.encounters.find((x) => x.id === encounterId);
   if (!e) return null;
   try {
@@ -184,6 +204,25 @@ function conversationLine(state: GameState, encounterId: string) {
   } catch {
     return null;
   }
+}
+
+/** The engine's day-end warning, with its own wording and choices. Nothing is decided here. */
+export function confirmBlock(
+  w: { title: string; message: string; preferenceLabel: string },
+  answer: (decision: "proceed" | "proceed-and-suppress" | "cancel") => void,
+) {
+  const box = el("div", "confirm");
+  box.append(el("span", "lbl", w.title), el("p", "", w.message));
+  const row = el("div", "actions");
+  const go = el("button", "act", "Continue");
+  go.type = "button"; go.dataset.decision = "proceed"; go.onclick = () => answer("proceed");
+  const quiet = el("button", "act ghost", w.preferenceLabel);
+  quiet.type = "button"; quiet.dataset.decision = "proceed-and-suppress"; quiet.onclick = () => answer("proceed-and-suppress");
+  const no = el("button", "act ghost", "Cancel");
+  no.type = "button"; no.dataset.decision = "cancel"; no.onclick = () => answer("cancel");
+  row.append(go, quiet, no);
+  box.append(row);
+  return box;
 }
 
 function kindLabel(a: CityAnchor) {
