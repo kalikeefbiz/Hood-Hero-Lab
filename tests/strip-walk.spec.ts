@@ -80,8 +80,10 @@ test("walk and run with the touch stick, collide with a wall, camera follows and
   const atDoor = await player(page);
   expect(atDoor.nearby).toContain("reservoir.lil-jays");
   expect(atDoor.offered).toBe("reservoir.lil-jays");
-  // Either the door, or Quanny if the simulation has him right beside you there.
-  await expect(page.locator("#prompt")).toHaveText(/Go in · Lil Jay's Market|Talk to Quanny/);
+  // The door is always offered; when someone stands within talking range (Mr. Lewis, Quanny) they
+  // take the main prompt and the door gets its own button.
+  const door = page.locator('[data-anchor="reservoir.lil-jays"]:visible');
+  await expect(door).toHaveText("Go in · Lil Jay's Market");
 
   // Blocked: push right (north, into the store front) and stay outside the wall.
   await stick.hold(90, 0.7);
@@ -104,8 +106,8 @@ test("walk and run with the touch stick, collide with a wall, camera follows and
   expect(cam.shown).toBeLessThan(cam.distance);
 
   // Use the door: the engine's arrival runs and its real actions show.
-  await page.locator("#prompt").click();
-  const card = page.locator(".place");
+  await door.click();
+  const card = page.locator(".place:not(.person)");
   await expect(card.locator("h2")).toHaveText("Lil Jay's Market");
   await card.locator(".act[data-command=respondEncounter]:not([disabled])").first().click();
   await expect(card.locator(".result")).toContainText("Quanny");
@@ -130,7 +132,7 @@ test("pins point the way in walk mode; they never teleport the player", async ({
   await expect(page.locator(".toast")).toContainText("walk up to it");
   const after = await player(page);
   expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeLessThan(0.01);
-  await expect(page.locator(".place")).toBeHidden();
+  await expect(page.locator(".place:visible")).toHaveCount(0);
   await expect(page.locator("#places")).toBeHidden();
 });
 

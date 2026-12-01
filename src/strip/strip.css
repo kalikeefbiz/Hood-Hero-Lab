@@ -85,10 +85,15 @@ body[data-view="walk"] .select-only, body[data-view="select"] .walk-only { displ
   font: 700 15px/1.25 system-ui; text-align: left; box-shadow: 0 6px 20px #0009; z-index: 3; }
 #prompt[hidden] { display: none; }
 body.place-open #prompt { display: none; }
+#prompt-door { position: fixed; right: 16px; bottom: calc(102px + env(safe-area-inset-bottom)); max-width: calc(100vw - 160px);
+  min-height: 48px; padding: 8px 14px; border-radius: 14px; border: 1px solid #ffffff44; background: #101215f0; color: #f2f1ed;
+  font: 700 14px/1.25 system-ui; text-align: left; box-shadow: 0 6px 20px #0009; z-index: 3; }
+#prompt-door[hidden], body.place-open #prompt-door { display: none; }
 .toast { position: fixed; left: 50%; top: calc(120px + env(safe-area-inset-top)); transform: translateX(-50%); max-width: calc(100vw - 32px);
   margin: 0; padding: 10px 14px; border-radius: 12px; background: #0f1116ee; border: 1px solid #ffffff22; font: 600 13px/1.35 system-ui; color: #f2f1ed; z-index: 6; }
 .toast[hidden] { display: none; }
 body[data-view="walk"] .hint { bottom: calc(104px + env(safe-area-inset-bottom)); }
+body:has(#prompt-door:not([hidden])) .hint { display: none; }
 
 /* ---------------------------------------------------------------- living block */
 #simclock { pointer-events: auto; order: -1; min-width: 64px; font: 700 13px ui-monospace, monospace; color: #f0c24b; }
