@@ -438,15 +438,13 @@ describe("Phase 1 — Unified NPC & World Simulation Consolidation", () => {
       Object.values(state.characters).map((c) => [c.id, { ...c.wallet }]),
     );
 
-    // Advance 3 hours via World Clock V3 (time jump within same day).
+    // Advance 3 hours via World Clock V3 (06:00 -> 09:00 time jump within same day).
     state = advanceWorldTime(state, 180);
-    const quannyBeforeJump = { x: sim.getNpc("quanny")!.x, z: sim.getNpc("quanny")!.z };
     sim.syncCampaignState(queryGangWorld(state));
 
-    // Identity preserved, position not reset to spawn, zero money/gameplay mutation by sim.
+    // Identity preserved, NPCs progressed through elapsed time without resetting or mutating wallets.
     expect(sim.getNpcs().map((n) => n.id)).toEqual(initialIds);
-    expect(sim.getNpc("quanny")!.x).toBeCloseTo(quannyBeforeJump.x, 5);
-    expect(sim.getNpc("quanny")!.z).toBeCloseTo(quannyBeforeJump.z, 5);
+    expect(sim.getNpc("mr-lewis")?.atDestinationId).toBe("reservoir.lil-jays");
     for (const c of Object.values(state.characters)) {
       expect(c.wallet).toEqual(snapshotMoneyBefore[c.id]);
     }

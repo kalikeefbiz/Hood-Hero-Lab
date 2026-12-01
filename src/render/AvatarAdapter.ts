@@ -1,8 +1,28 @@
 import type { LivingBlockSim } from "../sim/engine";
-import type { ActivityKind, LocomotionState, SimNpcState } from "../sim/types";
+import type {
+  ActivityKind,
+  CharacterClassification,
+  LocomotionState,
+  SimNpcState,
+} from "../sim/types";
 import type { WorldCharacterStatus } from "../systems/CharacterAvailability";
+import {
+  DEFAULT_CHARACTER_ASSET_REGISTRY,
+  type AvatarClipName,
+  type CharacterAssetEntry,
+  type CharacterAssetRegistry,
+} from "./CharacterAssetRegistry";
 
-export type AvatarClipName = "idle" | "walk" | "run";
+export type {
+  AvatarClipName,
+  CharacterAssetEntry,
+  CharacterAssetRegistry,
+} from "./CharacterAssetRegistry";
+export {
+  createCharacterAssetRegistry,
+  DEFAULT_CHARACTER_ASSET_REGISTRY,
+  type MutableCharacterAssetRegistry,
+} from "./CharacterAssetRegistry";
 
 export interface AvatarAssetDescriptor {
   modelUrl: string | null;
@@ -13,12 +33,16 @@ export interface AvatarAssetDescriptor {
   heightM?: number;
   /** Ground speed each clip was made for (manifest speedMps); the character moves at these. */
   clipSpeedMps?: { walk: number; run: number };
+  /** Optional extra yaw in radians if model forward is not +Z. */
+  yawOffset?: number;
 }
 
 export interface AvatarPose {
   id: string;
   displayName: string;
   isCanonical: boolean;
+  /** Authoritative Hero vs. ordinary classification from Codex when present; never inferred. */
+  classification?: CharacterClassification;
   /** True when no approved 3D character asset exists yet and a temporary visual representation must be used. */
   isTemporaryVisual: boolean;
   /** Explicit human-readable label when `isTemporaryVisual` is true; null for approved models. */
@@ -41,62 +65,23 @@ export interface AvatarPose {
   assets: AvatarAssetDescriptor;
 }
 
-/**
- * Approved character rig paths in `public/assets/models/characters/` (read-only), relative to the
- * site root so the host can resolve them under any base path.
- * Never invents or modifies Claude's assets.
- */
-const APPROVED_CHARACTER_ASSETS: Record<string, AvatarAssetDescriptor> = {
-  quanny: {
-    heightM: 1.9,
-    clipSpeedMps: { walk: 0.92, run: 2.73 },
-    modelUrl: "assets/models/characters/quanny.glb",
-    clips: {
-      idle: "assets/models/characters/quanny-idle.glb",
-      walk: "assets/models/characters/quanny-walk.glb",
-      run: "assets/models/characters/quanny-run.glb",
-    },
-    usesApprovedModel: true,
-  },
-  // Delivered by Codex through docs/CHARACTER_PIPELINE.md (PR #62); one file, clips inside.
-  "mr-lewis": {
-    heightM: 1.78,
-    clipSpeedMps: { walk: 0.75, run: 2.42 },
-    modelUrl: "assets/models/characters/mr-lewis.glb",
-    clips: {
-      idle: "assets/models/characters/mr-lewis.glb#Idle",
-      walk: "assets/models/characters/mr-lewis.glb#Walk",
-      run: "assets/models/characters/mr-lewis.glb#Run",
-    },
-    usesApprovedModel: true,
-  },
-  // Delivered by Gemini through docs/CHARACTER_PIPELINE.md (PR #61).
-  flacco: {
-    heightM: 1.78,
-    clipSpeedMps: { walk: 0.75, run: 2.06 },
-    modelUrl: "assets/models/characters/flacco.glb",
-    clips: {
-      idle: "assets/models/characters/flacco.glb#Idle",
-      walk: "assets/models/characters/flacco.glb#Walk",
-      run: "assets/models/characters/flacco.glb#Run",
-    },
-    usesApprovedModel: true,
-  },
-  mega: {
-    modelUrl: "assets/models/characters/mega.glb",
-    clips: {
-      walk: "assets/models/characters/mega-walk.glb",
-      run: "assets/models/characters/mega-run.glb",
-    },
-    usesApprovedModel: true,
-  },
-};
-
 const FALLBACK_AVATAR_ASSETS: AvatarAssetDescriptor = {
   modelUrl: null,
   clips: {},
   usesApprovedModel: false,
 };
+
+function entryToDescriptor(entry: CharacterAssetEntry | undefined): AvatarAssetDescriptor {
+  if (!entry) return FALLBACK_AVATAR_ASSETS;
+  return {
+    modelUrl: entry.modelUrl,
+    clips: { ...entry.clips },
+    usesApprovedModel: true,
+    heightM: entry.heightM,
+    clipSpeedMps: entry.clipSpeedMps ? { ...entry.clipSpeedMps } : undefined,
+    yawOffset: entry.yawOffset,
+  };
+}
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
@@ -124,20 +109,56 @@ export function locomotionToClip(locomotion: LocomotionState): AvatarClipName {
   }
 }
 
-export function resolveAvatarAssets(characterId: string): AvatarAssetDescriptor {
-  return APPROVED_CHARACTER_ASSETS[characterId] ?? FALLBACK_AVATAR_ASSETS;
+/**
+ * Resolves approved character assets by canonical character ID from the supplied
+ * Claude-owned `CharacterAssetRegistry` (defaults to `DEFAULT_CHARACTER_ASSET_REGISTRY`).
+ */
+export function resolveAvatarAssets(
+  characterId: string,
+  registry: CharacterAssetRegistry = DEFAULT_CHARACTER_ASSET_REGISTRY,
+): AvatarAssetDescriptor {
+  return entryToDescriptor(registry.get(characterId));
+}
+
+function temporaryLabelFor(isCanonical: boolean, isTemporaryVisual: boolean): string | null {
+  if (!isTemporaryVisual) return null;
+  return `Temporary visual (${isCanonical ? "canonical NPC, model pending" : "test resident"})`;
 }
 
 /**
  * Renderer-agnostic adapter bridging `LivingBlockSim` (20 Hz active / 1 Hz off-view)
  * to any visual layer (Three.js rigged models or 2D Canvas preview).
  *
- * Pre-allocates and reuses `AvatarPose` objects to avoid per-frame GC churn on mobile,
- * and handles dynamic roster changes when NPCs enter or leave public availability.
+ * Consumes a Claude-owned `CharacterAssetRegistry` by canonical character ID so new or
+ * replaced character models require zero simulation code changes.
+ * Pre-allocates and reuses `AvatarPose` objects to avoid per-frame GC churn on mobile.
  */
 export class AvatarAdapter {
+  private registry: CharacterAssetRegistry;
   private readonly posesById = new Map<string, AvatarPose>();
   private readonly poseList: AvatarPose[] = [];
+
+  constructor(registry: CharacterAssetRegistry = DEFAULT_CHARACTER_ASSET_REGISTRY) {
+    this.registry = registry;
+  }
+
+  /**
+   * Swaps or refreshes the consumed Claude-owned character asset registry at runtime
+   * and immediately updates cached pose descriptors without touching simulation state.
+   */
+  setAssetRegistry(registry: CharacterAssetRegistry): void {
+    this.registry = registry;
+    for (const pose of this.posesById.values()) {
+      const assets = resolveAvatarAssets(pose.id, this.registry);
+      pose.assets = assets;
+      pose.isTemporaryVisual = !assets.usesApprovedModel;
+      pose.temporaryVisualLabel = temporaryLabelFor(pose.isCanonical, pose.isTemporaryVisual);
+    }
+  }
+
+  getAssetRegistry(): CharacterAssetRegistry {
+    return this.registry;
+  }
 
   /**
    * Synchronizes and interpolates all public NPC poses at render frame rate using `alpha` in [0, 1].
@@ -170,6 +191,7 @@ export class AvatarAdapter {
       const pose = this.poseList[i]!;
       const statusRecord = sim.getStatusRecord(npc.id);
       pose.displayName = npc.displayName;
+      pose.classification = statusRecord?.classification ?? sim.profiles.get(npc.id)?.classification;
       pose.x = lerp(npc.prevX, npc.x, t);
       pose.y = 0;
       pose.z = lerp(npc.prevZ, npc.z, t);
@@ -195,17 +217,17 @@ export class AvatarAdapter {
     if (existing) return existing;
 
     const profile = sim.profiles.get(npc.id);
-    const assets = resolveAvatarAssets(profile?.modelId ?? npc.id);
+    const statusRecord = sim.getStatusRecord(npc.id);
+    const assets = resolveAvatarAssets(profile?.modelId ?? npc.id, this.registry);
     const isTemporaryVisual = !assets.usesApprovedModel;
     const pose: AvatarPose = {
       id: npc.id,
       displayName: npc.displayName,
       isCanonical: npc.isCanonical,
+      classification: statusRecord?.classification ?? profile?.classification,
       isTemporaryVisual,
-      temporaryVisualLabel: isTemporaryVisual
-        ? `Temporary visual (${npc.isCanonical ? "canonical NPC, model pending" : "test resident"})`
-        : null,
-      worldStatus: sim.getStatusRecord(npc.id)?.worldStatus,
+      temporaryVisualLabel: temporaryLabelFor(npc.isCanonical, isTemporaryVisual),
+      worldStatus: statusRecord?.worldStatus,
       x: npc.x,
       y: 0,
       z: npc.z,

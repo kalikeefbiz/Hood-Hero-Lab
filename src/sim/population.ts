@@ -301,17 +301,31 @@ export function hydratePopulationFromGangWorld(
   const statusRecords: NpcStatusRecord[] = [];
   const profiles: SimNpcProfile[] = [];
 
+/**
+ * Reads Codex's authoritative character classification once present on `GangWorldView`.
+ * Never infers Hero vs. ordinary status from gang rank, model quality, occupation, or Set membership.
+ */
+function readAuthoritativeClassification(
+  actor: GangWorldCharacter,
+): "hero" | "ordinary" | "unclassified" {
+  const raw = (actor as { classification?: unknown }).classification;
+  if (raw === "hero" || raw === "ordinary") return raw;
+  return "unclassified";
+}
+
   for (const actor of hoodChars) {
     if (seen.has(actor.id)) continue;
     seen.add(actor.id);
 
     const displayName = actor.alias ?? actor.name;
     const inPlayerSet = setMembers.has(actor.id);
+    const classification = readAuthoritativeClassification(actor);
 
     statusRecords.push({
       id: actor.id,
       displayName,
       homeZone: actor.home,
+      classification,
       affiliation: actor.affiliation,
       internalSocialGroup: actor.internalSocialGroup,
       inPlayerSet,
@@ -373,6 +387,7 @@ export function hydratePopulationFromGangWorld(
       id: actor.id,
       displayName,
       isCanonical: true,
+      classification,
       affiliation: actor.affiliation,
       internalSocialGroup: actor.internalSocialGroup,
       inPlayerSet,

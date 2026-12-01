@@ -95,3 +95,19 @@ npm run dev
 # Open on phone or 390x844 DevTools viewport:
 # http://localhost:5173/src/sim/preview/phase1.html
 ```
+
+---
+
+## 6. Integration Corrections (Claude Review Follow-Up)
+
+1. **Elapsed-Time Continuity Across Time Skips (`src/sim/engine.ts`):**
+   - `applyAuthoritativeClock` now computes exact elapsed World Clock V3 minutes (`campaignTotalMinutes`) and equivalent real-time traversal seconds (`worldMinutesToRealSec`), progressing each NPC through completed journeys, active mid-journey routes, individual daily schedule jitter, and disturbance/interrupt decay.
+   - NPCs whose journeys finished during skipped time (e.g., 4-hour shift or overnight dawn skip) are already settled at their destination slots; NPCs mid-journey resume smoothly from the exact collision-resolved point along their A* route with zero mass-rerouting wave and zero duplicated gameplay settlement.
+2. **Character Asset Registry Contract (`src/render/CharacterAssetRegistry.ts`, `src/render/AvatarAdapter.ts`):**
+   - Hardcoded `APPROVED_CHARACTER_ASSETS` has been removed from `AvatarAdapter.ts` and moved behind the `CharacterAssetRegistry` interface (`get`, `has`, `listIds`).
+   - Claude owns model/clip registration and can inject or hot-swap a Claude-owned registry via `new AvatarAdapter(registry)` or `adapter.setAssetRegistry(registry)` without modifying any simulation code.
+   - Unregistered canonical characters continue functioning normally with `isTemporaryVisual: true` and an explicit `temporaryVisualLabel`.
+3. **Upcoming Character Classification & Generic Contacts (`src/sim/population.ts`, `src/sim/types.ts`):**
+   - `SimNpcProfile`, `NpcStatusRecord`, `PeopleHereEntry`, and `AvatarPose` now carry optional read-only `classification: "hero" | "ordinary" | "unclassified"`, defaulting to `"unclassified"` until Codex supplies it on `GangWorldView` (never inferred from rank, model, occupation, or Set membership).
+   - Zero hardcoded exclusions exist for `contact-blocks`; once Codex updates/removes generic contacts in `GameState.characters`, `syncCampaignState` reflects the change automatically.
+
