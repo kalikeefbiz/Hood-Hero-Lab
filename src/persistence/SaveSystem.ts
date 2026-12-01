@@ -21,6 +21,7 @@ import {
   validateRobberyReferences,
 } from "../systems/Robbery";
 import { skillProgressSchema, skillsOf } from "../systems/Skills";
+import { newWardrobe, wardrobeSchema } from "../systems/Wardrobe";
 import { equipmentSchema, equipmentOf } from "../systems/Equipment";
 import {
   streetSessionSchema,
@@ -159,6 +160,7 @@ const schema = z.object({
   rng: integer.max(4294967295),
   nextId: integer.min(1),
   playerId: id,
+  wardrobe: wardrobeSchema.optional(),
   characters: record(character),
   zones: z.record(
     zone,
@@ -474,7 +476,7 @@ export function deserialize(raw: string): GameState {
       `Incompatible or damaged save. Expected Hood Hero Lab save version ${GAME_SAVE_VERSION}. Start a new test run from the new game menu.`,
     );
   const { sim, ...data } = envelope.data.state;
-  const s: GameState = data;
+  const s: GameState = { ...data, wardrobe: data.wardrobe ?? newWardrobe() };
   const eventIds = new Set(s.events.map(({ id }) => id));
   validateRobberyReferences(s);
   const life = data.streetLife;

@@ -251,6 +251,7 @@ export interface GameState {
   rng: number;
   nextId: number;
   playerId: ID;
+  wardrobe?: import("../systems/Wardrobe").Wardrobe;
   characters: Record<ID, Character>;
   zones: Record<ZoneId, Zone>;
   factions: Record<FactionId, Faction>;

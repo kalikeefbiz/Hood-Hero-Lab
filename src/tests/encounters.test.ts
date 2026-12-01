@@ -24,6 +24,7 @@ import { resolveIncident } from "../systems/Incidents";
 import { deserialize, serialize } from "../persistence/SaveSystem";
 import { CHARACTER_ART, characterArt, artURL } from "../ui/characterArt";
 import manifest from "../../docs/design/CHARACTER_ART_MANIFEST.json";
+import runnerArt from "../../docs/design/MEGA_RUNNER_ASSET_MANIFEST.json";
 import { megaDialogue } from "../content/encounters";
 const fresh = (seed = 2026, zone: ZoneId = "south") =>
   newGame("Test(3)", zone, seed);
@@ -362,12 +363,12 @@ describe("encounter boundaries and art", () => {
     expect(characterArt(s, "flacco")?.path).toContain("flacco-neutral");
     for (const id of ["pablo", "justice", "loco", "player"])
       expect(characterArt(s, id)).toBeNull();
-    for (const illustration of Object.values(CHARACTER_ART.mega))
-      expect(
-        manifest.assets.some(
-          (a) => a.runtime.path === `public/${illustration.path}`,
-        ),
-      ).toBe(true);
+    const approvedMegaArt = [
+      ...manifest.assets.filter((a) => a.characterIds.some((id) => id === "mega")).map((a) => a.runtime.path),
+      ...runnerArt.assets.filter((a) => a.characterId === "mega").map((a) => a.output.path),
+    ].filter((path) => path.startsWith("public/assets/characters/"));
+    expect(Object.values(CHARACTER_ART.mega).map(({ path }) => `public/${path}`).sort())
+      .toEqual(approvedMegaArt.sort());
     expect(artURL("assets/characters/mega/test.webp", "/Hood-Hero/")).toBe(
       "/Hood-Hero/assets/characters/mega/test.webp",
     );
