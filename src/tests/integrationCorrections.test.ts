@@ -224,9 +224,22 @@ describe("Integration Corrections — Time-Skip Continuity, Asset Registry & Cla
     const state = newGame("Classify", "reservoir", 1007);
     const baseWorld = queryGangWorld(state);
 
-    // Without Codex's classification field, ALL characters remain "unclassified" (never inferred from rank/model/Set).
+    // Real gameplay now supplies the approved roster and score-independent family facts.
+    expect(baseWorld.characters.filter((c) => c.classification === "hero").map((c) => c.id).sort()).toEqual(
+      ["mega", "flacco", "quanny", "mr-lewis", "pablo", "dizzy", "babycanon", "joker", "loco", "justice"].sort(),
+    );
+    expect(baseWorld.characters.find((c) => c.id === "quanny")?.familyRelations).toEqual([
+      { characterId: "ty-ty", relation: "twin-brother" },
+    ]);
+    expect(baseWorld.characters.find((c) => c.id === "ty-ty")?.familyRelations).toEqual([
+      { characterId: "quanny", relation: "twin-brother" },
+    ]);
+    // Deliberately omit the authoritative field to exercise the legacy no-inference fallback.
+    const noClassificationWorld = structuredClone(baseWorld);
+    for (const actor of noClassificationWorld.characters)
+      delete (actor as { classification?: unknown }).classification;
     const simUnclassified = new LivingBlockSim({
-      gangWorld: baseWorld,
+      gangWorld: noClassificationWorld,
       setMemberIds: ["quanny", "resident-reservoir"],
       seed: 1007,
     });
