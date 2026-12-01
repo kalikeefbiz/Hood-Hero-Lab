@@ -49,7 +49,8 @@ export function campaignSimulationSnapshot(
     clock.tickCount < 0 ||
     typeof clock.dayWrapPending !== "boolean" ||
     clock.engineDay !== time.day ||
-    Math.floor(clock.minuteOfDay) !== time.minuteOfDay ||
+    // Checkpoint freshness is measured in whole civil minutes.
+    Math.floor(clock.minuteOfDay) !== Math.floor(time.minuteOfDay) ||
     !Array.isArray(value.disturbances) ||
     !value.disturbances.every(
       (event) =>
