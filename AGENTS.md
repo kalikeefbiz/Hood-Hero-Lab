@@ -65,7 +65,7 @@ BlackHouse World Engine (BHWE) is the name for the shared runtime: Codex's gamep
 
 - **Default `strip.html` plays the Lab campaign.** It loads the Lab autosave (then the manual slot) through `SaveSystem`, or starts a fresh open-city campaign past The Chains, and autosaves with the simulation checkpoint attached. `?sandbox` and the `?select` developer selector keep the isolated throwaway campaign that never touches storage. `?dev` adds developer levers (time skip, engine arrest) and Gemini's inspector.
 - **One clock:** foreground play advances World Clock V3 (`advanceActiveTime`); the simulation reads `worldTime(state)` every frame and `queryGangWorld` after every committed change and dawn. Do not add another clock or settlement path.
-- **Character models** are registered in Claude's `src/strip/characterAssets.ts` (the `CharacterAssetRegistry` contract). Unregistered canonical NPCs render as labeled stand-ins.
+- **Character models** are registered in Claude's `src/strip/characterAssets.ts` (the `CharacterAssetRegistry` contract). Unregistered canonical NPCs render as plain stand-in figures (capsule body, tinted name tag; name tags show for the nearest three people only).
 - **People:** walking up to anyone (standing or mid-walk) asks Codex's street-conversation API what is possible; the card renders the returned prompts, costs, confirmations and results. The NPC pause/resume is Gemini's `begin/endPlayerConversation`.
 - Physical household assignments stay in `cityMap.ts` `HOUSEHOLDS` (Claude).
 
