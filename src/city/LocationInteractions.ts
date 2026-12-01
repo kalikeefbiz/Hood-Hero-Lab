@@ -17,6 +17,7 @@ import {
   performAction,
   type Action,
 } from "../core/ActionEngine";
+import { dialogueSpeaker, encounterDialogue } from "../presentation/Dialogue";
 import type { GameState } from "../core/GameState";
 import {
   businessAction,
@@ -62,6 +63,7 @@ import {
   characterInteractionError,
   characterSocialActions,
   characterInteractionView,
+  type CharacterAction,
   type CharacterInteractionTag,
 } from "./CharacterInteractions";
 import {
@@ -114,17 +116,9 @@ export interface LocationCommand {
   cursor?: number;
 }
 
-export interface LocationAction {
-  command: LocationCommand;
-  label: string;
-  /** Player AP and quoted cash flow. NPCs use the engine's daily action availability. */
-  cost: { ap: number; cash?: number };
-  timing: ActionTiming;
-  confirmation: DayEndWarning | null;
+export interface LocationAction extends CharacterAction<LocationCommand> {
   proceeds?: number;
   detail?: string;
-  error: string | null;
-  interaction?: CharacterInteractionTag;
 }
 
 type EngineResult = {
@@ -187,9 +181,10 @@ function inspect(state: GameState, context: LocationContext) {
       timing?: ActionTiming;
       daytimeOnly?: boolean;
       interaction?: CharacterInteractionTag;
+      dialogue?: ReturnType<typeof encounterDialogue>;
     } = {},
   ) => {
-    const { cash, timing = INSTANT_ACTION, daytimeOnly, ...details } = quote;
+    const { cash, timing = INSTANT_ACTION, daytimeOnly, dialogue, ...details } = quote;
     const error =
       presenceError ??
       (daytimeOnly && !daytime
@@ -214,6 +209,7 @@ function inspect(state: GameState, context: LocationContext) {
       label,
       cost: { ap, ...(cash === undefined ? {} : { cash }) },
       ...details,
+      ...dialogue,
       timing,
       confirmation:
         error || !isPlayer ? null : dayEndWarning(state, ap, timing),
@@ -409,6 +405,7 @@ function inspect(state: GameState, context: LocationContext) {
     if (!definition.eligible(state, encounter) || presenceError) continue;
     const targetId = encounter.id;
     const detail = definition.dialogue(state, encounter);
+    const dialogue = encounterDialogue(state, encounter, definition, detail);
     if (encounter.status === "pending")
       add(
         { type: "openEncounter", targetId },
@@ -418,6 +415,7 @@ function inspect(state: GameState, context: LocationContext) {
         () => fromState(openEncounter(state, targetId)),
         {
           detail,
+          dialogue,
           interaction: {
             kind: "encounter",
             characterIds: encounter.participants,
@@ -439,6 +437,7 @@ function inspect(state: GameState, context: LocationContext) {
             respondEncounter(state, targetId, response.id, decision),
           {
             detail: response.detail ?? detail,
+            dialogue,
             timing: { durationMinutes, endsDay },
             interaction: {
               kind: "encounter",
@@ -567,9 +566,15 @@ function inspect(state: GameState, context: LocationContext) {
 
 export function queryLocation(state: GameState, context: LocationContext) {
   const { actions, ...location } = inspect(state, context);
-  const publicActions = actions.map(({ run: _run, ...action }) =>
-    structuredClone(action),
-  );
+  const publicActions = actions.map(({ run: _run, ...action }) => {
+    const speakerId = action.interaction?.characterIds.find((id) => id !== context.actorId);
+    return structuredClone({
+      ...action,
+      speaker: action.speaker !== undefined
+        ? action.speaker
+        : speakerId ? dialogueSpeaker(state, speakerId) : null,
+    });
+  });
   const territory = location.location?.links.politics
     ? state.strategic.territories[location.location.zone]
     : undefined;

@@ -5,18 +5,26 @@ export type Expression =
   | "confident"
   | "proposing"
   | "strategizing"
-  | "skeptical";
-interface Illustration {
+  | "skeptical"
+  | "confident-closeup"
+  | "pleased"
+  | "upset";
+export interface Illustration {
   path: string;
   alt: string;
   width: number;
   height: number;
 }
-const mega = (name: string, alt: string, width: number): Illustration => ({
+const mega = (
+  name: string,
+  alt: string,
+  width: number,
+  height = 1280,
+): Illustration => ({
   path: `assets/characters/mega/${name}.webp`,
   alt,
   width,
-  height: 1280,
+  height,
 });
 const quanny = (
   name: string,
@@ -58,6 +66,14 @@ export const CHARACTER_ART = {
     skeptical: flacco("sideeye", "Flacco, giving a skeptical side-eye"),
   },
   mega: {
+    "confident-closeup": mega(
+      "mega-confident",
+      "Cuzzo, confident close-up",
+      198,
+      301,
+    ),
+    pleased: mega("mega-pleased", "Cuzzo, smiling", 191, 307),
+    upset: mega("mega-upset", "Cuzzo, upset", 198, 307),
     concerned: mega(
       "mega-concerned-no-chain",
       "Cuzzo, concerned, without his chain",
@@ -116,7 +132,7 @@ export const ANGELS_TRIO: Illustration = {
   height: 853,
 };
 export const defaultExpression = (id: string): Expression =>
-  id === "quanny" || id === "flacco" ? "neutral" : "confident";
+  id === "mega" ? "confident" : "neutral";
 export const artURL = (path: string, base = import.meta.env.BASE_URL) =>
   `${base.replace(/\/$/, "")}/${path.replace(/^\//, "")}`;
 export function characterArt(
@@ -124,19 +140,24 @@ export function characterArt(
   id: string,
   expression: Expression = defaultExpression(id),
 ): Illustration | null {
-  if (id === "flacco") return CHARACTER_ART.flacco[expression];
-  if (expression === "skeptical") expression = "concerned";
-  if (id === "quanny") return CHARACTER_ART.quanny[expression];
+  const pose =
+    expression === "skeptical" && id !== "flacco" ? "concerned" : expression;
   if (id === "mega") {
-    const pose = expression === "neutral" ? "confident" : expression;
     const possession = s.properties.chains?.possession;
     const hasChain =
       possession?.kind === "character" && possession.id === "mega";
+    // The alternate portraits include the chain too.
     if (!hasChain)
-      return pose === "concerned"
+      return pose === "concerned" || pose === "upset"
         ? CHARACTER_ART.mega.concerned
         : CHARACTER_ART.mega.missing;
-    return CHARACTER_ART.mega[pose === "concerned" ? "confident" : pose];
+    if (pose === "concerned") return CHARACTER_ART.mega.confident;
+    const poses: Partial<Record<Expression, Illustration>> = CHARACTER_ART.mega;
+    return poses[pose] ?? CHARACTER_ART.mega.confident;
+  }
+  if (id === "quanny" || id === "flacco") {
+    const poses: Partial<Record<Expression, Illustration>> = CHARACTER_ART[id];
+    return poses[pose] ?? CHARACTER_ART[id].neutral;
   }
   if (id === "babycanon" || id === "joker" || id === "dizzy")
     return CHARACTER_ART[id];

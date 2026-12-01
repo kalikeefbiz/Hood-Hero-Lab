@@ -5,6 +5,7 @@ import {
 } from "../core/ActionTiming";
 import { type GameState, type ZoneId } from "../core/GameState";
 import { isRetiredCharacter } from "../content/characterInteractions";
+import { dialogueSpeaker } from "../presentation/Dialogue";
 import { resolveReservoirLocation } from "./reservoirLocations";
 import { isCurrentPresenceTime, type PresenceTime } from "./Presence";
 import {
@@ -49,6 +50,7 @@ export function queryStreetConversation(
     error,
     present: false,
     target: null,
+    speaker: null,
     authoredContent: null,
     actions,
     prompts: [],
@@ -74,7 +76,10 @@ export function queryStreetConversation(
     !nearbyCharacterIds.includes(targetId)
   )
     return absent("That person isn’t here.");
-  actions.push(...queryCharacterSocialActions(state, state.playerId, targetId));
+  const speaker = dialogueSpeaker(state, targetId);
+  actions.push(...queryCharacterSocialActions(state, state.playerId, targetId).map(
+    (action) => ({ ...action, speaker }),
+  ));
   if (locationId) {
     const mapped = queryLocation(state, {
       actorId: state.playerId,

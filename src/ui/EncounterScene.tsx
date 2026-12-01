@@ -4,8 +4,7 @@ import type { EncounterInstance, GameState } from "../core/GameState";
 import { encounterDefinition, responseError } from "../systems/Encounters";
 import { incidentPromise } from "../systems/Commitments";
 import { ACTIONS } from "../core/ActionEngine";
-import { quannyExpression } from "./quannyExpression";
-import { flaccoExpression } from "./flaccoExpression";
+import { encounterDialogue } from "../presentation/Dialogue";
 import { CharacterPortrait } from "./CharacterPortrait";
 import { money } from "./ActionCard";
 import { themeStyle } from "./theme";
@@ -22,8 +21,9 @@ export function EncounterScene({
   dismiss: (id: string) => void;
   historical?: boolean;
 }) {
+  const { line, speaker } = encounterDialogue(s, e);
   const d = encounterDefinition(e),
-    c = s.characters[e.participants[0]],
+    c = s.characters[speaker?.characterId ?? e.participants[0]],
     promise = e.incidentId ? incidentPromise(s, e.incidentId) : undefined;
   const source = s.events.find((x) => x.id === e.sourceEventId && x.observedBy.includes(s.playerId));
   const last = e.selectedResponses.at(-1),
@@ -31,9 +31,6 @@ export function EncounterScene({
       .map((id) => s.events.find((x) => x.id === id))
       .filter((x) => x?.observedBy.includes(s.playerId));
   const quannyOutcome = historical && c.id === "quanny" && !!last;
-  const concerned =
-    promise?.status === "broken" ||
-    (!promise && s.incidents[e.incidentId ?? ""]?.status === "active");
   const responses = d.responses(s, e);
   const counts = new Map<string, number>();
   if (d.id === "street-supplier")
@@ -71,19 +68,7 @@ export function EncounterScene({
           <CharacterPortrait
             s={s}
             id={c.id}
-            expression={
-              c.id === "quanny"
-                ? quannyExpression(s, e)
-                : c.id === "flacco"
-                  ? flaccoExpression(
-                      s,
-                      e,
-                      d.expression?.(s, e) ??
-                        (concerned ? "concerned" : "confident"),
-                    )
-                  : (d.expression?.(s, e) ??
-                    (concerned ? "concerned" : "confident"))
-            }
+            expression={speaker?.expression}
           />
           <div className="encounter-copy">
             <p className="eyebrow">
@@ -104,9 +89,7 @@ export function EncounterScene({
                 <p className="dialogue">{playerText(s, resultEvents.at(-1)?.text)}</p>
               ) : null
             ) : (
-              <p className="dialogue">{["flacco-six", "trio-aftermath", "street-reaction"].includes(d.id)
-                ? playerText(s, d.dialogue(s, e))
-                : `“${playerText(s, d.dialogue(s, e))}”`}</p>
+              <p className="dialogue">{line}</p>
             )}
             {source && !quannyOutcome && (
               <p className="encounter-fact">

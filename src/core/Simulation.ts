@@ -2,6 +2,7 @@ import { newRobberyCareer } from "../systems/RobberyCareerState";
 import { newInventoryState } from "../systems/Inventory";
 import { newStreetLife } from "../systems/StreetLifeState";
 import { skillsOf } from "../systems/Skills";
+import { newWardrobe } from "../systems/Wardrobe";
 import { equipmentOf } from "../systems/Equipment";
 import { beginQuanny } from "../systems/Quanny";
 import { presenceOf } from "../board/presence";
@@ -58,6 +59,7 @@ export function newGame(
     rng: seed >>> 0,
     nextId: 1,
     playerId: "player",
+    wardrobe: newWardrobe(),
     characters: Object.fromEntries(
       [
         p,
