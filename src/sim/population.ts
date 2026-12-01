@@ -313,6 +313,26 @@ function readAuthoritativeClassification(
   return "unclassified";
 }
 
+/**
+ * Reads Codex's authoritative symmetric family facts (e.g. Quanny <-> Ty Ty twin-brother),
+ * kept strictly separate from directional emotional relationship scores.
+ */
+function readAuthoritativeFamilyRelations(
+  actor: GangWorldCharacter,
+): { characterId: string; relation: string }[] {
+  const raw = (actor as { familyRelations?: unknown }).familyRelations;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (entry): entry is { characterId: string; relation: string } =>
+        !!entry &&
+        typeof entry === "object" &&
+        typeof (entry as { characterId?: unknown }).characterId === "string" &&
+        typeof (entry as { relation?: unknown }).relation === "string",
+    )
+    .map((entry) => ({ characterId: entry.characterId, relation: entry.relation }));
+}
+
   for (const actor of hoodChars) {
     if (seen.has(actor.id)) continue;
     seen.add(actor.id);
@@ -320,12 +340,14 @@ function readAuthoritativeClassification(
     const displayName = actor.alias ?? actor.name;
     const inPlayerSet = setMembers.has(actor.id);
     const classification = readAuthoritativeClassification(actor);
+    const familyRelations = readAuthoritativeFamilyRelations(actor);
 
     statusRecords.push({
       id: actor.id,
       displayName,
       homeZone: actor.home,
       classification,
+      familyRelations,
       affiliation: actor.affiliation,
       internalSocialGroup: actor.internalSocialGroup,
       inPlayerSet,
@@ -388,6 +410,7 @@ function readAuthoritativeClassification(
       displayName,
       isCanonical: true,
       classification,
+      familyRelations,
       affiliation: actor.affiliation,
       internalSocialGroup: actor.internalSocialGroup,
       inPlayerSet,

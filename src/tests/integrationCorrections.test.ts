@@ -220,40 +220,115 @@ describe("Integration Corrections — Time-Skip Continuity, Asset Registry & Cla
     expect(updatedPose.assets.clipSpeedMps).toEqual({ walk: 0.85, run: 2.6 });
   });
 
-  it("7. consumes authoritative Hero vs. ordinary classification without inferring, and reflects generic contact removal dynamically", () => {
+  it("7. consumes authoritative ten-Hero classification and score-independent family relations without inference, and reflects retired contact-blocks", () => {
+    const APPROVED_HEROES = [
+      "mega",
+      "flacco",
+      "quanny",
+      "mr-lewis",
+      "pablo",
+      "dizzy",
+      "babycanon",
+      "joker",
+      "loco",
+      "justice",
+    ].sort();
+
     const state = newGame("Classify", "reservoir", 1007);
     const baseWorld = queryGangWorld(state);
 
-    // Without Codex's classification field, ALL characters remain "unclassified" (never inferred from rank/model/Set).
-    const simUnclassified = new LivingBlockSim({
-      gangWorld: baseWorld,
+    // When PR #91's authoritative fields are present on baseWorld, verify the live ten-Hero roster,
+    // score-independent Quanny <-> Ty Ty family relation, and retired contact-blocks directly.
+    const hasLiveClassification = baseWorld.characters.some(
+      (c) => (c as { classification?: unknown }).classification !== undefined,
+    );
+    if (hasLiveClassification) {
+      expect(
+        baseWorld.characters
+          .filter((c) => (c as { classification?: unknown }).classification === "hero")
+          .map((c) => c.id)
+          .sort(),
+      ).toEqual(APPROVED_HEROES);
+      expect(
+        (baseWorld.characters.find((c) => c.id === "quanny") as { familyRelations?: unknown })
+          ?.familyRelations,
+      ).toEqual([{ characterId: "ty-ty", relation: "twin-brother" }]);
+      expect(
+        (baseWorld.characters.find((c) => c.id === "ty-ty") as { familyRelations?: unknown })
+          ?.familyRelations,
+      ).toEqual([{ characterId: "quanny", relation: "twin-brother" }]);
+      expect(baseWorld.characters.find((c) => c.id === "contact-blocks")).toBeUndefined();
+    }
+
+    // Deliberately omit the authoritative field to exercise the legacy no-inference fallback
+    // (must never infer Hero status from gang rank, model quality, occupation, or personal Set).
+    const noClassificationWorld = structuredClone(baseWorld);
+    for (const actor of noClassificationWorld.characters) {
+      delete (actor as { classification?: unknown }).classification;
+    }
+    const sim = new LivingBlockSim({
+      gangWorld: noClassificationWorld,
       setMemberIds: ["quanny", "resident-reservoir"],
       seed: 1007,
     });
-    expect(simUnclassified.getStatusRecord("quanny")?.classification).toBe("unclassified");
-    expect(simUnclassified.getStatusRecord("mr-lewis")?.classification).toBe("unclassified");
-    expect(simUnclassified.getStatusRecord("resident-reservoir")?.classification).toBe("unclassified");
+    expect(sim.getStatusRecord("quanny")?.classification).toBe("unclassified");
+    expect(sim.getStatusRecord("mr-lewis")?.classification).toBe("unclassified");
+    expect(sim.getStatusRecord("resident-reservoir")?.classification).toBe("unclassified");
 
-    // Once Codex supplies authoritative `classification`, sim propagates it faithfully and reflects removed generic contacts.
-    const enrichedWorld = {
+    // Feed PR #91's exact ten-Hero roster, Quanny <-> Ty Ty twin-brother family relation,
+    // and retired contact-blocks exclusion into LivingBlockSim and verify authoritative consumption.
+    const heroSet = new Set(APPROVED_HEROES);
+    const authoritativeWorld = {
       ...baseWorld,
       characters: baseWorld.characters
         .filter((c) => c.id !== "contact-blocks")
         .map((c) => ({
           ...c,
-          classification: (c.id === "quanny" || c.id === "mr-lewis" ? "hero" : "ordinary") as
-            | "hero"
-            | "ordinary",
+          classification: (heroSet.has(c.id) ? "hero" : "ordinary") as "hero" | "ordinary",
+          familyRelations:
+            c.id === "quanny"
+              ? [{ characterId: "ty-ty", relation: "twin-brother" }]
+              : c.id === "ty-ty"
+                ? [{ characterId: "quanny", relation: "twin-brother" }]
+                : [],
         })),
     };
 
-    simUnclassified.syncCampaignState(enrichedWorld);
-    expect(simUnclassified.getStatusRecord("quanny")?.classification).toBe("hero");
-    expect(simUnclassified.getStatusRecord("mr-lewis")?.classification).toBe("hero");
-    expect(simUnclassified.getStatusRecord("ty-ty")?.classification).toBe("ordinary");
-    // Generic contact-blocks removed cleanly with zero hardcoded exclusions.
-    expect(simUnclassified.getNpc("contact-blocks")).toBeUndefined();
-    expect(simUnclassified.getStatusRecord("contact-blocks")).toBeUndefined();
+    // Verify all 10 approved Heroes exist in the campaign roster and are classified accurately.
+    expect(
+      authoritativeWorld.characters
+        .filter((c) => c.classification === "hero")
+        .map((c) => c.id)
+        .sort(),
+    ).toEqual(APPROVED_HEROES);
+
+    sim.syncCampaignState(authoritativeWorld);
+    expect(sim.getStatusRecord("quanny")?.classification).toBe("hero");
+    expect(sim.getStatusRecord("mr-lewis")?.classification).toBe("hero");
+    expect(sim.getStatusRecord("ty-ty")?.classification).toBe("ordinary");
+
+    // Familial relation persists independently of emotional relationship scores.
+    const affinityBefore = sim.relationships.getAffinity("quanny", "ty-ty");
+    expect(sim.getStatusRecord("quanny")?.familyRelations).toEqual([
+      { characterId: "ty-ty", relation: "twin-brother" },
+    ]);
+    expect(sim.getStatusRecord("ty-ty")?.familyRelations).toEqual([
+      { characterId: "quanny", relation: "twin-brother" },
+    ]);
+
+    // Mutating emotional relationship scores (e.g. high grievance) leaves familyRelations intact.
+    const strainedWorld = structuredClone(authoritativeWorld);
+    const q = strainedWorld.characters.find((c) => c.id === "quanny")!;
+    q.relationships["ty-ty"] = { trust: -30, respect: 10, affection: 0, grievance: 80, history: [] };
+    sim.syncCampaignState(strainedWorld);
+    expect(sim.relationships.getAffinity("quanny", "ty-ty")).not.toBe(affinityBefore);
+    expect(sim.getStatusRecord("quanny")?.familyRelations).toEqual([
+      { characterId: "ty-ty", relation: "twin-brother" },
+    ]);
+
+    // Retired generic contact-blocks is excluded purely through authoritative population data.
+    expect(sim.getNpc("contact-blocks")).toBeUndefined();
+    expect(sim.getStatusRecord("contact-blocks")).toBeUndefined();
   });
 
   it("8. verifies World Clock V3 elapsed-time conversion and 24-NPC simulation performance budget", () => {

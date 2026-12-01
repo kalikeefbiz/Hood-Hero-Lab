@@ -136,6 +136,11 @@ export interface DecisionLogEntry {
 
 export type CharacterClassification = "hero" | "ordinary" | "unclassified";
 
+export interface FamilyRelationEntry {
+  characterId: string;
+  relation: string;
+}
+
 export interface SimNpcProfile {
   id: string;
   displayName: string;
@@ -143,6 +148,8 @@ export interface SimNpcProfile {
   isCanonical: boolean;
   /** Authoritative Hero vs. ordinary classification from Codex when provided; never inferred by sim. */
   classification?: CharacterClassification;
+  /** Authoritative symmetric family facts from Codex (independent of emotional relationship scores). */
+  familyRelations?: readonly FamilyRelationEntry[];
   /** Faction from canonical GameState ("angels" | "backstreet" | "blocks" | "blips" | "muds" | null). */
   affiliation: FactionId | null;
   /** Internal social group within a faction (e.g. "splash-gang" within "blocks"), never a 6th faction. */
@@ -184,6 +191,8 @@ export interface NpcStatusRecord {
   homeZone: ZoneId;
   /** Authoritative Hero vs. ordinary classification from Codex when provided; never inferred by sim. */
   classification: CharacterClassification;
+  /** Authoritative symmetric family facts from Codex (independent of emotional relationship scores). */
+  familyRelations: readonly FamilyRelationEntry[];
   affiliation: FactionId | null;
   internalSocialGroup: "splash-gang" | null;
   inPlayerSet: boolean;
