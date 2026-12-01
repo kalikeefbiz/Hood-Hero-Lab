@@ -89,6 +89,19 @@ export function mountDevInspector(
     }
 
     presenceEl.innerHTML = `
+      <div class="inspector-subhead">Active GroupSessions (${snap.groupSessions.length})</div>
+      <div class="inspector-presence-list" data-testid="inspector-group-sessions">
+        ${
+          snap.groupSessions.length > 0
+            ? snap.groupSessions
+                .map(
+                  (gs) =>
+                    `<div class="inspector-kv"><span>${gs.destinationLabel} (${gs.participants.length}/${gs.maxSize}, ${gs.state}):</span><code>${gs.participants.map((p) => p.npcId).join(", ")}</code></div>`,
+                )
+                .join("")
+            : `<span class="muted">No active group hangouts right now</span>`
+        }
+      </div>
       <div class="inspector-subhead">peopleHere("reservoir.lil-jays")</div>
       <div class="inspector-presence-list">
         ${

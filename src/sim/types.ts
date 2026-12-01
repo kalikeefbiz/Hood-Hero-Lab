@@ -110,6 +110,12 @@ export interface ScheduleSlot {
   reason: string;
   /** Preferred movement speed in m/s (walking ~1.25–1.55 m/s). */
   speed?: number;
+  /**
+   * When true, the simulation's GroupSession system dynamically selects and rotates
+   * among verified neighborhood hangout anchors rather than forcing every member to
+   * a single static node.
+   */
+  flexibleHangout?: boolean;
 }
 
 export interface SimGoal {
@@ -124,6 +130,8 @@ export interface SimGoal {
   remainingSec: number | null;
   /** Partner NPC id for social interactions. */
   partnerId?: string;
+  /** Active GroupSession id when participating in a group gathering. */
+  groupSessionId?: string | null;
 }
 
 export interface DecisionLogEntry {
@@ -236,6 +244,63 @@ export interface SimNpcState {
   atDestinationId: string | null;
   /** True while NPC is inside the active high-frequency camera area. */
   inView: boolean;
+  /** Active GroupSession id if participating in a group hangout, else null/undefined. */
+  groupSessionId?: string | null;
+  /** Last hangout anchor node id departed, used to prevent oscillation back to the same spot. */
+  lastHangoutNodeId?: string | null;
+}
+
+export type HangoutAnchorKind =
+  | "bando"
+  | "gathering"
+  | "storefront"
+  | "corner"
+  | "landmark";
+
+export interface HangoutAnchor {
+  nodeId: string;
+  destinationId: string;
+  label: string;
+  street?: string;
+  kind: HangoutAnchorKind;
+  /** Soft target group size for ordinary hangouts (e.g. 3–5). Not a universal hard cap. */
+  preferredCapacity: number;
+  /** Upper comfortable occupancy before new arrivals strongly select alternative anchors. */
+  maxCapacity: number;
+  /** Affinity tags used for neighborhood-appropriate hangout selection. */
+  tags: string[];
+}
+
+export type GroupSessionState = "forming" | "active" | "splitting" | "dissolving";
+
+export type ParticipationStyle = "posted" | "visiting" | "passing_through";
+
+export interface GroupSessionParticipant {
+  npcId: string;
+  joinedDay: number;
+  joinedMinute: number;
+  /** Individual stay duration in in-game minutes before independent departure or reassignment. */
+  plannedStayMinutes: number;
+  /** True once the NPC has physically reached the session anchor. */
+  arrived: boolean;
+  style: ParticipationStyle;
+}
+
+export interface GroupSession {
+  id: string;
+  anchorNodeId: string;
+  destinationId: string;
+  destinationLabel: string;
+  affiliation: FactionId | null;
+  internalSocialGroup: "splash-gang" | null;
+  state: GroupSessionState;
+  createdDay: number;
+  createdMinute: number;
+  /** Soft target size for this session instance (organically varied around anchor capacity). */
+  targetSize: number;
+  /** Maximum ordinary occupancy for this session instance. */
+  maxSize: number;
+  participants: GroupSessionParticipant[];
 }
 
 export interface DisturbanceEvent {
@@ -349,6 +414,10 @@ export interface SimSnapshotV1 {
   disturbances: DisturbanceEvent[];
   blockedNodeIds: string[];
   recentDecisions: DecisionLogEntry[];
+  /** Active GroupSessions persisted across save/load (optional for backward compatibility). */
+  groupSessions?: GroupSession[];
+  /** Monotonic counter for deterministic GroupSession IDs. */
+  nextSessionSeq?: number;
 }
 
 export interface SimInspectorSnapshot {
@@ -360,6 +429,7 @@ export interface SimInspectorSnapshot {
   perf: SimPerformanceStats;
   npcs: SimNpcState[];
   statusRecords: NpcStatusRecord[];
+  groupSessions: GroupSession[];
   disturbances: DisturbanceEvent[];
   worldEventReactions: WorldEventReaction[];
   blockedNodeIds: string[];
