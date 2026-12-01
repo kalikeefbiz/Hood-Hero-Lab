@@ -9,6 +9,7 @@ import {
   findNearestNavNode,
   type NavGraphIndex,
 } from "./pathfinding";
+import { GroupSessionManager } from "./groupSessions";
 import { hydratePopulationFromGangWorld } from "./population";
 import { createGangWorldRelationshipAdapter, SimRelationshipCache } from "./relationships";
 import { SeededRng } from "./rng";
@@ -23,10 +24,13 @@ import {
   type DecisionLogEntry,
   type DisturbanceEvent,
   type EngineRelationshipAdapter,
+  type GroupSession,
+  type HangoutAnchor,
   type NavMap,
   type NpcStatusRecord,
   type PeopleHereEntry,
   type PlayerContextInput,
+  type ScheduleSlot,
   type SimClockState,
   type SimGoal,
   type SimInspectorSnapshot,
@@ -156,6 +160,7 @@ export function formatSimClock(minuteOfDay: number): string {
 export class LivingBlockSim {
   readonly navMap: NavMap;
   readonly navIndex: NavGraphIndex;
+  readonly groupSessions: GroupSessionManager;
   readonly profiles: Map<string, SimNpcProfile>;
   readonly relationships: SimRelationshipCache;
   readonly simMinutesPerSecond: number;
@@ -172,6 +177,7 @@ export class LivingBlockSim {
   private decisions: DecisionLogEntry[] = [];
 
   private accumulator = 0;
+  private sessionTickAccumSec = 0;
   private paused = false;
   private speedMultiplier = 1;
   private cameraInArea: boolean;
@@ -188,6 +194,7 @@ export class LivingBlockSim {
   constructor(options: LivingBlockSimOptions = {}) {
     this.navMap = options.navMap ?? RESERVOIR_NAV_MAP;
     this.navIndex = buildNavGraphIndex(this.navMap);
+    this.groupSessions = new GroupSessionManager(this.navMap);
     this.clockMode = options.clockMode ?? (options.gangWorld ? "campaign" : "standalone");
     this.relationships = new SimRelationshipCache(
       options.relationshipAdapter ??
@@ -235,24 +242,8 @@ export class LivingBlockSim {
       this.navIndex.nodeById.get(profile.startNodeId) ??
       this.navIndex.nodeById.get(profile.homeNodeId) ??
       this.navMap.nodes[0]!;
-    const goal: SimGoal = {
-      slotId: slot.id,
-      targetNodeId: slot.targetNodeId,
-      destinationId: slot.destinationId,
-      destinationLabel: slot.destinationLabel,
-      activity: slot.activity,
-      reason: slot.reason,
-      priority: BEHAVIOR_PRIORITY.schedule,
-      remainingSec: null,
-    };
 
-    const path = findNavPath(this.navIndex, startNode.id, goal.targetNodeId, this.blockedNodes) ?? [
-      startNode.id,
-    ];
-    const atDest =
-      startNode.id === goal.targetNodeId ? goal.destinationId : startNode.homeId ?? startNode.locationId ?? null;
-
-    return {
+    const npc: SimNpcState = {
       id: profile.id,
       displayName: profile.displayName,
       isCanonical: profile.isCanonical,
@@ -267,18 +258,46 @@ export class LivingBlockSim {
       facing: startNode.facing ?? 0,
       prevFacing: startNode.facing ?? 0,
       speed: 0,
-      locomotion: path.length > 1 ? "walk" : "idle",
+      locomotion: "idle",
       currentNodeId: startNode.id,
-      path,
-      pathIndex: path.length > 1 ? 1 : 0,
-      goal,
+      path: [startNode.id],
+      pathIndex: 0,
+      goal: {
+        slotId: slot.id,
+        targetNodeId: slot.targetNodeId,
+        destinationId: slot.destinationId,
+        destinationLabel: slot.destinationLabel,
+        activity: slot.activity,
+        reason: slot.reason,
+        priority: BEHAVIOR_PRIORITY.schedule,
+        remainingSec: null,
+      },
       interruptedGoal: null,
       socialCooldownSec: 0,
       yieldTimerSec: 0,
       blockedTicks: 0,
-      atDestinationId: atDest,
+      atDestinationId: null,
       inView: this.cameraInArea,
+      groupSessionId: null,
+      lastHangoutNodeId: null,
     };
+
+    const goal = this.buildGoalForScheduleSlot(npc, profile, slot);
+    const path = findNavPath(this.navIndex, startNode.id, goal.targetNodeId, this.blockedNodes) ?? [
+      startNode.id,
+    ];
+    const atDest =
+      startNode.id === goal.targetNodeId ? goal.destinationId : startNode.homeId ?? startNode.locationId ?? null;
+
+    npc.goal = goal;
+    npc.path = path;
+    npc.pathIndex = path.length > 1 ? 1 : 0;
+    npc.locomotion = path.length > 1 ? "walk" : "idle";
+    npc.atDestinationId = atDest;
+    if (path.length <= 1 && npc.groupSessionId) {
+      this.groupSessions.markArrived(npc.id, npc.groupSessionId);
+    }
+    return npc;
   }
 
   /** Restores simulation state from a versioned snapshot (or falls back safely if null/invalid). */
@@ -313,6 +332,14 @@ export class LivingBlockSim {
     sim.disturbances = snapshot.disturbances.map((d) => ({ ...d }));
     sim.blockedNodes = new Set(snapshot.blockedNodeIds);
     sim.decisions = snapshot.recentDecisions.map((e) => ({ ...e }));
+    const validNodeIds = new Set(sim.navMap.nodes.map((n) => n.id));
+    const validNpcIds = new Set(sim.npcs.map((n) => n.id));
+    sim.groupSessions.restore(
+      snapshot.groupSessions,
+      snapshot.nextSessionSeq,
+      validNodeIds,
+      validNpcIds,
+    );
     return sim;
   }
 
@@ -332,6 +359,8 @@ export class LivingBlockSim {
       disturbances: this.disturbances.map((d) => ({ ...d })),
       blockedNodeIds: Array.from(this.blockedNodes).sort(),
       recentDecisions: this.decisions.map((e) => ({ ...e })),
+      groupSessions: this.groupSessions.serialize(),
+      nextSessionSeq: this.groupSessions.getNextSessionSeq(),
     };
   }
 
@@ -393,6 +422,11 @@ export class LivingBlockSim {
       if (status && !status.canRunPublicRoutine) {
         if (existingById.has(profile.id)) {
           this.conversationTargets.delete(profile.id);
+          this.groupSessions.removeParticipant(
+            profile.id,
+            (id, ev, detail) => this.logDecision(id, ev, detail),
+            status.worldStatus,
+          );
           this.logDecision(
             profile.id,
             "status_suspended",
@@ -443,6 +477,72 @@ export class LivingBlockSim {
     const slot = activeSlotForMinute(profile.schedule, effectiveMinute);
     const slotIndex = Math.max(0, profile.schedule.findIndex((s) => s.id === slot.id));
     return { slot, slotIndex, jitter, effectiveMinute };
+  }
+
+  /**
+   * Builds a `SimGoal` for a schedule slot. For `flexibleHangout` slots, delegates destination
+   * selection to `GroupSessionManager` so gang/neighborhood gatherings distribute organically
+   * across verified anchors without collapsing into a single crowd.
+   */
+  private buildGoalForScheduleSlot(
+    npc: SimNpcState,
+    profile: SimNpcProfile,
+    slot: ScheduleSlot,
+  ): SimGoal {
+    if (slot.flexibleHangout && this.groupSessions.anchors.length > 0) {
+      const assigned = this.groupSessions.assignOrJoinSession({
+        npc,
+        profile,
+        navIndex: this.navIndex,
+        blockedNodes: this.blockedNodes,
+        relationships: this.relationships,
+        rng: this.rng,
+        day: this.clock.engineDay,
+        minuteOfDay: this.clock.minuteOfDay,
+        log: (id, ev, detail) => this.logDecision(id, ev, detail),
+      });
+      if (assigned) {
+        return {
+          slotId: slot.id,
+          targetNodeId: assigned.anchor.nodeId,
+          destinationId: assigned.anchor.destinationId,
+          destinationLabel: assigned.anchor.label,
+          activity: slot.activity,
+          reason:
+            assigned.participant.style === "passing_through"
+              ? `Passing through ${assigned.anchor.label}`
+              : assigned.participant.style === "visiting"
+                ? `Stopping by ${assigned.anchor.label}`
+                : `Posted up at ${assigned.anchor.label}`,
+          priority: BEHAVIOR_PRIORITY.schedule,
+          remainingSec: null,
+          groupSessionId: assigned.session.id,
+        };
+      }
+    }
+
+    // Leaving any prior GroupSession when transitioning to a non-hangout routine.
+    if (npc.groupSessionId) {
+      const prev = this.groupSessions.removeParticipant(
+        npc.id,
+        (id, ev, detail) => this.logDecision(id, ev, detail),
+        "schedule_change",
+      );
+      if (prev) npc.lastHangoutNodeId = prev.anchorNodeId;
+      npc.groupSessionId = null;
+    }
+
+    return {
+      slotId: slot.id,
+      targetNodeId: slot.targetNodeId,
+      destinationId: slot.destinationId,
+      destinationLabel: slot.destinationLabel,
+      activity: slot.activity,
+      reason: slot.reason,
+      priority: BEHAVIOR_PRIORITY.schedule,
+      remainingSec: null,
+      groupSessionId: null,
+    };
   }
 
   /**
@@ -549,17 +649,6 @@ export class LivingBlockSim {
         npc.interruptedGoal = null;
       }
 
-      const freshGoal: SimGoal = {
-        slotId: currentSlot.id,
-        targetNodeId: currentSlot.targetNodeId,
-        destinationId: currentSlot.destinationId,
-        destinationLabel: currentSlot.destinationLabel,
-        activity: currentSlot.activity,
-        reason: currentSlot.reason,
-        priority: BEHAVIOR_PRIORITY.schedule,
-        remainingSec: null,
-      };
-
       // 2c. Same schedule slot & within the same day: advance along existing path if still walking.
       if (
         currentSlot.id === npc.goal.slotId &&
@@ -576,6 +665,8 @@ export class LivingBlockSim {
         }
         continue;
       }
+
+      const freshGoal = this.buildGoalForScheduleSlot(npc, profile, currentSlot);
 
       // 2d. Schedule slot changed or day wrapped: determine elapsed time inside the current slot
       //     and where the NPC departed from when this slot began.
@@ -649,9 +740,12 @@ export class LivingBlockSim {
       if (settled) settledDuringSkip.push(npc);
     }
 
-    // 3. Final pass: settle co-located NPCs into deterministic non-overlapping doorway slots
+    // 3. Final pass: settle co-located NPCs into deterministic non-overlapping slots
     //    with synced prev poses so the first rendered frame after a time skip has zero snaps.
     for (const npc of settledDuringSkip) {
+      if (npc.groupSessionId) {
+        this.groupSessions.markArrived(npc.id, npc.groupSessionId);
+      }
       const targetNode = this.navIndex.nodeById.get(npc.goal.targetNodeId);
       if (!targetNode) continue;
       const slotPos = this.settleSlot(npc, targetNode);
@@ -981,6 +1075,13 @@ export class LivingBlockSim {
       this.evaluateNpcIntent(npc, dt);
     }
 
+    // 4b. Coarse-cadence GroupSession lifecycle evaluation (every 2s, never per-frame).
+    this.sessionTickAccumSec += dt;
+    if (this.sessionTickAccumSec >= 2.0) {
+      this.sessionTickAccumSec = 0;
+      this.tickGroupSessions();
+    }
+
     // 5. Active-view pairwise interactions (yielding & brief social chats).
     if (this.cameraInArea) {
       this.evaluatePairwiseInteractions();
@@ -998,6 +1099,79 @@ export class LivingBlockSim {
       this.perf.maxStepMs = Math.max(this.perf.maxStepMs, elapsed);
       const alpha = Math.min(1, 1 / Math.min(this.perf.sampleCount, 60));
       this.perf.avgStepMs = this.perf.avgStepMs * (1 - alpha) + elapsed * alpha;
+    }
+  }
+
+  private tickGroupSessions(): void {
+    const actions = this.groupSessions.evaluateLifecycle({
+      npcs: this.npcs,
+      profiles: this.profiles,
+      navIndex: this.navIndex,
+      blockedNodes: this.blockedNodes,
+      relationships: this.relationships,
+      rng: this.rng,
+      day: this.clock.engineDay,
+      minuteOfDay: this.clock.minuteOfDay,
+      remainingSlotMinutes: (_npc, profile) => {
+        const { slot, effectiveMinute } = this.effectiveSlotForNpc(
+          profile,
+          this.clock.engineDay,
+          this.clock.minuteOfDay,
+        );
+        return Math.max(0, slot.endMinute - effectiveMinute);
+      },
+      isInFlexibleHangoutSlot: (_npc, profile) => {
+        const { slot } = this.effectiveSlotForNpc(
+          profile,
+          this.clock.engineDay,
+          this.clock.minuteOfDay,
+        );
+        return Boolean(slot.flexibleHangout);
+      },
+      log: (id, ev, detail) => this.logDecision(id, ev, detail),
+    });
+
+    for (const action of actions) {
+      const npc = this.npcs.find((n) => n.id === action.npcId);
+      const profile = npc ? this.profiles.get(npc.id) : undefined;
+      if (!npc || !profile) continue;
+      if (npc.goal.priority > BEHAVIOR_PRIORITY.schedule) continue;
+
+      const { slot } = this.effectiveSlotForNpc(
+        profile,
+        this.clock.engineDay,
+        this.clock.minuteOfDay,
+      );
+
+      if (action.kind === "personal_break") {
+        // Depart independently to own bando/home for a personal breather without leaving the schedule slot.
+        const breakGoal: SimGoal = {
+          slotId: slot.id,
+          targetNodeId: profile.homeNodeId,
+          destinationId: profile.homeDestinationId,
+          destinationLabel:
+            this.groupSessions.getAnchor(profile.homeNodeId)?.label ?? profile.homeDestinationId,
+          activity: "home_rest",
+          reason: action.reason,
+          priority: BEHAVIOR_PRIORITY.schedule,
+          remainingSec: null,
+          groupSessionId: null,
+        };
+        this.assignGoalWithRouting(npc, profile, breakGoal, "group_depart");
+      } else if (action.targetSession && action.targetAnchor) {
+        const moveGoal: SimGoal = {
+          slotId: slot.id,
+          targetNodeId: action.targetAnchor.nodeId,
+          destinationId: action.targetAnchor.destinationId,
+          destinationLabel: action.targetAnchor.label,
+          activity: slot.activity,
+          reason: action.reason,
+          priority: BEHAVIOR_PRIORITY.schedule,
+          remainingSec: null,
+          groupSessionId: action.targetSession.id,
+        };
+        this.assignGoalWithRouting(npc, profile, moveGoal, action.kind);
+      }
     }
   }
 
@@ -1046,16 +1220,7 @@ export class LivingBlockSim {
         this.clock.minuteOfDay,
       );
       if (slot.id !== npc.goal.slotId) {
-        const nextGoal: SimGoal = {
-          slotId: slot.id,
-          targetNodeId: slot.targetNodeId,
-          destinationId: slot.destinationId,
-          destinationLabel: slot.destinationLabel,
-          activity: slot.activity,
-          reason: slot.reason,
-          priority: BEHAVIOR_PRIORITY.schedule,
-          remainingSec: null,
-        };
+        const nextGoal = this.buildGoalForScheduleSlot(npc, profile, slot);
         this.assignGoalWithRouting(npc, profile, nextGoal, "schedule_change");
       }
     }
@@ -1178,16 +1343,7 @@ export class LivingBlockSim {
       return;
     }
 
-    const freshGoal: SimGoal = {
-      slotId: currentSlot.id,
-      targetNodeId: currentSlot.targetNodeId,
-      destinationId: currentSlot.destinationId,
-      destinationLabel: currentSlot.destinationLabel,
-      activity: currentSlot.activity,
-      reason: currentSlot.reason,
-      priority: BEHAVIOR_PRIORITY.schedule,
-      remainingSec: null,
-    };
+    const freshGoal = this.buildGoalForScheduleSlot(npc, profile, currentSlot);
     this.assignGoalWithRouting(npc, profile, freshGoal, "replan_schedule");
     this.logDecision(
       npc.id,
@@ -1511,6 +1667,9 @@ export class LivingBlockSim {
       const destNode = this.navIndex.nodeById.get(npc.goal.targetNodeId);
       npc.atDestinationId =
         destNode?.homeId ?? destNode?.locationId ?? npc.goal.destinationId;
+      if (npc.groupSessionId) {
+        this.groupSessions.markArrived(npc.id, npc.groupSessionId);
+      }
       this.logDecision(
         npc.id,
         "arrived",
@@ -1520,8 +1679,9 @@ export class LivingBlockSim {
   }
 
   /**
-   * Where an NPC stands at a shared destination: the node itself for the first arrival (by id
-   * order), then 0.9 m steps either side along the doorway. Deterministic.
+   * Where an NPC stands at a shared destination: deterministic, collision-checked
+   * cluster arrangement so small groups (3–6) form a natural loose arc rather than
+   * stacking on top of each other in one line.
    */
   private settleSlot(npc: SimNpcState, node: { id: string; x: number; z: number; facing?: number }) {
     const here = this.npcs
@@ -1529,10 +1689,23 @@ export class LivingBlockSim {
       .map((n) => n.id)
       .sort();
     const rank = Math.max(0, here.indexOf(npc.id));
-    const offsets = [0, 0.9, -0.9, 1.8, -1.8, 2.7, -2.7];
-    const o = offsets[rank % offsets.length]!;
+    // [lateral offset along facing perpendicular, forward offset along facing]
+    const clusterOffsets: readonly [number, number][] = [
+      [0, 0],
+      [0.95, 0.15],
+      [-0.95, 0.15],
+      [1.75, 0.55],
+      [-1.75, 0.55],
+      [0.45, 0.95],
+      [-0.45, 0.95],
+      [2.5, 0.25],
+      [-2.5, 0.25],
+    ];
+    const [lat, fwd] = clusterOffsets[rank % clusterOffsets.length]!;
     const f = node.facing ?? 0;
-    const r = resolveWorldCollision(node.x + Math.cos(f) * o, node.z - Math.sin(f) * o, this.navMap, NPC_COLLISION_RADIUS);
+    const rx = node.x + Math.cos(f) * lat + Math.sin(f) * fwd;
+    const rz = node.z - Math.sin(f) * lat + Math.cos(f) * fwd;
+    const r = resolveWorldCollision(rx, rz, this.navMap, NPC_COLLISION_RADIUS);
     return { x: r.x, z: r.z };
   }
 
@@ -1561,6 +1734,14 @@ export class LivingBlockSim {
 
   getNpc(id: string): SimNpcState | undefined {
     return this.npcs.find((n) => n.id === id);
+  }
+
+  getGroupSessions(): readonly GroupSession[] {
+    return this.groupSessions.getSessions();
+  }
+
+  getHangoutAnchors(): readonly HangoutAnchor[] {
+    return this.groupSessions.anchors;
   }
 
   getStatusRecords(): readonly NpcStatusRecord[] {
@@ -1658,6 +1839,7 @@ export class LivingBlockSim {
         interruptedGoal: n.interruptedGoal ? { ...n.interruptedGoal } : null,
       })),
       statusRecords: this.getStatusRecords().map((r) => ({ ...r })),
+      groupSessions: this.groupSessions.serialize(),
       disturbances: this.disturbances.map((d) => ({ ...d })),
       worldEventReactions: this.worldEventTracker.getReactions().map((r) => ({ ...r })),
       blockedNodeIds: this.getBlockedNodes(),

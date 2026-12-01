@@ -5,6 +5,7 @@ export * from "./pathfinding";
 export * from "./relationships";
 export * from "./schedules";
 export * from "./population";
+export * from "./groupSessions";
 export * from "./worldEvents";
 export * from "./engine";
 export * from "./persistence";
