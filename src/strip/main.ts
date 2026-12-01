@@ -1,6 +1,7 @@
-// Reservoir street strip — standalone preview of the street-level city.
-// Not part of the game build's runtime; it loads only on strip.html. The places on it run
-// the real game engine on an isolated test campaign (preview.ts); real saves are never touched.
+// The walkable Reservoir (strip.html): BHWE's live host. The real engine and Codex's location and
+// street-conversation APIs on the player's Lab campaign (previewSession.ts), Gemini's NPC
+// simulation on the campaign clock (living.ts), and Claude's streets, characters and controls.
+// ?sandbox (and the ?select developer selector) run a throwaway campaign that is never saved.
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
@@ -10,6 +11,8 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { STREETS, START, STREET_LAMPS, BOUNDS, type Placed } from "./layout";
 import { createSharedTextures } from "./sharedTextures";
 import { WALLS, FENCES, DOORS, STOREFRONTS, HOUSES, PLAYER_START } from "./cityMap";
+import { anchorById } from "./anchors";
+import { arrest } from "../systems/Incarceration";
 import { startPreview } from "./preview";
 import { startWalk } from "./walk";
 import { startLiving } from "./living";
@@ -23,7 +26,7 @@ const url = (p: string) => `${base}/${p.replace(/^\//, "")}`;
 type Mode = "dusk" | "night";
 const params = new URLSearchParams(location.search);
 // Hosts that only pass a #name (the hosted preview) can use #select / #dev / #night instead.
-for (const flag of ["select", "dev", "night"]) if (location.hash === `#${flag}`) params.set(flag, "");
+for (const flag of ["select", "dev", "night", "sandbox"]) if (location.hash === `#${flag}`) params.set(flag, "");
 if (params.has("night")) params.set("mode", "night");
 let mode: Mode = params.get("mode") === "night" ? "night" : "dusk";
 
@@ -155,13 +158,11 @@ const tick = (first: boolean) => {
     progress.textContent = "Loading more of the Reservoir…";
   } else { startClock(); progress.remove(); }
 };
-// The neighborhood clock starts once the street you stand on has loaded, so the morning
-// routines play out in front of you instead of during the download.
+// The campaign clock starts once the street you stand on has loaded, so time doesn't pass (and
+// the neighborhood doesn't move on) during the download.
 let clockStarted = false;
 function startClock() {
-  if (clockStarted) return;
   clockStarted = true;
-  livingRef?.sim.setPaused(false);
 }
 const sceneCache = new Map<string, Promise<THREE.Object3D>>();
 function loadScene(file: string): Promise<THREE.Object3D> {
@@ -305,25 +306,49 @@ if (view === "select") {
   });
 }
 
-// One throwaway test campaign (never saved), Gemini's NPC simulation reading it, and Codex's
-// location API asking the simulation who is where.
+// The campaign (or a throwaway sandbox), Gemini's NPC simulation reading it, and Codex's location
+// API asking the simulation who is where.
 let livingRef: ReturnType<typeof startLiving> | null = null;
 const presence: PresenceSource = { peopleAt: (id) => livingRef?.presence.peopleAt(id) ?? [] };
-const session = new PreviewSession(presence);
+const sandbox = view === "select" || params.has("sandbox");
+const session = new PreviewSession(presence, { mode: sandbox ? "sandbox" : "campaign" });
 const living = (livingRef = startLiving({
   scene, loader, url,
   state: () => session.state,
-  minutesPerSecond: Number(params.get("minutes")) || undefined,
+  revision: () => session.revision,
 }));
-if (!clockStarted) living.sim.setPaused(true);
+const speed = { value: 1 };
+const dev = params.has("dev");
+
+// Saving: autosave after every committed change, at dawn, every 30 s of play and when the tab is
+// hidden. The simulation checkpoint is captured at the same campaign minute as the game state.
+const save = (key: "auto" | "manual" = "auto") => session.save(living.withCheckpoint, key);
+let saveDue = false;
+session.onChange(() => { saveDue = true; });
+let saveTimer = 0;
+addEventListener("pagehide", () => save());
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
+
+// Where the player stands when the city opens: the door of the place the engine has them at.
+const at = anchorById(session.placeId);
+const start = at && session.mode === "campaign"
+  ? { x: at.x + Math.sin(at.facing) * 1.6, z: at.z + Math.cos(at.facing) * 1.6, heading: at.facing + Math.PI }
+  : undefined;
+// The header says which campaign this is.
+const saveState = document.querySelector<HTMLElement>("#savestate");
+if (saveState) saveState.textContent = session.mode === "sandbox" ? "Westside · test state, not saved" : "Westside · Lab campaign, autosaves";
 const preview = startPreview({ scene, camera, canvas, mode: view, controls, session, presence });
-const simUi = mountSimControls(living.sim, () => (walk ? walk.focus() : controls!.target));
+const simUi = mountSimControls({
+  sim: living.sim, session, speed, dev, save: () => save("manual"),
+  where: () => (walk ? walk.focus() : controls!.target),
+});
 if (view === "walk") {
-  walk = startWalk({ scene, camera, canvas, loader, url, preview: preview.api, living });
+  walk = startWalk({ scene, camera, canvas, loader, url, preview: preview.api, living, start });
   sunFollows = walk.focus();
 }
 
 const clock = new THREE.Clock();
+let wasDaytime = params.has("mode") ? session.time.isDaytime : !session.time.isDaytime;
 const fpsEl = document.querySelector<HTMLElement>("#fps")!;
 let frames = 0, acc = 0;
 // Lab playtest notes (src/devtools/feedback): the same tool as the main game, fed from this page.
@@ -348,7 +373,7 @@ if (import.meta.env.VITE_DEV_FEEDBACK === "1" || params.has("feedback")) {
       game: () => session.state,
       screen: () => {
         const p = walk?.api.player();
-        const t = living.sim.getClock().minuteOfDay;
+        const t = session.time.minuteOfDay;
         return `City preview (${view}) · ${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}` +
           (p ? ` · player ${p.x.toFixed(1)},${p.z.toFixed(1)}` : "");
       },
@@ -379,8 +404,15 @@ function frame() {
       camera.position.add(step);
     }
   }
+  // Foreground play time moves the campaign clock (World Clock V3); the simulation follows it.
+  if (clockStarted) session.advance(dt * 1000 * (session.mode === "sandbox" ? speed.value : 1));
+  // Lighting follows the clock at dawn and dusk (the Dusk / Night button still overrides between).
+  const daytime = session.time.isDaytime;
+  if (daytime !== wasDaytime) { wasDaytime = daytime; mode = daytime ? "dusk" : "night"; applyMode(); }
   const here = walk ? walk.focus() : controls!.target;
   living.update(dt, here, camera);
+  saveTimer += dt;
+  if (saveDue || saveTimer > 30) { saveDue = false; saveTimer = 0; save(); }
   simUi.update(dt);
   preview.update(dt);
   controls?.update();
@@ -403,4 +435,14 @@ addEventListener("resize", resize);
 resize();
 applyMode();
 frame();
-(window as unknown as { __strip: unknown }).__strip = { scene, camera, controls, renderer, view, preview: preview.api, walk: walk?.api ?? null, sim: living.sim, setMode: (m: Mode) => { mode = m; applyMode(); } };
+(window as unknown as { __strip: unknown }).__strip = {
+  scene, camera, controls, renderer, view, preview: preview.api, walk: walk?.api ?? null, sim: living.sim,
+  session, living, save, setMode: (m: Mode) => { mode = m; applyMode(); },
+  /** Sandbox clock speed (the campaign always runs at 1×). */
+  setSpeed: (n: number) => { if (session.mode === "sandbox") speed.value = n; },
+  // Developer levers for checking the world reacts to real engine outcomes (?dev only).
+  dev: dev ? {
+    arrest: (id: string) => session.devApply((s) => arrest(s, id, "Developer check", 1)),
+    skip: (minutes: number) => session.skip(minutes),
+  } : null,
+};

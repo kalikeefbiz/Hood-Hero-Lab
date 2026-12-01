@@ -1,7 +1,8 @@
 // Walk mode: the temporary avatar on the five streets, driven by the touch stick (or WASD),
-// colliding with the map, followed by the camera. Walking up to a door or a person offers it;
-// tapping the offer opens the same engine-backed card as the developer selector, after the
-// engine's normal arrival at that location (on the test campaign).
+// colliding with the map, followed by the camera. Walking up to a door offers the place (the same
+// engine-backed card as the developer selector, after the engine's normal arrival there). Walking
+// up to a person, standing or mid-walk, offers whatever gameplay says you can do with them
+// (Greet, Talk, Talk business, Continue conversation) through the street-conversation API.
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { PLAYER_START } from "./cityMap";
@@ -12,6 +13,7 @@ import { Avatar, TEMP_AVATAR, type AvatarSpec } from "./player/avatar";
 import { FollowCamera } from "./player/followCamera";
 import type { startPreview } from "./preview";
 import type { startLiving } from "./living";
+import { PersonPanel } from "./personPanel";
 
 type PreviewApi = ReturnType<typeof startPreview>["api"];
 
@@ -24,6 +26,8 @@ export interface WalkHost {
   preview: PreviewApi;
   living: ReturnType<typeof startLiving>;
   avatar?: AvatarSpec;
+  /** Where the player stands when the city opens (defaults to the map's player start). */
+  start?: { x: number; z: number; heading: number };
 }
 
 export function startWalk(host: WalkHost) {
@@ -32,13 +36,14 @@ export function startWalk(host: WalkHost) {
   const npcBodies: Circle[] = [];
   const solids = { ...MAP_SOLIDS, circles: npcBodies };
   // NPC arrival comes from the live simulation (below), not static spots.
+  const start = host.start ?? { x: PLAYER_START.x, z: PLAYER_START.z, heading: PLAYER_START.rotY };
   const player = new PlayerController({
-    x: PLAYER_START.x, z: PLAYER_START.z, heading: PLAYER_START.rotY, solids,
+    x: start.x, z: start.z, heading: start.heading, solids,
     arrivalKinds: ["place", "home", "storefront"],
   });
   const avatar = new Avatar(host.avatar ?? TEMP_AVATAR, host.loader, host.url);
   scene.add(avatar.root);
-  const cam = new FollowCamera(camera, canvas, PLAYER_START.rotY);
+  const cam = new FollowCamera(camera, canvas, start.heading);
   const focus = new THREE.Vector3();
   preview.setFocus(() => focus.set(player.x, 0, player.z));
 
@@ -82,27 +87,56 @@ export function startWalk(host: WalkHost) {
   let offerKey = "";
   let offeredPerson: string | null = null;
   const nameOf = (a: CityAnchor) => a.label.split(" · ").pop()!;
+  /** How close counts as "talking distance" (a bit more than the offer radius, so a card stays open). */
+  const TALK_RADIUS = 1.9, KEEP_RADIUS = 3.2;
+
+  // Conversations. Physical range is ours; who is there comes from the simulation; what you can
+  // do with them comes from gameplay, asked with a fresh observation every time.
+  const people = new PersonPanel({
+    session: preview.session,
+    sim: living.sim,
+    player: () => ({ x: player.x, z: player.z }),
+    observe: (id) => {
+      const near = living.peopleNear(player.x, player.z, KEEP_RADIUS);
+      const who = near.find((p) => p.characterId === id);
+      if (!who) return null;
+      return preview.session.observe(near.map((p) => p.characterId), who.destinationId, id);
+    },
+    onClose: () => { offerKey = ""; },
+  });
+  preview.onPanelOpen(() => people.hide());
+
+  /** The prompt gameplay prefers for someone right next to you, refreshed a few times a second. */
+  let personCache: { id: string; at: number; text: string; disabled: boolean } | null = null;
+  function personOffer(p: ReturnType<typeof living.peopleNear>[number]) {
+    const now = performance.now();
+    if (personCache && personCache.id === p.characterId && now - personCache.at < 400) return personCache;
+    const view = preview.session.talk(preview.session.observe(living.peopleNear(player.x, player.z, KEEP_RADIUS).map((x) => x.characterId), p.destinationId, p.characterId), p.characterId);
+    const pref = view.prompts.find((x) => x.kind === view.preferredPrompt);
+    const name = view.target?.name ?? p.displayName;
+    personCache = pref
+      ? { id: p.characterId, at: now, text: `${pref.label} · ${name}`, disabled: false }
+      : { id: p.characterId, at: now, text: `${name} · ${view.error ?? "busy"}`, disabled: true };
+    return personCache;
+  }
+
   function offer() {
-    // A person first (someone the simulation has right next to you), then doors.
-    // You can talk to someone through the engine only where they are at a place; walking
-    // between places they're just passing by.
-    const person = living.peopleNear(player.x, player.z)[0];
-    const personPlace = person?.destinationId ? anchorById(person.destinationId) : undefined;
+    // A person first (someone the simulation has right next to you, standing or walking past),
+    // then doors.
+    const person = people.open ? null : living.peopleNear(player.x, player.z, TALK_RADIUS)[0];
     const near = player.nearby;
     let pick: CityAnchor | null = null;
     let text = "";
     let disabled = false;
-    if (person && personPlace && isInteractive(personPlace)) {
-      pick = personPlace;
-      text = `Talk to ${person.displayName}`;
-    } else if (person && !near.some(isInteractive)) {
-      text = `${person.displayName} · ${person.locomotion === "idle" ? "busy" : "passing by"}`;
-      disabled = true;
-    } else {
+    if (person) {
+      const o = personOffer(person);
+      text = o.text;
+      disabled = o.disabled;
+    } else if (!people.open) {
       pick = near.find(isInteractive) ?? near.find((a) => a.kind === "storefront") ?? null;
       if (pick) text = pick.kind === "storefront" ? `${pick.label} · look` : `Go in · ${nameOf(pick)}`;
     }
-    const key = `${pick?.id ?? ""}|${text}`;
+    const key = `${pick?.id ?? ""}|${person?.characterId ?? ""}|${text}|${disabled}`;
     if (key === offerKey) return;
     offerKey = key;
     offered = pick;
@@ -111,9 +145,25 @@ export function startWalk(host: WalkHost) {
     prompt.disabled = disabled;
     prompt.textContent = text;
     if (pick) prompt.dataset.anchor = pick.id; else delete prompt.dataset.anchor;
-    if (offeredPerson && !disabled) prompt.dataset.person = offeredPerson; else delete prompt.dataset.person;
+    if (offeredPerson) prompt.dataset.person = offeredPerson; else delete prompt.dataset.person;
   }
-  prompt.onclick = () => { if (offered) preview.use(offered); };
+  prompt.onclick = () => {
+    if (offeredPerson) {
+      const id = offeredPerson;
+      const who = living.peopleNear(player.x, player.z, KEEP_RADIUS).find((p) => p.characterId === id);
+      // Standing at a place together: the engine's normal arrival there first, so that place's
+      // services and scenes with this person can come back too.
+      const place = who?.destinationId ? anchorById(who.destinationId) : undefined;
+      if (place && isInteractive(place) && within(place, 6)) preview.session.arrive(place);
+      preview.panel.open && preview.panel.hide();
+      people.show(id);
+      offerKey = "";
+      prompt.hidden = true;
+      return;
+    }
+    if (offered) preview.use(offered);
+  };
+  const within = (a: CityAnchor, r: number) => Math.hypot(a.x - player.x, a.z - player.z) <= r;
   // Walking away from a place closes its card.
   player.onLeave((a) => {
     const open = preview.panel.current;
@@ -136,6 +186,8 @@ export function startWalk(host: WalkHost) {
     player.update(dt, { x, y, cameraYaw: cam.groundYaw, run: keys.has("shift") });
     avatar.update(dt, player);
     cam.update(dt, player);
+    // Walking away (or them being taken off the street) ends the conversation.
+    if (people.open && !living.peopleNear(player.x, player.z, KEEP_RADIUS).some((p) => p.characterId === people.current)) people.hide();
     offer();
   }
 
@@ -150,6 +202,7 @@ export function startWalk(host: WalkHost) {
       avatarLoaded: () => avatar.loaded,
       offered: () => offered?.id ?? null,
       offeredPerson: () => offeredPerson,
+      people,
       camera: () => ({ yaw: cam.yaw, distance: cam.distance, shown: cam.shown, x: camera.position.x, y: camera.position.y, z: camera.position.z }),
       onArrive: (fn: (a: CityAnchor) => void) => player.onArrive(fn),
       onLeave: (fn: (a: CityAnchor) => void) => player.onLeave(fn),

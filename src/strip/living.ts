@@ -1,18 +1,23 @@
-// The living Reservoir: Gemini's NPC simulation (src/sim) running on Claude's authored nav map,
-// drawn in the strip scene through Gemini's AvatarAdapter. This file only connects things:
-// it makes no NPC decisions. Positions, facing, locomotion, activities and presence all come
-// from LivingBlockSim.
+// The living Reservoir: Gemini's NPC simulation (src/sim) running on Claude's authored nav map and
+// the campaign's World Clock V3, drawn in the strip scene through Gemini's AvatarAdapter with
+// Claude's character asset registry. This file only connects things: it makes no NPC decisions.
+// Who exists, where they are, what they're doing and whether they're out in public all come from
+// LivingBlockSim, which reads Codex's authoritative queryGangWorld projection.
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { LivingBlockSim, createReservoirNpcProfiles } from "../sim";
-import { AvatarAdapter, resolveAvatarAssets, type AvatarAssetDescriptor, type AvatarPose } from "../render/AvatarAdapter";
+import { LivingBlockSim, extractSimSnapshot, reconcileSimFromCampaign, type CampaignRestoreResult } from "../sim";
+import { AvatarAdapter, type AvatarAssetDescriptor, type AvatarPose } from "../render/AvatarAdapter";
 import type { GameState } from "../core/GameState";
+import { worldTime } from "../core/TimeSystem";
+import { queryGangWorld } from "../systems/gang";
+import { withSimulationSnapshot } from "../persistence/SimulationSnapshot";
 import { RESERVOIR_NAV_MAP } from "./navMap";
 import { Avatar, type AvatarSpec } from "./player/avatar";
 import type { PresenceSource } from "./previewSession";
 import type { Motion } from "./player/controller";
+import { createCityCharacterAssets } from "./characterAssets";
 
-/** Draw settings for an approved rig named by the sim's AvatarAdapter (src/render/AvatarAdapter.ts). */
+/** Draw settings for an approved rig from the registry. */
 function specFor(assets: AvatarAssetDescriptor): AvatarSpec | null {
   if (!assets.usesApprovedModel || !assets.modelUrl || !assets.clips.walk || !assets.clips.run) return null;
   return {
@@ -28,19 +33,23 @@ const motionOf = (p: AvatarPose): Motion => (p.clip === "run" ? "run" : p.clip =
 /** A plain stand-in person for NPCs without an approved model: clearly not final art. */
 class PlaceholderPerson {
   readonly root = new THREE.Group();
-  private body: THREE.Mesh;
   private t = 0;
+  private mat: THREE.MeshStandardMaterial;
   constructor(color: string) {
-    const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(new THREE.Color(0x8a8f9c), 0.45), roughness: 0.75 });
-    this.body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 1.0, 4, 10), mat);
-    this.body.position.y = 0.72;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), mat);
+    const mat = (this.mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(new THREE.Color(0x8a8f9c), 0.45), roughness: 0.75 }));
+    const body = new THREE.Mesh(PlaceholderPerson.bodyGeo, mat);
+    body.position.y = 0.72;
+    const head = new THREE.Mesh(PlaceholderPerson.headGeo, mat);
     head.position.y = 1.58;
     // A small nose so you can read which way they face.
-    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.1), mat);
+    const nose = new THREE.Mesh(PlaceholderPerson.noseGeo, mat);
     nose.position.set(0, 1.58, 0.15);
-    for (const m of [this.body, head, nose]) { m.castShadow = true; this.root.add(m); }
+    for (const m of [body, head, nose]) { m.castShadow = true; this.root.add(m); }
   }
+  // Shared by every stand-in: 20+ placeholders cost three geometries, not sixty.
+  private static bodyGeo = new THREE.CapsuleGeometry(0.22, 1.0, 4, 10);
+  private static headGeo = new THREE.SphereGeometry(0.14, 12, 10);
+  private static noseGeo = new THREE.BoxGeometry(0.06, 0.05, 0.1);
   update(dt: number, p: { x: number; z: number; heading: number; motion: Motion; speed: number }) {
     this.root.position.set(p.x, 0, p.z);
     this.root.rotation.y = p.heading;
@@ -48,10 +57,11 @@ class PlaceholderPerson {
     this.t += dt * (p.motion === "idle" ? 0 : 6 + p.speed * 2);
     this.root.position.y = p.motion === "idle" ? 0 : Math.abs(Math.sin(this.t)) * 0.05;
   }
+  dispose() { this.mat.dispose(); }
 }
 
-/** Name tag over an NPC's head, shown when the player is close. */
-function nameTag(text: string, canonical: boolean) {
+/** Name tag over an NPC's head, shown when the player is close. Stand-ins say so. */
+function nameTag(text: string, temporary: boolean) {
   const c = document.createElement("canvas");
   const g = c.getContext("2d")!;
   const font = "600 26px system-ui, sans-serif";
@@ -59,7 +69,7 @@ function nameTag(text: string, canonical: boolean) {
   c.width = Math.ceil(g.measureText(text).width) + 28;
   c.height = 44;
   g.font = font;
-  g.fillStyle = canonical ? "rgba(12,13,17,0.82)" : "rgba(40,36,60,0.82)";
+  g.fillStyle = temporary ? "rgba(40,36,60,0.82)" : "rgba(12,13,17,0.82)";
   g.beginPath(); g.roundRect(0, 0, c.width, c.height, 20); g.fill();
   g.fillStyle = "#f4f2ec"; g.textBaseline = "middle"; g.textAlign = "center";
   g.fillText(text, c.width / 2, c.height / 2 + 1);
@@ -75,63 +85,85 @@ export interface LivingHost {
   scene: THREE.Scene;
   loader: GLTFLoader;
   url: (p: string) => string;
-  /** The test campaign the sim reads character records and the day from. */
+  /** The campaign the sim reads (always the current one: the session replaces it on every change). */
   state: () => GameState;
-  /** Game minutes per real second. The sim's default (0.5) makes an hour take two minutes. */
-  minutesPerSecond?: number;
+  /** Bumps whenever gameplay commits a change the simulation should see. */
+  revision: () => number;
 }
 
-export function startLiving(host: LivingHost) {
-  const engineState = host.state();
-  const sim = new LivingBlockSim({
-    navMap: RESERVOIR_NAV_MAP,
-    engineState,
-    // A character with an approved model moves at the speed its walk and run were animated for,
-    // so feet don't slide. Everyone else keeps the simulation's own speeds.
-    profiles: createReservoirNpcProfiles(engineState).map((p) => {
-      const s = resolveAvatarAssets(p.modelId ?? p.id).clipSpeedMps;
-      return s ? { ...p, walkSpeed: s.walk, runSpeed: s.run } : p;
-    }),
-    simMinutesPerSecond: host.minutesPerSecond ?? 3,
-  });
-  const adapter = new AvatarAdapter();
-  const figures = new Map<string, { draw: Avatar | PlaceholderPerson; tag: THREE.Sprite }>();
-  const characters = () => host.state().characters;
+interface Figure { draw: Avatar | PlaceholderPerson; tag: THREE.Sprite; temporary: boolean }
 
-  for (const npc of sim.getNpcs()) {
-    const profile = sim.profiles.get(npc.id)!;
-    const spec = specFor(resolveAvatarAssets(profile.modelId ?? npc.id));
-    const draw = spec ? new Avatar(spec, host.loader, host.url) : new PlaceholderPerson(profile.accentColor);
-    draw.root.name = `npc:${npc.id}`;
-    const tag = nameTag(npc.isCanonical ? npc.displayName : `${npc.displayName} (test)`, npc.isCanonical);
-    host.scene.add(draw.root, tag);
-    figures.set(npc.id, { draw, tag });
+export function startLiving(host: LivingHost) {
+  // Restore the saved checkpoint when it is still valid for this campaign minute, otherwise rebuild
+  // deterministically from the authoritative roster (Gemini's reconcile; never mutates the game).
+  const boot: CampaignRestoreResult = reconcileSimFromCampaign(host.state(), { navMap: RESERVOIR_NAV_MAP });
+  const sim: LivingBlockSim = boot.sim;
+  const assets = createCityCharacterAssets();
+  const adapter = new AvatarAdapter(assets);
+  const figures = new Map<string, Figure>();
+  let seenRevision = host.revision();
+  let lastSync = { revision: seenRevision, day: host.state().day };
+
+  /** Re-read who exists, their status, relationships and new world events from gameplay. */
+  function sync() {
+    const state = host.state();
+    const world = queryGangWorld(state, undefined, sim.getEventCursor() ?? undefined);
+    sim.syncCampaignState(world, { setMemberIds: state.crew.members });
+    lastSync = { revision: host.revision(), day: state.day };
   }
 
-  /** Live presence for Codex's location API: canonical engine characters the sim has at a place. */
+  function figureFor(p: AvatarPose): Figure {
+    let f = figures.get(p.id);
+    if (f) return f;
+    const spec = specFor(p.assets);
+    const draw = spec ? new Avatar(spec, host.loader, host.url) : new PlaceholderPerson(p.accentColor);
+    draw.root.name = `npc:${p.id}`;
+    const tag = nameTag(p.isTemporaryVisual ? `${p.displayName} · stand-in` : p.displayName, p.isTemporaryVisual);
+    tag.name = `tag:${p.id}`;
+    host.scene.add(draw.root, tag);
+    f = { draw, tag, temporary: p.isTemporaryVisual };
+    figures.set(p.id, f);
+    return f;
+  }
+
+  /** Someone left public life (arrested, hospitalized, laying low, dead): take them off the street. */
+  function dropFigure(id: string) {
+    const f = figures.get(id);
+    if (!f) return;
+    host.scene.remove(f.draw.root, f.tag);
+    f.tag.material.map?.dispose();
+    f.tag.material.dispose();
+    if (f.draw instanceof PlaceholderPerson) f.draw.dispose();
+    figures.delete(id);
+  }
+
+  /** Presence for Codex's location API: who the sim has standing at a place right now. */
   const presence: PresenceSource = {
-    peopleAt: (locationId) =>
-      sim.peopleHere(locationId).map((p) => p.characterId).filter((id) => id in characters()),
+    peopleAt: (locationId) => sim.peopleHere(locationId).map((p) => p.characterId),
   };
 
-  let lastDay = engineState.day;
   const tmp = new THREE.Vector3();
+  const live = new Set<string>();
   function update(dt: number, player: { x: number; z: number }, camera: THREE.PerspectiveCamera) {
-    const day = host.state().day;
-    if (day !== lastDay) { sim.syncEngineDay(day); lastDay = day; }
+    const state = host.state();
+    seenRevision = host.revision();
+    if (seenRevision !== lastSync.revision || state.day !== lastSync.day) sync();
     sim.setPlayerContext({ x: player.x, z: player.z });
     // Full-rate simulation while any NPC is near enough to be seen; 1 Hz in the background.
     let nearest = Infinity;
     for (const n of sim.getNpcs()) nearest = Math.min(nearest, Math.hypot(n.x - player.x, n.z - player.z));
     sim.setCameraInArea(nearest < 60);
-    const alpha = sim.update(dt);
+    const alpha = sim.updateWithClock(dt, worldTime(state));
     const poses = adapter.sync(sim, alpha);
     const unitsPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / (innerHeight || 800);
+    live.clear();
     for (const p of poses) {
-      const f = figures.get(p.id);
-      if (!f) continue;
+      live.add(p.id);
       const d = Math.hypot(p.x - player.x, p.z - player.z);
       const visible = d < 70;
+      // Build a figure the first time someone comes into range; keep it while they're public.
+      if (!visible && !figures.has(p.id)) continue;
+      const f = figureFor(p);
       f.draw.root.visible = visible;
       if (visible) f.draw.update(dt, { x: p.x, z: p.z, heading: p.facing, speed: p.speed, motion: motionOf(p), nearby: [] });
       f.tag.visible = d < 14;
@@ -141,15 +173,23 @@ export function startLiving(host: LivingHost) {
         f.tag.scale.set(h * f.tag.userData.aspect, h, 1);
       }
     }
+    for (const id of [...figures.keys()]) if (!live.has(id)) dropFigure(id);
   }
 
-  /** Engine characters within reach of the player, nearest first, with where the sim has them. */
+  /** Canonical people within reach of the player, nearest first, with where the sim has them. */
   function peopleNear(x: number, z: number, radius = 1.9) {
+    const chars = host.state().characters;
     return sim
       .peopleNear(x, z, radius)
-      .filter((p) => p.isCanonical && p.characterId in characters())
+      .filter((p) => p.isCanonical && Object.hasOwn(chars, p.characterId))
       .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
   }
 
-  return { sim, presence, update, peopleNear, figures };
+  /** The campaign with this simulation's checkpoint attached, captured at the campaign's minute. */
+  function withCheckpoint(state: GameState): GameState {
+    sim.applyAuthoritativeClock(worldTime(state));
+    return withSimulationSnapshot(state, extractSimSnapshot(sim));
+  }
+
+  return { sim, boot, presence, update, peopleNear, figures, assets, withCheckpoint, sync };
 }
