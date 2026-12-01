@@ -59,6 +59,11 @@ test("walk and run with the touch stick, collide with a wall, camera follows and
   const start = await player(page);
   expect(start.motion).toBe("idle");
   expect(start.anim).toBe("idle");
+  // The protagonist wears what gameplay's wardrobe has equipped (the starter outfit).
+  await page.waitForFunction(() => Object.keys((window as any).__strip.walk.avatarOutfit()).length === 3, null, { timeout: 60_000 });
+  expect(await page.evaluate(() => (window as any).__strip.walk.avatarOutfit())).toEqual({
+    top: "tee-white", bottom: "jeans-denim-standard", footwear: "court-sneakers-white",
+  });
 
   const stick = await makeStick(page);
 

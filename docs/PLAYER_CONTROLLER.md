@@ -31,9 +31,20 @@ controller.onLeave(anchor => …)
 - **Codex:** the engine decides eligibility, costs and outcomes. The controller only says where the player physically is.
 - **Gemini:** the NPC simulation can import `resolveCircle`, `moveCircle`, `blocked` and `MAP_SOLIDS` from `player/collision.ts`, and `anchorsAt` from `anchors.ts`, so NPCs and the player agree on what is solid and what counts as "at a door". The controller never moves NPCs. NPCs at their spots are solid circles for the player.
 
-## Temporary avatar
+## Player avatar: the male protagonist
 
-`TEMP_AVATAR` is the approved Mega rig with its approved walk and run clips, recoloured as a plain grey mannequin so it does not read as Mega or as a protagonist. The rig has no idle clip, so idle is its rest pose. To swap in the final protagonist, pass a different `AvatarSpec`: model, clips, height and the speed each clip was authored at. Nothing else changes.
+The player is the male protagonist (`protagonistMale()` in `src/strip/player/avatar.ts`), Round 5: the owner-adopted frozen body (AGENTS.md 00C).
+- **Files:** `public/assets/models/characters/protagonist-male/` holds byte-identical copies of the approved deliveries. `art/incoming/protagonist-male-rework/` supplies the body, `heads/` and `complexions/`. `art/incoming/protagonist-male-wardrobe/` supplies `wardrobe/models/**` and `wardrobe/body-masks.json`. The deliveries stay in `art/incoming/`, because gameplay imports the wardrobe manifest from there. `src/tests/protagonistAssets.test.ts` checks that the copies match.
+- **Modular:** one headless body carries the rig and the `Idle`/`Walk`/`Run` clips. A head (`heads/face-0N.glb`) and each garment are rebound to the body's bones by name, so they follow every clip. A matching skin texture (`complexions/complexion-0N.ktx2`) replaces the body's base colour.
+- **Clothes come from gameplay:** the avatar wears `wardrobeOf(state).equipped` (`src/systems/Wardrobe.ts`, Codex), re-read after every committed change. `player/wardrobe.ts` follows the delivery's assembly rules:
+  - the body hides the union of the worn garments' mask ranges;
+  - closed outerwear hides the top;
+  - the open windbreaker shows only the tee front;
+  - open footwear lifts the body by its sole offset.
+- **Heads:** `face-01` by default. `strip.html?face=face-02` … `face-05` previews another head. Choosing a head for real belongs to character creation and the save (Codex), which isn't built yet.
+- **Speeds:** the clips were authored at 1.08 m/s (walk) and 3.3 m/s (run). Playback scales to the player's speed, so the feet don't slide.
+
+`TEMP_AVATAR`, the grey Mega mannequin, is still exported for comparisons. Any `AvatarSpec` can be passed as `WalkHost.avatar`.
 
 ## Speeds and feel
 

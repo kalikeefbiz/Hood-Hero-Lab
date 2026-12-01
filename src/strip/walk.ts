@@ -1,4 +1,4 @@
-// Walk mode: the temporary avatar on the five streets, driven by the touch stick (or WASD),
+// Walk mode: the protagonist on the five streets, driven by the touch stick (or WASD),
 // colliding with the map, followed by the camera. Walking up to a door offers the place (the same
 // engine-backed card as the developer selector, after the engine's normal arrival there). Walking
 // up to a person, standing or mid-walk, offers whatever gameplay says you can do with them
@@ -9,7 +9,8 @@ import { PLAYER_START } from "./cityMap";
 import { anchorById, isInteractive, type CityAnchor } from "./anchors";
 import { PlayerController } from "./player/controller";
 import { MAP_SOLIDS, type Circle } from "./player/collision";
-import { Avatar, TEMP_AVATAR, type AvatarSpec } from "./player/avatar";
+import { Avatar, PROTAGONIST_MALE_HEADS, protagonistMale, type AvatarSpec, type ProtagonistHead } from "./player/avatar";
+import { WARDROBE_CATALOG, wardrobeOf } from "../systems/Wardrobe";
 import { FollowCamera } from "./player/followCamera";
 import type { startPreview } from "./preview";
 import type { startLiving } from "./living";
@@ -41,7 +42,20 @@ export function startWalk(host: WalkHost) {
     x: start.x, z: start.z, heading: start.heading, solids,
     arrivalKinds: ["place", "home", "storefront"],
   });
-  const avatar = new Avatar(host.avatar ?? TEMP_AVATAR, host.loader, host.url);
+  // The male protagonist, dressed in whatever gameplay's wardrobe has equipped (re-read after every
+  // committed change). Which head is the player's choice; until character creation exists (a
+  // game/save decision), ?face=face-02 … face-05 previews another head. Nothing is saved.
+  const face = new URLSearchParams(location.search).get("face") ?? "";
+  const head = (PROTAGONIST_MALE_HEADS as readonly string[]).includes(face) ? (face as ProtagonistHead) : undefined;
+  const avatar = new Avatar(host.avatar ?? protagonistMale(head, WARDROBE_CATALOG), host.loader, host.url);
+  let worn = "";
+  const dress = () => {
+    const outfit = wardrobeOf(preview.session.state).equipped;
+    const key = JSON.stringify(outfit);
+    if (key !== worn) { worn = key; void avatar.dress(outfit); }
+  };
+  dress();
+  preview.session.onChange(dress);
   scene.add(avatar.root);
   const cam = new FollowCamera(camera, canvas, start.heading);
   const focus = new THREE.Vector3();
@@ -200,6 +214,7 @@ export function startWalk(host: WalkHost) {
       player: () => player.view(),
       avatarState: () => avatar.state,
       avatarLoaded: () => avatar.loaded,
+      avatarOutfit: () => avatar.outfit,
       offered: () => offered?.id ?? null,
       offeredPerson: () => offeredPerson,
       people,
