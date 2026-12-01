@@ -59,6 +59,16 @@ For this assignment, Ty Ty replaces `contact-blocks` as the Reservoir introducti
 
 The frozen-board exception for this assignment is **only** the two player-facing “Block Boys” → “Blocc Boys” spelling corrections in `src/board/locations.ts`. No other board changes are authorized. Update the existing character-interaction PR #91; do not open a competing implementation or merge it.
 
+## 00E. BHWE live host (BHWE 0.1 foundation integration, 2026-12-01)
+
+BlackHouse World Engine (BHWE) is the name for the shared runtime: Codex's gameplay engine and contracts, Gemini's world simulation and Claude's city host, running as one. The walkable Reservoir (`strip.html`, `src/strip/**`) is now the live host. See `docs/BHWE_0_1_INTEGRATION.md`.
+
+- **Default `strip.html` plays the Lab campaign.** It loads the Lab autosave (then the manual slot) through `SaveSystem`, or starts a fresh open-city campaign past The Chains, and autosaves with the simulation checkpoint attached. `?sandbox` and the `?select` developer selector keep the isolated throwaway campaign that never touches storage. `?dev` adds developer levers (time skip, engine arrest) and Gemini's inspector.
+- **One clock:** foreground play advances World Clock V3 (`advanceActiveTime`); the simulation reads `worldTime(state)` every frame and `queryGangWorld` after every committed change and dawn. Do not add another clock or settlement path.
+- **Character models** are registered in Claude's `src/strip/characterAssets.ts` (the `CharacterAssetRegistry` contract). Unregistered canonical NPCs render as labeled stand-ins.
+- **People:** walking up to anyone (standing or mid-walk) asks Codex's street-conversation API what is possible; the card renders the returned prompts, costs, confirmations and results. The NPC pause/resume is Gemini's `begin/endPlayerConversation`.
+- Physical household assignments stay in `cityMap.ts` `HOUSEHOLDS` (Claude).
+
 ## 0. The city comes first (read this before designing anything)
 
 The Actions menu is being retired. Players do things **in the city**: at a
