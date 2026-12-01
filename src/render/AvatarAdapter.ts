@@ -1,5 +1,6 @@
 import type { LivingBlockSim } from "../sim/engine";
 import type { ActivityKind, LocomotionState, SimNpcState } from "../sim/types";
+import type { WorldCharacterStatus } from "../systems/CharacterAvailability";
 
 export type AvatarClipName = "idle" | "walk" | "run";
 
@@ -18,6 +19,12 @@ export interface AvatarPose {
   id: string;
   displayName: string;
   isCanonical: boolean;
+  /** True when no approved 3D character asset exists yet and a temporary visual representation must be used. */
+  isTemporaryVisual: boolean;
+  /** Explicit human-readable label when `isTemporaryVisual` is true; null for approved models. */
+  temporaryVisualLabel: string | null;
+  /** Authoritative gameplay availability status when hydrated from campaign state. */
+  worldStatus?: WorldCharacterStatus;
   /** Interpolated world XZ position (metres). */
   x: number;
   y: number;
@@ -125,21 +132,32 @@ export function resolveAvatarAssets(characterId: string): AvatarAssetDescriptor 
  * Renderer-agnostic adapter bridging `LivingBlockSim` (20 Hz active / 1 Hz off-view)
  * to any visual layer (Three.js rigged models or 2D Canvas preview).
  *
- * Pre-allocates and reuses `AvatarPose` objects to avoid per-frame GC churn on mobile.
+ * Pre-allocates and reuses `AvatarPose` objects to avoid per-frame GC churn on mobile,
+ * and handles dynamic roster changes when NPCs enter or leave public availability.
  */
 export class AvatarAdapter {
   private readonly posesById = new Map<string, AvatarPose>();
   private readonly poseList: AvatarPose[] = [];
 
   /**
-   * Synchronizes and interpolates all NPC poses at render frame rate using `alpha` in [0, 1].
-   * Returns a stable, zero-allocation array view of current poses.
+   * Synchronizes and interpolates all public NPC poses at render frame rate using `alpha` in [0, 1].
+   * Returns a stable, zero-allocation array view in steady state.
    */
   sync(sim: LivingBlockSim, alpha: number): readonly AvatarPose[] {
     const t = Math.max(0, Math.min(1, alpha));
     const npcs = sim.getNpcs();
 
-    if (this.poseList.length !== npcs.length) {
+    let rosterChanged = this.poseList.length !== npcs.length;
+    if (!rosterChanged) {
+      for (let i = 0; i < npcs.length; i++) {
+        if (this.poseList[i]!.id !== npcs[i]!.id) {
+          rosterChanged = true;
+          break;
+        }
+      }
+    }
+
+    if (rosterChanged) {
       this.poseList.length = 0;
       for (const npc of npcs) {
         const pose = this.getOrCreatePose(sim, npc);
@@ -150,6 +168,8 @@ export class AvatarAdapter {
     for (let i = 0; i < npcs.length; i++) {
       const npc = npcs[i]!;
       const pose = this.poseList[i]!;
+      const statusRecord = sim.getStatusRecord(npc.id);
+      pose.displayName = npc.displayName;
       pose.x = lerp(npc.prevX, npc.x, t);
       pose.y = 0;
       pose.z = lerp(npc.prevZ, npc.z, t);
@@ -160,6 +180,7 @@ export class AvatarAdapter {
       pose.activity = npc.goal.activity;
       pose.destinationLabel = npc.goal.destinationLabel;
       pose.inView = npc.inView;
+      pose.worldStatus = statusRecord?.worldStatus;
     }
 
     return this.poseList;
@@ -174,10 +195,17 @@ export class AvatarAdapter {
     if (existing) return existing;
 
     const profile = sim.profiles.get(npc.id);
+    const assets = resolveAvatarAssets(profile?.modelId ?? npc.id);
+    const isTemporaryVisual = !assets.usesApprovedModel;
     const pose: AvatarPose = {
       id: npc.id,
       displayName: npc.displayName,
       isCanonical: npc.isCanonical,
+      isTemporaryVisual,
+      temporaryVisualLabel: isTemporaryVisual
+        ? `Temporary visual (${npc.isCanonical ? "canonical NPC, model pending" : "test resident"})`
+        : null,
+      worldStatus: sim.getStatusRecord(npc.id)?.worldStatus,
       x: npc.x,
       y: 0,
       z: npc.z,
@@ -189,7 +217,7 @@ export class AvatarAdapter {
       destinationLabel: npc.goal.destinationLabel,
       accentColor: profile?.accentColor ?? "#94a3b8",
       inView: npc.inView,
-      assets: resolveAvatarAssets(profile?.modelId ?? npc.id),
+      assets,
     };
     this.posesById.set(npc.id, pose);
     return pose;

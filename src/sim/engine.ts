@@ -1,4 +1,5 @@
 import type { GameState } from "../core/GameState";
+import type { GangWorldView } from "../systems/gang";
 import { NPC_COLLISION_RADIUS, resolveWorldCollision } from "./derivedNavMap";
 import { RESERVOIR_NAV_MAP } from "../strip/navMap";
 import {
@@ -7,16 +8,22 @@ import {
   findNearestNavNode,
   type NavGraphIndex,
 } from "./pathfinding";
-import { SimRelationshipCache } from "./relationships";
+import { hydratePopulationFromGangWorld } from "./population";
+import { createGangWorldRelationshipAdapter, SimRelationshipCache } from "./relationships";
 import { SeededRng } from "./rng";
 import { activeSlotForMinute, createReservoirNpcProfiles } from "./schedules";
+import { WorldEventTracker } from "./worldEvents";
 import {
   BEHAVIOR_PRIORITY,
   SIM_SNAPSHOT_VERSION,
+  type AuthoritativeClockInput,
+  type ClockMode,
+  type ConversationOutcomeInput,
   type DecisionLogEntry,
   type DisturbanceEvent,
   type EngineRelationshipAdapter,
   type NavMap,
+  type NpcStatusRecord,
   type PeopleHereEntry,
   type PlayerContextInput,
   type SimClockState,
@@ -26,6 +33,7 @@ import {
   type SimNpcState,
   type SimPerformanceStats,
   type SimSnapshotV1,
+  type WorldEventReaction,
 } from "./types";
 
 export const ACTIVE_HZ = 20;
@@ -37,16 +45,23 @@ const ARRIVAL_EPSILON = 0.35;
 const SOCIAL_RANGE = 2.6;
 const YIELD_RANGE = 1.15;
 const MAX_DECISION_LOG = 60;
+const TIME_JUMP_THRESHOLD_MIN = 2.0;
 
 export interface LivingBlockSimOptions {
   seed?: number;
+  /** "campaign" consumes authoritative World Clock V3; "standalone" runs preview clock. */
+  clockMode?: ClockMode;
   engineDay?: number;
   startMinuteOfDay?: number;
-  /** How many in-game minutes advance per simulated second (default: 0.5 => 1 sim hour = 2 real min at 1x). */
+  /** How many in-game minutes advance per simulated second in standalone mode (default: 0.5). */
   simMinutesPerSecond?: number;
   navMap?: NavMap;
   profiles?: SimNpcProfile[];
   engineState?: Pick<GameState, "characters" | "day">;
+  /** Authoritative detached projection from Codex `queryGangWorld(state)`. */
+  gangWorld?: GangWorldView;
+  /** Canonical character IDs currently in the player's independent personal Set. */
+  setMemberIds?: readonly string[];
   relationshipAdapter?: EngineRelationshipAdapter;
   cameraInArea?: boolean;
 }
@@ -78,9 +93,13 @@ export class LivingBlockSim {
   readonly relationships: SimRelationshipCache;
   readonly simMinutesPerSecond: number;
 
+  private clockMode: ClockMode;
   private rng: SeededRng;
   private clock: SimClockState;
   private npcs: SimNpcState[];
+  private statusRecords = new Map<string, NpcStatusRecord>();
+  private worldEventTracker = new WorldEventTracker();
+  private conversationTargets = new Map<string, { x: number; z: number }>();
   private disturbances: DisturbanceEvent[] = [];
   private blockedNodes = new Set<string>();
   private decisions: DecisionLogEntry[] = [];
@@ -102,7 +121,11 @@ export class LivingBlockSim {
   constructor(options: LivingBlockSimOptions = {}) {
     this.navMap = options.navMap ?? RESERVOIR_NAV_MAP;
     this.navIndex = buildNavGraphIndex(this.navMap);
-    this.relationships = new SimRelationshipCache(options.relationshipAdapter);
+    this.clockMode = options.clockMode ?? (options.gangWorld ? "campaign" : "standalone");
+    this.relationships = new SimRelationshipCache(
+      options.relationshipAdapter ??
+        (options.gangWorld ? createGangWorldRelationshipAdapter(() => options.gangWorld ?? null) : undefined),
+    );
     this.simMinutesPerSecond = options.simMinutesPerSecond ?? 0.5;
     this.cameraInArea = options.cameraInArea ?? true;
     this.perf.mode = this.cameraInArea ? "active-20hz" : "offview-1hz";
@@ -110,8 +133,9 @@ export class LivingBlockSim {
     const seed = options.seed ?? 20261122;
     this.rng = new SeededRng(seed);
 
-    const engineDay = options.engineDay ?? options.engineState?.day ?? 1;
-    const startMinute = ((options.startMinuteOfDay ?? 485) % 1440 + 1440) % 1440; // Default 08:05
+    const engineDay = options.gangWorld?.time.day ?? options.engineDay ?? options.engineState?.day ?? 1;
+    const rawStartMin = options.gangWorld?.time.minuteOfDay ?? options.startMinuteOfDay ?? 485;
+    const startMinute = ((rawStartMin % 1440) + 1440) % 1440;
     this.clock = {
       engineDay,
       minuteOfDay: startMinute,
@@ -119,17 +143,31 @@ export class LivingBlockSim {
       dayWrapPending: false,
     };
 
-    const profileList = options.profiles ?? createReservoirNpcProfiles(options.engineState);
-    this.profiles = new Map(profileList.map((p) => [p.id, p]));
-    this.npcs = profileList.map((profile) => this.spawnNpcFromProfile(profile));
+    if (options.gangWorld && !options.profiles) {
+      const hydrated = hydratePopulationFromGangWorld(options.gangWorld, this.navMap, {
+        setMemberIds: options.setMemberIds,
+      });
+      this.profiles = new Map(hydrated.profiles.map((p) => [p.id, p]));
+      for (const rec of hydrated.statusRecords) {
+        this.statusRecords.set(rec.id, rec);
+      }
+      this.npcs = hydrated.profiles
+        .filter((p) => this.statusRecords.get(p.id)?.canRunPublicRoutine !== false)
+        .map((profile) => this.spawnNpcFromProfile(profile));
+      this.consumeWorldEvents(options.gangWorld);
+    } else {
+      const profileList = options.profiles ?? createReservoirNpcProfiles(options.engineState);
+      this.profiles = new Map(profileList.map((p) => [p.id, p]));
+      this.npcs = profileList.map((profile) => this.spawnNpcFromProfile(profile));
+    }
   }
 
   private spawnNpcFromProfile(profile: SimNpcProfile): SimNpcState {
+    const slot = activeSlotForMinute(profile.schedule, this.clock.minuteOfDay);
     const startNode =
       this.navIndex.nodeById.get(profile.startNodeId) ??
       this.navIndex.nodeById.get(profile.homeNodeId) ??
       this.navMap.nodes[0]!;
-    const slot = activeSlotForMinute(profile.schedule, this.clock.minuteOfDay);
     const goal: SimGoal = {
       slotId: slot.id,
       targetNodeId: slot.targetNodeId,
@@ -230,11 +268,228 @@ export class LivingBlockSim {
     };
   }
 
-  /** Engine-authoritative day sync (One Clock rule). */
+  /** Engine-authoritative day sync (standalone preview compatibility). */
   syncEngineDay(engineDay: number): void {
     if (engineDay !== this.clock.engineDay) {
       this.clock.engineDay = engineDay;
       this.clock.dayWrapPending = false;
+    }
+  }
+
+  getClockMode(): ClockMode {
+    return this.clockMode;
+  }
+
+  /**
+   * Synchronizes the simulation against Codex's authoritative detached `GangWorldView`:
+   * - Applies World Clock V3 (`day`, `minuteOfDay`) and handles dawn/time-jump resampling without respawning.
+   * - Updates canonical population identities, gang/group/Set distinctions, and availability statuses
+   *   (`active`, `temporarily-unavailable`, `laying-low`, `hospitalized`, `incarcerated`, `dead`).
+   * - Refreshes the read-only relationship cache (never settles relationship changes).
+   * - Consumes deduplicated structured world events.
+   */
+  syncCampaignState(
+    world: GangWorldView,
+    options: { setMemberIds?: readonly string[] } = {},
+  ): void {
+    this.clockMode = "campaign";
+    this.applyAuthoritativeClock(world.time);
+
+    const hydrated = hydratePopulationFromGangWorld(world, this.navMap, {
+      setMemberIds: options.setMemberIds,
+    });
+
+    // Replace status records for the active hood (preserving canonical identities & histories).
+    this.statusRecords.clear();
+    for (const rec of hydrated.statusRecords) {
+      this.statusRecords.set(rec.id, rec);
+    }
+
+    // Update profile metadata without discarding existing NPC positions or routines.
+    const existingById = new Map(this.npcs.map((n) => [n.id, n]));
+    const nextNpcs: SimNpcState[] = [];
+    const seen = new Set<string>();
+
+    for (const profile of hydrated.profiles) {
+      if (seen.has(profile.id)) continue;
+      seen.add(profile.id);
+
+      const prevProfile = this.profiles.get(profile.id);
+      this.profiles.set(profile.id, {
+        ...profile,
+        // Preserve custom clip-matched speeds if the host configured them on the profile.
+        walkSpeed: prevProfile?.walkSpeed ?? profile.walkSpeed,
+        runSpeed: prevProfile?.runSpeed ?? profile.runSpeed,
+      });
+
+      const status = this.statusRecords.get(profile.id);
+      if (status && !status.canRunPublicRoutine) {
+        if (existingById.has(profile.id)) {
+          this.conversationTargets.delete(profile.id);
+          this.logDecision(
+            profile.id,
+            "status_suspended",
+            `Suspended public routine (${status.worldStatus})`,
+          );
+        }
+        continue;
+      }
+
+      const existing = existingById.get(profile.id);
+      if (existing) {
+        existing.displayName = profile.displayName;
+        existing.affiliation = profile.affiliation;
+        existing.homeZone = profile.homeZone;
+        existing.homeNodeId = profile.homeNodeId;
+        existing.homeDestinationId = profile.homeDestinationId;
+        nextNpcs.push(existing);
+      } else {
+        const spawned = this.spawnNpcFromProfile(this.profiles.get(profile.id)!);
+        nextNpcs.push(spawned);
+        this.logDecision(
+          profile.id,
+          "status_admitted",
+          `Entered public simulation (${status?.worldStatus ?? "active"})`,
+        );
+      }
+    }
+
+    this.npcs = nextNpcs;
+    this.relationships.syncFromGangWorld(world);
+    this.consumeWorldEvents(world);
+  }
+
+  /**
+   * Applies authoritative World Clock V3 (`day`, `minuteOfDay`) in campaign mode.
+   * Handles ordinary advancement, dawn transitions, and time jumps by resampling
+   * schedules from existing NPC positions without respawning or resetting identities.
+   */
+  applyAuthoritativeClock(clock: AuthoritativeClockInput): void {
+    const prevDay = this.clock.engineDay;
+    const prevMin = this.clock.minuteOfDay;
+    const nextMin = ((clock.minuteOfDay % 1440) + 1440) % 1440;
+
+    const dayChanged = clock.day !== prevDay;
+    const rawDelta = Math.abs(nextMin - prevMin);
+    const wrappedDelta = Math.min(rawDelta, 1440 - rawDelta);
+    const isTimeJump = dayChanged || wrappedDelta > TIME_JUMP_THRESHOLD_MIN;
+
+    this.clock.engineDay = clock.day;
+    this.clock.minuteOfDay = nextMin;
+    this.clock.dayWrapPending = false;
+
+    if (isTimeJump) {
+      this.resampleSchedulesInPlace(dayChanged ? "dawn_transition" : "time_jump");
+    }
+  }
+
+  private resampleSchedulesInPlace(reason: "dawn_transition" | "time_jump"): void {
+    for (const npc of this.npcs) {
+      const profile = this.profiles.get(npc.id);
+      if (!profile) continue;
+      // Preserve active player conversation or disturbance interrupts; update underlying slot cleanly.
+      const slot = activeSlotForMinute(profile.schedule, this.clock.minuteOfDay);
+      if (npc.goal.priority > BEHAVIOR_PRIORITY.schedule) {
+        if (npc.interruptedGoal && npc.interruptedGoal.slotId !== slot.id) {
+          npc.interruptedGoal = {
+            slotId: slot.id,
+            targetNodeId: slot.targetNodeId,
+            destinationId: slot.destinationId,
+            destinationLabel: slot.destinationLabel,
+            activity: slot.activity,
+            reason: slot.reason,
+            priority: BEHAVIOR_PRIORITY.schedule,
+            remainingSec: null,
+          };
+        }
+        continue;
+      }
+      if (slot.id !== npc.goal.slotId) {
+        const nextGoal: SimGoal = {
+          slotId: slot.id,
+          targetNodeId: slot.targetNodeId,
+          destinationId: slot.destinationId,
+          destinationLabel: slot.destinationLabel,
+          activity: slot.activity,
+          reason: slot.reason,
+          priority: BEHAVIOR_PRIORITY.schedule,
+          remainingSec: null,
+        };
+        this.assignGoalWithRouting(npc, profile, nextGoal, reason);
+      }
+    }
+    this.logDecision(
+      "system",
+      reason,
+      `Resampled schedules in place at D${this.clock.engineDay} ${formatSimClock(this.clock.minuteOfDay)}`,
+    );
+  }
+
+  private consumeWorldEvents(world: Pick<GangWorldView, "worldEvents" | "eventCursor" | "time">): void {
+    const consumed = this.worldEventTracker.consume(world, this.navMap, this.navMap.hood);
+    for (const d of consumed.disturbances) {
+      this.triggerDisturbance(d);
+    }
+  }
+
+  /**
+   * Pauses a moving or stationary NPC for a player conversation, turning them toward the player
+   * and preserving their interrupted routine for clean resumption.
+   */
+  beginPlayerConversation(npcId: string, playerPos: { x: number; z: number }): boolean {
+    const npc = this.npcs.find((n) => n.id === npcId);
+    if (!npc) return false;
+    if (npc.goal.priority > BEHAVIOR_PRIORITY.playerConversation) return false;
+
+    this.conversationTargets.set(npcId, { x: playerPos.x, z: playerPos.z });
+    const dx = playerPos.x - npc.x;
+    const dz = playerPos.z - npc.z;
+    if (Math.hypot(dx, dz) > 1e-4) {
+      npc.facing = Math.atan2(dx, dz);
+    }
+
+    if (npc.goal.activity === "player_talk") {
+      return true;
+    }
+
+    const talkGoal: SimGoal = {
+      slotId: `player_talk:${npc.id}:${this.clock.tickCount}`,
+      targetNodeId: npc.currentNodeId,
+      destinationId: npc.atDestinationId ?? npc.currentNodeId,
+      destinationLabel: "Talking with player",
+      activity: "player_talk",
+      reason: "Paused to talk with the player",
+      priority: BEHAVIOR_PRIORITY.playerConversation,
+      remainingSec: null,
+    };
+    this.interruptNpc(npc, talkGoal);
+    npc.speed = 0;
+    npc.locomotion = "interact";
+    this.logDecision(npc.id, "player_conversation_started", "Paused routine to talk with player");
+    return true;
+  }
+
+  /**
+   * Ends an active player conversation, consumes any authoritative host outcome metadata,
+   * and resumes or replans the NPC's interrupted routine.
+   */
+  endPlayerConversation(npcId: string, outcome?: ConversationOutcomeInput): void {
+    this.conversationTargets.delete(npcId);
+    const npc = this.npcs.find((n) => n.id === npcId);
+    if (!npc) return;
+
+    if (outcome?.relationshipChanged) {
+      this.relationships.invalidate();
+    }
+    if (outcome?.summary) {
+      this.logDecision(npc.id, "player_conversation_outcome", outcome.summary);
+    }
+
+    if (npc.goal.activity === "player_talk") {
+      const profile = this.profiles.get(npc.id);
+      if (profile) {
+        this.resumeOrReplan(npc, profile);
+      }
     }
   }
 
@@ -247,6 +502,11 @@ export class LivingBlockSim {
   }
 
   setSpeedMultiplier(multiplier: number): void {
+    // Independent time-speed levers apply only to standalone developer previews.
+    if (this.clockMode === "campaign") {
+      this.speedMultiplier = 1;
+      return;
+    }
     this.speedMultiplier = Math.max(0.25, Math.min(120, multiplier));
   }
 
@@ -315,13 +575,24 @@ export class LivingBlockSim {
   }
 
   /**
+   * Campaign-mode update entry point: consumes the authoritative World Clock V3 snapshot
+   * (`worldTime(state)`) for schedules and advances physical movement using real frame delta.
+   */
+  updateWithClock(realDeltaSec: number, clock: AuthoritativeClockInput): number {
+    this.clockMode = "campaign";
+    this.speedMultiplier = 1;
+    this.applyAuthoritativeClock(clock);
+    return this.update(realDeltaSec);
+  }
+
+  /**
    * Advances the simulation from a real frame delta (seconds) using a fixed-step
    * accumulator (20 Hz active, 1 Hz off-view). Returns interpolation alpha in [0, 1].
    */
   update(realDeltaSec: number): number {
     if (this.paused) return this.getInterpolationAlpha();
     const clampedReal = Math.max(0, Math.min(0.25, realDeltaSec));
-    const simDelta = clampedReal * this.speedMultiplier;
+    const simDelta = clampedReal * (this.clockMode === "campaign" ? 1 : this.speedMultiplier);
     const stepDt = this.cameraInArea ? ACTIVE_DT : OFFVIEW_DT;
 
     this.accumulator += simDelta;
@@ -348,14 +619,19 @@ export class LivingBlockSim {
   stepFixed(dt: number): void {
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
 
-    // 1. Advance time-of-day within the engine's authoritative day.
+    // 1. Advance time-of-day ONLY in standalone preview mode.
+    //    In campaign mode, World Clock V3 (`worldTime(state)`) is the sole clock authority.
     this.clock.tickCount += 1;
-    const nextMin = this.clock.minuteOfDay + dt * this.simMinutesPerSecond;
-    if (nextMin >= 1440) {
-      this.clock.minuteOfDay = nextMin % 1440;
-      this.clock.dayWrapPending = true;
+    if (this.clockMode === "standalone") {
+      const nextMin = this.clock.minuteOfDay + dt * this.simMinutesPerSecond;
+      if (nextMin >= 1440) {
+        this.clock.minuteOfDay = nextMin % 1440;
+        this.clock.dayWrapPending = true;
+      } else {
+        this.clock.minuteOfDay = nextMin;
+      }
     } else {
-      this.clock.minuteOfDay = nextMin;
+      this.clock.dayWrapPending = false;
     }
 
     // 2. Decay disturbances.
@@ -754,8 +1030,9 @@ export class LivingBlockSim {
               `Brief sidewalk chat with ${b.displayName} (${chatSec.toFixed(1)}s)`,
             );
 
-            // Propose non-authoritative micro-delta to engine adapter for canonical pairs only.
-            if (a.isCanonical && b.isCanonical) {
+            // Propose non-authoritative diagnostic micro-delta in standalone preview only.
+            // In campaign mode, Codex's Relationships.ts / NPCDecisionAI is sole settlement owner.
+            if (this.clockMode === "standalone" && a.isCanonical && b.isCanonical) {
               this.relationships.proposeDelta({
                 actorId: a.id,
                 targetId: b.id,
@@ -772,6 +1049,21 @@ export class LivingBlockSim {
   private stepNpcMovement(npc: SimNpcState, dt: number): void {
     const profile = this.profiles.get(npc.id);
     if (!profile) return;
+
+    // Stationary player conversation pause: hold position and smoothly face the player.
+    if (npc.goal.activity === "player_talk") {
+      npc.speed = 0;
+      npc.locomotion = "interact";
+      const targetPos = this.conversationTargets.get(npc.id) ?? this.playerContext;
+      if (targetPos) {
+        const dx = targetPos.x - npc.x;
+        const dz = targetPos.z - npc.z;
+        if (Math.hypot(dx, dz) > 1e-4) {
+          npc.facing = turnToward(npc.facing, Math.atan2(dx, dz), 7.5 * dt);
+        }
+      }
+      return;
+    }
 
     // Stationary social / yield / watching states.
     if (npc.goal.activity === "social_chat") {
@@ -944,6 +1236,22 @@ export class LivingBlockSim {
     return this.npcs.find((n) => n.id === id);
   }
 
+  getStatusRecords(): readonly NpcStatusRecord[] {
+    return Array.from(this.statusRecords.values());
+  }
+
+  getStatusRecord(id: string): NpcStatusRecord | undefined {
+    return this.statusRecords.get(id);
+  }
+
+  getEventCursor(): string | null {
+    return this.worldEventTracker.getCursor();
+  }
+
+  getWorldEventReactions(): readonly WorldEventReaction[] {
+    return this.worldEventTracker.getReactions();
+  }
+
   getPerformanceStats(): Readonly<SimPerformanceStats> {
     return this.perf;
   }
@@ -951,10 +1259,13 @@ export class LivingBlockSim {
   /**
    * Verified `peopleHere` gameplay contract for Codex.
    * Matches canonical `locationId` (e.g. "reservoir.lil-jays") or `homeId` (e.g. "res-home-02").
+   * Excludes public-ineligible NPCs (laying-low, hospitalized, incarcerated, dead).
    */
   peopleHere(destinationId: string): PeopleHereEntry[] {
     const out: PeopleHereEntry[] = [];
     for (const npc of this.npcs) {
+      const rec = this.statusRecords.get(npc.id);
+      if (rec && !rec.canRunPublicRoutine) continue;
       const node = this.navIndex.nodeById.get(npc.currentNodeId);
       const matches =
         npc.atDestinationId === destinationId ||
@@ -966,11 +1277,13 @@ export class LivingBlockSim {
     return out;
   }
 
-  /** Returns all NPCs within `radius` metres of world coordinate (x, z). */
+  /** Returns all public-eligible NPCs within `radius` metres of world coordinate (x, z). */
   peopleNear(x: number, z: number, radius: number): PeopleHereEntry[] {
     const rSq = radius * radius;
     const out: PeopleHereEntry[] = [];
     for (const npc of this.npcs) {
+      const rec = this.statusRecords.get(npc.id);
+      if (rec && !rec.canRunPublicRoutine) continue;
       const dx = npc.x - x;
       const dz = npc.z - z;
       if (dx * dx + dz * dz <= rSq) {
@@ -981,11 +1294,16 @@ export class LivingBlockSim {
   }
 
   private toPeopleHereEntry(npc: SimNpcState): PeopleHereEntry {
+    const profile = this.profiles.get(npc.id);
+    const rec = this.statusRecords.get(npc.id);
     return {
       characterId: npc.id,
       displayName: npc.displayName,
       isCanonical: npc.isCanonical,
       affiliation: npc.affiliation,
+      internalSocialGroup: rec?.internalSocialGroup ?? profile?.internalSocialGroup,
+      inPlayerSet: rec?.inPlayerSet ?? profile?.inPlayerSet,
+      worldStatus: rec?.worldStatus,
       destinationId: npc.atDestinationId,
       activity: npc.goal.activity,
       reason: npc.goal.reason,
@@ -999,6 +1317,7 @@ export class LivingBlockSim {
 
   getInspectorSnapshot(): SimInspectorSnapshot {
     return {
+      clockMode: this.clockMode,
       clock: { ...this.clock },
       paused: this.paused,
       speedMultiplier: this.speedMultiplier,
@@ -1010,7 +1329,9 @@ export class LivingBlockSim {
         goal: { ...n.goal },
         interruptedGoal: n.interruptedGoal ? { ...n.interruptedGoal } : null,
       })),
+      statusRecords: this.getStatusRecords().map((r) => ({ ...r })),
       disturbances: this.disturbances.map((d) => ({ ...d })),
+      worldEventReactions: this.worldEventTracker.getReactions().map((r) => ({ ...r })),
       blockedNodeIds: this.getBlockedNodes(),
       recentDecisions: this.decisions.slice(-20),
     };
