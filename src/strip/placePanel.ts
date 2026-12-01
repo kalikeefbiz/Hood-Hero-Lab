@@ -5,9 +5,9 @@ import type { CityAnchor } from "./anchors";
 import type { LocationQuery, LocationResult, PreviewSession } from "./previewSession";
 import type { LocationAction } from "../city/LocationInteractions";
 import { JOBS } from "../content/jobs";
-import { encounterDefinition } from "../systems/Encounters";
-import { playerText } from "../presentation/PlayerInformation";
 import type { GameState } from "../core/GameState";
+import type { DialogueSpeaker } from "../presentation/Dialogue";
+import { artURL, type Illustration } from "../ui/characterArt";
 
 export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -15,6 +15,57 @@ export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, 
   if (text !== undefined) e.textContent = text;
   return e;
 };
+/** Dialogue fields gameplay puts on character actions (docs/handoff/dialogue-art.md). */
+export interface Spoken { line?: string; speaker?: DialogueSpeaker | null; groupPortrait?: Illustration | null }
+
+/**
+ * A speaker's authorized portrait, exactly as gameplay resolved it (character, expression and
+ * art come from the engine's dialogue contract), or their initials when there is no approved art.
+ */
+export function portrait(speaker: DialogueSpeaker | null | undefined, fallbackName: string, size: "lg" | "sm" = "lg") {
+  const art = speaker?.portrait ?? null;
+  const name = speaker?.name ?? fallbackName;
+  const box = el("span", `portrait ${size}${art ? "" : " none"}`);
+  if (speaker) {
+    box.dataset.portrait = speaker.characterId;
+    box.dataset.expression = speaker.expression;
+  }
+  const initials = () => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  if (art) {
+    const img = el("img");
+    img.src = artURL(art.path);
+    img.alt = art.alt;
+    img.decoding = "async";
+    img.onerror = () => { img.remove(); box.classList.add("none"); box.textContent = initials(); };
+    box.append(img);
+  } else {
+    box.setAttribute("role", "img");
+    box.setAttribute("aria-label", `${name}, no portrait`);
+    box.textContent = initials();
+  }
+  return box;
+}
+
+/**
+ * The current line of an open conversation, with its speaker's face (or the authorized group
+ * illustration). `withFace` is off when the card's header already shows that speaker.
+ */
+export function dialogueBlock(act: Spoken, withFace = true) {
+  if (!act.line) return null;
+  const box = el("div", "dialogue");
+  if (act.groupPortrait) {
+    const g = el("img", "group");
+    g.src = artURL(act.groupPortrait.path);
+    g.alt = act.groupPortrait.alt;
+    box.classList.add("has-group");
+    box.append(g);
+  } else if (withFace && act.speaker) box.append(portrait(act.speaker, act.speaker.name));
+  const copy = el("div", "copy");
+  copy.append(el("span", "lbl", act.speaker?.name ?? "Someone"), el("p", "", act.line));
+  box.append(copy);
+  return box;
+}
+
 const money = (n: number) => `${n < 0 ? "−" : "+"}$${Math.abs(n)}`;
 
 export interface PlacePanelHost {
@@ -95,7 +146,13 @@ export class PlacePanel {
     if (people.length) {
       const row = el("div", "people");
       row.append(el("span", "lbl", "Here now"));
-      for (const id of people) row.append(el("span", "chip", s.state.characters[id]?.name ?? id));
+      for (const id of people) {
+        const name = s.state.characters[id]?.name ?? id;
+        const view = q.characters.find((c) => c.target.id === id);
+        const chip = el("span", "chip");
+        chip.append(portrait(view?.speaker, name, "sm"), el("span", "", name));
+        row.append(chip);
+      }
       r.append(row);
     }
     if (q.politics) r.append(politicsBlock(q));
@@ -112,10 +169,11 @@ export class PlacePanel {
 
     // An open conversation: show what they're saying above your answers (as the main game's
     // encounter scene does), from the engine's own dialogue.
-    const talking = [...new Set(q.actions.filter((x) => x.command.type === "respondEncounter").map((x) => x.command.targetId!))];
-    for (const id of talking) {
-      const line = conversationLine(s.state, id);
-      if (line) r.append(line);
+    const shown = new Set<string>();
+    for (const act of q.actions as (LocationAction & Spoken)[]) {
+      if (act.command.type !== "respondEncounter" || shown.has(act.command.targetId!)) continue;
+      const line = dialogueBlock(act);
+      if (line) { shown.add(act.command.targetId!); line.dataset.encounter = act.command.targetId!; r.append(line); }
     }
 
     // What you can do now first; everything the engine refuses goes in a fold, grouped by reason.
@@ -185,24 +243,6 @@ export class PlacePanel {
       this.root.scrollTop = 0;
     };
     return b;
-  }
-}
-
-/** The speaker's current line in an open engine conversation (EncounterScene's wording). */
-export function conversationLine(state: GameState, encounterId: string) {
-  const e = state.encounters.find((x) => x.id === encounterId);
-  if (!e) return null;
-  try {
-    const d = encounterDefinition(e);
-    const who = state.characters[e.participants[0]];
-    const raw = playerText(state, d.dialogue(state, e));
-    const quoted = ["flacco-six", "trio-aftermath", "street-reaction"].includes(d.id) ? raw : `“${raw}”`;
-    const box = el("div", "dialogue");
-    box.dataset.encounter = encounterId;
-    box.append(el("span", "lbl", who?.name ?? "Someone"), el("p", "", quoted));
-    return box;
-  } catch {
-    return null;
   }
 }
 
