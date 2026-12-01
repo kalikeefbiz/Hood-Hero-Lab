@@ -6,7 +6,7 @@ import type { LivingBlockSim } from "../sim";
 import type { DayEndDecision } from "../core/ActionTiming";
 import type { StreetConversationCommand, StreetPresenceObservation } from "../city/StreetInteractions";
 import type { PreviewSession, StreetResult, StreetView } from "./previewSession";
-import { confirmBlock, conversationLine, el } from "./placePanel";
+import { confirmBlock, dialogueBlock, el, portrait, type Spoken } from "./placePanel";
 
 export interface PersonPanelHost {
   session: PreviewSession;
@@ -79,6 +79,11 @@ export class PersonPanel {
     const head = el("header");
     const titles = el("div", "titles");
     const who = view?.target ?? null;
+    // Their face: the current line's speaker (with the expression gameplay chose for this beat),
+    // otherwise the default speaker for a greeting or prompt.
+    const current = (view?.actions as (Action & Spoken)[] | undefined)?.find((a) => a.line);
+    const face = current?.speaker !== undefined ? current.speaker : view?.speaker;
+    head.append(portrait(face, who?.name ?? s.state.characters[id]?.name ?? id));
     titles.append(el("h2", "", who ? who.name : s.state.characters[id]?.name ?? id));
     const sub = [
       who?.alias && who.alias !== who.name ? `“${who.alias}”` : "",
@@ -104,13 +109,11 @@ export class PersonPanel {
       return;
     }
 
-    // An authored scene in progress: their line above your answers, from the engine's dialogue.
-    for (const a of view.actions) {
-      const c = a.command;
-      if (c.type === "location" && c.command.type === "respondEncounter" && c.command.targetId) {
-        const line = conversationLine(s.state, c.command.targetId);
-        if (line) { r.append(line); break; }
-      }
+    // An authored scene in progress: their line above your answers, from the engine's dialogue. The
+    // header already shows the speaker's face unless someone else is speaking this beat.
+    if (current) {
+      const line = dialogueBlock(current, current.speaker?.characterId !== id);
+      if (line) r.append(line);
     }
 
     if (!view.prompts.length) r.append(el("p", "empty", view.error ?? "Nothing to say right now."));
