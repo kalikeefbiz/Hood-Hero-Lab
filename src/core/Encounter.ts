@@ -1,3 +1,4 @@
+import type { Expression } from "../ui/characterArt";
 import type { Action } from "./ActionEngine";
 import type { EncounterInstance, GameState } from "./GameState";
 export type EncounterEffect =
@@ -38,10 +39,8 @@ export interface EncounterDefinition {
     s: GameState,
   ) => { key: string; eventId?: string; incidentId?: string }[];
   eligible: (s: GameState, e: EncounterInstance) => boolean;
-  expression?: (
-    s: GameState,
-    e: EncounterInstance,
-  ) => "concerned" | "confident" | "proposing" | "strategizing";
+  speaker?: (s: GameState, e: EncounterInstance) => string;
+  expression?: (s: GameState, e: EncounterInstance) => Expression;
   dialogue: (s: GameState, e: EncounterInstance) => string;
   responses: (s: GameState, e: EncounterInstance) => EncounterResponse[];
   rules: { replay: "contextual" | "read-only"; expiresWithIncident: boolean };

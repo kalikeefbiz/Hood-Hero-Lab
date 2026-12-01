@@ -16,6 +16,8 @@ import {
   characterAuthoredContent,
   isRetiredCharacter,
 } from "../content/characterInteractions";
+import { dialogueSpeaker, type DialogueSpeaker } from "../presentation/Dialogue";
+import type { Illustration } from "../ui/characterArt";
 import { worldCharacterStatus } from "../systems/CharacterAvailability";
 import { streetConversation } from "../systems/Danger";
 import { currentEncounter } from "../systems/EncounterLifecycle";
@@ -48,6 +50,9 @@ export interface CharacterAction<C> {
   confirmation: DayEndWarning | null;
   error: string | null;
   interaction?: CharacterInteractionTag;
+  speaker?: DialogueSpeaker | null;
+  line?: string;
+  groupPortrait?: Illustration | null;
 }
 
 /** Scene opening and greetings use no AP; availability and foreground locks still apply. */
@@ -198,6 +203,7 @@ export function characterInteractionView<C>(
   actions: readonly CharacterAction<C>[],
 ) {
   const target = state.characters[targetId];
+  const speaker = dialogueSpeaker(state, targetId);
   const prompts = promptOrder.flatMap((kind) => {
     const choices = actions.filter(
       (action) =>
@@ -206,12 +212,14 @@ export function characterInteractionView<C>(
     );
     if (!choices.length) return [];
     const available = choices.some(({ error }) => !error);
+    const authored = choices.find((choice) => choice.line !== undefined);
     return [
       {
         kind,
         label: labels[kind],
         available,
         error: available ? null : choices[0].error,
+        speaker: authored ? authored.speaker ?? null : speaker,
         actions: choices,
       },
     ];
@@ -225,6 +233,7 @@ export function characterInteractionView<C>(
       classification: characterClassification(targetId),
       familyRelations: characterFamilyRelations(targetId),
     },
+    speaker,
     authoredContent: characterAuthoredContent(targetId),
     prompts,
     preferredPrompt: prompts.find(({ available }) => available)?.kind ?? null,

@@ -45,6 +45,36 @@ describe("city anchors", () => {
   });
 });
 
+describe("hangout spots", () => {
+  it("are real places with a capacity, on all five streets", () => {
+    for (const g of GATHERING_SPOTS) {
+      expect(resolveReservoirLocation(g.locationId), g.id).not.toBeNull();
+      expect(Number.isInteger(g.capacity) && g.capacity >= 1, g.id).toBe(true);
+      if (g.propertyId) {
+        expect(g.locationId).toBe("reservoir.homes");
+        expect(HOUSES.some((h) => h.id === g.propertyId), g.id).toBe(true);
+      }
+    }
+    const streets = new Set(GATHERING_SPOTS.map((g) => g.street));
+    for (const s of ["Lil Bit Lane", "Blocc Boy Blvd", "Big Mouth Blvd", "Dirty Money Dr", "No Refund Road"]) expect(streets.has(s), s).toBe(true);
+  });
+
+  it("include both Blocc Boys bando yards and Splash Gang's, the corners, the court and porches", () => {
+    const byProperty = (id: string) => GATHERING_SPOTS.filter((g) => g.propertyId === id);
+    for (const h of HOUSEHOLDS.filter((q) => q.kind === "bando")) expect(byProperty(h.propertyId).length, h.id).toBeGreaterThan(0);
+    expect(GATHERING_SPOTS.filter((g) => g.street === "Blocc Boy Blvd").length).toBeGreaterThanOrEqual(2);
+    expect(GATHERING_SPOTS.filter((g) => g.locationId === "reservoir.lot-court").length).toBeGreaterThanOrEqual(2);
+    expect(GATHERING_SPOTS.filter((g) => g.label.toLowerCase().includes("porch") || g.label.toLowerCase().includes("stoop")).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("don't overlap each other", () => {
+    for (const a of GATHERING_SPOTS) for (const b of GATHERING_SPOTS) {
+      if (a === b) continue;
+      expect(Math.hypot(a.x - b.x, a.z - b.z), `${a.id} / ${b.id}`).toBeGreaterThan(a.radius + b.radius);
+    }
+  });
+});
+
 describe("households (RESERVOIR_CANON section E)", () => {
   const house = (id: string) => HOUSES.find((h) => h.id === id)!;
   it("live in mapped houses, one household per house", () => {

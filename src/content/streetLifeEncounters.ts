@@ -37,8 +37,7 @@ export const FLACCO_GIFT: EncounterDefinition = {
     {
       id: "receive",
       label: "Take Flacco’s six Pink Magic",
-      detail:
-        `A gift. You don’t owe him anything.${s.streetLife?.workEvent ? "" : " Find some honest work before your first lesson with Cuzzo."}`,
+      detail: `A gift. You don’t owe him anything.${s.streetLife?.workEvent ? "" : " Find some honest work before your first lesson with Cuzzo."}`,
       effect: { type: "life", choice: "gift" },
       requirement: (s) =>
         safeStory(s)
@@ -52,6 +51,15 @@ export const FLACCO_GIFT: EncounterDefinition = {
   ],
   rules,
 };
+const aftermathSpeaker = {
+  hostile: "dizzy",
+  discount: "joker",
+  buster: "babycanon",
+  nonfactor: "dizzy",
+} as const;
+const aftermath = (s: Parameters<typeof trioOutcome>[0]) =>
+  s.streetLife?.aftermath ?? trioOutcome(s);
+
 export const TRIO_AFTERMATH: EncounterDefinition = {
   id: "trio-aftermath",
   type: "reaction",
@@ -66,7 +74,8 @@ export const TRIO_AFTERMATH: EncounterDefinition = {
       ? [{ key: "crew", eventId: s.streetLife.aftermathEvent }]
       : [],
   eligible: (_, e) => !["closed", "acknowledged"].includes(e.status),
-  dialogue: (s) => aftermathLines[s.streetLife?.aftermath ?? trioOutcome(s)],
+  speaker: (s) => aftermathSpeaker[aftermath(s)],
+  dialogue: (s) => aftermathLines[aftermath(s)],
   responses: () => [
     {
       id: "hear",
@@ -84,6 +93,7 @@ export const TRIO_AFTERMATH: EncounterDefinition = {
 export const LIFE_TALKS = [
   {
     key: "family",
+    expression: "proposing" as const,
     label: "Talk about work and family",
     person: "mega",
     when: (s: Parameters<typeof safeStory>[0]) => !!s.streetLife?.workEvent,
@@ -91,6 +101,7 @@ export const LIFE_TALKS = [
   },
   {
     key: "lesson",
+    expression: "confident-closeup" as const,
     label: "Talk about the trapping lesson",
     person: "mega",
     when: (s: Parameters<typeof safeStory>[0]) =>
@@ -99,6 +110,7 @@ export const LIFE_TALKS = [
   },
   {
     key: "loss",
+    expression: "upset" as const,
     label: "Talk about the lost chain",
     person: "mega",
     when: (s: Parameters<typeof safeStory>[0]) =>
@@ -107,6 +119,7 @@ export const LIFE_TALKS = [
   },
   {
     key: "reliable",
+    expression: "pleased" as const,
     label: "Talk about the pack you repaid",
     person: "mega",
     when: (s: Parameters<typeof safeStory>[0]) =>
@@ -120,6 +133,7 @@ export const LIFE_TALKS = [
   },
   {
     key: "pressure",
+    expression: "strategizing" as const,
     label: "Talk about the attention on you",
     person: "mega",
     when: (s: Parameters<typeof safeStory>[0]) => player(s).police >= 25,
@@ -127,6 +141,7 @@ export const LIFE_TALKS = [
   },
   {
     key: "flacco-follow",
+    expression: "confident" as const,
     label: "Talk about the stock Flacco gave you",
     person: "flacco",
     when: (s: Parameters<typeof safeStory>[0]) =>
@@ -143,6 +158,7 @@ export const LIFE_TALKS = [
   },
   {
     key: "quanny-continuity",
+    expression: "proposing" as const,
     label: "Talk about your arrangements",
     person: "quanny",
     when: (s: Parameters<typeof safeStory>[0]) => s.quanny.business === "open",
@@ -157,6 +173,7 @@ export const LIFE_TALKS = [
   },
   {
     key: "flacco-set",
+    expression: "skeptical" as const,
     label: "Talk about your Set",
     person: "flacco",
     when: (s: Parameters<typeof safeStory>[0]) => s.day >= 5,
@@ -166,7 +183,7 @@ export const LIFE_TALKS = [
 export const LIFE_ENCOUNTERS: EncounterDefinition[] = [
   FLACCO_GIFT,
   TRIO_AFTERMATH,
-  ...LIFE_TALKS.map((t) => ({
+  ...LIFE_TALKS.map(({ expression, ...t }) => ({
     id: `life-${t.key}`,
     type: "request" as const,
     participants: [t.person],
@@ -177,6 +194,7 @@ export const LIFE_ENCOUNTERS: EncounterDefinition[] = [
       e: import("../core/GameState").EncounterInstance,
     ) =>
       !["closed", "acknowledged"].includes(e.status) && atPerson(s, t.person),
+    ...(expression === undefined ? {} : { expression: () => expression }),
     dialogue: () => t.text,
     responses: () => [
       {

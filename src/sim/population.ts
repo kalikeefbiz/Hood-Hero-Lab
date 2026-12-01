@@ -153,15 +153,54 @@ function buildPhase1CanonicalSchedule(
     ];
   }
 
-  // Blocc Boys / Splash Gang members: rotate between Lil Jay's stoop, Lot Court, Pawn, and base.
+  // Blocc Boys / Splash Gang members: staggered personal routines + flexible neighborhood hangouts
+  // managed by GroupSessionManager so the faction distributes organically across Reservoir anchors
+  // instead of converging on a single stoop.
   if (actor.affiliation === "blocks") {
     const isSplash = actor.internalSocialGroup === "splash-gang";
-    const offset = (hashId(actor.id) % 4) * 20;
+    const h = hashId(actor.id);
+    const wakeMin = 465 + (h % 10) * 15; // staggered 07:45 .. 10:00
+    const middayBreakStart = 720 + ((h >>> 4) % 6) * 18; // staggered 12:00 .. 13:30
+    const middayBreakEnd = middayBreakStart + 45 + ((h >>> 7) % 3) * 15; // 45..75m personal routine
+    const lateBreakStart = 1005 + ((h >>> 9) % 5) * 20; // staggered 16:45 .. 18:05
+    const lateBreakEnd = lateBreakStart + 45 + ((h >>> 12) % 2) * 15; // 45..60m personal break
+    const nightReturn = 1275 + ((h >>> 14) % 8) * 15; // staggered 21:15 .. 23:00
+
+    const liquorDeli = nodeIds.has(doorNodeId("res-store-liquor-deli"))
+      ? doorNodeId("res-store-liquor-deli")
+      : lilJays;
+    const barber = nodeIds.has(doorNodeId("res-store-barber"))
+      ? doorNodeId("res-store-barber")
+      : pawn;
+
+    // Personal midday errand/break destination (varied per individual, not one shared magnet).
+    const errandPool: { nodeId: string; destId: string; label: string; activity: "shop_errand" | "home_rest" | "stroll"; reason: string }[] = [
+      { nodeId: homeNode, destId: homeDest, label: homeDestLabel, activity: "home_rest", reason: "Stopping back by the crib" },
+      { nodeId: liquorDeli, destId: "res-store-liquor-deli", label: "Reservoir Liquor & Deli", activity: "shop_errand", reason: "Grabbing food and drinks on Blocc Boy Blvd" },
+      { nodeId: lilJays, destId: "reservoir.lil-jays", label: "Lil Jay's Market", activity: "shop_errand", reason: "Quick corner-store run at Lil Jay's" },
+      { nodeId: barber, destId: "res-store-barber", label: "Reservoir Barber Shop", activity: "shop_errand", reason: "Checking in at the barber shop" },
+      { nodeId: pawn, destId: "reservoir.pawn", label: "Reservoir Pawn & Resale", activity: "shop_errand", reason: "Checking the pawn shop on Blocc Boy Blvd" },
+      { nodeId: laundry, destId: "reservoir.laundry", label: "Reservoir Laundry", activity: "stroll", reason: "Running a quick errand up Dirty Money Dr" },
+    ];
+    const middayErrand = errandPool[h % errandPool.length]!;
+    const lateErrand = errandPool[(h + 3) % errandPool.length]!;
+
+    // Varied fallback hangout anchor if GroupSession selection ever falls back.
+    const fallbackHangouts: { nodeId: string; destId: string; label: string }[] = [
+      { nodeId: homeNode, destId: homeDest, label: homeDestLabel },
+      { nodeId: lotCourt, destId: "reservoir.lot-court", label: "Lot Court sideline" },
+      { nodeId: liquorDeli, destId: "res-store-liquor-deli", label: "Reservoir Liquor & Deli" },
+      { nodeId: stoop, destId: "reservoir.lil-jays", label: "Outside Lil Jay's" },
+    ];
+    const amFallback = fallbackHangouts[h % fallbackHangouts.length]!;
+    const pmFallback = fallbackHangouts[(h + 1) % fallbackHangouts.length]!;
+    const eveFallback = fallbackHangouts[(h + 2) % fallbackHangouts.length]!;
+
     return [
       {
         id: `${actor.id}-late-night`,
         startMinute: 0,
-        endMinute: 540 + offset,
+        endMinute: wakeMin,
         targetNodeId: homeNode,
         destinationId: homeDest,
         destinationLabel: homeDestLabel,
@@ -169,38 +208,61 @@ function buildPhase1CanonicalSchedule(
         reason: isSplash ? "At the Splash Gang bando" : "Off the block for the night",
       },
       {
-        id: `${actor.id}-morning-post`,
-        startMinute: 540 + offset,
-        endMinute: 810,
-        targetNodeId: stoop,
-        destinationId: "reservoir.lil-jays",
-        destinationLabel: "Outside Lil Jay's Market",
+        id: `${actor.id}-morning-hangout`,
+        startMinute: wakeMin,
+        endMinute: middayBreakStart,
+        targetNodeId: amFallback.nodeId,
+        destinationId: amFallback.destId,
+        destinationLabel: amFallback.label,
         activity: "post_up",
-        reason: isSplash ? "Linked up with Splash Gang on Lil Bit Lane" : "Posted up on Lil Bit Lane",
+        reason: isSplash ? "Hanging out in the Reservoir with Splash Gang" : "Posted up in the Reservoir",
+        flexibleHangout: true,
       },
       {
-        id: `${actor.id}-afternoon-rounds`,
-        startMinute: 810,
-        endMinute: 1050,
-        targetNodeId: (hashId(actor.id) & 1) === 0 ? lotCourt : pawn,
-        destinationId: (hashId(actor.id) & 1) === 0 ? "reservoir.lot-court" : "reservoir.pawn",
-        destinationLabel: (hashId(actor.id) & 1) === 0 ? "Reservoir Lot Court" : "Reservoir Pawn & Resale",
-        activity: "stroll",
-        reason: "Checking in around the Reservoir",
+        id: `${actor.id}-midday-routine`,
+        startMinute: middayBreakStart,
+        endMinute: middayBreakEnd,
+        targetNodeId: middayErrand.nodeId,
+        destinationId: middayErrand.destId,
+        destinationLabel: middayErrand.label,
+        activity: middayErrand.activity,
+        reason: middayErrand.reason,
       },
       {
-        id: `${actor.id}-evening-post`,
-        startMinute: 1050,
-        endMinute: 1320,
-        targetNodeId: stoop,
-        destinationId: "reservoir.lil-jays",
-        destinationLabel: "Outside Lil Jay's Market",
+        id: `${actor.id}-afternoon-hangout`,
+        startMinute: middayBreakEnd,
+        endMinute: lateBreakStart,
+        targetNodeId: pmFallback.nodeId,
+        destinationId: pmFallback.destId,
+        destinationLabel: pmFallback.label,
         activity: "post_up",
-        reason: "Evening watch on Lil Bit Lane",
+        reason: "Out around the Reservoir",
+        flexibleHangout: true,
+      },
+      {
+        id: `${actor.id}-late-routine`,
+        startMinute: lateBreakStart,
+        endMinute: lateBreakEnd,
+        targetNodeId: lateErrand.nodeId,
+        destinationId: lateErrand.destId,
+        destinationLabel: lateErrand.label,
+        activity: lateErrand.activity,
+        reason: lateErrand.reason,
+      },
+      {
+        id: `${actor.id}-evening-hangout`,
+        startMinute: lateBreakEnd,
+        endMinute: nightReturn,
+        targetNodeId: eveFallback.nodeId,
+        destinationId: eveFallback.destId,
+        destinationLabel: eveFallback.label,
+        activity: "post_up",
+        reason: "Evening hangout in the Reservoir",
+        flexibleHangout: true,
       },
       {
         id: `${actor.id}-night-return`,
-        startMinute: 1320,
+        startMinute: nightReturn,
         endMinute: 1440,
         targetNodeId: homeNode,
         destinationId: homeDest,
