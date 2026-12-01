@@ -67,7 +67,9 @@ test("presence follows the simulation: Quanny walks off and his actions go; Mr. 
     if (!(await r.count())) break;
     await r.first().click();
   }
-  await expect(card.locator(".act[data-command=socialize][data-target=quanny]")).toHaveCount(1);
+  // Presence exposes the contextual trust-building action, never a blanket Hero dialogue verb.
+  await expect(card.locator(".act[data-command=contact][data-target=quanny]")).toHaveCount(1);
+  await expect(card.locator(".act[data-command=socialize][data-target=quanny]")).toHaveCount(0);
 
   // Speed the neighborhood clock up. Quanny leaves for Blocc Boy Blvd at 09:30.
   await page.evaluate(() => (window as any).__strip.sim.setSpeedMultiplier(10));

@@ -3,7 +3,13 @@ import { newGame, registerReservoirResidents } from "../core/Simulation";
 import { GAME_SAVE_VERSION, player, type GameState } from "../core/GameState";
 import { advanceDay, worldTime } from "../core/TimeSystem";
 import { character } from "../content/characters";
-import { characterClassification } from "../content/characterInteractions";
+import {
+  characterClassification,
+  characterAuthoredContent,
+  CHARACTER_INTERACTIONS,
+} from "../content/characterInteractions";
+import { characterFamilyRelations } from "../content/characterFamilies";
+import { ENCOUNTERS } from "../content/encounters";
 import { deserialize, serialize } from "../persistence/SaveSystem";
 import { queryGangWorld } from "../systems/gang";
 import {
@@ -60,7 +66,7 @@ const act = (
 };
 
 describe("canonical identity and disposable saves", () => {
-  it("projects exactly the provisional eight Heroes independently of roles and preserves ordinary identities", () => {
+  it("projects all ten approved Heroes independently of roles and preserves ordinary identities", () => {
     const s = fresh();
     expect(
       queryGangWorld(s)
@@ -77,6 +83,8 @@ describe("canonical identity and disposable saves", () => {
         "dizzy",
         "babycanon",
         "joker",
+        "loco",
+        "justice",
       ].sort(),
     );
     const ty = s.characters["ty-ty"];
@@ -89,18 +97,12 @@ describe("canonical identity and disposable saves", () => {
       affiliation: "angels",
       rank: null,
     });
-    for (const id of [
-      "justice",
-      "loco",
-      "mookie",
-      "unc-ray",
-      "unregistered-future-character",
-    ])
+    for (const id of ["mookie", "unc-ray", "unregistered-future-character"])
       expect(characterClassification(id)).toBe("ordinary");
     expect(s.factions.blocks.leaders).toEqual([]);
   });
 
-  it("starts Reservoir players acquainted with Ty Ty and seeds only a limited Quanny tie", () => {
+  it("starts Reservoir players acquainted with Ty Ty while keeping the twins’ prior emotional defaults", () => {
     const s = fresh();
     expect(s.characters["contact-blocks"]).toBeUndefined();
     expect(player(s).connections).toContain("ty-ty");
@@ -126,6 +128,62 @@ describe("canonical identity and disposable saves", () => {
     registerReservoirResidents(s);
     expect(s).toEqual(before);
     expect(deserialize(serialize(s))).toEqual(before);
+  });
+
+  it("keeps twin-brother identity independent of directed emotions, histories, faction and classification", () => {
+    const s = fresh();
+    const family = [
+      { id: "quanny", other: "ty-ty" },
+      { id: "ty-ty", other: "quanny" },
+    ];
+    const initial = structuredClone(s);
+    for (const { id, other } of family) {
+      expect(characterFamilyRelations(id)).toEqual([
+        { characterId: other, relation: "twin-brother" },
+      ]);
+      expect(queryGangWorld(s, [id]).characters[0].familyRelations).toEqual(
+        characterFamilyRelations(id),
+      );
+    }
+    expect(s).toEqual(initial);
+    s.characters.quanny.relationships["ty-ty"].trust = -70;
+    s.characters.quanny.relationships["ty-ty"].affection = -25;
+    s.characters.quanny.relationships["ty-ty"].grievance = 95;
+    s.characters["ty-ty"].relationships.quanny.trust = 83;
+    s.characters["ty-ty"].relationships.quanny.affection = 12;
+    s.characters["ty-ty"].affiliation = null;
+    const before = structuredClone(s);
+    const projected = queryGangWorld(s, ["quanny", "ty-ty"]);
+    expect(projected.characters[0].classification).toBe("hero");
+    expect(projected.characters[1].classification).toBe("ordinary");
+    for (const { id, other } of family) {
+      expect(
+        projected.characters.find((c) => c.id === id)!.familyRelations,
+      ).toEqual([{ characterId: other, relation: "twin-brother" }]);
+      expect(view(s, id).target?.familyRelations).toEqual(
+        characterFamilyRelations(id),
+      );
+    }
+    projected.characters[0].familyRelations.length = 0;
+    expect(queryGangWorld(s, ["quanny"]).characters[0].familyRelations).toEqual(
+      [{ characterId: "ty-ty", relation: "twin-brother" }],
+    );
+    expect(s).toEqual(before);
+    const loaded = deserialize(serialize(s));
+    expect(loaded.characters.quanny.relationships["ty-ty"]).toEqual(
+      before.characters.quanny.relationships["ty-ty"],
+    );
+    expect(loaded.characters["ty-ty"].relationships.quanny).toEqual(
+      before.characters["ty-ty"].relationships.quanny,
+    );
+    expect(
+      queryGangWorld(loaded, ["quanny"]).characters[0].familyRelations,
+    ).toEqual(characterFamilyRelations("quanny"));
+    delete s.characters.quanny.relationships["ty-ty"];
+    expect(characterFamilyRelations("quanny")).toEqual([
+      { characterId: "ty-ty", relation: "twin-brother" },
+    ]);
+    expect(s.characters.quanny.relationships["ty-ty"]).toBeUndefined();
   });
 
   it("keeps Quanny and Mega as suppliers, defers Mookie, and excludes a retired actor from projections", () => {
@@ -300,10 +358,14 @@ describe("shared authoritative character interaction contract", () => {
     expect(forged.error).toMatch(/isn’t a street/);
     const pablo = view(s, "pablo");
     expect(pablo.target?.classification).toBe("hero");
-    expect(pablo.prompts.find((p) => p.kind === "conversation")).toMatchObject({
-      available: false,
-      error: expect.stringMatching(/Pablo/),
+    expect(pablo.authoredContent).toMatchObject({
+      dialogueStatus: "pending",
+      encounterIds: [],
     });
+    expect(pablo.prompts.some((p) => p.kind === "conversation")).toBe(false);
+    expect(
+      pablo.actions.find((a) => a.command.type === "contact")?.error,
+    ).toMatch(/Pablo/);
     const original = s.characters["ty-ty"].relationships.player.trust;
     const next = act(s, "contact");
     expect(next.ap).toBe(s.ap - 1);
@@ -311,6 +373,108 @@ describe("shared authoritative character interaction contract", () => {
     expect(next.characters["ty-ty"].relationships.player.trust).toBeGreaterThan(
       original,
     );
+  });
+
+  it("grants no dialogue verbs from Hero classification, including to connected, willing Heroes", () => {
+    const s = fresh();
+    const heroes = Object.keys(CHARACTER_INTERACTIONS).filter(
+      (id) => characterClassification(id) === "hero",
+    );
+    for (const id of heroes) {
+      connect(s, s.playerId, id);
+      // Exercise classification separately from availability and the existing Set role.
+      s.characters[id].status = "active";
+      s.characters[id].availableDay = s.day;
+      s.crew.members = [];
+      const person = view(s, id);
+      expect(person.target?.classification).toBe("hero");
+      expect(
+        person.actions.filter((a) =>
+          ["socialize", "inquire", "offer", "transfer"].includes(
+            a.command.type,
+          ),
+        ),
+      ).toEqual([]);
+      expect(person.prompts.some((p) => p.kind === "conversation")).toBe(false);
+      expect(
+        executeStreetConversationAction(s, observe(s, id), {
+          type: "socialize",
+          targetId: id,
+        }).state,
+      ).toBe(s);
+    }
+  });
+
+  it("registers only real character-specific authored content and exposes distinct capabilities", () => {
+    const s = fresh();
+    for (const id of Object.keys(CHARACTER_INTERACTIONS)) {
+      const registration = characterAuthoredContent(id);
+      for (const definitionId of registration.encounterIds) {
+        const definition = ENCOUNTERS.find(
+          (entry) => entry.id === definitionId,
+        );
+        expect(definition, `${id}: ${definitionId}`).toBeDefined();
+        expect(definition!.participants).toContain(id);
+      }
+    }
+    expect(view(s, "mega").authoredContent!.encounterIds).toContain(
+      "mega-chains-request",
+    );
+    expect(view(s, "flacco").authoredContent!.encounterIds).toContain(
+      "flacco-six",
+    );
+    expect(view(s, "flacco").authoredContent!.encounterIds).not.toContain(
+      "mega-chains-request",
+    );
+    expect(view(s, "quanny").authoredContent!.encounterIds).toEqual([
+      "quanny",
+      "life-quanny-continuity",
+    ]);
+    expect(view(s, "mr-lewis").authoredContent!.encounterIds).toEqual([
+      "life-lewis-neighbors",
+    ]);
+    for (const id of ["loco", "justice", "pablo"]) {
+      expect(characterClassification(id)).toBe("hero");
+      expect(characterAuthoredContent(id)).toMatchObject({
+        dialogueStatus: "pending",
+        encounterIds: [],
+      });
+    }
+    // Ordinary status never suppresses actual authored or role-based functionality.
+    expect(characterClassification("contact-angels")).toBe("ordinary");
+    expect(characterAuthoredContent("contact-angels").encounterIds).toContain(
+      "life-rio-business",
+    );
+    at(s, market);
+    const quanny = view(s, "quanny", market);
+    const lewis = view(s, "mr-lewis", market);
+    expect(
+      quanny.actions.some(
+        (a) =>
+          a.command.type === "location" &&
+          a.command.command.type === "meetQuanny",
+      ),
+    ).toBe(true);
+    expect(
+      lewis.actions.some(
+        (a) =>
+          a.command.type === "location" &&
+          a.command.command.type === "lewisDelivery",
+      ),
+    ).toBe(true);
+    expect(
+      quanny.actions.some(
+        (a) =>
+          a.command.type === "location" &&
+          a.command.command.type === "lewisDelivery",
+      ),
+    ).toBe(false);
+    quanny.authoredContent!.encounterIds.length = 0;
+    quanny.authoredContent!.locationInteractions.length = 0;
+    expect(characterAuthoredContent("quanny").encounterIds).toContain("quanny");
+    expect(
+      characterAuthoredContent("quanny").locationInteractions,
+    ).toHaveLength(2);
   });
 
   it("reuses mapped business and authored scene commands with verified place and participants", () => {

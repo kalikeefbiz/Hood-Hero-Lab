@@ -49,6 +49,7 @@ export function queryStreetConversation(
     error,
     present: false,
     target: null,
+    authoredContent: null,
     actions,
     prompts: [],
     preferredPrompt: null,

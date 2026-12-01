@@ -63,7 +63,7 @@ export function canonicalCharacters(): Character[] {
       "Quanny",
       "reservoir",
       "blocks",
-      "18. A certified Blocc Boys hitter from the Reservoir, Westside. His own set, Splash Gang, is all Blocc Boys. Hotheaded, calculating, unforgiving, ambitious and about his money. Knows Cuzzo and Panic (Rick/Ricky) by reputation: cordial, not close, not intimidated. Panic is locked up for murder.",
+      "18. A certified Blocc Boys hitter from the Reservoir, Westside. His twin brother is Ty Ty. His own set, Splash Gang, is all Blocc Boys. Hotheaded, calculating, unforgiving, ambitious and about his money. Knows Cuzzo and Panic (Rick/Ricky) by reputation: cordial, not close, not intimidated. Panic is locked up for murder.",
       {
         traits: { loyalty: 90, ambition: 90, risk: 92, lawful: 8 },
         skills: { social: 65, work: 45, recovery: 92 },

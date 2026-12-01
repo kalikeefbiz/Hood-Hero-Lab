@@ -32,7 +32,7 @@ Use **stable IDs** in implementation, but do not rename any already-shipped IDs.
 **Blocc Boys (regular roster, 9 additional to Quanny):**
 | Name | Approved role | Suggested ID |
 |---|---|---|
-| Ty Ty | Personable neighborhood hustler and introduction contact; knows everyone | `ty-ty` |
+| Ty Ty | Quanny’s twin brother; personable neighborhood hustler and introduction contact; knows everyone | `ty-ty` |
 | Mookie | Established earner and income-first business contact | `mookie` |
 | Big Riq | Respected veteran whose opinion carries informal weight | `big-riq` |
 | Dooda | Young seller competing over customers and corners | `dooda` |
@@ -69,7 +69,7 @@ Use **stable IDs** in implementation, but do not rename any already-shipped IDs.
 
 **Character complexity tiers:** (1) primary: authored motivations, memories, relationships, meaningful conversation; (2) supporting: schedules, relationships, eligible world actions, contextual dialogue only as needed; (3) background: efficient shared movement/routine/social/event reaction, no bespoke dialogue required. All are world inhabitants, not decorative random encounter prompts. Avoid a default unsolicited generic “steady work?” encounter with no meaningful follow-up.
 
-**Character interaction production approval — 2026-11-29:** Ty Ty is the canonical replacement for the retired anonymous `contact-blocks` in introductions, sponsorship and local representation. Reservoir players start acquainted with him. Quanny and Ty Ty have a limited acquaintance, not an invented close friendship. Ty Ty gains neither leadership nor wholesale supply. Mookie's proposed supplier role is deferred; Quanny and Mega retain their existing supply roles. Gameplay's Hero/ordinary registry is independent of the complexity tiers above, affiliation, rank, employment, Set membership and assets. The provisional eight Heroes are Mega, Flacco, Quanny, Mr. Lewis, Pablo, Dizzy, Baby Canon and Joker. Ordinary is the default; final roster confirmation, including Loco and Justice, is pending. See `CHARACTER_INTERACTION_CONTRACT.md`.
+**Character interaction production approval — 2026-11-29:** Ty Ty is the canonical replacement for the retired anonymous `contact-blocks` in introductions, sponsorship and local representation. Reservoir players start acquainted with him. BHWE review confirms Quanny and Ty Ty are twin brothers. This family identity is independent of their current trust, affection, grievances, memories, personalities and capabilities; it grants no emotional score bonus. Ty Ty gains neither leadership nor wholesale supply. Mookie's proposed supplier role is deferred; Quanny and Mega retain their existing supply roles. Gameplay's Hero/ordinary registry is independent of the complexity tiers above, affiliation, rank, employment, Set membership and assets. The ten approved Heroes are Mega, Flacco, Quanny, Mr. Lewis, Pablo, Dizzy, Baby Canon, Joker, Loco and Justice. Ordinary is the default for other identities. Hero classification grants no blanket dialogue topics; only existing character-specific authored functionality is registered, and unwritten standalone dialogue remains pending. See `CHARACTER_INTERACTION_CONTRACT.md`.
 
 ### E. Households and property ownership — LOCKED PRINCIPLE; PHYSICAL ASSIGNMENTS PENDING
 **Multiple characters share existing properties.** Do not require one house per NPC; the visual neighborhood contains fewer homes than people.

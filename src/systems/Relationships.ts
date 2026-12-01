@@ -46,6 +46,8 @@ export function change(
 }
 function seedRelationship(s: GameState, a: Character, b: Character) {
   if (a.id === b.id) return;
+  // Keep the previously approved starting scores. Family identity is authored
+  // separately in characterFamilies.ts and adds no emotional-score bonus.
   if ([a.id, b.id].includes("quanny") && [a.id, b.id].includes("ty-ty")) {
     change(a, b.id, { trust: 8 });
     if (!a.known.includes(b.id)) a.known.push(b.id);

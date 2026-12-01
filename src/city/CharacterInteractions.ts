@@ -1,3 +1,4 @@
+import { characterFamilyRelations } from "../content/characterFamilies";
 import {
   ACTIONS,
   actionExecutionError,
@@ -12,7 +13,7 @@ import {
 import { player, type GameState } from "../core/GameState";
 import {
   characterClassification,
-  characterInteractionContent,
+  characterAuthoredContent,
   isRetiredCharacter,
 } from "../content/characterInteractions";
 import { worldCharacterStatus } from "../systems/CharacterAvailability";
@@ -88,7 +89,7 @@ export function characterInteractionError(
   return null;
 }
 
-/** Small ordinary-contact menu plus registered topics and relevant existing roles. No AI decisions. */
+/** Contextual actions follow existing roles; Hero classification grants no generic dialogue verbs. */
 export function characterSocialActions(
   state: GameState,
   actorId: string,
@@ -113,9 +114,6 @@ export function characterSocialActions(
   }
   if (actorId === state.playerId && !state.crew.members.includes(targetId))
     types.push({ type: "recruit", kind: "contextual" });
-  for (const type of characterInteractionContent(targetId).dialogueActions ??
-    [])
-    types.push({ type, kind: "conversation" });
   // Ordinary Set members keep existing support and social cooperation, independent of class.
   if (actorId === state.playerId && state.crew.members.includes(targetId))
     for (const type of ["socialize", "inquire", "offer", "transfer"] as const)
@@ -225,7 +223,9 @@ export function characterInteractionView<C>(
       alias: target.alias,
       status: worldCharacterStatus(state, target),
       classification: characterClassification(targetId),
+      familyRelations: characterFamilyRelations(targetId),
     },
+    authoredContent: characterAuthoredContent(targetId),
     prompts,
     preferredPrompt: prompts.find(({ available }) => available)?.kind ?? null,
   };

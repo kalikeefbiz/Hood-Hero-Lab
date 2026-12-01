@@ -1,31 +1,57 @@
 /** Gameplay classification is authored by stable identity, never inferred from a role or model. */
 export type CharacterClassification = "hero" | "ordinary";
-export type CharacterDialogueAction =
-  "socialize" | "inquire" | "offer" | "transfer";
 interface CharacterInteractionContent {
   classification?: CharacterClassification;
-  dialogueActions?: readonly CharacterDialogueAction[];
+  /** Existing authored definitions; registration never creates a scene or bypasses its gates. */
+  authoredEncounterIds?: readonly string[];
 }
 
-// Provisional production baseline. Loco and Justice remain ordinary pending owner review.
-// Dialogue registration is independent: changing classification alone unlocks no actions.
-const establishedTopics = [
-  "socialize",
-  "inquire",
-  "offer",
-  "transfer",
-] as const;
+// Approved ten-Hero roster. Authored capabilities are registered separately from classification.
+// Do not substitute generic social verbs for a character whose dialogue is still unwritten.
 export const CHARACTER_INTERACTIONS: Readonly<
   Record<string, CharacterInteractionContent>
 > = Object.freeze({
-  mega: { classification: "hero", dialogueActions: establishedTopics },
-  flacco: { classification: "hero", dialogueActions: establishedTopics },
-  quanny: { classification: "hero", dialogueActions: establishedTopics },
-  "mr-lewis": { classification: "hero", dialogueActions: establishedTopics },
-  pablo: { classification: "hero", dialogueActions: establishedTopics },
-  dizzy: { classification: "hero", dialogueActions: establishedTopics },
-  babycanon: { classification: "hero", dialogueActions: establishedTopics },
-  joker: { classification: "hero", dialogueActions: establishedTopics },
+  mega: {
+    classification: "hero",
+    authoredEncounterIds: [
+      "mega-chains-request",
+      "chains-reaction",
+      "life-family",
+      "life-lesson",
+      "life-loss",
+      "life-reliable",
+      "life-pressure",
+    ],
+  },
+  flacco: {
+    classification: "hero",
+    authoredEncounterIds: [
+      "flacco-six",
+      "life-flacco-follow",
+      "life-flacco-set",
+    ],
+  },
+  quanny: {
+    classification: "hero",
+    authoredEncounterIds: ["quanny", "life-quanny-continuity"],
+  },
+  "mr-lewis": {
+    classification: "hero",
+    authoredEncounterIds: ["life-lewis-neighbors"],
+  },
+  // Pablo's Chains settlement remains an existing response in Mega's scene.
+  // Standalone dialogue for Pablo, Loco and Justice has not been authored.
+  pablo: { classification: "hero" },
+  loco: { classification: "hero" },
+  justice: { classification: "hero" },
+  dizzy: { classification: "hero", authoredEncounterIds: ["trio-aftermath"] },
+  babycanon: {
+    classification: "hero",
+    authoredEncounterIds: ["trio-aftermath"],
+  },
+  joker: { classification: "hero", authoredEncounterIds: ["trio-aftermath"] },
+  // Ordinary classification never disqualifies an existing authored interaction.
+  "contact-angels": { authoredEncounterIds: ["life-rio-business"] },
 });
 
 export function characterInteractionContent(
@@ -61,3 +87,19 @@ export const CHARACTER_LOCATION_INTERACTIONS = [
     kind: "business",
   },
 ] as const;
+
+/** Detached content inventory, not an eligibility decision or a list of executable commands. */
+export function characterAuthoredContent(id: string) {
+  const encounterIds = [
+    ...(characterInteractionContent(id).authoredEncounterIds ?? []),
+  ];
+  return {
+    dialogueStatus: encounterIds.length
+      ? ("authored" as const)
+      : ("pending" as const),
+    encounterIds,
+    locationInteractions: CHARACTER_LOCATION_INTERACTIONS.filter(
+      ({ characterId }) => characterId === id,
+    ).map((entry) => ({ ...entry })),
+  };
+}

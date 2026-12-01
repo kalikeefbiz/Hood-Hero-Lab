@@ -1,3 +1,4 @@
+import { characterFamilyRelations } from "../../content/characterFamilies";
 import { characterClassification, isRetiredCharacter } from "../../content/characterInteractions";
 import { player, type FactionId, type GameState } from "../../core/GameState";
 import { visibleEvents } from "../../core/EventLog";
@@ -119,6 +120,7 @@ export function queryGangWorld(
         home: actor.home,
         isPlayer,
         classification: characterClassification(actor.id),
+        familyRelations: characterFamilyRelations(actor.id),
         affiliation: actor.affiliation,
         rank: rankFor(state, actor),
         ...reservoirIdentity(actor),
