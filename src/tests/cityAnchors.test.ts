@@ -63,8 +63,9 @@ describe("households (RESERVOIR_CANON section E)", () => {
   it("put Splash Gang in a shared abandoned house that is not the street-work boarded house", () => {
     const bando = HOUSEHOLDS.find((h) => h.id === "household.splash-gang")!;
     expect(bando.kind).toBe("bando");
-    expect(bando.residents).toContain("quanny");
-    expect(bando.canonResidents.length).toBe(4);
+    // All five have engine records now (PR #87), so they are residents, not canon-only names.
+    expect([...bando.residents].sort()).toEqual(["baby-reek", "k3", "lil-deuce", "quanny", "tay-savage"]);
+    expect(bando.canonResidents).toEqual([]);
     expect(house(bando.propertyId).look).toBe("abandoned");
     expect(house(bando.propertyId).locationId).toBe("reservoir.homes");
   });
