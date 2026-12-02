@@ -1,4 +1,4 @@
-// Authored navigation graph for the Reservoir (Claude). The NPC simulation (src/sim, Gemini)
+// Authored navigation graph for the Reservoir and the Southside (Claude). The NPC simulation (src/sim, Gemini)
 // walks this graph; the player controller doesn't need it. Built from cityMap.ts so it moves
 // when the map moves.
 //
@@ -26,6 +26,11 @@ const KIRKWOOD_X = 6.0;
 const KIRKWOOD_EAST_X = 15.3;
 
 interface Line { id: string; street: string; axis: "x" | "z"; at: number; from: number; to: number }
+/** Southside streets: [line id, street name, zn (north edge of the road)]. */
+const SOUTH: [string, string, number][] = [
+  ["mercy", "Mercy St", 150], ["nolove", "No Love Lane", 198], ["backstreet", "Back Street Blvd", 246],
+  ["hardtimes", "Hard Times Rd", 294], ["lastchance", "Last Chance Ave", 342],
+];
 /** Sidewalk centre lines (roads per docs/RESERVOIR_LAYOUT.md "Street grid as built"). */
 const LINES: Line[] = [
   { id: "lilbit-n", street: "Lil Bit Lane", axis: "x", at: 2.2, from: -28.4, to: KIRKWOOD_X },
@@ -41,6 +46,16 @@ const LINES: Line[] = [
   { id: "kirk-bigmouth-lilbit", street: "Kirkwood St", axis: "z", at: KIRKWOOD_X, from: -30.0, to: 2.2 },
   { id: "kirk-lilbit-blocc", street: "Kirkwood St", axis: "z", at: KIRKWOOD_X, from: 14.6, to: 47.1 },
   { id: "kirk-blocc-norefund", street: "Kirkwood St", axis: "z", at: KIRKWOOD_X, from: 58.6, to: 91.6 },
+  // Kirkwood St west sidewalk south of No Refund Road, down to the Southside.
+  { id: "kirk-norefund-mercy", street: "Kirkwood St", axis: "z", at: KIRKWOOD_X, from: 103.0, to: 148.4 },
+  // Southside (src/strip/southsideMap.ts): sidewalks on both sides of each street, and Kirkwood St
+  // between them. North sidewalk centre zn - 1.6, south zn + 11.0 (road zn..zn + 9.4).
+  ...SOUTH.flatMap(([id, street, zn]): Line[] => [
+    { id: `${id}-n`, street, axis: "x", at: zn - 1.6, from: KIRKWOOD_X, to: 174 },
+    { id: `${id}-s`, street, axis: "x", at: zn + 11.0, from: KIRKWOOD_X, to: 174 },
+  ]),
+  ...SOUTH.slice(0, -1).map(([id, , zn], i): Line => (
+    { id: `kirk-${id}`, street: "Kirkwood St", axis: "z", at: KIRKWOOD_X, from: zn + 11.0, to: SOUTH[i + 1][2] - 1.6 })),
 ];
 /** Road crossings: [id, ax, az, bx, bz]. Ends land on sidewalk-line nodes. */
 const CROSSWALKS: [string, number, number, number, number][] = [
@@ -52,6 +67,11 @@ const CROSSWALKS: [string, number, number, number, number][] = [
   ["lilbit-mid", -13.6, 2.2, -13.6, 14.6],
   ["lilbit-west", -25.9, 2.2, -25.9, 14.6],
   ["dirty-west", -41.4, -92.9, -41.4, -81.4],
+  ["kirk-norefund", KIRKWOOD_X, 91.6, KIRKWOOD_X, 103.0],
+  ...SOUTH.flatMap(([id, , zn]): [string, number, number, number, number][] => [
+    [`kirk-${id}`, KIRKWOOD_X, zn - 1.6, KIRKWOOD_X, zn + 11.0],
+    [`${id}-mid`, 90, zn - 1.6, 90, zn + 11.0],
+  ]),
 ];
 
 // ------------------------------------------------------------------ geometry checks
@@ -192,7 +212,7 @@ export function buildReservoirNavMap(): NavMap {
   }
 
   missing.push(
-    "No district portals yet: Southside, Eastside, Northside and Downtown are not built.",
+    "No district portals yet: Eastside, Northside and Downtown are not built; the Southside joins by Kirkwood St.",
     "No back alleys or Baylor Ave: the as-built Reservoir has neither; all north-south travel is Kirkwood St.",
   );
   return {

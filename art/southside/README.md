@@ -60,6 +60,10 @@ sidewalk tree pits; `south_leaves.png` is a real alpha canopy card.
   Street Blvd's north side gets a two-flat and a vacant house, so its bando and the Back Street wall
   stand in a row of houses; the wall's setback matches. A test keeps every footprint off roads and sidewalks.
 - `scripts/build_all.sh <repo> [ids]` rebuilds any or all GLBs (textures, Blender, bake, pack, share).
+- **Doors live:** with gameplay's location API resolving `south.*` ids (#105), `SOUTH_DOORS` joins
+  `cityMap.ts` `DOORS`. Every door opens the engine's card (`src/tests/southsideDoors.test.ts`): Food Mart
+  (buy, job), Liquor (buy, case), Auto Repair (business), Rowhouses and Towers (rest, case homes),
+  The Court (case), The Lot (trap). The church, community center and gym have no gameplay links yet.
 
 ## Pipeline (headless Blender 5.3 via `pip install bpy`)
 1. Shared tileables as PNGs in `/tmp/lj/tex`: `node scripts/ktx2png.cjs <three>/examples/jsm/libs/basis /tmp/lj/tex public/assets/tex/*.ktx2`

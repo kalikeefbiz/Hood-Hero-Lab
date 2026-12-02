@@ -53,7 +53,7 @@ describe("authored nav map (src/strip/navMap.ts)", () => {
 
   it("reaches all five streets", () => {
     const streets = new Set(nav.nodes.map((n) => n.street).filter(Boolean));
-    for (const s of ["Lil Bit Lane", "Blocc Boy Blvd", "Big Mouth Blvd", "Dirty Money Dr", "No Refund Road", "Kirkwood St"]) expect(streets.has(s)).toBe(true);
+    for (const s of ["Lil Bit Lane", "Blocc Boy Blvd", "Big Mouth Blvd", "Dirty Money Dr", "No Refund Road", "Kirkwood St", "Mercy St", "No Love Lane", "Back Street Blvd", "Hard Times Rd", "Last Chance Ave"]) expect(streets.has(s)).toBe(true);
   });
 });
 

@@ -1,4 +1,4 @@
-import { SOUTH_WALLS, SOUTH_FENCES } from "./southsideMap";
+import { SOUTH_WALLS, SOUTH_FENCES, SOUTH_DOORS } from "./southsideMap";
 // Walkable map of the Reservoir for gameplay wiring (Claude owns this file; Codex reads it).
 // Units: metres, three.js world coords (x east, z south, y up), same as layout.ts.
 // Regenerate the wall rectangles when buildings move (art/reservoir/README.md, "Map data").
@@ -70,6 +70,8 @@ export const FENCES: Segment[] = [
 const S = Math.PI; // facing -Z (north-facing fronts on a street's south side)
 /** Game locations standing in the city, at their doors. */
 export const DOORS: Door[] = [
+  // Southside places (generated, src/strip/southsideMap.ts); gameplay resolves them since #105.
+  ...SOUTH_DOORS,
   { locationId: "reservoir.lil-jays", label: "Lil Jay's Market", x: 0.0, z: 1.9, radius: 2.2, facing: 0 },
   { locationId: "reservoir.pawn", label: "Reservoir Pawn & Resale", x: 0.52, z: 46.2, radius: 2.0, facing: 0 },
   { locationId: "reservoir.warehouse", label: "Westside Warehouse", x: -33.85, z: 91.2, radius: 2.4, facing: 0 },

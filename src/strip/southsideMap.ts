@@ -268,8 +268,7 @@ export const SOUTH_FENCES: Segment[] = [
   { id: "south-last-chance-ave-s5-bungalow-f2", ax: 167.2, az: 354.7, bx: 167.2, bz: 361.1 },
   { id: "south-last-chance-ave-s5-bungalow-f3", ax: 156.8, az: 354.7, bx: 156.8, bz: 361.1 },
 ];
-/** Doors to the game's Southside places. Not in cityMap DOORS yet: the location API resolves the
- *  Reservoir only, so these join DOORS when gameplay accepts Southside ids. */
+/** Doors to the game's Southside places; cityMap.ts adds them to DOORS. */
 export const SOUTH_DOORS: Door[] = [
   { locationId: "south.church", label: "The Church", x: 40, z: 146.0, radius: 2.2, facing: 0 },
   { locationId: "south.community-center", label: "Southside Community Center", x: 100, z: 146.0, radius: 2.2, facing: 0 },
@@ -278,7 +277,7 @@ export const SOUTH_DOORS: Door[] = [
   { locationId: "south.court", label: "The Court", x: 42, z: 257.9, radius: 2.2, facing: PI },
   { locationId: "south.the-lot", label: "The Lot", x: 98, z: 257.9, radius: 2.2, facing: PI },
   { locationId: "south.food-mart", label: "Southside Food Mart", x: 27.0, z: 306.2, radius: 2.2, facing: PI },
-  { locationId: "south.liquor", label: "Back Street Liquor", x: 48, z: 306.3, radius: 2.2, facing: PI },
+  { locationId: "south.liquor", label: "Back Street Liquor", x: 48, z: 305.9, radius: 2.2, facing: PI },
   { locationId: "south.auto-repair", label: "Southside Auto Repair", x: 85.4, z: 309.8, radius: 2.2, facing: PI },
   { locationId: "south.gym", label: "Southside Gym", x: 132, z: 306.2, radius: 2.2, facing: PI },
 ];

@@ -19,7 +19,6 @@ import { startLiving } from "./living";
 import { mountSimControls } from "./simControls";
 import { PreviewSession, type PresenceSource } from "./previewSession";
 import { loadNeighborhood } from "./neighborhoodPreview";
-import { SOUTH_DOORS } from "./southsideMap";
 import "./strip.css";
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -139,7 +138,6 @@ if (params.has("map")) {
   const ring = (x: number, z: number, r: number, color: number) =>
     line(Array.from({ length: 25 }, (_, i) => [x + r * Math.cos((i / 24) * Math.PI * 2), z + r * Math.sin((i / 24) * Math.PI * 2)]), color);
   for (const d of DOORS) ring(d.x, d.z, d.radius, 0x30ff60);
-  for (const d of SOUTH_DOORS) ring(d.x, d.z, d.radius, 0xff60c0);   // Southside doors waiting on gameplay
   for (const d of [...STOREFRONTS, ...HOUSES]) ring(d.x, d.z, d.radius, 0x30c0ff);
   for (const g of GATHERING_SPOTS) ring(g.x, g.z, g.radius, 0xffe040);
   ring(PLAYER_START.x, PLAYER_START.z, 0.5, 0xffffff);

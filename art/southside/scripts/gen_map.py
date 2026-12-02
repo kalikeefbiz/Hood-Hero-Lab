@@ -52,8 +52,7 @@ L.append("];")
 L.append("export const SOUTH_FENCES: Segment[] = [")
 L += [f'  {{ id: "{f["id"]}", ax: {f["ax"]}, az: {f["az"]}, bx: {f["bx"]}, bz: {f["bz"]} }},' for f in fences]
 L.append("];")
-L.append("/** Doors to the game's Southside places. Not in cityMap DOORS yet: the location API resolves the")
-L.append(" *  Reservoir only, so these join DOORS when gameplay accepts Southside ids. */")
+L.append("/** Doors to the game's Southside places; cityMap.ts adds them to DOORS. */")
 L.append("export const SOUTH_DOORS: Door[] = [")
 L += [f'  {{ locationId: "{d["locationId"]}", label: "{NAMES.get(d["locationId"], d["label"])}", x: {d["x"]}, z: {d["z"]}, radius: 2.2, facing: {d["facing"]} }},' for d in doors]
 L.append("];")
