@@ -71,6 +71,16 @@ BlackHouse World Engine (BHWE) is the name for the shared runtime: Codex's gamep
 - **People:** walking up to anyone (standing or mid-walk) asks Codex's street-conversation API what is possible; the card renders the returned prompts, costs, confirmations and results. The NPC pause/resume is Gemini's `begin/endPlayerConversation`.
 - Physical household assignments stay in `cityMap.ts` `HOUSEHOLDS` (Claude).
 
+## 00F. Neighborhood build: Southside, Northside, Eastside (owner decision 2026-12-01)
+
+The Reservoir is built and locked. The next neighborhoods are built to one standard, `docs/neighborhoods/VISUAL_BIBLE.md` (look, pipeline, reference art spec, review loop, budgets). Task briefs: `docs/neighborhoods/EASTSIDE_BUILD_BRIEF.md` (Gemini) and `docs/neighborhoods/REFERENCE_ART_BRIEF.md` (Vesper, not a repo agent). Each brief holds only that agent's own work.
+
+- **Claude** builds Southside and Northside, reviews every neighborhood's art against the Visual Bible and the Reservoir, and places every neighborhood in `src/strip/**` (`cityMap.ts`, `layout.ts`), Eastside included, from the builder's placement manifest. Claude also makes reviewed work playable in the Lab game and merges it.
+- **Gemini** builds the Eastside as a test of this pipeline. For this task only, Gemini may read the existing `art/**` and `public/assets/**` as input and add its own new files at the paths the task needs (by default `art/eastside/**` and `public/assets/eastside/**`). It must not change or delete any existing file, the shared texture set, or anything in `src/**`. It delivers a placement manifest and assets; it does not edit the city map.
+- **Codex** is unchanged: systems and BHWE. No neighborhood art or placement.
+- This is a limited access grant for one task. It does not change the division of work in 00A. Gemini's NPC simulation lane, and the "no repo edits yet" limit for everything outside this task, stand.
+- Old assignments elsewhere in this file that conflict with the neighborhood build (for example Claude-only ownership of `art/**` and `public/assets/**`) are read with this exception.
+
 ## 0. The city comes first (read this before designing anything)
 
 The Actions menu is being retired. Players do things **in the city**: at a
