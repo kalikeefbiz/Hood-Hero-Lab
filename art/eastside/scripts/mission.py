@@ -157,12 +157,12 @@ B.poly([(W, D, H_WALL), (-W, D, H_WALL), (0, D, H_RIDGE)], "stucco", (3.2, 3.2))
 OH_X = 0.42
 OH_Y = 0.35
 Z_EAVE = H_WALL - 0.18
-# Left & right roof planes
+# Left & right roof planes (U along ridge->barrel columns, V down slope)
 l_pts = [(-W - OH_X, 0.35, Z_EAVE), (-W - OH_X, D + OH_Y, Z_EAVE), (0, D + OH_Y, H_RIDGE), (0, 0.35, H_RIDGE)]
 r_pts = [(W + OH_X, D + OH_Y, Z_EAVE), (W + OH_X, 0.35, Z_EAVE), (0, 0.35, H_RIDGE), (0, D + OH_Y, H_RIDGE)]
-B.face(l_pts, "tile", [(0, 0), (7.5, 0), (7.5, 2.8), (0, 2.8)])
+B.face(l_pts, "tile", [(0, 0), (5.5, 0), (5.5, 2.4), (0, 2.4)])
 B.face(l_pts[::-1], "wood", [(0, 0)] * 4)
-B.face(r_pts, "tile", [(0, 0), (7.5, 0), (7.5, 2.8), (0, 2.8)])
+B.face(r_pts, "tile", [(0, 0), (5.5, 0), (5.5, 2.4), (0, 2.4)])
 B.face(r_pts[::-1], "wood", [(0, 0)] * 4)
 # Ridge barrel cap
 B.cyl((0, 0.35, H_RIDGE + 0.08), (0, D + OH_Y, H_RIDGE + 0.08), 0.16, "terracotta", seg=8)
@@ -283,9 +283,9 @@ def add_bell(cx, cy, z_beam):
 
 # Lower belfry tier (z = 6.75..8.25, two openings at x = -0.92 and +0.92)
 ZB1, ZT1 = H_WALL + 1.55, H_WALL + 3.05
-B.box(-2.05, -1.42, 0.0, 0.55, ZB1, ZT1, "stucco")
-B.box(-0.42, 0.42, 0.0, 0.55, ZB1, ZT1, "stucco")
-B.box(1.42, 2.05, 0.0, 0.55, ZB1, ZT1, "stucco")
+B.box(-2.05, -1.42, 0.0, 0.55, ZB1, ZT1 - 0.28, "stucco")
+B.box(-0.42, 0.42, 0.0, 0.55, ZB1, ZT1 - 0.28, "stucco")
+B.box(1.42, 2.05, 0.0, 0.55, ZB1, ZT1 - 0.28, "stucco")
 B.box(-2.05, 2.05, 0.0, 0.55, ZT1 - 0.28, ZT1, "stucco")
 B.box(-2.12, 2.12, -0.06, 0.62, ZT1, ZT1 + 0.16, "terracotta")
 add_bell(-0.92, 0.28, ZT1 - 0.46)
@@ -293,8 +293,8 @@ add_bell(0.92, 0.28, ZT1 - 0.46)
 
 # Upper central belfry tier (z = 8.41..9.75, one opening at x = 0)
 ZB2, ZT2 = ZT1 + 0.16, ZT1 + 1.50
-B.box(-1.05, -0.50, 0.0, 0.55, ZB2, ZT2, "stucco")
-B.box(0.50, 1.05, 0.0, 0.55, ZB2, ZT2, "stucco")
+B.box(-1.05, -0.50, 0.0, 0.55, ZB2, ZT2 - 0.28, "stucco")
+B.box(0.50, 1.05, 0.0, 0.55, ZB2, ZT2 - 0.28, "stucco")
 B.box(-1.05, 1.05, 0.0, 0.55, ZT2 - 0.28, ZT2, "stucco")
 B.box(-1.12, 1.12, -0.06, 0.62, ZT2, ZT2 + 0.18, "terracotta")
 add_bell(0.0, 0.28, ZT2 - 0.44)

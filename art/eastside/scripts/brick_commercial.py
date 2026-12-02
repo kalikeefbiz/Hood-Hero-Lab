@@ -128,9 +128,9 @@ for side in (-1, 1):
     B.box(xa, xb, 0.0, D_FRONT, 0.0, 0.85, "limestone", tile=(2, 1))
     B.box(xa, xb, 0.0, D_FRONT, 0.85, H_WING, "brick", tile=(2.5, 2.5), mats={"top": "roof"})
     B.box(xa - 0.06, xb + 0.06, -0.06, D_FRONT + 0.06, H_WING - 0.18, H_WING + 0.14, "limestone")
-    # Corner limestone piers
+    # Corner limestone piers (stopping cleanly below wing coping)
     cx = -W + 0.35 if side < 0 else W - 0.35
-    B.box(cx - 0.38, cx + 0.38, -0.06, 0.45, 0.0, H_WING, "limestone")
+    B.box(cx - 0.38, cx + 0.38, -0.06, 0.45, 0.0, H_WING - 0.18, "limestone")
     # Large multi-pane front display window
     wx0 = xa + 0.85 if side < 0 else xa + 0.35
     wx1 = xb - 0.35 if side < 0 else xb - 0.85
@@ -138,10 +138,10 @@ for side in (-1, 1):
     B.face([(wx0, -0.07, 0.90), (wx1, -0.07, 0.90), (wx1, -0.07, 3.10), (wx0, -0.07, 3.10)], "win", [(0, 0), (1, 0), (1, 1), (0, 1)])
 
 # ---------------------------------------------------------------- Central stepped limestone entry pavilion
-# Twin flanking limestone piers + header + recessed double doors with sidelights
-B.box(-2.95, -2.15, -0.22, D_FRONT, 0.0, H_ENTRY, "limestone", tile=(1.5, 2))
-B.box(2.15, 2.95, -0.22, D_FRONT, 0.0, H_ENTRY, "limestone", tile=(1.5, 2))
-B.box(-2.95, 2.95, -0.22, D_FRONT, 3.15, H_ENTRY, "limestone", tile=(2, 2))
+# Twin flanking limestone piers (stopping cleanly at z=3.15) + header + recessed double doors with sidelights
+B.box(-2.95, -2.15, -0.22, D_FRONT, 0.0, 3.15, "limestone", tile=(1.5, 2))
+B.box(2.15, 2.95, -0.22, D_FRONT, 0.0, 3.15, "limestone", tile=(1.5, 2))
+B.box(-2.95, 2.95, -0.22, D_FRONT, 3.15, H_ENTRY - 0.14, "limestone", tile=(2, 2))
 B.box(-3.05, 3.05, -0.28, D_FRONT + 0.06, H_ENTRY - 0.14, H_ENTRY + 0.16, "limestone")
 
 # Recessed double doors & flanking sidelights at y = 0.65

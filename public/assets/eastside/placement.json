@@ -44,6 +44,38 @@
       "storefronts": [
         { "id": "rio-walkup-725", "locationId": null, "label": "Rio Stucco Walk-up 725", "x": -20.5, "z": 1.2, "radius": 1.8, "facing": 0 }
       ]
+    },
+    {
+      "name": "Mercado St",
+      "z": -35.9,
+      "assets": [
+        { "file": "assets/eastside/mercado-st.glb", "x": 0, "z": 0 },
+        { "file": "assets/eastside/rio-food-mart.glb", "x": -32.2, "z": -44.0 },
+        { "file": "assets/eastside/rio-el-pueblo.glb", "x": -22.8, "z": -44.0 },
+        { "file": "assets/eastside/rio-mission.glb", "x": -2.5, "z": -45.5 },
+        { "file": "assets/eastside/rio-commercial.glb", "x": 33.2, "z": -44.0 }
+      ],
+      "walls": [
+        { "id": "rio-food-mart", "x0": -36.18, "x1": -28.22, "z0": -54.5, "z1": -44.0 },
+        { "id": "rio-el-pueblo", "x0": -26.89, "x1": -18.71, "z0": -55.5, "z1": -44.0 },
+        { "id": "rio-mission", "x0": -6.9, "x1": 1.9, "z0": -63.5, "z1": -45.5 },
+        { "id": "rio-commercial", "x0": 25.8, "x1": 40.6, "z0": -61.5, "z1": -44.0 }
+      ],
+      "fences": [
+        { "id": "mission-yard-front-w", "ax": -15.5, "az": -44.0, "bx": -6.8, "bz": -44.0 },
+        { "id": "mission-yard-front-e", "ax": 1.8, "az": -44.0, "bx": 10.2, "bz": -44.0 },
+        { "id": "mission-yard-west", "ax": -15.5, "az": -44.0, "bx": -15.5, "bz": -65.0 },
+        { "id": "mission-yard-east", "ax": 10.2, "az": -44.0, "bx": 10.2, "bz": -65.0 },
+        { "id": "mission-yard-back", "ax": -15.5, "az": -65.0, "bx": 10.2, "bz": -65.0 }
+      ],
+      "doors": [
+        { "locationId": "rio.mission", "label": "San Gabriel Mission", "x": -2.5, "z": -43.4, "radius": 2.6, "facing": 0 }
+      ],
+      "storefronts": [
+        { "id": "rio-food-mart", "locationId": null, "label": "Rio Gabriel Food Mart", "x": -32.2, "z": -42.6, "radius": 2.0, "facing": 0 },
+        { "id": "rio-el-pueblo", "locationId": null, "label": "El Pueblo Market", "x": -22.8, "z": -42.6, "radius": 2.2, "facing": 0 },
+        { "id": "rio-supply", "locationId": null, "label": "Rio Gabriel Supply", "x": 33.2, "z": -42.4, "radius": 2.4, "facing": 0 }
+      ]
     }
   ]
 }

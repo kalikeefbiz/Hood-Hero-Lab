@@ -156,10 +156,10 @@ for side in (-1, 1):
     for wx in (xa + 1.8, xb - 2.1):
         win_front(wx - 0.72, wx + 0.72, 0.0, 1.15, 2.45, -1)
 
-# Central arched gateway pavilion (x: -1.95..1.95, open archway x: -1.15..1.15, z: 0..2.85)
-B.box(-1.95, -1.15, -0.15, 3.4, 0.0, 4.15, "cream")
-B.box(1.15, 1.95, -0.15, 3.4, 0.0, 4.15, "cream")
-B.box(-1.95, 1.95, -0.15, 3.4, 2.85, 4.15, "cream")
+# Central arched gateway pavilion (x: -1.85..1.85, open archway x: -1.15..1.15, z: 0..2.85)
+B.box(-1.85, -1.15, -0.18, 3.4, 0.0, 2.85, "cream")
+B.box(1.15, 1.85, -0.18, 3.4, 0.0, 2.85, "cream")
+B.box(-1.85, 1.85, -0.18, 3.4, 2.85, 4.15, "cream")
 # Stepped mission crest & terracotta coping over gateway
 B.box(-1.10, 1.10, -0.15, 0.65, 4.15, 4.68, "cream")
 B.box(-1.22, 1.22, -0.22, 0.72, 4.68, 4.86, "terracotta")
