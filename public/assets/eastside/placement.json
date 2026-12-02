@@ -1,0 +1,49 @@
+{
+  "name": "Eastside (Rio Gabriel)",
+  "start": { "eye": [-31.0, 2.8, 12.0], "target": [-11.0, 2.6, 0.0] },
+  "bounds": { "x0": -60, "x1": 66, "z0": -116, "z1": 114 },
+  "northSouthStreets": [
+    { "name": "Rio Gabriel Blvd", "x0": -48.0, "x1": -40.6 },
+    { "name": "Mission St", "x0": 13.0, "x1": 20.4 },
+    { "name": "El Camino Ave", "x0": 46.0, "x1": 53.4 }
+  ],
+  "streets": [
+    {
+      "name": "Cerveza Blvd",
+      "z": 8.0,
+      "assets": [
+        { "file": "assets/eastside/cerveza-blvd.glb", "x": 0, "z": 0 },
+        { "file": "assets/eastside/rio-bodega.glb", "x": -29.0, "z": 0.0 },
+        { "file": "assets/eastside/rio-walkup-725.glb", "x": -20.5, "z": 0.0 },
+        { "file": "assets/eastside/rio-angels-mural.glb", "x": -12.2, "z": 0.0 },
+        { "file": "assets/eastside/rio-liquor.glb", "x": -4.2, "z": 0.0 },
+        { "file": "assets/eastside/rio-auto.glb", "x": 5.2, "z": 0.0 },
+        { "file": "assets/eastside/rio-taqueria.glb", "x": 5.4, "z": 16.0, "rotY": 3.141593 }
+      ],
+      "walls": [
+        { "id": "rio-bodega", "x0": -32.48, "x1": -25.52, "z0": -11.0, "z1": 0.0 },
+        { "id": "rio-walkup-725", "x0": -24.39, "x1": -16.61, "z0": -10.5, "z1": 0.0 },
+        { "id": "rio-angels-mural-wall", "x0": -15.9, "x1": -8.5, "z0": -11.0, "z1": -3.0 },
+        { "id": "rio-liquor", "x0": -7.76, "x1": -0.64, "z0": -11.0, "z1": 0.0 },
+        { "id": "rio-auto", "x0": 0.79, "x1": 9.61, "z0": -12.0, "z1": 0.0 },
+        { "id": "rio-taqueria", "x0": 1.79, "x1": 9.01, "z0": 16.0, "z1": 26.5 }
+      ],
+      "fences": [
+        { "id": "angels-mural-front-w", "ax": -15.9, "az": -0.12, "bx": -13.15, "bz": -0.12 },
+        { "id": "angels-mural-front-e", "ax": -11.25, "az": -0.12, "bx": -8.5, "bz": -0.12 },
+        { "id": "cerveza-south-lot-n", "ax": -37.5, "az": 16.2, "bx": -1.5, "bz": 16.2 },
+        { "id": "cerveza-east-lot-s", "ax": 23.2, "az": -0.2, "bx": 43.0, "bz": -0.2 }
+      ],
+      "doors": [
+        { "locationId": "rio.bodega", "label": "Rio Gabriel Bodega", "x": -29.0, "z": 1.4, "radius": 2.2, "facing": 0 },
+        { "locationId": "rio.angels-mural", "label": "Gabriel's Angels Mural", "x": -12.2, "z": 0.8, "radius": 2.4, "facing": 0 },
+        { "locationId": "rio.liquor", "label": "Rio Gabriel Liquor", "x": -4.2, "z": 1.4, "radius": 2.0, "facing": 0 },
+        { "locationId": "rio.auto", "label": "Rio Gabriel Auto Repair", "x": 2.2, "z": 1.4, "radius": 2.4, "facing": 0 },
+        { "locationId": "rio.taqueria", "label": "La Esquina Taqueria", "x": 6.4, "z": 14.6, "radius": 2.0, "facing": 3.141593 }
+      ],
+      "storefronts": [
+        { "id": "rio-walkup-725", "locationId": null, "label": "Rio Stucco Walk-up 725", "x": -20.5, "z": 1.2, "radius": 1.8, "facing": 0 }
+      ]
+    }
+  ]
+}
