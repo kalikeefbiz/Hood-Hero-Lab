@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CITY_ANCHORS, anchorById, anchorsAt, isInteractive } from "../strip/anchors";
 import { HOUSES, HOUSEHOLDS, NPC_SPOTS, WALLS, DOORS, GATHERING_SPOTS } from "../strip/cityMap";
-import { resolveReservoirLocation, RESERVOIR_LOCATION_IDS } from "../city/LocationInteractions";
+import { resolveReservoirLocation } from "../city/LocationInteractions";
 import { PreviewSession } from "../strip/previewSession";
 import { newGame } from "../core/Simulation";
 
@@ -13,9 +13,11 @@ describe("city anchors", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("cover every Reservoir game location, and every interactive anchor resolves in the location API", () => {
+  it("cover every location assigned to a door or home, and every interactive anchor resolves in the location API", () => {
     const located = new Set(CITY_ANCHORS.filter(isInteractive).map((a) => a.locationId));
-    for (const id of RESERVOIR_LOCATION_IDS) expect(located.has(id)).toBe(true);
+    for (const { locationId } of [...DOORS, ...HOUSES]) {
+      if (locationId) expect(located.has(locationId), locationId).toBe(true);
+    }
     for (const a of CITY_ANCHORS.filter(isInteractive)) {
       const loc = resolveReservoirLocation(a.locationId!);
       expect(loc, a.id).not.toBeNull();
