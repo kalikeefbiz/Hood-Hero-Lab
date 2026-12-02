@@ -26,4 +26,12 @@ describe("Southside map (generated from art/southside/placement.json)", () => {
     for (const s of SOUTH_STREETS) for (const a of s.assets) expect(existsSync(`public/${a.file}`), a.file).toBe(true);
     expect(SOUTH_FENCES.length).toBeGreaterThan(0);
   });
+  it("keeps every building off the roads and sidewalks", () => {
+    // street z is the road centre; road 9.4 m plus a 3.2 m sidewalk each side
+    for (const s of SOUTH_STREETS) {
+      const band = { x0: 14, x1: 176, z0: s.z - 7.9, z1: s.z + 7.9 };
+      for (const w of SOUTH_WALLS)
+        expect(w.x0 < band.x1 && band.x0 < w.x1 && w.z0 < band.z1 && band.z0 < w.z1, `${w.id} on ${s.name}`).toBe(false);
+    }
+  });
 });

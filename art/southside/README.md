@@ -39,12 +39,37 @@ rowhouses, The Court, The Lot, Food Mart, Liquor, Auto Repair, Gym). They are ke
 only today); the `?dev` map overlay shows them as pink rings. Street trees (leafy and bare) stand in
 sidewalk tree pits; `south_leaves.png` is a real alpha canopy card.
 
+## Stage 4 (2026-12-02): owner review fixes
+- **Texture scale bug (all stages before this):** `share_textures.mjs` ran `prune()`, which deleted the
+  tiling UV set once its texture had moved to `public/assets/tex/`; the AO lightmap UVs took its place,
+  so brick, windows, concrete and asphalt were stretched across whole buildings (the "big blocks" look).
+  It now prunes with `keepAttributes: true`. Every Southside GLB is rebuilt. (Reservoir GLBs packed the
+  same way have the same stretch on their shared tiling textures; they are left as they are.)
+- **Material kit** (`scripts/materials.py`, shared through `public/assets/tex/south_*`): weathered
+  common brick + normal map, glass windows (lit room behind sheers, blinds, dark room with curtains,
+  security-film glass; sash frames and sky reflection painted in, low roughness so the environment
+  shows), a plywood sheet for every boarded window, a ribbed steel roll-up. Every Southside building
+  uses the same set, so the district has one level of finish.
+- **Shop interiors** (`scripts/interiors.py`): the gym (boxing ring, heavy bags, mirror, fight posters),
+  Food Mart (aisles, coolers, counter) and Back Street Liquor (bottle wall, plexiglass counter, beer
+  coolers) are small 3D rooms rendered from the sidewalk and mapped across the shop windows by wall
+  position, like Lil Jay's painted window. They glow at night. Gym sign: BOXING · FITNESS · SINCE 1979.
+- **Graffiti houses:** the bandos' BACK STREET piece moves from a side wall to the front gable, so the
+  tag faces the street from the house line. The bando in the Hard Times Rd shop row is replaced by a
+  boarded-up storefront (`vacant-store`, shop frontage line, old sign band tagged BACK STREET). Back
+  Street Blvd's north side gets a two-flat and a vacant house, so its bando and the Back Street wall
+  stand in a row of houses; the wall's setback matches. A test keeps every footprint off roads and sidewalks.
+- `scripts/build_all.sh <repo> [ids]` rebuilds any or all GLBs (textures, Blender, bake, pack, share).
+
 ## Pipeline (headless Blender 5.3 via `pip install bpy`)
 1. Shared tileables as PNGs in `/tmp/lj/tex`: `node scripts/ktx2png.cjs <three>/examples/jsm/libs/basis /tmp/lj/tex public/assets/tex/*.ktx2`
    (needs `sharp`; the script loads three's Basis transcoder) and
    `node scripts/extract_textures.mjs /tmp/lj/tex chainlink,grass_card,leaves public/assets/reservoir/*.glb public/assets/strip/*.glb`.
    Copy `art/strip/scripts/lib3d.py` to `/tmp/lj/`.
-2. `python scripts/textures.py /tmp/lj/tex` (iron fence, sign atlases, graffiti, leaf canopy).
+2. `python scripts/textures.py /tmp/lj/tex` (iron fence, sign atlases, graffiti, leaf canopy),
+   `python scripts/materials.py /tmp/lj/tex` (material kit) and
+   `python scripts/interiors.py -- <gym|food-mart|liquor> /tmp/lj/tex` (shop interiors).
+   Or run everything from here on with `scripts/build_all.sh`.
 3. Buildings: `python scripts/southside.py -- <type id> out.blend` (ids at the top of the script).
    Streets: `python ../reservoir/scripts/avenue.py -- streets.json <street-id> out.blend`.
 4. `python ../strip/scripts/bake_export.py -- out.blend out.glb 1024 64`, then

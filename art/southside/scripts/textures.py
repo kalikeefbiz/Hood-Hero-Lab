@@ -38,7 +38,7 @@ print("ok")
 # --- stage 2: painted shop signs (rows of a 1024x512 atlas) and Back Street graffiti decals
 def painted(rows, out):
     A = Image.new("RGB", (1024, 512), (0, 0, 0)); d = ImageDraw.Draw(A)
-    for i, (t, sub, bg, fg) in enumerate(rows):
+    for i, (t, sub, bg, fg, *sc) in enumerate(rows):
         y0 = i * 128
         d.rectangle([0, y0, 1023, y0 + 127], fill=bg)
         for _ in range(2500):
@@ -49,12 +49,12 @@ def painted(rows, out):
         while d.textlength(t, font=f) > 960: f = font(f.size - 2)
         d.text(((1024 - d.textlength(t, font=f)) / 2, y0 + (12 if sub else 20)), t, font=f, fill=fg)
         if sub:
-            g = font(28); d.text(((1024 - d.textlength(sub, font=g)) / 2, y0 + 90), sub, font=g, fill=(40, 30, 24))
+            g = font(28); d.text(((1024 - d.textlength(sub, font=g)) / 2, y0 + 90), sub, font=g, fill=sc[0] if sc else (40, 30, 24))
     A.filter(ImageFilter.GaussianBlur(0.6)).save(os.path.join(OUT, out))
 painted([("SOUTHSIDE FOOD MART", "GROCERIES · SNACKS · COLD DRINKS · EBT", (214, 180, 96), (168, 36, 30)),
          ("BACK STREET LIQUOR", "COLD BEER · WINE · LOTTO · EBT", (226, 210, 170), (176, 30, 28)),
          ("SOUTHSIDE AUTO REPAIR", "TUNE-UPS · BRAKES · OIL · TIRES", (220, 214, 198), (34, 32, 30)),
-         ("SOUTHSIDE GYM", "", (30, 30, 32), (214, 170, 70))], "south_shops_atlas.png")
+         ("SOUTHSIDE GYM", "BOXING · FITNESS · SINCE 1979", (30, 30, 32), (214, 170, 70), (230, 226, 216))], "south_shops_atlas.png")
 # graffiti decals (alpha): row 0 big BACK STREET piece with crown, row 1 BS crown tag, row 2 SOUTHSIDE MADE
 G = Image.new("RGBA", (1024, 768), (0, 0, 0, 0)); d = ImageDraw.Draw(G)
 red, dark, white = (196, 28, 32, 255), (40, 8, 10, 255), (236, 230, 220, 255)

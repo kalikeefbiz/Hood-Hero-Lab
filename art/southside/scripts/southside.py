@@ -1,7 +1,7 @@
 """Southside landmarks (headless Blender 5.x via bpy): python southside.py -- <id> <out.blend>
 
 ids: church, community-center, tower-a, tower-b, towers-court, rowhouses, two-flat, two-flat-vacant,
-bungalow, vacant-house, bando, food-mart, liquor, gym, auto-repair, the-court, the-lot, back-street-wall
+bungalow, vacant-house, bando, food-mart, vacant-store, liquor, gym, auto-repair, the-court, the-lot, back-street-wall
 Built from the owner's standalone renders (authoritative) with the strategy-board Southside look:
 red brick, limestone trim, flat tar roofs, balcony-striped tower slabs. Real geometry at metre
 scale: recessed windows with sills and lintels, buttresses, cornices, balconies, stairs, rails.
@@ -18,15 +18,17 @@ BID, OUT = a[0], a[1]
 reset(); random.seed(sum(map(ord, BID)))
 
 M = {
-    "brick": material("SS_RedBrick", "brick_albedo.png", rough=0.9, normal="brick_normal.png", tint=srgb("ffd2c2")),
-    "brick2": material("SS_DarkBrick", "brick_albedo.png", rough=0.9, normal="brick_normal.png", tint=srgb("d8aa98")),
+    # Southside material kit (scripts/materials.py): one brick, glass and plywood set for every building
+    "brick": material("SS_RedBrick", "south_brick_albedo.png", rough=0.88, normal="south_brick_normal.png"),
+    "brick2": material("SS_DarkBrick", "south_brick_albedo.png", rough=0.9, normal="south_brick_normal.png", tint=srgb("c8b0a8")),
     "stone": material("SS_Limestone", "concrete_albedo.png", rough=0.85, normal="concrete_normal.png", tint=srgb("ffffff")),
     "rustic": material("SS_DarkStone", "concrete_albedo.png", rough=0.9, normal="concrete_normal.png", tint=srgb("7a7a7e")),
     "concrete": material("R_Concrete", "concrete_albedo.png", rough=0.92, normal="concrete_normal.png"),
     "roof": material("R_Roof", "roof_albedo.png", rough=0.95, tint=srgb("8a6a58")),
     "tar": material("SS_TarRoof", "roof_albedo.png", rough=0.97, tint=srgb("7c7c80")),
     "shingle": material("SS_Shingles", "shingles.png", rough=0.95, tint=srgb("a49a96")),
-    "glass": material("SS_Window", "windows_atlas.png", rough=0.15, emissive="windows_emissive.png", emit_strength=0.0),
+    "glass": material("SS_Window", "south_windows_atlas.png", rough=0.06, emissive="south_windows_emissive.png", emit_strength=0.0),
+    "board": material("SS_Plywood", "south_plywood.png", rough=0.85),
     "door": material("SS_Door", "doors_atlas.png", rough=0.6),
     "sign": material("SS_Sign", "south_signs_atlas.png", rough=0.8),
     "metal": material("H_DarkMetal", color=srgb("2a2c2e"), rough=0.5, metal=0.6),
@@ -51,13 +53,18 @@ M = {
     "d_green": material("SS_DoorGreen", color=srgb("6f7d55"), rough=0.6),
     "d_navy": material("SS_DoorNavy", color=srgb("26364a"), rough=0.6),
     "d_cream": material("SS_DoorCream", color=srgb("d8cdb4"), rough=0.6),
-    "rollup": material("SS_RollUp", "windows_atlas.png", rough=0.6, metal=0.3),
+    "rollup": material("SS_RollUp", "south_rollup.png", rough=0.55, metal=0.4),
     "gravel": material("SS_Gravel", "asphalt_albedo.png", rough=0.98, tint=srgb("a69c8c")),
     "court": material("SS_CourtRed", "asphalt_albedo.png", rough=0.9, tint=srgb("b4584a")),
     "tire": material("SS_Tire", color=srgb("141414"), rough=0.9),
     "rust": material("H_RustMetal", color=srgb("7b4a32"), rough=0.6, metal=0.4),
     "carpaint": material("SS_CarPaint", color=srgb("5a1e1c"), rough=0.5, metal=0.4),
 }
+INTERIOR = {"gym", "food-mart", "liquor"}   # scripts/interiors.py renders these rooms
+INTERIOR_BAND = {"gym": (0.6, 3.2), "food-mart": (0.4, 2.9), "liquor": (0.3, 2.8)}   # = interiors.py FRONT v0, v1
+if BID in INTERIOR:
+    M["shopwin"] = material(f"SS_{BID.title().replace('-', '')}Window", f"south_{BID}_window.png", rough=0.06,
+                            emissive=f"south_{BID}_window.png", emit_strength=0.0)
 B = Builder(M); B.use(BID)
 T = (2.4, 2.4)          # brick tile, metres
 E = 0.004
@@ -98,10 +105,15 @@ class Wall:
         B.poly([P(u0, v0, o0), P(u0, v0, o1), P(u0, v1, o1), P(u0, v1, o0)], mat, tile)
         B.poly([P(u1, v0, o1), P(u1, v0, o0), P(u1, v1, o0), P(u1, v1, o1)], mat, tile)
         if back: B.poly([P(u1, v0, o0), P(u0, v0, o0), P(u0, v1, o0), P(u1, v1, o0)], mat, tile)
-    def opening(self, u0, u1, v0, v1, kind, r=0.18, mat="glass", reveal="brick", sill="stone", lintel="stone"):
-        """Recessed window/door: reveals, glass or door at depth r, stone sill and lintel."""
+    def opening(self, u0, u1, v0, v1, kind, r=0.18, mat="glass", reveal="brick", sill="stone", lintel="stone", uvs=None):
+        """Recessed window/door: reveals, glass or door at depth r, stone sill and lintel.
+        A boarded window (kind 3 glass) is a plywood sheet nailed just inside the reveal."""
         P = self.P
-        B.quad(P(u0, v0, -r), P(u1, v0, -r), P(u1, v1, -r), P(u0, v1, -r), mat, uvs=quv(kind))
+        if mat == "glass" and kind == 3:
+            rr = min(r, 0.06)
+            B.quad(P(u0, v0, -rr), P(u1, v0, -rr), P(u1, v1, -rr), P(u0, v1, -rr), "board", uvs=[(0, 0), (1, 0), (1, 1), (0, 1)])
+        else:
+            B.quad(P(u0, v0, -r), P(u1, v0, -r), P(u1, v1, -r), P(u0, v1, -r), mat, uvs=uvs or quv(kind))
         B.quad(P(u0, v0, 0), P(u0, v0, -r), P(u0, v1, -r), P(u0, v1, 0), reveal, (0.5, 0.5))
         B.quad(P(u1, v0, -r), P(u1, v0, 0), P(u1, v1, 0), P(u1, v1, -r), reveal, (0.5, 0.5))
         B.quad(P(u0, v1, -r), P(u1, v1, -r), P(u1, v1, 0), P(u0, v1, 0), reveal, (0.5, 0.5))
@@ -110,7 +122,8 @@ class Wall:
         if sill: self.box(u0 - 0.06, u1 + 0.06, v0 - 0.1, v0, -0.02, 0.07, sill)
         if lintel: self.box(u0 - 0.1, u1 + 0.1, v1, v1 + 0.2, -0.02, 0.04, lintel)
     def flat_window(self, u0, u1, v0, v1, kind, o=0.012):
-        self.q(u0, u1, v0, v1, o, "glass", quv(kind))
+        if kind == 3: self.q(u0, u1, v0, v1, o, "board", [(0, 0), (1, 0), (1, 1), (0, 1)])
+        else: self.q(u0, u1, v0, v1, o, "glass", quv(kind))
     def bars(self, u0, u1, v0, v1, o=0.03, n=None):
         n = n or max(3, int((u1 - u0) / 0.14))
         for i in range(1, n):
@@ -613,7 +626,10 @@ def bungalow(kind="home"):
         B.box(-1.5, 1.5, -1.6, 0, 0, 0.55, "concrete")
         B.box(-1.6, 1.6, -1.7, 0, 2.85, 3.0, "rust")
         if kind == "bando":
-            decal(front, 5.3, 8.6, 0.6, 2.9, 1); decal(right, 1.0, 9.5, 0.7, 2.6, 0)
+            # the tags face the street (owner review 2026-12-02): BACK STREET across the front gable,
+            # the BS crown on the boarded window, SOUTHSIDE MADE small on one side
+            decal(front, 2.5, 6.7, 3.45, 4.45, 0, o=0.03); decal(front, 5.9, 8.9, 0.7, 2.6, 1)
+            decal(right, 2.5, 8.5, 0.9, 2.3, 2)
             B.obox((-2.8, -3.5, 0), (1.1, 0.8, 0.5), 0.3, "wood"); B.obox((3.0, -4.0, 0), (0.6, 0.6, 0.9), 0.0, "tire")
     for kk in range(3): B.box(-0.7, 0.7, -2.6 - (kk + 1) * 0.3, -2.6 - kk * 0.3, 0, 0.55 - kk * 0.17, "stone", skip=("bottom",)) if kind == "home" else None
     chain_fence([(-W2 - 0.6, -5.4), (-1.0, -5.4)]); chain_fence([(1.0, -5.4), (W2 + 0.6, -5.4)])
@@ -621,14 +637,25 @@ def bungalow(kind="home"):
     B.quad((-W2 - 0.6, -5.4, 0.01), (W2 + 0.6, -5.4, 0.01), (W2 + 0.6, 0, 0.01), (-W2 - 0.6, 0, 0.01), "yard", (4, 4))
 
 # ------------------------------------------------------------------ Hard Times Rd shops
-def storefront(sign_row_i, W2, D, H, holes, wins, door_u, bars=True, two_storey=False):
+def storefront(sign_row_i, W2, D, H, holes, wins, door_u, bars=True, two_storey=False, boarded=False):
     front, right, back, left = footprint(-W2, W2, 0, D)
     front.solid(0.0, H, holes)
     for h in wins:
-        front.opening(*h, 0 if random.random() < 0.6 else 2, r=0.25, sill="concrete", lintel=None)
+        if boarded:
+            front.opening(*h, 3, r=0.25, sill="concrete", lintel=None)
+        elif BID in INTERIOR:       # one rendered room across all the front windows (interiors.py FRONT band)
+            v0r, v1r = INTERIOR_BAND[BID]
+            U = lambda u: u / front.L; V = lambda v: (v - v0r) / (v1r - v0r)
+            front.opening(*h, 0, r=0.25, mat="shopwin", sill="concrete", lintel=None,
+                          uvs=[(U(h[0]), V(h[2])), (U(h[1]), V(h[2])), (U(h[1]), V(h[3])), (U(h[0]), V(h[3]))])
+        else:
+            front.opening(*h, 0 if random.random() < 0.6 else 2, r=0.25, sill="concrete", lintel=None)
         if bars: front.bars(h[0], h[1], h[2], h[3], o=0.06)
     du = door_u
-    front.opening(du[0], du[1], 0.0, 2.3, 1 if bars else 2, r=0.3, mat="door", sill=None, lintel=None)
+    if boarded:     # steel shutter pulled down over the door
+        front.opening(du[0], du[1], 0.0, 2.3, 0, r=0.1, mat="rollup", sill=None, lintel=None, uvs=[(0, 0), (1, 0), (1, 1), (0, 1)])
+    else:
+        front.opening(du[0], du[1], 0.0, 2.3, 1 if bars else 2, r=0.3, mat="door", sill=None, lintel=None)
     for w in (right, left):
         hs = [(w.L * 0.5 - 0.6, w.L * 0.5 + 0.6, 1.2, 2.4)] if not two_storey else [(w.L * (i + 0.5) / 3 - 0.55, w.L * (i + 0.5) / 3 + 0.55, 4.1, 5.8) for i in range(3)]
         w.solid(0, H, hs, "brick2"); [w.opening(*h, 2, r=0.12, lintel=None) for h in hs]
@@ -670,6 +697,16 @@ def gym():
     f = storefront(3, W2, D, H, wins + [(du[0], du[1], 0, 2.3)], wins, du, bars=False)
     sign_row(f, 2.0, 12.0, 3.4, 4.4, 3, o=0.15)
     for u in (2.5, 7.0, 11.5): lamp(-W2 + u, -0.2, 4.7)
+def vacant_store():
+    """Closed-down corner store on the Hard Times Rd shop row: boarded windows, shutter down, the
+    old sign band tagged BACK STREET. Same frontage line as the open shops beside it."""
+    W2, D, H = 6.0, 12.0, 4.8
+    wins = [(0.6, 4.6, 0.6, 2.7), (7.4, 11.4, 0.6, 2.7)]; du = (5.2, 6.8)
+    f = storefront(None, W2, D, H, wins + [(du[0], du[1], 0, 2.3)], wins, du, bars=False, boarded=True)
+    f.box(0.5, 11.5, 3.1, 4.05, 0, 0.12, "metal")
+    decal(f, 1.0, 11.0, 3.15, 4.0, 0, o=0.13)
+    decal(f, 1.0, 4.2, 0.9, 2.4, 1, o=0.03)
+    lamp(-W2 + 0.4, -0.05, 3.0)
 def auto_repair():
     """Garage from the owner's render: three roll-up bays, a steel door, sign panel, clerestory windows."""
     W2, D, H = 9.0, 14.0, 5.4
@@ -679,7 +716,7 @@ def auto_repair():
     front.solid(0, H, holes)
     for h in bays:
         P = front.P; r = 0.25
-        B.quad(P(h[0], 0, -r), P(h[1], 0, -r), P(h[1], h[3], -r), P(h[0], h[3], -r), "rollup", uvs=quv(1))
+        B.quad(P(h[0], 0, -r), P(h[1], 0, -r), P(h[1], h[3], -r), P(h[0], h[3], -r), "rollup", uvs=[(0, 0), (1, 0), (1, 1), (0, 1)])
         B.quad(P(h[0], 0, 0), P(h[0], 0, -r), P(h[0], h[3], -r), P(h[0], h[3], 0), "concrete", (0.5, 0.5))
         B.quad(P(h[1], 0, -r), P(h[1], 0, 0), P(h[1], h[3], 0), P(h[1], h[3], -r), "concrete", (0.5, 0.5))
         B.quad(P(h[0], h[3], -r), P(h[1], h[3], -r), P(h[1], h[3], 0), P(h[0], h[3], 0), "concrete", (0.5, 0.5))
@@ -762,7 +799,7 @@ def back_street_wall():
  "tower-b": lambda: tower(13), "towers-court": court, "rowhouses": rowhouses,
  "two-flat": two_flat, "two-flat-vacant": lambda: two_flat(True), "bungalow": bungalow,
  "vacant-house": lambda: bungalow("vacant"), "bando": lambda: bungalow("bando"),
- "food-mart": food_mart, "liquor": liquor, "gym": gym, "auto-repair": auto_repair,
+ "food-mart": food_mart, "vacant-store": vacant_store, "liquor": liquor, "gym": gym, "auto-repair": auto_repair,
  "the-court": the_court, "the-lot": the_lot, "back-street-wall": back_street_wall}[BID]()
 B.finish()
 bpy.ops.wm.save_as_mainfile(filepath=OUT)

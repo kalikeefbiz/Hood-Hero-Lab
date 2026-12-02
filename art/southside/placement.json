@@ -357,12 +357,21 @@
    ]
   },
   "back-street-wall": {
-   "setback": 1.5,
+   "setback": 2.5,
    "wall": [
     -9,
     9,
     0,
     13
+   ]
+  },
+  "vacant-store": {
+   "setback": 0.6,
+   "wall": [
+    -6.1,
+    6.1,
+    -0.2,
+    12
    ]
   }
  },
@@ -527,8 +536,16 @@
      122
     ],
     [
+     "two-flat",
+     136
+    ],
+    [
      "back-street-wall",
-     150
+     152
+    ],
+    [
+     "vacant-house",
+     170
     ]
    ],
    "s": [
@@ -586,7 +603,7 @@
      "south.liquor"
     ],
     [
-     "bando",
+     "vacant-store",
      66
     ],
     [

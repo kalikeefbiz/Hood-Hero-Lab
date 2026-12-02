@@ -34,6 +34,9 @@ let mode: Mode = params.get("mode") === "night" ? "night" : "dusk";
 // Neighborhood preview (neighborhoodPreview.ts): a builder's placement manifest on a throwaway sandbox.
 const hood = params.get("hood") ?? (import.meta.env.VITE_NEIGHBORHOOD_PREVIEW as string | undefined) ?? null;
 let start0: { eye: number[]; target: number[] } = START;
+// ?select&eye=x,y,z&look=x,y,z: open the developer camera at a given view (review screenshots).
+const vec = (k: string) => params.get(k)?.split(",").map(Number).filter((n) => Number.isFinite(n));
+if (vec("eye")?.length === 3 && vec("look")?.length === 3) start0 = { eye: vec("eye")!, target: vec("look")! };
 let bounds = BOUNDS;
 
 // ---------------------------------------------------------------- renderer
@@ -251,6 +254,9 @@ function tune(root: THREE.Object3D) {
       }
       if (/Window|Glass/.test(n)) m.envMapIntensity = 1.6;
       if (m.aoMap) m.aoMapIntensity = 1.0;
+      // Southside glass and shop interiors glow at night through their emissive maps (the exporter
+      // leaves the emissive colour black when the Blender strength is 0).
+      if (m.emissiveMap && n.startsWith("SS_")) m.emissive.set(0xffffff);
       if (/Bulb|Neon|Lamp_Lens/.test(n)) emissiveMats.push({ m, night: 6, dusk: 2.5 });
       else if (m.emissiveMap) emissiveMats.push({ m, night: 1.7, dusk: 0.35 });
       if (m.map && !m.userData.shared?.map) m.map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -310,7 +316,7 @@ if (view === "select") {
   orbit.dampingFactor = 0.08;
   orbit.maxPolarAngle = Math.PI * 0.495;
   orbit.minDistance = 1.2;
-  orbit.maxDistance = hood ? 160 : 38;
+  orbit.maxDistance = hood || params.has("eye") ? 160 : 38;
   orbit.target.set(start0.target[0], start0.target[1], start0.target[2]);
   camera.position.set(start0.eye[0], start0.eye[1], start0.eye[2]);
 
