@@ -1,5 +1,5 @@
 """Southside-only textures (python textures.py /tmp/lj/tex): iron fence (alpha) and engraved sign panels."""
-import sys, os, random
+import sys, os, random, math
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 OUT = sys.argv[1]
 def font(sz):
@@ -72,3 +72,13 @@ crown(512, 330, 60, red); piece("BS", (312, 340, 712, 512), 150, red, dark)
 piece("SOUTHSIDE MADE", (0, 540, 1024, 768), 120, white, (20, 20, 22, 255))
 G.save(os.path.join(OUT, "south_graffiti.png"))
 print("stage2 ok")
+# leaf canopy card (alpha): clustered leaves inside a rough crown, transparent elsewhere
+L = Image.new("RGBA", (512, 512), (0, 0, 0, 0)); d = ImageDraw.Draw(L); random.seed(11)
+for _ in range(5200):
+    a = random.uniform(0, 6.283); rr = 235 * random.random() ** 0.6
+    x = 256 + math.cos(a) * rr; y = 250 + math.sin(a) * rr * 0.88
+    if y > 470: continue
+    g = random.randint(70, 140); c = (int(g * 0.45), g, int(g * 0.3), 255)
+    s = random.uniform(5, 11); d.ellipse([x - s, y - s * 0.6, x + s, y + s * 0.6], fill=c)
+L.save(os.path.join(OUT, "south_leaves.png"))
+print("leaves ok")

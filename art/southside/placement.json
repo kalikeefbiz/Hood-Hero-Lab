@@ -1,35 +1,662 @@
 {
- "_doc": "Southside placement: generated into src/strip/southsideMap.ts by scripts/gen_map.py. side n = north side of the street (front faces south), s = south side (front faces north). x = centre; setback from the back of the sidewalk comes from the type.",
+ "_doc": "Southside placement: generated into src/strip/southsideMap.ts by scripts/gen_map.py. side n = north side of the street (front faces south), s = south side (front faces north). x = centre; setback from the back of the sidewalk comes from the type. A third element on an entry is the game location id its door opens (src/board/locations.ts).",
  "types": {
-  "church":           {"setback": 3.4, "wall": [-5.3, 5.5, -0.3, 22.2]},
-  "community-center": {"setback": 4.2, "wall": [-13.1, 13.1, -0.75, 18.0]},
-  "tower-a":          {"setback": 3.0, "wall": [-9.6, 9.6, -1.3, 14.1]},
-  "tower-b":          {"setback": 3.0, "wall": [-9.6, 9.6, -1.3, 14.1]},
-  "towers-court":     {"setback": 0.3, "fences": [[-15.5, 0.3, -1.8, 0.3], [1.8, 0.3, 15.5, 0.3], [-7.5, 21, 7.5, 21], [7.5, 21, 7.5, 29.5], [7.5, 29.5, -7.5, 29.5], [-7.5, 29.5, -7.5, 21]]},
-  "rowhouses":        {"setback": 2.0, "wall": [-10, 10, 0, 12]},
-  "two-flat":         {"setback": 3.6, "wall": [-4.3, 4.3, -2.3, 12]},
-  "two-flat-vacant":  {"setback": 3.6, "wall": [-4.3, 4.3, -2.3, 12]},
-  "bungalow":         {"setback": 5.5, "wall": [-4.7, 4.7, -2.7, 11], "fences": [[-5.2, -5.4, -1.0, -5.4], [1.0, -5.4, 5.2, -5.4], [-5.2, -5.4, -5.2, 1.0], [5.2, -5.4, 5.2, 1.0]]},
-  "vacant-house":     {"setback": 5.5, "wall": [-4.6, 4.6, 0, 11], "fences": [[-5.2, -5.4, -1.0, -5.4], [1.0, -5.4, 5.2, -5.4], [-5.2, -5.4, -5.2, 1.0], [5.2, -5.4, 5.2, 1.0]]},
-  "bando":            {"setback": 5.5, "wall": [-4.6, 4.6, 0, 11], "fences": [[-5.2, -5.4, -1.0, -5.4], [1.0, -5.4, 5.2, -5.4], [-5.2, -5.4, -5.2, 1.0], [5.2, -5.4, 5.2, 1.0]]},
-  "food-mart":        {"setback": 1.4, "wall": [-6.6, 6.6, -1.3, 14]},
-  "liquor":           {"setback": 0.6, "wall": [-5.2, 5.2, -0.5, 12]},
-  "gym":              {"setback": 0.5, "wall": [-7, 7, 0, 16]},
-  "auto-repair":      {"setback": 6.2, "wall": [-9, 9, 0, 14]},
-  "the-court":        {"setback": 0.0, "fences": [[-15.5, 0.4, -1.2, 0.4], [1.2, 0.4, 15.5, 0.4], [15.5, 0.4, 15.5, 19], [15.5, 19, -15.5, 19], [-15.5, 19, -15.5, 0.4]]},
-  "the-lot":          {"setback": 0.0, "fences": [[-14, 0.3, -3, 0.3], [3, 0.3, 14, 0.3], [14, 0.3, 14, 26], [14, 26, -14, 26], [-14, 26, -14, 0.3]]},
-  "back-street-wall": {"setback": 1.5, "wall": [-9, 9, 0, 13]}
+  "church": {
+   "setback": 3.4,
+   "wall": [
+    -5.3,
+    5.5,
+    -0.3,
+    22.2
+   ],
+   "door": [
+    0,
+    -2.6
+   ]
+  },
+  "community-center": {
+   "setback": 4.2,
+   "wall": [
+    -13.1,
+    13.1,
+    -0.75,
+    18.0
+   ],
+   "door": [
+    0,
+    -3.4
+   ]
+  },
+  "tower-a": {
+   "setback": 3.0,
+   "wall": [
+    -9.6,
+    9.6,
+    -1.3,
+    14.1
+   ],
+   "door": [
+    0,
+    -2.7
+   ]
+  },
+  "tower-b": {
+   "setback": 3.0,
+   "wall": [
+    -9.6,
+    9.6,
+    -1.3,
+    14.1
+   ]
+  },
+  "towers-court": {
+   "setback": 0.3,
+   "fences": [
+    [
+     -15.5,
+     0.3,
+     -1.8,
+     0.3
+    ],
+    [
+     1.8,
+     0.3,
+     15.5,
+     0.3
+    ],
+    [
+     -7.5,
+     21,
+     7.5,
+     21
+    ],
+    [
+     7.5,
+     21,
+     7.5,
+     29.5
+    ],
+    [
+     7.5,
+     29.5,
+     -7.5,
+     29.5
+    ],
+    [
+     -7.5,
+     29.5,
+     -7.5,
+     21
+    ]
+   ]
+  },
+  "rowhouses": {
+   "setback": 2.0,
+   "wall": [
+    -10,
+    10,
+    0,
+    12
+   ],
+   "door": [
+    -8.9,
+    -2.2
+   ]
+  },
+  "two-flat": {
+   "setback": 3.6,
+   "wall": [
+    -4.3,
+    4.3,
+    -2.3,
+    12
+   ]
+  },
+  "two-flat-vacant": {
+   "setback": 3.6,
+   "wall": [
+    -4.3,
+    4.3,
+    -2.3,
+    12
+   ]
+  },
+  "bungalow": {
+   "setback": 5.5,
+   "wall": [
+    -4.7,
+    4.7,
+    -2.7,
+    11
+   ],
+   "fences": [
+    [
+     -5.2,
+     -5.4,
+     -1.0,
+     -5.4
+    ],
+    [
+     1.0,
+     -5.4,
+     5.2,
+     -5.4
+    ],
+    [
+     -5.2,
+     -5.4,
+     -5.2,
+     1.0
+    ],
+    [
+     5.2,
+     -5.4,
+     5.2,
+     1.0
+    ]
+   ]
+  },
+  "vacant-house": {
+   "setback": 5.5,
+   "wall": [
+    -4.6,
+    4.6,
+    0,
+    11
+   ],
+   "fences": [
+    [
+     -5.2,
+     -5.4,
+     -1.0,
+     -5.4
+    ],
+    [
+     1.0,
+     -5.4,
+     5.2,
+     -5.4
+    ],
+    [
+     -5.2,
+     -5.4,
+     -5.2,
+     1.0
+    ],
+    [
+     5.2,
+     -5.4,
+     5.2,
+     1.0
+    ]
+   ]
+  },
+  "bando": {
+   "setback": 5.5,
+   "wall": [
+    -4.6,
+    4.6,
+    0,
+    11
+   ],
+   "fences": [
+    [
+     -5.2,
+     -5.4,
+     -1.0,
+     -5.4
+    ],
+    [
+     1.0,
+     -5.4,
+     5.2,
+     -5.4
+    ],
+    [
+     -5.2,
+     -5.4,
+     -5.2,
+     1.0
+    ],
+    [
+     5.2,
+     -5.4,
+     5.2,
+     1.0
+    ]
+   ]
+  },
+  "food-mart": {
+   "setback": 1.4,
+   "wall": [
+    -6.6,
+    6.6,
+    -1.3,
+    14
+   ],
+   "door": [
+    -1.0,
+    -1.8
+   ]
+  },
+  "liquor": {
+   "setback": 0.6,
+   "wall": [
+    -5.2,
+    5.2,
+    -0.5,
+    12
+   ],
+   "door": [
+    0,
+    -0.9
+   ]
+  },
+  "gym": {
+   "setback": 0.5,
+   "wall": [
+    -7,
+    7,
+    0,
+    16
+   ],
+   "door": [
+    0,
+    -0.9
+   ]
+  },
+  "auto-repair": {
+   "setback": 6.2,
+   "wall": [
+    -9,
+    9,
+    0,
+    14
+   ],
+   "door": [
+    0.6,
+    -3.0
+   ]
+  },
+  "the-court": {
+   "setback": 0.0,
+   "fences": [
+    [
+     -15.5,
+     0.4,
+     -1.2,
+     0.4
+    ],
+    [
+     1.2,
+     0.4,
+     15.5,
+     0.4
+    ],
+    [
+     15.5,
+     0.4,
+     15.5,
+     19
+    ],
+    [
+     15.5,
+     19,
+     -15.5,
+     19
+    ],
+    [
+     -15.5,
+     19,
+     -15.5,
+     0.4
+    ]
+   ],
+   "door": [
+    0,
+    -0.7
+   ]
+  },
+  "the-lot": {
+   "setback": 0.0,
+   "fences": [
+    [
+     -14,
+     0.3,
+     -3,
+     0.3
+    ],
+    [
+     3,
+     0.3,
+     14,
+     0.3
+    ],
+    [
+     14,
+     0.3,
+     14,
+     26
+    ],
+    [
+     14,
+     26,
+     -14,
+     26
+    ],
+    [
+     -14,
+     26,
+     -14,
+     0.3
+    ]
+   ],
+   "door": [
+    0,
+    -0.7
+   ]
+  },
+  "back-street-wall": {
+   "setback": 1.5,
+   "wall": [
+    -9,
+    9,
+    0,
+    13
+   ]
+  }
  },
  "streets": [
-  {"name": "Mercy St", "id": "mercy-st", "zn": 150, "n": [["church", 40], ["bungalow", 58], ["two-flat-vacant", 74], ["community-center", 100], ["bungalow", 126], ["two-flat", 142], ["vacant-house", 160]],
-   "s": [["bungalow", 24], ["two-flat", 37], ["bungalow", 50], ["vacant-house", 63], ["bungalow", 76], ["two-flat", 89], ["bando", 102], ["bungalow", 115], ["two-flat", 128], ["bungalow", 141], ["bungalow", 170]]},
-  {"name": "No Love Lane", "id": "no-love-lane", "zn": 198, "n": [["rowhouses", 30], ["rowhouses", 52], ["rowhouses", 74], ["rowhouses", 104], ["rowhouses", 126], ["two-flat", 146], ["bando", 160]],
-   "s": [["tower-a", 40], ["towers-court", 68], ["tower-b", 96], ["two-flat", 118], ["vacant-house", 132], ["bungalow", 146], ["two-flat", 162]]},
-  {"name": "Back Street Blvd", "id": "back-street-blvd", "zn": 246, "n": [["bando", 122], ["back-street-wall", 150]],
-   "s": [["the-court", 42], ["vacant-house", 70], ["the-lot", 98], ["bungalow", 126], ["two-flat", 142], ["bando", 158]]},
-  {"name": "Hard Times Rd", "id": "hard-times-rd", "zn": 294, "n": [["two-flat", 70], ["two-flat", 168]],
-   "s": [["food-mart", 26], ["liquor", 48], ["bando", 66], ["auto-repair", 86], ["two-flat-vacant", 108], ["gym", 132], ["bungalow", 152], ["two-flat", 168]]},
-  {"name": "Last Chance Ave", "id": "last-chance-ave", "zn": 342, "n": [["bungalow", 30], ["bando", 112], ["two-flat", 150]],
-   "s": [["bungalow", 24], ["vacant-house", 46], ["bungalow", 90], ["vacant-house", 118], ["two-flat", 140], ["bungalow", 162]]}
+  {
+   "name": "Mercy St",
+   "id": "mercy-st",
+   "zn": 150,
+   "n": [
+    [
+     "church",
+     40,
+     "south.church"
+    ],
+    [
+     "bungalow",
+     58
+    ],
+    [
+     "two-flat-vacant",
+     74
+    ],
+    [
+     "community-center",
+     100,
+     "south.community-center"
+    ],
+    [
+     "bungalow",
+     126
+    ],
+    [
+     "two-flat",
+     142
+    ],
+    [
+     "vacant-house",
+     160
+    ]
+   ],
+   "s": [
+    [
+     "bungalow",
+     24
+    ],
+    [
+     "two-flat",
+     37
+    ],
+    [
+     "bungalow",
+     50
+    ],
+    [
+     "vacant-house",
+     63
+    ],
+    [
+     "bungalow",
+     76
+    ],
+    [
+     "two-flat",
+     89
+    ],
+    [
+     "bando",
+     102
+    ],
+    [
+     "bungalow",
+     115
+    ],
+    [
+     "two-flat",
+     128
+    ],
+    [
+     "bungalow",
+     141
+    ],
+    [
+     "bungalow",
+     170
+    ]
+   ]
+  },
+  {
+   "name": "No Love Lane",
+   "id": "no-love-lane",
+   "zn": 198,
+   "n": [
+    [
+     "rowhouses",
+     30,
+     "south.rowhouses"
+    ],
+    [
+     "rowhouses",
+     52
+    ],
+    [
+     "rowhouses",
+     74
+    ],
+    [
+     "rowhouses",
+     104
+    ],
+    [
+     "rowhouses",
+     126
+    ],
+    [
+     "two-flat",
+     146
+    ],
+    [
+     "bando",
+     160
+    ]
+   ],
+   "s": [
+    [
+     "tower-a",
+     40,
+     "south.towers"
+    ],
+    [
+     "towers-court",
+     68
+    ],
+    [
+     "tower-b",
+     96
+    ],
+    [
+     "two-flat",
+     118
+    ],
+    [
+     "vacant-house",
+     132
+    ],
+    [
+     "bungalow",
+     146
+    ],
+    [
+     "two-flat",
+     162
+    ]
+   ]
+  },
+  {
+   "name": "Back Street Blvd",
+   "id": "back-street-blvd",
+   "zn": 246,
+   "n": [
+    [
+     "bando",
+     122
+    ],
+    [
+     "back-street-wall",
+     150
+    ]
+   ],
+   "s": [
+    [
+     "the-court",
+     42,
+     "south.court"
+    ],
+    [
+     "vacant-house",
+     70
+    ],
+    [
+     "the-lot",
+     98,
+     "south.the-lot"
+    ],
+    [
+     "bungalow",
+     126
+    ],
+    [
+     "two-flat",
+     142
+    ],
+    [
+     "bando",
+     158
+    ]
+   ]
+  },
+  {
+   "name": "Hard Times Rd",
+   "id": "hard-times-rd",
+   "zn": 294,
+   "n": [
+    [
+     "two-flat",
+     70
+    ],
+    [
+     "two-flat",
+     168
+    ]
+   ],
+   "s": [
+    [
+     "food-mart",
+     26,
+     "south.food-mart"
+    ],
+    [
+     "liquor",
+     48,
+     "south.liquor"
+    ],
+    [
+     "bando",
+     66
+    ],
+    [
+     "auto-repair",
+     86,
+     "south.auto-repair"
+    ],
+    [
+     "two-flat-vacant",
+     108
+    ],
+    [
+     "gym",
+     132,
+     "south.gym"
+    ],
+    [
+     "bungalow",
+     152
+    ],
+    [
+     "two-flat",
+     168
+    ]
+   ]
+  },
+  {
+   "name": "Last Chance Ave",
+   "id": "last-chance-ave",
+   "zn": 342,
+   "n": [
+    [
+     "bungalow",
+     30
+    ],
+    [
+     "bando",
+     112
+    ],
+    [
+     "two-flat",
+     150
+    ]
+   ],
+   "s": [
+    [
+     "bungalow",
+     24
+    ],
+    [
+     "vacant-house",
+     46
+    ],
+    [
+     "bungalow",
+     90
+    ],
+    [
+     "vacant-house",
+     118
+    ],
+    [
+     "two-flat",
+     140
+    ],
+    [
+     "bungalow",
+     162
+    ]
+   ]
+  }
  ]
 }

@@ -34,6 +34,9 @@ M = {
     "bin": material("S_Bin", color=srgb("24272a"), rough=0.6),
     "grass": material("S_Grass", "grass_card.png", rough=0.9, alpha=True),
 }
+if C.get("trees"):   # street-tree materials only where a street has trees
+    M["bark"] = material("SS_Bark", color=srgb("4a3d33"), rough=0.95)
+    M["leaves"] = material("SS_Leaves", "south_leaves.png", rough=0.9, alpha=True)
 B = Builder(M); B.use(C["name"])
 Y = lambda z: -z
 X0, X1 = C["x0"], C["x1"]
@@ -131,6 +134,25 @@ for x, z in C.get("hydrants", []):
     B.cyl((x - 0.2, y, 0.42), (x + 0.2, y, 0.42), 0.055, "hydrant", 8)
 for x, z in C.get("bins", []):
     B.cyl((x, Y(z), 0.0), (x, Y(z), 1.0), 0.3, "bin", 10, r1=0.34)
+# street trees: [[x, z, "leafy"|"bare"]] in a sidewalk tree pit (Southside and later hoods)
+for x, z, kind in C.get("trees", []):
+    y = Y(z)
+    B.box(x - 0.6, x + 0.6, y - 0.6, y + 0.6, -0.02, 0.012, "yard")
+    h = random.uniform(5.5, 7.5)
+    B.cyl((x, y, 0), (x, y, h * 0.5), 0.16, "bark", 6, r1=0.11)
+    if kind == "bare":
+        for k in range(5):
+            a = k * 2 * math.pi / 5 + random.uniform(-0.3, 0.3); L = random.uniform(1.6, 2.6)
+            p0 = (x, y, h * 0.45 + k * 0.25); p1 = (x + math.cos(a) * L, y + math.sin(a) * L, h * 0.45 + k * 0.25 + L * 0.9)
+            B.cyl(p0, p1, 0.07, "bark", 5, r1=0.025)
+    else:
+        r = random.uniform(2.1, 2.8); zc = h * 0.5
+        for k in range(3):
+            a = k * math.pi / 3 + random.uniform(0, 0.4); dx, dy = math.cos(a) * r, math.sin(a) * r
+            B.face([(x - dx, y - dy, zc - r * 0.3), (x + dx, y + dy, zc - r * 0.3), (x + dx, y + dy, zc + r * 1.5), (x - dx, y - dy, zc + r * 1.5)],
+                   "leaves", [(0, 0), (1, 0), (1, 1), (0, 1)])
+        B.face([(x - r, y - r, zc + r * 0.55), (x + r, y - r, zc + r * 0.55), (x + r, y + r, zc + r * 0.55), (x - r, y + r, zc + r * 0.55)],
+               "leaves", [(0, 0), (1, 0), (1, 1), (0, 1)])
 for _ in range(C.get("weeds", 20)):
     x, y = random.uniform(X0 + 1, X1 - 1), random.uniform(NC - 0.25, NC - 0.05)
     for ang in (0.0, math.pi / 2):

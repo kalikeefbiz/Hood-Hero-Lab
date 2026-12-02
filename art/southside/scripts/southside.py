@@ -41,7 +41,7 @@ M = {
     "paint_w": material("S_PaintWhite", color=srgb("d8d6cf"), rough=0.7),
     "wood": material("SS_BenchWood", color=srgb("6f5a45"), rough=0.85),
     "bark": material("SS_Bark", color=srgb("4a3d33"), rough=0.95),
-    "leaves": material("SS_Leaves", "leaves.png", rough=0.9, alpha=True),
+    "leaves": material("SS_Leaves", "south_leaves.png", rough=0.9, alpha=True),
     "grass": material("S_Grass", "grass_card.png", rough=0.9, alpha=True),
     "shops": material("SS_ShopSigns", "south_shops_atlas.png", rough=0.7),
     "graffiti": material("SS_GraffitiDecal", "south_graffiti.png", rough=0.8, alpha=True),
@@ -420,13 +420,15 @@ def court():
         B.obox((x + 0.75 * math.cos(yaw), y + 0.75 * math.sin(yaw), 0), (0.08, 0.45, 0.42), yaw, "metal")
     for (x, y, yaw) in ((-4.5, 9.0, 0), (4.5, 9.0, 0), (-4.5, 20.0, math.pi), (4.5, 20.0, math.pi), (-9, 14.5, 0)):
         bench(x, y, yaw)
-    def tree(x, y, h=6.5, r=2.6):
-        B.cyl((x, y, 0), (x, y, h * 0.55), 0.17, "bark", 6, r1=0.11)
-        for k in range(5):
-            a = k * math.pi / 5; zc = h * 0.55 + (k % 2) * 0.6
-            dx, dy = math.cos(a) * r, math.sin(a) * r
-            B.face([(x - dx, y - dy, zc - r * 0.5), (x + dx, y + dy, zc - r * 0.5), (x + dx, y + dy, zc + r * 1.1), (x - dx, y - dy, zc + r * 1.1)],
+    def tree(x, y, h=6.5, r=2.5):
+        B.cyl((x, y, 0), (x, y, h * 0.5), 0.17, "bark", 6, r1=0.11)
+        zc = h * 0.5
+        for k in range(3):
+            a = k * math.pi / 3 + 0.2; dx, dy = math.cos(a) * r, math.sin(a) * r
+            B.face([(x - dx, y - dy, zc - r * 0.3), (x + dx, y + dy, zc - r * 0.3), (x + dx, y + dy, zc + r * 1.5), (x - dx, y - dy, zc + r * 1.5)],
                    "leaves", [(0, 0), (1, 0), (1, 1), (0, 1)])
+        B.face([(x - r, y - r, zc + r * 0.55), (x + r, y - r, zc + r * 0.55), (x + r, y + r, zc + r * 0.55), (x - r, y + r, zc + r * 0.55)],
+               "leaves", [(0, 0), (1, 0), (1, 1), (0, 1)])
     for (x, y) in ((-9.5, 6.0), (9.0, 7.5), (-10.0, 23.0), (10.5, 22.0), (0.0, 25.5)): tree(x, y)
     for (x, y) in ((-3.0, 4.0), (3.0, 4.0), (-7.0, 17.0), (7.0, 12.0)):
         B.cyl((x, y, 0), (x, y, 3.6), 0.06, "metal", 6)

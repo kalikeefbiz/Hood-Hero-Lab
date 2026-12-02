@@ -31,12 +31,20 @@ The Court, The Lot, and the Back Street wall (big BACK STREET piece, crown on th
 About 64 placed assets, 23 files, 5.9 MB for the whole Southside.
 Doors for the `south.*` places come next, wired to the game's existing location ids.
 
+## Stage 3 (2026-12-02): doors and street trees
+`placement.json` entries can name the game location their door opens; `gen_map.py` writes them to
+`SOUTH_DOORS` in `src/strip/southsideMap.ts` (10 places: church, community center, towers,
+rowhouses, The Court, The Lot, Food Mart, Liquor, Auto Repair, Gym). They are kept out of
+`cityMap.ts` `DOORS` until gameplay's location API accepts Southside ids (it resolves the Reservoir
+only today); the `?dev` map overlay shows them as pink rings. Street trees (leafy and bare) stand in
+sidewalk tree pits; `south_leaves.png` is a real alpha canopy card.
+
 ## Pipeline (headless Blender 5.3 via `pip install bpy`)
 1. Shared tileables as PNGs in `/tmp/lj/tex`: `node scripts/ktx2png.cjs <three>/examples/jsm/libs/basis /tmp/lj/tex public/assets/tex/*.ktx2`
    (needs `sharp`; the script loads three's Basis transcoder) and
    `node scripts/extract_textures.mjs /tmp/lj/tex chainlink,grass_card,leaves public/assets/reservoir/*.glb public/assets/strip/*.glb`.
    Copy `art/strip/scripts/lib3d.py` to `/tmp/lj/`.
-2. `python scripts/textures.py /tmp/lj/tex` (iron fence, engraved sign atlas).
+2. `python scripts/textures.py /tmp/lj/tex` (iron fence, sign atlases, graffiti, leaf canopy).
 3. Buildings: `python scripts/southside.py -- <type id> out.blend` (ids at the top of the script).
    Streets: `python ../reservoir/scripts/avenue.py -- streets.json <street-id> out.blend`.
 4. `python ../strip/scripts/bake_export.py -- out.blend out.glb 1024 64`, then
