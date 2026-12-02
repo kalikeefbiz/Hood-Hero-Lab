@@ -208,7 +208,6 @@ async function startLoading() {
     const n = await loadNeighborhood(hood, url);
     if (n) {
       streets = n.streets; start0 = n.start; bounds = n.bounds; hoodName = n.name;
-      sky.position.set((n.bounds.x0 + n.bounds.x1) / 2, 0, (n.bounds.z0 + n.bounds.z1) / 2);
       const title = document.querySelector<HTMLElement>("h1");
       if (title) title.textContent = n.name;
       controls?.target.set(n.start.target[0], n.start.target[1], n.start.target[2]);
@@ -261,10 +260,23 @@ function tune(root: THREE.Object3D) {
 const mixers: THREE.AnimationMixer[] = [];
 
 // street lamps at night
-for (const p of STREET_LAMPS) {
+// A fixed pool of lamp lights moves to the lamps nearest the player, so the city can have many
+// more lamps than lights (the light count, and so the shaders, never change).
+const LAMP_POOL = Math.min(13, STREET_LAMPS.length);
+const lampLights: THREE.PointLight[] = [];
+for (let i = 0; i < LAMP_POOL; i++) {
   const l = new THREE.PointLight(0xffb36a, 70, 24, 2);
+  const p = STREET_LAMPS[i];
   l.position.set(p[0], p[1], p[2]);
-  scene.add(l); nightLights.push(l);
+  scene.add(l); nightLights.push(l); lampLights.push(l);
+}
+let lampTimer = 1;
+function placeLampLights(at: THREE.Vector3, dt: number) {
+  lampTimer += dt;
+  if (lampTimer < 0.5 || STREET_LAMPS.length <= LAMP_POOL) return;
+  lampTimer = 0;
+  const near = [...STREET_LAMPS].sort((a, b) => Math.hypot(a[0] - at.x, a[2] - at.z) - Math.hypot(b[0] - at.x, b[2] - at.z));
+  for (let i = 0; i < LAMP_POOL; i++) lampLights[i].position.set(near[i][0], near[i][1], near[i][2]);
 }
 for (const p of [[0.0, 4.35, 0.9], [4.75, 3.75, -4.6]]) {
   const l = new THREE.PointLight(0xffd9a0, 16, 9, 2);
@@ -464,6 +476,8 @@ function frame() {
   const daytime = session.time.isDaytime;
   if (daytime !== wasDaytime) { wasDaytime = daytime; mode = daytime ? "dusk" : "night"; applyMode(); }
   const here = walk ? walk.focus() : controls!.target;
+  placeLampLights(here, dt);
+  sky.position.copy(camera.position);   // keep the dome inside the far plane anywhere in the city
   living.update(dt, here, camera);
   saveTimer += dt;
   if (saveDue || saveTimer > 30) { saveDue = false; saveTimer = 0; save(); }

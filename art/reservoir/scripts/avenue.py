@@ -7,7 +7,7 @@ Keys: x0, x1 road extent; zn road north edge (road is 9.4 m wide, sidewalks 3.2 
 kirkwood: [[z_from, z_to], ...] stretches of Kirkwood St (x 6.6..14) with curbs and
 sidewalks; poles_n / lights_s: x positions; yards / lots: [x0, x1, z0, z1];
 fences: [[x0, z0, x1, z1, h]]; hydrants, bins: [[x, z]]; base: [x0, x1, z0, z1] for a
-low dirt plane under everything (fills the gaps at the edge of the built area).
+low dirt plane under everything (fills the gaps at the edge of the built area); bases: more of them.
 """
 import sys, json, math, random
 sys.path.insert(0, "/tmp/lj")
@@ -69,6 +69,8 @@ for za, zb in C.get("kirkwood", []):
     ground(SX0 - 2.6, SX0, ya, yb, SZ, "walk", (3, 3)); ground(SX1, SX1 + 2.6, ya, yb, SZ, "walk", (3, 3))
 if "base" in C:
     x0, x1, z0, z1 = C["base"]; ground(x0, x1, Y(z0), Y(z1), -0.22, "yard", (6, 6))
+for x0, x1, z0, z1 in C.get("bases", []):   # extra low ground, e.g. unbuilt land at the city edge
+    ground(x0, x1, Y(z0), Y(z1), -0.23, "yard", (6, 6))
 for x0, x1, z0, z1 in C.get("yards", []):
     ground(x0, x1, Y(z0), Y(z1), SZ - 0.02, "yard", (4, 4))
 for x0, x1, z0, z1 in C.get("lots", []):

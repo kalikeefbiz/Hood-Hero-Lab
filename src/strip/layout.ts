@@ -4,6 +4,7 @@
 export interface Placed { file: string; x: number; z: number; rotY?: number }
 const H = "assets/strip/";
 const R = "assets/reservoir/";
+const S = "assets/southside/";
 /** The Reservoir is built street by street; each street loads as a group, nearest first. */
 export interface Street { name: string; /** z of the road centre, for load order */ z: number; assets: Placed[] }
 export const STREETS: Street[] = [
@@ -73,6 +74,30 @@ export const STREETS: Street[] = [
       { file: R + "no-refund-auto.glb", x: -0.5, z: 88.8 },
     ],
   },
+  // ---- Southside (Back Street territory), stage 1: street frame and anchors. Kirkwood St runs
+  // south past No Refund Road; the five Southside streets run east from it. Art: art/southside/.
+  {
+    // North side: Southside Community Church (south.church) and Community Center (south.community-center).
+    name: "Mercy St", z: 154.7,
+    assets: [
+      { file: S + "southside-mercy-st.glb", x: 0, z: 0 },
+      { file: S + "southside-church.glb", x: 40, z: 143.4 },
+      { file: S + "southside-community-center.glb", x: 100, z: 142.6 },
+    ],
+  },
+  {
+    // South side: Southside Towers A and B (south.towers) with the fenced court between them.
+    name: "No Love Lane", z: 202.7,
+    assets: [
+      { file: S + "southside-no-love-lane.glb", x: 0, z: 0 },
+      { file: S + "southside-tower-a.glb", x: 40, z: 213.6, rotY: Math.PI },
+      { file: S + "southside-towers-court.glb", x: 68, z: 210.9, rotY: Math.PI },
+      { file: S + "southside-tower-b.glb", x: 96, z: 213.6, rotY: Math.PI },
+    ],
+  },
+  { name: "Back Street Blvd", z: 250.7, assets: [{ file: S + "southside-back-street-blvd.glb", x: 0, z: 0 }] },
+  { name: "Hard Times Rd", z: 298.7, assets: [{ file: S + "southside-hard-times-rd.glb", x: 0, z: 0 }] },
+  { name: "Last Chance Ave", z: 346.7, assets: [{ file: S + "southside-last-chance-ave.glb", x: 0, z: 0 }] },
 ];
 export const STRIP_ASSETS: Placed[] = STREETS.flatMap((s) => s.assets);
 export interface StripNpc {
@@ -95,6 +120,12 @@ export const STREET_LAMPS: [number, number, number][] = [
   [-34, 6.1, -39.2], [-16, 6.1, -39.2], [-30, 6.1, 93.4], [-14, 6.1, 93.4],
   // Dirty Money Drive
   [-34, 6.1, -90.6], [-16, 6.1, -90.6],
+  // Southside: the lamp heads on the south side of each street (art/southside/streets.json lights_s)
+  [30, 6.1, 158.0], [54, 6.1, 158.0], [78, 6.1, 158.0], [102, 6.1, 158.0], [126, 6.1, 158.0], [150, 6.1, 158.0], [174, 6.1, 158.0],
+  [30, 6.1, 206.0], [54, 6.1, 206.0], [78, 6.1, 206.0], [102, 6.1, 206.0], [126, 6.1, 206.0], [150, 6.1, 206.0], [174, 6.1, 206.0],
+  [30, 6.1, 254.0], [54, 6.1, 254.0], [78, 6.1, 254.0], [102, 6.1, 254.0], [126, 6.1, 254.0], [150, 6.1, 254.0], [174, 6.1, 254.0],
+  [30, 6.1, 302.0], [54, 6.1, 302.0], [78, 6.1, 302.0], [102, 6.1, 302.0], [126, 6.1, 302.0], [150, 6.1, 302.0], [174, 6.1, 302.0],
+  [30, 6.1, 350.0], [54, 6.1, 350.0], [78, 6.1, 350.0], [102, 6.1, 350.0], [126, 6.1, 350.0], [150, 6.1, 350.0], [174, 6.1, 350.0],
 ];
 export const START = { eye: [12.5, 2.3, 10.5], target: [-1.5, 2.4, 0.5] };
-export const BOUNDS = { x0: -64, x1: 20, z0: -104, z1: 108 };
+export const BOUNDS = { x0: -64, x1: 178, z0: -104, z1: 372 };
