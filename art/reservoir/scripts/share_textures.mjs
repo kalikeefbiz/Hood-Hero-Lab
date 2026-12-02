@@ -16,9 +16,11 @@ await MeshoptDecoder.ready; await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 const SHARED = new Set(['asphalt_albedo', 'asphalt_normal', 'sidewalk_albedo', 'sidewalk_normal', 'concrete_albedo', 'concrete_normal',
   'yard_albedo', 'roof_albedo', 'brick_albedo', 'brick_normal', 'siding_normal', 'shingles',
-  'windows_atlas', 'doors_atlas', 'windows_emissive']);
+  'windows_atlas', 'doors_atlas', 'windows_emissive',
+  // Southside material kit (art/southside/scripts/materials.py)
+  'south_brick_albedo', 'south_brick_normal', 'south_windows_atlas', 'south_windows_emissive', 'south_plywood', 'south_rollup']);
 // the two big tiling normal maps are re-encoded at 512 with RDO (were 1024, 1.3 MB each)
-const REENCODE = { asphalt_normal: 512, sidewalk_normal: 512 };
+const REENCODE = { asphalt_normal: 512, sidewalk_normal: 512, south_brick_normal: 512 };
 const [, , outDir, ...files] = process.argv;
 fs.mkdirSync(outDir, { recursive: true });
 const imageDecoder = async (buf) => { const { data, info } = await sharp(Buffer.from(buf)).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); return { width: info.width, height: info.height, data: new Uint8Array(data) }; };
@@ -55,7 +57,8 @@ for (const f of files) {
     }
     if (Object.keys(shared).length) m.setExtras({ ...m.getExtras(), shared });
   }
-  await doc.transform(prune());
+  // keepAttributes: the tiling UV set must survive even though its texture now lives outside the GLB
+  await doc.transform(prune({ keepAttributes: true }));
   const before = fs.statSync(f).size;
   await io.write(f, doc);
   console.log(path.basename(f), (before / 1048576).toFixed(2), '->', (fs.statSync(f).size / 1048576).toFixed(2), 'MB,', moved, 'slots');

@@ -24,7 +24,7 @@ return new Response(a.buffer,{status:200,headers:{"Content-Type":"application/oc
 return f(input,init);};})();
 </script>
 """
-ASSET_DIRS = ["assets/strip", "assets/reservoir", "assets/tex", "assets/models/characters", "basis"]
+ASSET_DIRS = ["assets/strip", "assets/reservoir", "assets/southside", "assets/tex", "assets/models/characters", "basis"]
 
 
 def main(build, stage):

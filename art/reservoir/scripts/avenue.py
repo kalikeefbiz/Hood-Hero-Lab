@@ -7,7 +7,7 @@ Keys: x0, x1 road extent; zn road north edge (road is 9.4 m wide, sidewalks 3.2 
 kirkwood: [[z_from, z_to], ...] stretches of Kirkwood St (x 6.6..14) with curbs and
 sidewalks; poles_n / lights_s: x positions; yards / lots: [x0, x1, z0, z1];
 fences: [[x0, z0, x1, z1, h]]; hydrants, bins: [[x, z]]; base: [x0, x1, z0, z1] for a
-low dirt plane under everything (fills the gaps at the edge of the built area).
+low dirt plane under everything (fills the gaps at the edge of the built area); bases: more of them.
 """
 import sys, json, math, random
 sys.path.insert(0, "/tmp/lj")
@@ -34,6 +34,9 @@ M = {
     "bin": material("S_Bin", color=srgb("24272a"), rough=0.6),
     "grass": material("S_Grass", "grass_card.png", rough=0.9, alpha=True),
 }
+if C.get("trees"):   # street-tree materials only where a street has trees
+    M["bark"] = material("SS_Bark", color=srgb("4a3d33"), rough=0.95)
+    M["leaves"] = material("SS_Leaves", "south_leaves.png", rough=0.9, alpha=True)
 B = Builder(M); B.use(C["name"])
 Y = lambda z: -z
 X0, X1 = C["x0"], C["x1"]
@@ -69,6 +72,8 @@ for za, zb in C.get("kirkwood", []):
     ground(SX0 - 2.6, SX0, ya, yb, SZ, "walk", (3, 3)); ground(SX1, SX1 + 2.6, ya, yb, SZ, "walk", (3, 3))
 if "base" in C:
     x0, x1, z0, z1 = C["base"]; ground(x0, x1, Y(z0), Y(z1), -0.22, "yard", (6, 6))
+for x0, x1, z0, z1 in C.get("bases", []):   # extra low ground, e.g. unbuilt land at the city edge
+    ground(x0, x1, Y(z0), Y(z1), -0.23, "yard", (6, 6))
 for x0, x1, z0, z1 in C.get("yards", []):
     ground(x0, x1, Y(z0), Y(z1), SZ - 0.02, "yard", (4, 4))
 for x0, x1, z0, z1 in C.get("lots", []):
@@ -129,6 +134,25 @@ for x, z in C.get("hydrants", []):
     B.cyl((x - 0.2, y, 0.42), (x + 0.2, y, 0.42), 0.055, "hydrant", 8)
 for x, z in C.get("bins", []):
     B.cyl((x, Y(z), 0.0), (x, Y(z), 1.0), 0.3, "bin", 10, r1=0.34)
+# street trees: [[x, z, "leafy"|"bare"]] in a sidewalk tree pit (Southside and later hoods)
+for x, z, kind in C.get("trees", []):
+    y = Y(z)
+    B.box(x - 0.6, x + 0.6, y - 0.6, y + 0.6, -0.02, 0.012, "yard")
+    h = random.uniform(5.5, 7.5)
+    B.cyl((x, y, 0), (x, y, h * 0.5), 0.16, "bark", 6, r1=0.11)
+    if kind == "bare":
+        for k in range(5):
+            a = k * 2 * math.pi / 5 + random.uniform(-0.3, 0.3); L = random.uniform(1.6, 2.6)
+            p0 = (x, y, h * 0.45 + k * 0.25); p1 = (x + math.cos(a) * L, y + math.sin(a) * L, h * 0.45 + k * 0.25 + L * 0.9)
+            B.cyl(p0, p1, 0.07, "bark", 5, r1=0.025)
+    else:
+        r = random.uniform(2.1, 2.8); zc = h * 0.5
+        for k in range(3):
+            a = k * math.pi / 3 + random.uniform(0, 0.4); dx, dy = math.cos(a) * r, math.sin(a) * r
+            B.face([(x - dx, y - dy, zc - r * 0.3), (x + dx, y + dy, zc - r * 0.3), (x + dx, y + dy, zc + r * 1.5), (x - dx, y - dy, zc + r * 1.5)],
+                   "leaves", [(0, 0), (1, 0), (1, 1), (0, 1)])
+        B.face([(x - r, y - r, zc + r * 0.55), (x + r, y - r, zc + r * 0.55), (x + r, y + r, zc + r * 0.55), (x - r, y + r, zc + r * 0.55)],
+               "leaves", [(0, 0), (1, 0), (1, 1), (0, 1)])
 for _ in range(C.get("weeds", 20)):
     x, y = random.uniform(X0 + 1, X1 - 1), random.uniform(NC - 0.25, NC - 0.05)
     for ang in (0.0, math.pi / 2):

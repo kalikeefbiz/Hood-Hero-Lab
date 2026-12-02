@@ -1,3 +1,4 @@
+import { SOUTH_WALLS, SOUTH_FENCES, SOUTH_DOORS } from "./southsideMap";
 // Walkable map of the Reservoir for gameplay wiring (Claude owns this file; Codex reads it).
 // Units: metres, three.js world coords (x east, z south, y up), same as layout.ts.
 // Regenerate the wall rectangles when buildings move (art/reservoir/README.md, "Map data").
@@ -24,6 +25,10 @@ export interface NpcSpot {
 
 /** Building footprints (everything above 1.6 m). Solid: the player can't enter them. */
 export const WALLS: Rect[] = [
+  // Southside buildings (generated, src/strip/southsideMap.ts) and the unbuilt land at the city edge.
+  ...SOUTH_WALLS,
+  { id: "edge-east-of-reservoir", x0: 30, x1: 186, z0: -118, z1: 104 },
+  { id: "edge-west-of-southside", x0: -66, x1: -2, z0: 112, z1: 380 },
   { id: "lil-jays", x0: -4.04, x1: 4.79, z0: -10.05, z1: 0.95 },  // Lil Bit Lane
   { id: "house-dark", x0: -14.05, x1: -6.2, z0: -13.75, z1: -2.0 },  // Lil Bit Lane
   { id: "house-tan", x0: -23.5, x1: -15.25, z0: -15.3, z1: -2.03 },  // Lil Bit Lane
@@ -53,6 +58,7 @@ export const WALLS: Rect[] = [
 
 /** Thin solid lines: chain-link fences you can see through but not walk through. */
 export const FENCES: Segment[] = [
+  ...SOUTH_FENCES,
   // Lot Court: open gate in the middle of the front fence
   { id: "lot-court-front-w", ax: -27.98, az: 88.7, bx: -18.83, bz: 88.7 },
   { id: "lot-court-front-e", ax: -15.13, az: 88.7, bx: -5.98, bz: 88.7 },
@@ -64,6 +70,8 @@ export const FENCES: Segment[] = [
 const S = Math.PI; // facing -Z (north-facing fronts on a street's south side)
 /** Game locations standing in the city, at their doors. */
 export const DOORS: Door[] = [
+  // Southside places (generated, src/strip/southsideMap.ts); gameplay resolves them since #105.
+  ...SOUTH_DOORS,
   { locationId: "reservoir.lil-jays", label: "Lil Jay's Market", x: 0.0, z: 1.9, radius: 2.2, facing: 0 },
   { locationId: "reservoir.pawn", label: "Reservoir Pawn & Resale", x: 0.52, z: 46.2, radius: 2.0, facing: 0 },
   { locationId: "reservoir.warehouse", label: "Westside Warehouse", x: -33.85, z: 91.2, radius: 2.4, facing: 0 },
@@ -248,4 +256,4 @@ export const HOUSEHOLDS: Household[] = [
 export const PLAYER_START = { x: 6.0, z: 2.4, rotY: -Math.PI / 2 };
 
 /** Walkable area: everything inside this box that isn't a wall or fence. */
-export const WALK_BOUNDS = { x0: -62, x1: 22, z0: -112, z1: 112 };
+export const WALK_BOUNDS = { x0: -62, x1: 180, z0: -112, z1: 376 };

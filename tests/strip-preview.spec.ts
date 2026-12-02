@@ -101,7 +101,15 @@ test("every street's places are reachable from the selector; homes show househol
   const sheet = page.locator(".places");
   await expect(sheet.locator("h3")).toHaveText([
     "Lil Bit Lane", "Blocc Boy Boulevard", "Big Mouth Boulevard", "Dirty Money Drive", "No Refund Road",
+    "Mercy St", "No Love Lane", "Back Street Blvd", "Hard Times Rd",
   ]);
+
+  // The Southside's doors open the engine's place card too: the Food Mart sells and hires.
+  await sheet.locator('.pick[data-anchor="south.food-mart"]').click();
+  await settled(page);
+  await expect(page.locator(".place h2")).toHaveText("Southside Food Mart");
+  await expect(page.locator(".place .act[data-target=necessities]")).toBeVisible();
+  await page.click("#places");
 
   await sheet.locator('.pick[data-anchor="res-home-04"]').click();
   await settled(page);

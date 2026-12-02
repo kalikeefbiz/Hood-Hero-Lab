@@ -1,3 +1,4 @@
+import { SOUTH_STREETS } from "./southsideMap";
 // World layout for the Reservoir (metres, Y up; x east, z south). Streets run along X;
 // Kirkwood St (x 6.6..14) links them north to south. Grid: docs/RESERVOIR_LAYOUT.md.
 // Tiling textures shared by many GLBs live in assets/tex/ (see sharedTextures.ts).
@@ -73,6 +74,8 @@ export const STREETS: Street[] = [
       { file: R + "no-refund-auto.glb", x: -0.5, z: 88.8 },
     ],
   },
+  // ---- Southside (Back Street territory): generated from art/southside/placement.json.
+  ...SOUTH_STREETS,
 ];
 export const STRIP_ASSETS: Placed[] = STREETS.flatMap((s) => s.assets);
 export interface StripNpc {
@@ -95,6 +98,12 @@ export const STREET_LAMPS: [number, number, number][] = [
   [-34, 6.1, -39.2], [-16, 6.1, -39.2], [-30, 6.1, 93.4], [-14, 6.1, 93.4],
   // Dirty Money Drive
   [-34, 6.1, -90.6], [-16, 6.1, -90.6],
+  // Southside: the lamp heads on the south side of each street (art/southside/streets.json lights_s)
+  [30, 6.1, 158.0], [54, 6.1, 158.0], [78, 6.1, 158.0], [102, 6.1, 158.0], [126, 6.1, 158.0], [150, 6.1, 158.0], [174, 6.1, 158.0],
+  [30, 6.1, 206.0], [54, 6.1, 206.0], [78, 6.1, 206.0], [102, 6.1, 206.0], [126, 6.1, 206.0], [150, 6.1, 206.0], [174, 6.1, 206.0],
+  [30, 6.1, 254.0], [54, 6.1, 254.0], [78, 6.1, 254.0], [102, 6.1, 254.0], [126, 6.1, 254.0], [150, 6.1, 254.0], [174, 6.1, 254.0],
+  [30, 6.1, 302.0], [54, 6.1, 302.0], [78, 6.1, 302.0], [102, 6.1, 302.0], [126, 6.1, 302.0], [150, 6.1, 302.0], [174, 6.1, 302.0],
+  [30, 6.1, 350.0], [54, 6.1, 350.0], [78, 6.1, 350.0], [102, 6.1, 350.0], [126, 6.1, 350.0], [150, 6.1, 350.0], [174, 6.1, 350.0],
 ];
 export const START = { eye: [12.5, 2.3, 10.5], target: [-1.5, 2.4, 0.5] };
-export const BOUNDS = { x0: -64, x1: 20, z0: -104, z1: 108 };
+export const BOUNDS = { x0: -64, x1: 178, z0: -104, z1: 372 };
