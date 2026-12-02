@@ -10,11 +10,15 @@ Done means the Eastside's streets, buildings, houses and landmarks are finished 
 
 What the Eastside contains (streets, businesses, landmarks, named places) comes from the owner and the approved master images. Do not invent it.
 
+**How to weigh references (owner, 2026-12-01).** High-quality standalone renders of single buildings are the authoritative references. Master sheets, reconciliation sheets and district plans are guides: use them for layout, names, counts and mood, and where they conflict with a standalone render, the render wins. Treat sheet dimensions and plan scale bars as concept, and set the real metric grid yourself. Make tasteful calls on details the references leave open instead of waiting for answers.
+
+**Eastside-specific:** palm trees are allowed on the Eastside (they are not allowed anywhere else in the city). Street names come from the game's existing data or the owner; existing `east.*` place ids in `src/board/locations.ts` must be kept, and building names may follow them or the owner's art.
+
 ## Before you start
 
 The pipeline needs a real Blender (headless, through `bpy`), a way to run the packing scripts, and write access to the files you will add. Check what you actually have, and tell the owner the result before building:
 
-- Can you run Blender or `bpy` and the packing scripts? If not, say so. Do not substitute a different method and report it as the same result.
+- Can you run Blender or `bpy` and the packing scripts? (`pip install bpy` installs Blender 5.3 as a Python module on Python 3.11 to 3.13.) If not, say so. Do not substitute a different method and report it as the same result.
 - Which repository, branch and folders may you write to? You have limited access to the art folders for this task only: use what is already there as input, change nothing that already exists, and add only your own Eastside files, by default under `art/eastside/` (sources, specs, scripts, reference art) and `public/assets/eastside/` (packed assets). This is not a change to who owns what.
 - Can you produce a preview link the owner can open on an iPhone?
 
