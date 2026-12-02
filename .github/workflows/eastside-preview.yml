@@ -1,0 +1,16 @@
+name: Eastside preview trigger
+# A push to gemini/eastside re-runs the Lab deploy on main, which builds that
+# branch into /Hood-Hero-Lab/eastside/ (see deploy-lab.yml). Pages only accepts
+# deploys from main, so this workflow only asks main to deploy.
+on:
+  push:
+    branches: [gemini/eastside]
+permissions:
+  actions: write
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh workflow run deploy-lab.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -18,6 +18,7 @@ import { startWalk } from "./walk";
 import { startLiving } from "./living";
 import { mountSimControls } from "./simControls";
 import { PreviewSession, type PresenceSource } from "./previewSession";
+import { loadNeighborhood } from "./neighborhoodPreview";
 import "./strip.css";
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -29,6 +30,10 @@ const params = new URLSearchParams(location.search);
 for (const flag of ["select", "dev", "night", "sandbox"]) if (location.hash === `#${flag}`) params.set(flag, "");
 if (params.has("night")) params.set("mode", "night");
 let mode: Mode = params.get("mode") === "night" ? "night" : "dusk";
+// Neighborhood preview (neighborhoodPreview.ts): a builder's placement manifest on a throwaway sandbox.
+const hood = params.get("hood") ?? (import.meta.env.VITE_NEIGHBORHOOD_PREVIEW as string | undefined) ?? null;
+let start0: { eye: number[]; target: number[] } = START;
+let bounds = BOUNDS;
 
 // ---------------------------------------------------------------- renderer
 const canvas = document.querySelector<HTMLCanvasElement>("#strip")!;
@@ -142,11 +147,11 @@ const progress = document.querySelector<HTMLElement>("#progress")!;
 // Streets load nearest-first, a few files at a time, so the street you start on is
 // playable before the rest of the hood arrives. A file used several times (the
 // houses) downloads once and is cloned; clones share geometry, materials, textures.
-const startZ = START.target[2];
-const ordered = [...STREETS].sort((a, b) => Math.abs(a.z - startZ) - Math.abs(b.z - startZ));
-const firstStreet = new Set(ordered[0].assets);
-let firstLeft = ordered[0].assets.length;
-let allLeft = ordered.reduce((n, s) => n + s.assets.length, 0);
+let ordered: typeof STREETS = [];
+let firstStreet = new Set<Placed>();
+let firstLeft = 0;
+let allLeft = 0;
+let hoodName = "the Reservoir";
 const tick = (first: boolean) => {
   allLeft--;
   if (first) firstLeft--;
@@ -156,7 +161,7 @@ const tick = (first: boolean) => {
   } else if (allLeft > 0) {
     startClock();
     progress.classList.add("background");
-    progress.textContent = "Loading more of the Reservoir…";
+    progress.textContent = `Loading more of ${hoodName}…`;
   } else { startClock(); progress.remove(); }
 };
 // The campaign clock starts once the street you stand on has loaded, so time doesn't pass (and
@@ -197,7 +202,28 @@ async function runQueue(items: Placed[], width: number) {
     while (i < items.length) await place(items[i++]);
   }));
 }
-runQueue(ordered.flatMap((s) => s.assets), 4);
+async function startLoading() {
+  let streets = STREETS;
+  if (hood) {
+    const n = await loadNeighborhood(hood, url);
+    if (n) {
+      streets = n.streets; start0 = n.start; bounds = n.bounds; hoodName = n.name;
+      sky.position.set((n.bounds.x0 + n.bounds.x1) / 2, 0, (n.bounds.z0 + n.bounds.z1) / 2);
+      const title = document.querySelector<HTMLElement>("h1");
+      if (title) title.textContent = n.name;
+      controls?.target.set(n.start.target[0], n.start.target[1], n.start.target[2]);
+      camera.position.set(n.start.eye[0], n.start.eye[1], n.start.eye[2]);
+    } else {
+      progress.textContent = `No ${hood} placement manifest yet: showing the Reservoir.`;
+    }
+  }
+  const startZ = start0.target[2];
+  ordered = [...streets].sort((a, b) => Math.abs(a.z - startZ) - Math.abs(b.z - startZ));
+  firstStreet = new Set(ordered[0].assets);
+  firstLeft = ordered[0].assets.length;
+  allLeft = ordered.reduce((n, s) => n + s.assets.length, 0);
+  await runQueue(ordered.flatMap((s) => s.assets), 4);
+}
 
 function tune(root: THREE.Object3D) {
   root.traverse((o) => {
@@ -250,7 +276,7 @@ windowGlow.position.set(0, 1.6, 1.4); scene.add(windowGlow); nightLights.push(wi
 // ---------------------------------------------------------------- controls
 // Default: walk the protagonist (player controller). ?select: the developer location
 // selector with a free orbit camera. Both run on the same isolated test campaign.
-const view: "walk" | "select" = params.has("select") ? "select" : "walk";
+const view: "walk" | "select" = params.has("select") || hood ? "select" : "walk";
 document.body.dataset.view = view;
 
 document.querySelector("#mode")!.addEventListener("click", () => {
@@ -270,9 +296,9 @@ if (view === "select") {
   orbit.dampingFactor = 0.08;
   orbit.maxPolarAngle = Math.PI * 0.495;
   orbit.minDistance = 1.2;
-  orbit.maxDistance = 38;
-  orbit.target.set(START.target[0], START.target[1], START.target[2]);
-  camera.position.set(START.eye[0], START.eye[1], START.eye[2]);
+  orbit.maxDistance = hood ? 160 : 38;
+  orbit.target.set(start0.target[0], start0.target[1], start0.target[2]);
+  camera.position.set(start0.eye[0], start0.eye[1], start0.eye[2]);
 
   // joystick: slides the look-target along the ground, camera follows
   const pad = document.querySelector<HTMLElement>("#pad")!;
@@ -302,10 +328,13 @@ if (view === "select") {
     camera.position.copy(orbit.target).addScaledVector(dir, 2.2).setY(1.7);
   });
   document.querySelector("#overview")!.addEventListener("click", () => {
-    orbit.target.set(START.target[0], START.target[1], START.target[2]);
-    camera.position.set(START.eye[0], START.eye[1], START.eye[2]);
+    orbit.target.set(start0.target[0], start0.target[1], start0.target[2]);
+    camera.position.set(start0.eye[0], start0.eye[1], start0.eye[2]);
   });
 }
+
+// Load the streets (the Reservoir, or a previewed neighborhood) now that the camera exists.
+void startLoading();
 
 // The campaign (or a throwaway sandbox), Gemini's NPC simulation reading it, and Codex's location
 // API asking the simulation who is where.
@@ -361,7 +390,7 @@ const start = at && session.mode === "campaign"
   : undefined;
 // The header says which campaign this is.
 const saveState = document.querySelector<HTMLElement>("#savestate");
-if (saveState) saveState.textContent = session.mode === "sandbox" ? "Westside · test state, not saved" : "Westside · Lab campaign, autosaves";
+if (saveState) saveState.textContent = hood ? "Neighborhood preview · test state, not saved" : session.mode === "sandbox" ? "Westside · test state, not saved" : "Westside · Lab campaign, autosaves";
 const preview = startPreview({ scene, camera, canvas, mode: view, controls, session, presence });
 const simUi = mountSimControls({
   sim: living.sim, session, speed, dev, save: () => save("manual"),
@@ -424,8 +453,8 @@ function frame() {
       const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0));
       const step = new THREE.Vector3().addScaledVector(right, mx).addScaledVector(fwd, -my).multiplyScalar(3.2 * dt);
       controls.target.add(step);
-      controls.target.x = THREE.MathUtils.clamp(controls.target.x, BOUNDS.x0, BOUNDS.x1);
-      controls.target.z = THREE.MathUtils.clamp(controls.target.z, BOUNDS.z0, BOUNDS.z1);
+      controls.target.x = THREE.MathUtils.clamp(controls.target.x, bounds.x0, bounds.x1);
+      controls.target.z = THREE.MathUtils.clamp(controls.target.z, bounds.z0, bounds.z1);
       camera.position.add(step);
     }
   }
