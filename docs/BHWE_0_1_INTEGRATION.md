@@ -15,7 +15,7 @@ The foundation integration merged in #92. The walkable Reservoir (`strip.html`) 
 
 All merges were conflict-free. After steps 1–5: 561/561 unit tests in 42 files, `tsc` clean.
 
-## Foundation host behavior at #92
+## Foundation host wiring
 
 - **Campaign, not a throwaway.** Default `strip.html` loads the Lab autosave (then the manual slot) through `SaveSystem` (schema 14, existing keys) or starts a fresh open-city campaign past The Chains. `?sandbox` and the `?select` developer selector keep the isolated in-memory campaign. A schema-13 or older save is rejected by the save system and the city starts a fresh campaign, saying so in the clock sheet.
 - **One clock.** Foreground play calls `advanceActiveTime`; the simulation's `updateWithClock(dt, worldTime(state))` reads it every frame. After every committed gameplay change, dawn and load, the host calls `syncCampaignState(queryGangWorld(state, undefined, cursor))`. The simulation has no clock of its own here. Lighting switches dusk/night at the clock's dawn and dusk.
@@ -41,7 +41,7 @@ See the PR for the full log. Unit tests, production build and an iPhone 13–vie
 
 ## Permanent player information contract
 
-Owner directive, December 2, 2026. **Engine truth is not player knowledge.** This requirement applies to the live host and every player surface. The shapes below specify the boundary for scoped follow-up work. The audit records where the current implementation still bypasses it.
+Owner directive, December 2, 2026. **Engine truth is not player knowledge.** This requirement applies to the live host and every player surface. The requirements below specify the boundary for scoped follow-up work. The audit records where the current implementation still bypasses it.
 
 | Surface | Allowed inputs and responsibilities |
 | --- | --- |
