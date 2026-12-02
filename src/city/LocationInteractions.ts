@@ -72,6 +72,7 @@ import {
 } from "../content/characterInteractions";
 
 export {
+  CITY_LOCATION_IDS,
   resolveReservoirLocation,
   RESERVOIR_LOCATION_IDS,
 } from "./reservoirLocations";
@@ -145,7 +146,7 @@ function inspect(state: GameState, context: LocationContext) {
   const property = location?.properties.find((p) => p.id === propertyId);
   const isPlayer = actorId === state.playerId;
   const error = !location
-    ? "Unknown Reservoir location."
+    ? "Unknown city location."
     : propertyId !== undefined && !property
       ? "Unknown property at this location."
       : !actor
@@ -714,7 +715,7 @@ export function executeNpcLocationIntent(
   if (day !== state.day || !isCurrentPresenceTime(state, presence.time))
     return rejected("That observation is out of date.");
   const location = resolveReservoirLocation(presence.locationId);
-  if (!location) return rejected("Unknown Reservoir location.");
+  if (!location) return rejected("Unknown city location.");
   if (
     presence.propertyId !== undefined &&
     !location.properties.some(({ id }) => id === presence.propertyId)

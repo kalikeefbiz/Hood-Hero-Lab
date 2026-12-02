@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { locationById } from "../board/locations";
 import {
+  CITY_LOCATION_IDS,
   executeLocationAction,
   queryLocation,
   RESERVOIR_LOCATION_IDS,
@@ -86,6 +88,54 @@ function campaign(location: string, seed = 42) {
   at(s, location);
   return s;
 }
+
+describe("Southside location gameplay without rendering", () => {
+  it("resolves the ten Southside door IDs with their registry links", () => {
+    const southIds = CITY_LOCATION_IDS.filter(
+      (id) => !RESERVOIR_LOCATION_IDS.includes(id),
+    );
+    expect(southIds.sort()).toEqual([
+      "south.auto-repair",
+      "south.church",
+      "south.community-center",
+      "south.court",
+      "south.food-mart",
+      "south.gym",
+      "south.liquor",
+      "south.rowhouses",
+      "south.the-lot",
+      "south.towers",
+    ]);
+    for (const id of southIds) {
+      const { name, links } = locationById(id)!;
+      const location = resolveReservoirLocation(id);
+      expect(location).toEqual({ id, name, zone: "south", links, properties: [] });
+      expect(location?.links).not.toBe(links);
+    }
+  });
+
+  it("offers the Food Mart's stock and job and executes a purchase through the city API", () => {
+    const foodMart = "south.food-mart";
+    const s = campaign(foodMart);
+    const c = context(foodMart);
+    const view = queryLocation(s, c);
+    expect(view.error).toBeNull();
+    expect(
+      view.actions
+        .filter((a) => a.command.type === "buy")
+        .map((a) => a.command.targetId),
+    ).toEqual(["necessities", "smokes"]);
+    expect(view.actions.map((a) => a.command)).toContainEqual({
+      type: "apply",
+      targetId: "retail-south",
+    });
+    const paid = run(s, c, { type: "buy", targetId: "necessities" });
+    expect(paid.changes).toMatchObject({
+      apSpent: 1,
+      wallet: { clean: -ITEMS.necessities.price, illicit: 0 },
+    });
+  });
+});
 
 describe("Reservoir location gameplay without rendering", () => {
   it("joins the seven mapped doors and the mapped homes to the exact eight registry IDs", () => {
