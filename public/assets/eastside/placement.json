@@ -76,6 +76,101 @@
         { "id": "rio-el-pueblo", "locationId": null, "label": "El Pueblo Market", "x": -22.8, "z": -42.6, "radius": 2.2, "facing": 0 },
         { "id": "rio-supply", "locationId": null, "label": "Rio Gabriel Supply", "x": 33.2, "z": -42.4, "radius": 2.4, "facing": 0 }
       ]
+    },
+    {
+      "name": "Lorena Rd",
+      "z": 52.7,
+      "assets": [
+        { "file": "assets/eastside/lorena-rd.glb", "x": 0, "z": 0 },
+        { "file": "assets/eastside/rio-courtyard.glb", "x": -24.0, "z": 44.8 },
+        { "file": "assets/eastside/rio-apt-1426.glb", "x": -2.0, "z": 44.8 },
+        { "file": "assets/eastside/rio-home-corner-bungalow.glb", "x": 2.5, "z": 63.8, "rotY": 3.141593 },
+        { "file": "assets/eastside/rio-home-blue-stucco.glb", "x": 28.1, "z": 63.8, "rotY": 3.141593 },
+        { "file": "assets/eastside/rio-home-courtyard-end.glb", "x": 38.3, "z": 63.8, "rotY": 3.141593 }
+      ],
+      "walls": [
+        { "id": "rio-courtyard", "x0": -33.6, "x1": -14.4, "z0": 26.0, "z1": 44.8 },
+        { "id": "rio-apt-1426", "x0": -6.64, "x1": 2.64, "z0": 32.3, "z1": 44.8 },
+        { "id": "lorena-home-bungalow", "x0": -1.8, "x1": 6.8, "z0": 63.8, "z1": 74.0 },
+        { "id": "lorena-home-blue", "x0": 24.1, "x1": 32.1, "z0": 63.8, "z1": 73.6 },
+        { "id": "lorena-home-courtyard-end", "x0": 34.2, "x1": 42.4, "z0": 63.8, "z1": 73.4 }
+      ],
+      "fences": [
+        { "id": "lorena-south-lot-n", "ax": -37.5, "az": 60.8, "bx": -8.5, "bz": 60.8 },
+        { "id": "lorena-east-lot-s", "ax": 23.2, "az": 44.6, "bx": 43.2, "bz": 44.6 }
+      ],
+      "doors": [
+        { "locationId": "rio.courtyard", "label": "Rio Gabriel Courtyard Apartments", "x": -24.0, "z": 46.2, "radius": 2.6, "facing": 0 }
+      ],
+      "storefronts": [
+        { "id": "rio-apt-1426", "locationId": null, "label": "Courtyard Apt 1426", "x": -2.0, "z": 46.2, "radius": 2.0, "facing": 0 }
+      ],
+      "houses": [
+        { "id": "rio-home-04", "street": "Lorena Rd", "look": "corner bungalow", "targetId": null, "locationId": "eastside.homes", "label": "Lorena Rd, stucco bungalow", "x": 2.5, "z": 59.6, "radius": 1.8, "facing": 3.141593 },
+        { "id": "rio-home-05", "street": "Lorena Rd", "look": "blue stucco", "targetId": null, "locationId": "eastside.homes", "label": "Lorena Rd, blue stucco house", "x": 29.45, "z": 59.6, "radius": 1.8, "facing": 3.141593 },
+        { "id": "rio-home-06", "street": "Lorena Rd", "look": "courtyard end", "targetId": null, "locationId": "eastside.homes", "label": "Lorena Rd, terracotta stucco house", "x": 36.85, "z": 59.6, "radius": 1.8, "facing": 3.141593 }
+      ]
+    },
+    {
+      "name": "Santa Rosa St",
+      "z": -87.3,
+      "assets": [
+        { "file": "assets/eastside/santa-rosa-st.glb", "x": 0, "z": 0 },
+        { "file": "assets/eastside/rio-home-blue-stucco.glb", "x": -32.0, "z": -98.4 },
+        { "file": "assets/eastside/rio-home-corner-bungalow.glb", "x": -21.0, "z": -98.4 },
+        { "file": "assets/eastside/rio-home-courtyard-end.glb", "x": -10.0, "z": -98.4 },
+        { "file": "assets/eastside/rio-duplex-1508.glb", "x": 3.5, "z": -95.2 },
+        { "file": "assets/eastside/rio-terracotta-apt.glb", "x": -27.0, "z": -79.4, "rotY": 3.141593 },
+        { "file": "assets/eastside/rio-duplex-1508.glb", "x": -6.0, "z": -79.4, "rotY": 3.141593 },
+        { "file": "assets/eastside/rio-duplex-1508.glb", "x": 33.2, "z": -79.4, "rotY": 3.141593 }
+      ],
+      "walls": [
+        { "id": "rio-home-blue-stucco", "x0": -36.0, "x1": -28.0, "z0": -108.2, "z1": -98.4 },
+        { "id": "rio-home-corner-bungalow", "x0": -25.3, "x1": -16.7, "z0": -108.6, "z1": -98.4 },
+        { "id": "rio-home-courtyard-end", "x0": -14.1, "x1": -5.9, "z0": -108.0, "z1": -98.4 },
+        { "id": "rio-duplex-1508-n", "x0": -0.46, "x1": 7.46, "z0": -106.2, "z1": -95.2 },
+        { "id": "rio-terracotta-apt", "x0": -34.04, "x1": -19.96, "z0": -79.4, "z1": -68.4 },
+        { "id": "rio-duplex-1508-sw", "x0": -9.96, "x1": -2.04, "z0": -79.4, "z1": -68.4 },
+        { "id": "rio-duplex-1508-se", "x0": 29.24, "x1": 37.16, "z0": -79.4, "z1": -68.4 }
+      ],
+      "fences": [
+        { "id": "santa-rosa-east-lot-s", "ax": 23.2, "az": -95.4, "bx": 43.2, "bz": -95.4 },
+        { "id": "santa-rosa-east-lot-w", "ax": 23.2, "az": -95.4, "bx": 23.2, "bz": -110.0 },
+        { "id": "santa-rosa-east-lot-e", "ax": 43.2, "az": -95.4, "bx": 43.2, "bz": -110.0 }
+      ],
+      "doors": [],
+      "storefronts": [
+        { "id": "rio-duplex-1508-n", "locationId": null, "label": "Stucco Duplex 1508/1510", "x": 3.5, "z": -93.8, "radius": 2.0, "facing": 0 },
+        { "id": "rio-terracotta-apt", "locationId": null, "label": "Santa Rosa Terracotta Apartments", "x": -27.0, "z": -80.8, "radius": 2.4, "facing": 3.141593 },
+        { "id": "rio-duplex-1508-sw", "locationId": null, "label": "Santa Rosa Duplex (South)", "x": -6.0, "z": -80.8, "radius": 2.0, "facing": 3.141593 },
+        { "id": "rio-duplex-1508-se", "locationId": null, "label": "Santa Rosa Duplex (East)", "x": 33.2, "z": -80.8, "radius": 2.0, "facing": 3.141593 }
+      ],
+      "houses": [
+        { "id": "rio-home-01", "street": "Santa Rosa St", "look": "blue stucco", "targetId": "home.rio.1", "locationId": "eastside.homes", "label": "Blue stucco", "x": -33.35, "z": -94.2, "radius": 1.8, "facing": 0 },
+        { "id": "rio-home-02", "street": "Santa Rosa St", "look": "corner bungalow", "targetId": "home.rio.2", "locationId": "eastside.homes", "label": "Corner bungalow", "x": -21.0, "z": -94.2, "radius": 1.8, "facing": 0 },
+        { "id": "rio-home-03", "street": "Santa Rosa St", "look": "courtyard end", "targetId": "home.rio.3", "locationId": "eastside.homes", "label": "Courtyard end house", "x": -8.55, "z": -94.2, "radius": 1.8, "facing": 0 }
+      ]
+    },
+    {
+      "name": "Guapa Rd",
+      "z": 96.7,
+      "assets": [
+        { "file": "assets/eastside/guapa-rd.glb", "x": 0, "z": 0 },
+        { "file": "assets/eastside/rio-warehouse.glb", "x": -24.5, "z": 86.9 }
+      ],
+      "walls": [
+        { "id": "rio-warehouse", "x0": -35.5, "x1": -13.5, "z0": 69.9, "z1": 88.75 }
+      ],
+      "fences": [
+        { "id": "guapa-yard-n", "ax": -10.0, "az": 88.6, "bx": 10.5, "bz": 88.6 },
+        { "id": "guapa-yard-e", "ax": 10.5, "az": 88.6, "bx": 10.5, "bz": 76.0 },
+        { "id": "guapa-south-lot-n", "ax": -38.0, "az": 104.8, "bx": 10.5, "bz": 104.8 },
+        { "id": "guapa-east-lot-s", "ax": 23.2, "az": 88.6, "bx": 43.2, "bz": 88.6 }
+      ],
+      "doors": [],
+      "storefronts": [
+        { "id": "rio-warehouse", "locationId": null, "label": "Rio Gabriel Freight Warehouse", "x": -15.05, "z": 89.6, "radius": 2.4, "facing": 0 }
+      ]
     }
   ]
 }

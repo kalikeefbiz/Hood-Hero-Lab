@@ -76,6 +76,8 @@ for ns in P.get("northSouthStreets", []):
     dr.text((p0[0] + 4, 14), ns["name"], fill=(216, 166, 46))
 
 for sid, sc in S.items():
+    if not isinstance(sc, dict):
+        continue
     p0, p1 = to_px(sc["x0"], sc["zn"]), to_px(sc["x1"], sc["zn"] + 9.4)
     dr.rectangle([p0, p1], fill=(66, 68, 74))
     dr.text((p0[0] + 8, p0[1] + 20), sc["name"], fill=(235, 224, 198))

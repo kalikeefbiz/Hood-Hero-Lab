@@ -127,11 +127,11 @@ for side in (-1, 1):
         B.quad((x, 0, 0), (x, D, 0), (x, D, H_DOCK), (x, 0, H_DOCK), "concrete", (3, 1.5))
         B.quad((x, 0, H_DOCK), (x, D, H_DOCK), (x, D, H_BRICK), (x, 0, H_BRICK), "brick", (2.8, 2.8))
         B.quad((x, 0, H_BRICK), (x, D, H_BRICK), (x, D, H_WALL), (x, 0, H_WALL), "corr", (2.2, 2.2))
-    # Concrete structural pilasters along sides
+    # Concrete structural pilasters along sides (stopping cleanly below roof coping)
     for py in (0.2, 5.7, 11.3, D - 0.2):
         px0 = x - 0.14 if side < 0 else x - 0.10
         px1 = x + 0.10 if side < 0 else x + 0.14
-        B.box(px0, px1, py - 0.22, py + 0.22, 0.0, H_WALL, "concrete")
+        B.box(px0, px1, py - 0.22, py + 0.22, 0.0, H_WALL - 0.28, "concrete")
     # 3 high industrial louvers on each side wall
     for ly in (2.9, 8.5, 14.1):
         xo = x + side * 0.03

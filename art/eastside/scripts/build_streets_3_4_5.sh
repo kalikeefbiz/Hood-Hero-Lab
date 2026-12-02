@@ -57,6 +57,18 @@ case "${2:-all}" in
     cp art/eastside/preview/sbs-rio-home-*.jpg "$ART/"
     echo "STREET 4B DONE"
     ;;
+  homes)
+    echo "=== REBUILD FIXED RIO HOMES ==="
+    for hid in rio-home-blue-stucco rio-home-corner-bungalow rio-home-courtyard-end; do
+      $PY art/eastside/scripts/rio_homes.py -- "$hid" "/tmp/eastside/out/${hid}.blend"
+      bake_pack_preview "$hid" 48 1
+    done
+    $PY art/eastside/scripts/side_by_side.py art/eastside/ref/master/eastside-material-board.jpg /tmp/eastside/preview/rio-home-blue-stucco_q34.png /tmp/eastside/preview/rio-home-blue-stucco_street.png art/eastside/preview/sbs-rio-home-blue-stucco.jpg "Rio Home: Blue Stucco (home.rio.1)"
+    $PY art/eastside/scripts/side_by_side.py art/eastside/ref/master/eastside-material-board.jpg /tmp/eastside/preview/rio-home-corner-bungalow_q34.png /tmp/eastside/preview/rio-home-corner-bungalow_street.png art/eastside/preview/sbs-rio-home-corner-bungalow.jpg "Rio Home: Corner Bungalow (home.rio.2)"
+    $PY art/eastside/scripts/side_by_side.py art/eastside/ref/master/eastside-material-board.jpg /tmp/eastside/preview/rio-home-courtyard-end_q34.png /tmp/eastside/preview/rio-home-courtyard-end_street.png art/eastside/preview/sbs-rio-home-courtyard-end.jpg "Rio Home: Courtyard End (home.rio.3)"
+    cp art/eastside/preview/sbs-rio-home-*.jpg "$ART/"
+    echo "HOMES REBUILD DONE"
+    ;;
   street5)
     echo "=== STREET 5: GUAPA RD + CERVEZA BLVD TRIM ==="
     $PY art/eastside/scripts/warehouse_4dock.py -- art/eastside/ref /tmp/eastside/out/rio-warehouse.blend

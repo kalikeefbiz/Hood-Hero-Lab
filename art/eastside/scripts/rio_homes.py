@@ -175,7 +175,7 @@ for i in range(3):
 # Porch piers + iron handrail
 for sx in (px0 + 0.16, px1 - 0.16):
     B.box(sx - 0.16, sx + 0.16, PY, PY + 0.32, DZ, DZ + 0.92, "wall")
-    B.box(sx - 0.08, sx + 0.08, PY + 0.08, PY + 0.24, DZ + 0.92, H - 0.30, "trim")
+    B.box(sx - 0.08, sx + 0.08, PY + 0.08, PY + 0.24, DZ + 0.92, H - 0.56, "trim")
 B.cyl((dx - 0.68, PY - 0.85, 0.88), (dx - 0.68, PY + 0.05, DZ + 0.88), 0.02, "metal", 6)
 B.cyl((dx - 0.68, PY - 0.85, 0.0), (dx - 0.68, PY - 0.85, 0.88), 0.02, "metal", 6)
 # Sloped terracotta porch roof

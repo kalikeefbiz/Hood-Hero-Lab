@@ -18,9 +18,12 @@ Built street by street in headless Blender 5.3 (`bpy`) to the [Visual Bible](../
 - `scripts/courtyard_apts.py`: Courtyard Apartments (`rio.courtyard`) from the authoritative standalone render (U-shaped 2-story stucco complex, arched front entry gateway, terracotta hip roofs, inner courtyard & wrought-iron upper walkways).
 - `scripts/warehouse_4dock.py`: 4-dock industrial brick & corrugated steel warehouse from the authoritative standalone render.
 - `scripts/brick_commercial.py`: brick & limestone commercial hall (`Rio Gabriel Supply`) from the authoritative standalone render.
+- `scripts/rio_homes.py`: 3 Eastside residential stucco houses (`rio-home-blue-stucco` / `home.rio.1`, `rio-home-corner-bungalow` / `home.rio.2`, `rio-home-courtyard-end` / `home.rio.3`) with front yards, porches, and terracotta roofs.
 - `scripts/avenue.py`: Eastside street builder matching Reservoir road/sidewalk/curb dimensions (`9.4 m` road at `-0.15`, `3.2 m` sidewalks at `0`) plus Eastside-only Mexican fan palm trees, red/yellow curb paint accents, and Rio Gabriel pole wraps/banners.
 - `scripts/share_textures_readonly.mjs`: strips shared tileable textures already present in `public/assets/tex/` into material `extras.shared` without writing or modifying `public/assets/tex/`.
 - `scripts/preview.py` & `scripts/side_by_side.py`: denoised Cycles 3/4 + street-level renders and side-by-side reference comparison plates.
+- `scripts/verify_layout.py` & `scripts/collect_metrics.py`: validates `public/assets/eastside/placement.json` (overlaps, door placement, canonical IDs), renders `eastside-layout-map.png`, and collects exact triangle counts and packed GLB sizes.
+- `scripts/build_streets_3_4_5.sh`: batch pipeline runner for Streets 3, 4, and 5.
 
 ## Pipeline Commands
 
