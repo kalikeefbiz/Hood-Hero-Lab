@@ -2,6 +2,13 @@ name: Deploy Hood Hero Lab
 # Publishes the experimental strategy board to this repository's own Pages
 # site. It never touches the production Hood-Hero repository or its site.
 #
+# Neighborhood preview (AGENTS.md 00F): the Eastside builder's branch
+# gemini/eastside is built into /Hood-Hero-Lab/eastside/ beside the Lab, on a
+# throwaway sandbox (src/strip/neighborhoodPreview.ts). It never changes the
+# main build; if that branch is missing or fails to build, a notice page is
+# published there instead. A push to gemini/eastside re-runs this workflow on
+# main (eastside-preview.yml), because only main may deploy to Pages.
+#
 # The bigger city is the official Lab build (2026-11-13). The old /next/
 # preview is retired: /Hood-Hero-Lab/next/ only redirects here
 # (public/next/index.html), and the first run adopts its saves.
@@ -32,6 +39,25 @@ jobs:
           VITE_BASE_PATH: /Hood-Hero-Lab/
           # Lab-only playtest note button (src/devtools/feedback).
           VITE_DEV_FEEDBACK: "1"
+      - name: Build Eastside preview (gemini/eastside)
+        continue-on-error: true
+        run: |
+          set -e
+          mkdir -p dist/eastside
+          if git ls-remote --exit-code --heads origin gemini/eastside >/dev/null; then
+            git fetch --depth=1 origin gemini/eastside
+            git worktree add /tmp/eastside FETCH_HEAD
+            cd /tmp/eastside
+            npm ci
+            VITE_BASE_PATH=/Hood-Hero-Lab/eastside/ VITE_NEIGHBORHOOD_PREVIEW=eastside VITE_DEV_FEEDBACK=1 npm run build
+            cp -r dist/. "$GITHUB_WORKSPACE/dist/eastside/"
+            cp dist/strip.html "$GITHUB_WORKSPACE/dist/eastside/index.html"
+          else
+            echo '<!doctype html><meta name="viewport" content="width=device-width"><p style="font:16px system-ui;padding:24px">No Eastside branch (gemini/eastside) yet.</p>' > dist/eastside/index.html
+          fi
+      - name: Eastside preview fallback page
+        run: |
+          [ -f dist/eastside/index.html ] || { mkdir -p dist/eastside; echo '<!doctype html><meta name="viewport" content="width=device-width"><p style="font:16px system-ui;padding:24px">The Eastside preview failed to build. See the Deploy Hood Hero Lab run log.</p>' > dist/eastside/index.html; }
       - uses: actions/configure-pages@v5
         with:
           enablement: true

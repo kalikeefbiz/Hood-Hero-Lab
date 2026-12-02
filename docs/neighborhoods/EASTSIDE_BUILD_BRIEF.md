@@ -33,6 +33,28 @@ If any answer is no, stop and report what you need. Do not work around it silent
 5. **Review each asset** with the review and fix loop before moving on. Keep the side-by-side renders.
 6. **Placement manifest.** For each street, write a placement manifest (coordinates, doors, house entries, walls, fences, in the format the Reservoir's street data uses) next to your assets. You do not edit the city map files; the map owner places your street from your manifest.
 
+## Preview link
+
+Push your work to the branch `gemini/eastside` (create it from fresh `main`). Every push rebuilds your preview at **https://kalikeefbiz.github.io/Hood-Hero-Lab/eastside/** within a few minutes. It renders your neighborhood with the city's own renderer, lighting and shared textures, on throwaway test state. Do not push to `main` and do not change the workflows.
+
+The preview reads `public/assets/eastside/placement.json`. Asset files must live under `public/assets/eastside/`. Coordinates are Eastside-local metres (x east, z south, Y up, rotY in radians, fronts facing +Z), the same conventions as `src/strip/layout.ts`:
+
+```json
+{
+  "name": "Eastside",
+  "start": { "eye": [-4, 14, 70], "target": [-10, 2, 48] },
+  "bounds": { "x0": -60, "x1": 30, "z0": 20, "z1": 80 },
+  "streets": [
+    { "name": "Street name", "z": 52.7, "assets": [
+      { "file": "assets/eastside/street-name.glb", "x": 0, "z": 0 },
+      { "file": "assets/eastside/some-building.glb", "x": -14.6, "z": 44.8, "rotY": 0 }
+    ] }
+  ]
+}
+```
+
+`start` is the opening camera, `bounds` limits camera panning, and `z` per street sets load order. This file is also your placement manifest: add doors, house entries, walls and fences to each street as extra fields in the same metres.
+
 ## Handback
 
 For each finished street, hand back:
