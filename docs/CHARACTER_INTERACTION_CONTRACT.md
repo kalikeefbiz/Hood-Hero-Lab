@@ -36,7 +36,7 @@ Ty Ty can introduce the player, build local standing, sponsor affiliation and sa
 
 `queryStreetConversation(state, observation, targetId)` remains read-only. The host supplies current campaign `time`, known zone, current physical proximity, and optionally a verified mapped `locationId`. Refresh presence when acting or confirming, even within the same minute. `queryLocation(state, context).characters` uses the same registration and grouping for mapped targets. Existing flat action arrays remain available to current callers.
 
-Each character view supplies `target.classification`, `target.familyRelations`, `authoredContent`, `prompts[]` (`kind`, `label`, `available`, `error`, `actions`) and `preferredPrompt`. Every action quotes its existing command, costs, timing, confirmation and blocking reason. Prompt priority among available actions is encounter → business → conversation → contextual → greet. An active encounter blocks unrelated social actions. Authored eligibility, location and all participants govern its discovery/responses. Existing ordinary Set scenes and workplace scenes remain authored encounters.
+The current engine query supplies `target.classification`, `target.familyRelations`, `authoredContent`, `prompts[]` (`kind`, `label`, `available`, `error`, `actions`) and `preferredPrompt`. Every action quotes its existing command, costs, timing, confirmation and blocking reason. Prompt priority among available actions is encounter → business → conversation → contextual → greet. An active encounter blocks unrelated social actions. Authored eligibility, location and all participants govern its discovery/responses. Existing ordinary Set scenes and workplace scenes remain authored encounters.
 
 | Kind | Meaning |
 | --- | --- |
@@ -46,12 +46,12 @@ Each character view supplies `target.classification`, `target.familyRelations`, 
 | `business` | Existing person-specific service at its required place, such as Lewis's delivery or Quanny business. Class grants no economic role. |
 | `encounter` | Existing authored scene commands. Eligible active scenes take priority; pending scenes retain existing open/reopen rules. |
 
-Opening a query/menu changes nothing. To greet, submit `{ type: "greet", targetId }` through `executeStreetConversationAction` or the mapped executor. Consequential social commands retain `{ type, targetId }`. A street view can also return `{ type: "location", targetId, command: LocationCommand }`; pass that exact envelope to `executeStreetConversationAction` with fresh observation. It revalidates the target's membership in that mapped service/encounter and delegates to `executeLocationAction`. It never guesses a location, moves the player or creates a scene. Use the returned state and event IDs and then refresh world/presence data.
+Opening a query/menu changes nothing. To greet, submit `{ type: "greet", targetId }` through `executeStreetConversationAction` or the mapped executor. Consequential social commands retain `{ type, targetId }`. A street view can also return `{ type: "location", targetId, command: LocationCommand }`; pass that exact envelope to `executeStreetConversationAction` with fresh observation. It revalidates the target's membership in that mapped service/encounter and delegates to `executeLocationAction`. It never guesses a location, moves the player or creates a scene. Commit the returned state and refresh world and presence data. Event IDs identify candidate records. Apply the [BHWE player-information contract](BHWE_0_1_INTEGRATION.md#permanent-player-information-contract) before any player-facing display.
 
 ```ts
 const view = queryStreetConversation(state, freshObservation, characterId);
 const prompt = view.prompts.find(p => p.kind === view.preferredPrompt);
-// Render the returned choices, costs and errors; gameplay decides availability.
+// Gameplay decides availability. Use the player-facing projection for display.
 const result = executeStreetConversationAction(state, refreshedObservation, selected.command, decision);
 ```
 
@@ -65,7 +65,7 @@ Classification, authored content registration and family identity are derived fr
 
 - **Codex:** this registration, authoritative eligibility, authored content and consequences. No NPC agenda, social AI, autonomous encounter generation or behavioral simulation changes.
 - **Gemini:** continue consuming `queryGangWorld().characters[].classification` and the projected roster, resyncing after gameplay/load/dawn. #90 already reads these values without inference. Preserve personality, autonomy, NPC-to-NPC decisions and reactions in Gemini's lane.
-- **Claude:** render the returned prompt/choices, manage assets/animations and physical interaction range, and call the existing executors. Adopt the prompt fields when wiring the live host. This PR supplies gameplay contracts; presentation adoption remains Claude work. `src/strip/**`, assets and simulation runtime are untouched.
+- **Claude:** render projected prompts, choices, costs and reasons, manage assets, animations and physical interaction range, and call the existing executors. Keep validation detail and raw event records on the trusted side of the host. This contract originally shipped the engine query. The [BHWE audit](CODEBASE_AUDIT_2026-11-06.md#6-bhwe-player-information-audit-2-dec-2026) tracks player-facing adoption.
 
 Main baseline: `3364c51`, with #68, #86 and #87 merged. Reviewed open #88/#90 (simulation), #89 (fractional snapshot fix), #69 (documentation) and the separate asset/protagonist/wardrobe and experimental PRs. This branch does not absorb them. #89 remains a separate fix. The board exception changes only two player-facing spelling strings to **Blocc Boys**; faction ID `blocks` is retained.
 

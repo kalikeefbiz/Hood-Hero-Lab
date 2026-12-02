@@ -1,6 +1,6 @@
 # BHWE 0.1 — Foundation Integration
 
-Branch `claude/bhwe-0.1-foundation`. Integrates the four open foundation PRs and wires the walkable Reservoir (`strip.html`) as BHWE's live host. **Not merged; for owner review.**
+The foundation integration merged in #92. The walkable Reservoir (`strip.html`) is BHWE's live host.
 
 ## Merge sequence
 
@@ -15,7 +15,7 @@ Branch `claude/bhwe-0.1-foundation`. Integrates the four open foundation PRs and
 
 All merges were conflict-free. After steps 1–5: 561/561 unit tests in 42 files, `tsc` clean.
 
-## What the live host does now
+## Foundation host wiring
 
 - **Campaign, not a throwaway.** Default `strip.html` loads the Lab autosave (then the manual slot) through `SaveSystem` (schema 14, existing keys) or starts a fresh open-city campaign past The Chains. `?sandbox` and the `?select` developer selector keep the isolated in-memory campaign. A schema-13 or older save is rejected by the save system and the city starts a fresh campaign, saying so in the clock sheet.
 - **One clock.** Foreground play calls `advanceActiveTime`; the simulation's `updateWithClock(dt, worldTime(state))` reads it every frame. After every committed gameplay change, dawn and load, the host calls `syncCampaignState(queryGangWorld(state, undefined, cursor))`. The simulation has no clock of its own here. Lighting switches dusk/night at the clock's dawn and dusk.
@@ -31,10 +31,30 @@ All merges were conflict-free. After steps 1–5: 561/561 unit tests in 42 files
 
 See the PR for the full log. Unit tests, production build and an iPhone 13–viewport Chromium session with real touch input on the campaign.
 
-## Reported to other owners (not fixed here)
+## Handoffs recorded at #92
 
 - **Codex:** Quanny's first contact (`beginQuanny` via the arrival hook) opens at whichever Reservoir place the player first arrives at, regardless of where Quanny physically is. The board's `enterGameplay()` opens it at the player's current location (`reservoir.homes`, a district-wide location with no single physical spot); the city therefore does not call `enterGameplay()` for fresh campaigns, and treats an engine-held scene with a person who is physically next to you as being at the player's engine place.
 - **Codex/Gemini:** a Greet has no character-specific reply. The host shows a neutral “Name greets you back.” until gameplay or the simulation supplies one.
 - **Gemini:** in campaign mode there is no hook for clip-matched walk speeds for approved rigs (the old host passed profiles). The renderer's clip time-scaling covers most of the mismatch.
 - **Owner:** the six business operators (Miss Denise, Unc Ray, Ms. Tonya, Nell Price, Mr. Harris, Reggie) and Drew have no mapped household; at night the simulation rests them at its fallback anchor (Lot Court).
 - **Claude (next):** PR #74 (protagonist avatar) touches `avatar.ts`, `walk.ts` and `main.ts`; its changes are additive and should rebase cleanly onto this branch.
+
+## Permanent player information contract
+
+Owner directive, December 2, 2026. **Engine truth is not player knowledge.** This requirement applies to the live host and every player surface. The requirements below specify the boundary for scoped follow-up work. The audit records where the current implementation still bypasses it.
+
+| Surface | Allowed inputs and responsibilities |
+| --- | --- |
+| Engine and world simulation | Keep complete state, decisions, causal links, event records, NPC knowledge, eligibility checks and results. Continue sharing the trusted `queryGangWorld` feed, current presence and campaign clock. |
+| Developer diagnostics | Explicit inspector or test surfaces may show source IDs, eligibility reasons, relationship deltas, decision logs, private event evidence and raw state. Associate them with the same command or causal event for debugging. |
+| Player-accessible information | Project known identity and place information, current offered actions, public requirements, quoted and settled costs, owned resources, agreed terms, and known restrictions. A positive assertion needs a source the player can reasonably access. |
+| Authored dialogue and narrative feedback | Supply the current speaker, approved illustration or expression, line, response choices, and scoped acknowledgement. A character’s statement stays attributed to them. Rumor and inferred sentiment remain qualified. |
+| Observable gameplay consequences | Use verified observations, communications and the player's own status or receipts to show what happened, with appropriate timing. Include material consequences such as interrupted activities, injury restrictions, confirmed custody, release and actual money owed or paid. |
+
+**Shared read and result model.** Build the projection alongside the existing `src/city` queries and `src/presentation/PlayerInformation.ts`. Use the same projection in street and mapped conversations. Keep the canonical command as an opaque reference and revalidate using fresh presence, phase and campaign time when acting or confirming.
+
+- **Query.** Return a known subject and the current interaction phase, an optional authored dialogue beat, and the actions the player can meaningfully see. Each option carries a contextual label, its quote and confirmation terms when applicable, and either availability or a player-known reason. Omit unlearned options and private reasons, including counts that reveal hidden options. When a freshly invalid action was visible moments ago, explain the observable change or offer a neutral retry message. Keep internal eligibility and its reason codes available to the trusted caller.
+- **Result.** After the engine finishes the action and its triggered effects, return the next interaction phase, the authored response or refusal, ordered eligible consequences, and actual player-visible receipts and restrictions. Use stable causal references for deduplication and history. Use explicit phases such as open, ended or interrupted so a terminal exchange closes or becomes result-only for that interaction. A future encounter gets a fresh eligibility check. Preserve unrelated actions that remain valid elsewhere.
+- **Disclosure.** Evaluate witnessed, communicated, discovered and own/public facts at their existing source. `observedBy` constrains witnessed event candidates. An appended event ID, participation as an actor, proximity alone, or visibility to the simulation never grants disclosure. Map supported facts to explicit narrative or receipt fields. Missing mappings may yield neutral feedback appropriate to the action, and diagnostics retain the raw record. Keep `playerText` and `playerReason` for compatible legacy copy after disclosure. String replacement cannot make a private fact safe.
+- **Ordering.** An assault or other interruption can coexist with an internal relationship change. The final result may show a factual exchange that actually happened and the interruption in order. A provisional score gain supplies no evidence that the NPC felt closer. Keep event positions and physical cues grounded in verified simulation state. Admission, billing, observed police activity, verified custody and release remain separate facts even when they share a cause.
+- **Adoption.** Codex supplies the shared projection, authored content and tests. Claude consumes it in the live host and owns presentation. Gemini supplies verified observations and world reactions through the existing simulation and retains diagnostic traces. Route later owner-approved work through the existing save, encounter, action and simulation paths. Start with the [priorities in the audit](CODEBASE_AUDIT_2026-11-06.md#implementation-priorities).
