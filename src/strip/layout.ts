@@ -1,10 +1,10 @@
+import { SOUTH_STREETS } from "./southsideMap";
 // World layout for the Reservoir (metres, Y up; x east, z south). Streets run along X;
 // Kirkwood St (x 6.6..14) links them north to south. Grid: docs/RESERVOIR_LAYOUT.md.
 // Tiling textures shared by many GLBs live in assets/tex/ (see sharedTextures.ts).
 export interface Placed { file: string; x: number; z: number; rotY?: number }
 const H = "assets/strip/";
 const R = "assets/reservoir/";
-const S = "assets/southside/";
 /** The Reservoir is built street by street; each street loads as a group, nearest first. */
 export interface Street { name: string; /** z of the road centre, for load order */ z: number; assets: Placed[] }
 export const STREETS: Street[] = [
@@ -74,30 +74,8 @@ export const STREETS: Street[] = [
       { file: R + "no-refund-auto.glb", x: -0.5, z: 88.8 },
     ],
   },
-  // ---- Southside (Back Street territory), stage 1: street frame and anchors. Kirkwood St runs
-  // south past No Refund Road; the five Southside streets run east from it. Art: art/southside/.
-  {
-    // North side: Southside Community Church (south.church) and Community Center (south.community-center).
-    name: "Mercy St", z: 154.7,
-    assets: [
-      { file: S + "southside-mercy-st.glb", x: 0, z: 0 },
-      { file: S + "southside-church.glb", x: 40, z: 143.4 },
-      { file: S + "southside-community-center.glb", x: 100, z: 142.6 },
-    ],
-  },
-  {
-    // South side: Southside Towers A and B (south.towers) with the fenced court between them.
-    name: "No Love Lane", z: 202.7,
-    assets: [
-      { file: S + "southside-no-love-lane.glb", x: 0, z: 0 },
-      { file: S + "southside-tower-a.glb", x: 40, z: 213.6, rotY: Math.PI },
-      { file: S + "southside-towers-court.glb", x: 68, z: 210.9, rotY: Math.PI },
-      { file: S + "southside-tower-b.glb", x: 96, z: 213.6, rotY: Math.PI },
-    ],
-  },
-  { name: "Back Street Blvd", z: 250.7, assets: [{ file: S + "southside-back-street-blvd.glb", x: 0, z: 0 }] },
-  { name: "Hard Times Rd", z: 298.7, assets: [{ file: S + "southside-hard-times-rd.glb", x: 0, z: 0 }] },
-  { name: "Last Chance Ave", z: 346.7, assets: [{ file: S + "southside-last-chance-ave.glb", x: 0, z: 0 }] },
+  // ---- Southside (Back Street territory): generated from art/southside/placement.json.
+  ...SOUTH_STREETS,
 ];
 export const STRIP_ASSETS: Placed[] = STREETS.flatMap((s) => s.assets);
 export interface StripNpc {

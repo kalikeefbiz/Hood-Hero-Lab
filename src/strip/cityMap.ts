@@ -1,3 +1,4 @@
+import { SOUTH_WALLS, SOUTH_FENCES } from "./southsideMap";
 // Walkable map of the Reservoir for gameplay wiring (Claude owns this file; Codex reads it).
 // Units: metres, three.js world coords (x east, z south, y up), same as layout.ts.
 // Regenerate the wall rectangles when buildings move (art/reservoir/README.md, "Map data").
@@ -24,11 +25,8 @@ export interface NpcSpot {
 
 /** Building footprints (everything above 1.6 m). Solid: the player can't enter them. */
 export const WALLS: Rect[] = [
-  // Southside stage 1 (art/southside/): anchors, plus the unbuilt land around the city's edge.
-  { id: "south-church", x0: 34.8, x1: 45.6, z0: 121.3, z1: 143.7 },
-  { id: "south-community-center", x0: 86.9, x1: 113.1, z0: 124.5, z1: 143.4 },
-  { id: "south-tower-a", x0: 30.4, x1: 49.6, z0: 212.3, z1: 227.7 },
-  { id: "south-tower-b", x0: 86.4, x1: 105.6, z0: 212.3, z1: 227.7 },
+  // Southside buildings (generated, src/strip/southsideMap.ts) and the unbuilt land at the city edge.
+  ...SOUTH_WALLS,
   { id: "edge-east-of-reservoir", x0: 30, x1: 186, z0: -118, z1: 104 },
   { id: "edge-west-of-southside", x0: -66, x1: -2, z0: 112, z1: 380 },
   { id: "lil-jays", x0: -4.04, x1: 4.79, z0: -10.05, z1: 0.95 },  // Lil Bit Lane
@@ -60,13 +58,7 @@ export const WALLS: Rect[] = [
 
 /** Thin solid lines: chain-link fences you can see through but not walk through. */
 export const FENCES: Segment[] = [
-  // Southside towers court: iron fence on No Love Lane with a gate, chain-link half court behind.
-  { id: "south-court-fence-w", ax: 52.5, az: 211.2, bx: 66.2, bz: 211.2 },
-  { id: "south-court-fence-e", ax: 69.8, az: 211.2, bx: 83.5, bz: 211.2 },
-  { id: "south-halfcourt-n", ax: 60.5, az: 231.9, bx: 75.5, bz: 231.9 },
-  { id: "south-halfcourt-s", ax: 60.5, az: 240.4, bx: 75.5, bz: 240.4 },
-  { id: "south-halfcourt-w", ax: 60.5, az: 231.9, bx: 60.5, bz: 240.4 },
-  { id: "south-halfcourt-e", ax: 75.5, az: 231.9, bx: 75.5, bz: 240.4 },
+  ...SOUTH_FENCES,
   // Lot Court: open gate in the middle of the front fence
   { id: "lot-court-front-w", ax: -27.98, az: 88.7, bx: -18.83, bz: 88.7 },
   { id: "lot-court-front-e", ax: -15.13, az: 88.7, bx: -5.98, bz: 88.7 },

@@ -21,9 +21,15 @@ collision: `src/strip/cityMap.ts`.
 | southside-towers-court | ~0.7k | 0.27 MB | between the towers |
 | five streets | ~3.5k each | 0.14-0.19 MB each | as above |
 
-Not yet built: rowhouses, two-flats, bungalows, vacant houses and bandos, the Hard Times Rd
-commercial row (Food Mart, Liquor, Auto Repair, Gym), The Court, The Lot, the Back Street mural.
-Doors for the `south.*` places come once the buildings stand.
+## Stage 2 (2026-12-01): the blocks
+Placement lives in `placement.json` (street, side, type, x); `python scripts/gen_map.py <repo>` writes
+`src/strip/southsideMap.ts` (streets, building walls, fences) and refuses overlapping buildings.
+Types (one GLB each, cloned where repeated): rowhouses (4-unit block, render), two-flat and its vacant
+variant (render SS-A10), bungalow (SS-A09), vacant house (SS-A11), bando (SS-A12, Back Street tags),
+Southside Food Mart, Back Street Liquor, Southside Gym, Southside Auto Repair (garage render),
+The Court, The Lot, and the Back Street wall (big BACK STREET piece, crown on the roof).
+About 64 placed assets, 23 files, 5.9 MB for the whole Southside.
+Doors for the `south.*` places come next, wired to the game's existing location ids.
 
 ## Pipeline (headless Blender 5.3 via `pip install bpy`)
 1. Shared tileables as PNGs in `/tmp/lj/tex`: `node scripts/ktx2png.cjs <three>/examples/jsm/libs/basis /tmp/lj/tex public/assets/tex/*.ktx2`
@@ -31,7 +37,7 @@ Doors for the `south.*` places come once the buildings stand.
    `node scripts/extract_textures.mjs /tmp/lj/tex chainlink,grass_card,leaves public/assets/reservoir/*.glb public/assets/strip/*.glb`.
    Copy `art/strip/scripts/lib3d.py` to `/tmp/lj/`.
 2. `python scripts/textures.py /tmp/lj/tex` (iron fence, engraved sign atlas).
-3. Buildings: `python scripts/southside.py -- <church|community-center|tower-a|tower-b|towers-court> out.blend`.
+3. Buildings: `python scripts/southside.py -- <type id> out.blend` (ids at the top of the script).
    Streets: `python ../reservoir/scripts/avenue.py -- streets.json <street-id> out.blend`.
 4. `python ../strip/scripts/bake_export.py -- out.blend out.glb 1024 64`, then
    `node ../reservoir/scripts/pack_building.mjs out.glb public/assets/southside/southside-<id>.glb` and

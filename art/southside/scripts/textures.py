@@ -35,3 +35,40 @@ for i, t in enumerate(rows):
     d.text((x, y), t, font=f, fill=(78, 68, 56))
 A.save(os.path.join(OUT, "south_signs_atlas.png"))
 print("ok")
+# --- stage 2: painted shop signs (rows of a 1024x512 atlas) and Back Street graffiti decals
+def painted(rows, out):
+    A = Image.new("RGB", (1024, 512), (0, 0, 0)); d = ImageDraw.Draw(A)
+    for i, (t, sub, bg, fg) in enumerate(rows):
+        y0 = i * 128
+        d.rectangle([0, y0, 1023, y0 + 127], fill=bg)
+        for _ in range(2500):
+            x, y = random.randrange(1024), y0 + random.randrange(128); v = random.randint(-26, 6)
+            c = A.getpixel((x, y)); d.point((x, y), fill=tuple(max(0, min(255, k + v)) for k in c))
+        d.rectangle([4, y0 + 4, 1019, y0 + 123], outline=(40, 30, 24), width=6)
+        f = font(76 if sub else 84)
+        while d.textlength(t, font=f) > 960: f = font(f.size - 2)
+        d.text(((1024 - d.textlength(t, font=f)) / 2, y0 + (12 if sub else 20)), t, font=f, fill=fg)
+        if sub:
+            g = font(28); d.text(((1024 - d.textlength(sub, font=g)) / 2, y0 + 90), sub, font=g, fill=(40, 30, 24))
+    A.filter(ImageFilter.GaussianBlur(0.6)).save(os.path.join(OUT, out))
+painted([("SOUTHSIDE FOOD MART", "GROCERIES · SNACKS · COLD DRINKS · EBT", (214, 180, 96), (168, 36, 30)),
+         ("BACK STREET LIQUOR", "COLD BEER · WINE · LOTTO · EBT", (226, 210, 170), (176, 30, 28)),
+         ("SOUTHSIDE AUTO REPAIR", "TUNE-UPS · BRAKES · OIL · TIRES", (220, 214, 198), (34, 32, 30)),
+         ("SOUTHSIDE GYM", "", (30, 30, 32), (214, 170, 70))], "south_shops_atlas.png")
+# graffiti decals (alpha): row 0 big BACK STREET piece with crown, row 1 BS crown tag, row 2 SOUTHSIDE MADE
+G = Image.new("RGBA", (1024, 768), (0, 0, 0, 0)); d = ImageDraw.Draw(G)
+red, dark, white = (196, 28, 32, 255), (40, 8, 10, 255), (236, 230, 220, 255)
+def piece(text, box, sz, fill, stroke):
+    f = font(sz)
+    while d.textlength(text, font=f) > box[2] - box[0] - 30: f = font(f.size - 4)
+    x = box[0] + (box[2] - box[0] - d.textlength(text, font=f)) / 2; y = box[1] + (box[3] - box[1] - f.size) / 2 - 6
+    for dx in range(-7, 8, 2):
+        for dy in range(-7, 8, 2): d.text((x + dx, y + dy), text, font=f, fill=stroke)
+    d.text((x, y), text, font=f, fill=fill)
+def crown(cx, cy, s, c):
+    d.polygon([(cx - s, cy + s * 0.5), (cx - s, cy - s * 0.4), (cx - s * 0.5, cy), (cx, cy - s * 0.7), (cx + s * 0.5, cy), (cx + s, cy - s * 0.4), (cx + s, cy + s * 0.5)], fill=c)
+piece("BACK STREET", (0, 40, 1024, 256), 170, red, dark); crown(512, 46, 34, red)
+crown(512, 330, 60, red); piece("BS", (312, 340, 712, 512), 150, red, dark)
+piece("SOUTHSIDE MADE", (0, 540, 1024, 768), 120, white, (20, 20, 22, 255))
+G.save(os.path.join(OUT, "south_graffiti.png"))
+print("stage2 ok")

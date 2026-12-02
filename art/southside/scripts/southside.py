@@ -1,6 +1,7 @@
 """Southside landmarks (headless Blender 5.x via bpy): python southside.py -- <id> <out.blend>
 
-ids: church, community-center, tower-a, tower-b, towers-court
+ids: church, community-center, tower-a, tower-b, towers-court, rowhouses, two-flat, two-flat-vacant,
+bungalow, vacant-house, bando, food-mart, liquor, gym, auto-repair, the-court, the-lot, back-street-wall
 Built from the owner's standalone renders (authoritative) with the strategy-board Southside look:
 red brick, limestone trim, flat tar roofs, balcony-striped tower slabs. Real geometry at metre
 scale: recessed windows with sills and lintels, buttresses, cornices, balconies, stairs, rails.
@@ -14,7 +15,7 @@ from lib3d import Builder, material, srgb, reset
 
 a = sys.argv[sys.argv.index("--") + 1:]
 BID, OUT = a[0], a[1]
-reset(); random.seed({"church": 1, "community-center": 2, "tower-a": 3, "tower-b": 4, "towers-court": 5}[BID])
+reset(); random.seed(sum(map(ord, BID)))
 
 M = {
     "brick": material("SS_RedBrick", "brick_albedo.png", rough=0.9, normal="brick_normal.png", tint=srgb("ffd2c2")),
@@ -42,6 +43,20 @@ M = {
     "bark": material("SS_Bark", color=srgb("4a3d33"), rough=0.95),
     "leaves": material("SS_Leaves", "leaves.png", rough=0.9, alpha=True),
     "grass": material("S_Grass", "grass_card.png", rough=0.9, alpha=True),
+    "shops": material("SS_ShopSigns", "south_shops_atlas.png", rough=0.7),
+    "graffiti": material("SS_GraffitiDecal", "south_graffiti.png", rough=0.8, alpha=True),
+    "trim": material("SS_WhiteTrim", color=srgb("d9d2c4"), rough=0.7),
+    "awning": material("SS_RedAwning", color=srgb("8e2a26"), rough=0.8),
+    "d_red": material("SS_DoorRed", color=srgb("7a2420"), rough=0.6),
+    "d_green": material("SS_DoorGreen", color=srgb("6f7d55"), rough=0.6),
+    "d_navy": material("SS_DoorNavy", color=srgb("26364a"), rough=0.6),
+    "d_cream": material("SS_DoorCream", color=srgb("d8cdb4"), rough=0.6),
+    "rollup": material("SS_RollUp", "windows_atlas.png", rough=0.6, metal=0.3),
+    "gravel": material("SS_Gravel", "asphalt_albedo.png", rough=0.98, tint=srgb("a69c8c")),
+    "court": material("SS_CourtRed", "asphalt_albedo.png", rough=0.9, tint=srgb("b4584a")),
+    "tire": material("SS_Tire", color=srgb("141414"), rough=0.9),
+    "rust": material("H_RustMetal", color=srgb("7b4a32"), rough=0.6, metal=0.4),
+    "carpaint": material("SS_CarPaint", color=srgb("5a1e1c"), rough=0.5, metal=0.4),
 }
 B = Builder(M); B.use(BID)
 T = (2.4, 2.4)          # brick tile, metres
@@ -427,7 +442,325 @@ def court():
         B.box(-0.9, 0.9, y, y + 0.06, 2.9, 3.95, "paint_w")
     B.quad((-0.1, cy0, 0.05), (0.1, cy0, 0.05), (0.1, cy1, 0.05), (-0.1, cy1, 0.05), "paint_w")
 
+# ------------------------------------------------------------------ stage 2 helpers
+def sign_row(w, u0, u1, v0, v1, row, o=0.1, mat="shops", rows=4, depth=0.12):
+    rv = 1 - row / rows
+    w.box(u0 - 0.06, u1 + 0.06, v0 - 0.06, v1 + 0.06, 0, o - 0.005, "metal")
+    w.q(u0, u1, v0, v1, o, mat, [(0, rv - 1 / rows + E), (1, rv - 1 / rows + E), (1, rv - E), (0, rv - E)])
+def decal(w, u0, u1, v0, v1, row, o=0.02):
+    """Graffiti on a wall: rows of south_graffiti.png (0 BACK STREET, 1 BS crown, 2 SOUTHSIDE MADE)."""
+    r0 = 1 - (row + 1) / 3; r1 = 1 - row / 3
+    w.q(u0, u1, v0, v1, o, "graffiti", [(0, r0), (1, r0), (1, r1), (0, r1)])
+def door_solid(w, u0, u1, v0, v1, mat, r=0.12):
+    P = w.P
+    B.quad(P(u0, v0, -r), P(u1, v0, -r), P(u1, v1, -r), P(u0, v1, -r), mat, (1, 1))
+    B.quad(P(u0, v0, 0), P(u0, v0, -r), P(u0, v1, -r), P(u0, v1, 0), "trim", (0.5, 0.5))
+    B.quad(P(u1, v0, -r), P(u1, v0, 0), P(u1, v1, 0), P(u1, v1, -r), "trim", (0.5, 0.5))
+    B.quad(P(u0, v1, -r), P(u1, v1, -r), P(u1, v1, 0), P(u0, v1, 0), "trim", (0.5, 0.5))
+    w.box(u0 + 0.08, u1 - 0.08, v0 + 0.3, v1 - 0.55, -r, -r + 0.03, mat)          # raised panel
+    w.box(u0 + 0.75 * (u1 - u0), u0 + 0.75 * (u1 - u0) + 0.06, v0 + 1.0, v0 + 1.06, -r, -r + 0.07, "galv")
+def hip_roof(x0, x1, y0, y1, z, h, mat="shingle", ov=0.4):
+    a, b, c, d = (x0 - ov, y0 - ov, z), (x1 + ov, y0 - ov, z), (x1 + ov, y1 + ov, z), (x0 - ov, y1 + ov, z)
+    rl = (x1 - x0) / 2 - min((x1 - x0), (y1 - y0)) / 2
+    if (x1 - x0) >= (y1 - y0):
+        cy = (y0 + y1) / 2; r0, r1 = ((x0 + x1) / 2 - rl, cy, z + h), ((x0 + x1) / 2 + rl, cy, z + h)
+        B.poly([a, b, r1, r0], mat, (2, 2)); B.poly([c, d, r0, r1], mat, (2, 2)); B.poly([b, c, r1], mat, (2, 2)); B.poly([d, a, r0], mat, (2, 2))
+    else:
+        cx = (x0 + x1) / 2; rl = (y1 - y0) / 2 - (x1 - x0) / 2
+        r0, r1 = (cx, (y0 + y1) / 2 - rl, z + h), (cx, (y0 + y1) / 2 + rl, z + h)
+        B.poly([b, c, r1, r0], mat, (2, 2)); B.poly([d, a, r0, r1], mat, (2, 2)); B.poly([a, b, r0], mat, (2, 2)); B.poly([c, d, r1], mat, (2, 2))
+    B.quad(d, c, b, a, "roof", (2, 2))          # soffit underside
+def gable_roof(x0, x1, y0, y1, z, h, mat="shingle", ov=0.35):
+    """Ridge along Y (front gable facing -Y)."""
+    cx = (x0 + x1) / 2
+    for s in (-1, 1):
+        ex = x1 + ov if s > 0 else x0 - ov
+        ez = z - ov * h / ((x1 - x0) / 2)
+        pts = [(ex, y0 - ov, ez), (cx, y0 - ov, z + h), (cx, y1 + ov, z + h), (ex, y1 + ov, ez)]
+        if s < 0: pts = [pts[0], pts[3], pts[2], pts[1]]
+        B.poly(pts, mat, (2, 2))
+        B.poly([(p[0], p[1], p[2] - 0.1) for p in reversed(pts)], "roof", (2, 2))
+    for y, w in ((y0, Wall((x0, y0), (x1, y0))), (y1, Wall((x1, y1), (x0, y1)))):
+        B.poly([w.P(0, z, 0), w.P(w.L, z, 0), w.P(w.L / 2, z + h, 0)], "brick", T)
+def chain_fence(pts, h=1.2):
+    for a, b in zip(pts, pts[1:]):
+        L = math.dist(a, b)
+        B.quad((a[0], a[1], 0), (b[0], b[1], 0), (b[0], b[1], h), (a[0], a[1], h), "mesh", uvs=[(0, 0), (L, 0), (L, h), (0, h)])
+        B.cyl((a[0], a[1], h), (b[0], b[1], h), 0.02, "galv", 5, caps=False)
+        n = max(1, int(L / 2.4))
+        for i in range(n + 1):
+            t = i / n; B.cyl((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0), (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, h + 0.04), 0.03, "galv", 5)
+
+# ------------------------------------------------------------------ rowhouses (4 connected units, render)
+def rowhouses():
+    UW, D, H = 5.0, 12.0, 10.4
+    mats = ["brick", "brick2", "brick2", "brick"]
+    doors = ["d_red", "d_green", "d_navy", "d_cream"]
+    x0 = -2 * UW
+    # side walls (left end and right end) and back
+    Wall((x0, D), (x0, 0)).q(0, D, 0, H, 0, "brick")
+    Wall((-x0, 0), (-x0, D)).q(0, D, 0, H, 0, "brick")
+    bk = Wall((-x0, D), (x0, D)); bholes = []
+    for i in range(4):
+        for f in range(3):
+            u = i * UW + 2.5; z = 1.2 + f * 3.1
+            bholes.append((u - 0.6, u + 0.6, z + 0.6, z + 2.2))
+    bk.solid(0, H, bholes, "brick2")
+    for h in bholes: bk.opening(*h, win_kind(0.35), r=0.12, lintel=None)
+    for i in range(4):
+        ux = x0 + i * UW
+        w = Wall((ux, 0), (ux + UW, 0))
+        holes = [(0.55, 1.65, 1.35, 3.6), (2.3, 3.7, 1.7, 3.5)] if i % 2 == 0 else [(3.35, 4.45, 1.35, 3.6), (1.0, 2.6, 1.7, 3.5)]
+        for f in (1, 2):
+            z = 1.2 + f * 3.1
+            holes += [(1.0, 2.0, z + 0.55, z + 2.35), (3.0, 4.0, z + 0.55, z + 2.35)]
+        w.solid(1.0, H - 0.9, holes, mats[i])
+        w.box(0, UW, 0, 1.0, 0, 0.1, "stone", tile=(1.2, 0.5))
+        dh = holes[0]
+        door_solid(w, dh[0], dh[1], dh[2], dh[3] - 0.45, doors[i])
+        w.q(dh[0], dh[1], dh[3] - 0.45, dh[3], -0.12, "glass", quv(2))
+        w.box(dh[0] - 0.12, dh[1] + 0.12, dh[3], dh[3] + 0.22, -0.02, 0.06, "stone")
+        for h in holes[1:]: w.opening(*h, win_kind(0.45), r=0.14)
+        for bu in (0.6, 3.4):
+            w.flat_window(bu, bu + 1.0, 0.25, 0.75, 2)
+        # cornice with dentils (render) and parapet; party-wall pilasters
+        w.box(-0.02, UW + 0.02, H - 0.9, H - 0.55, 0, 0.32, mats[i])
+        for k in range(9): w.box(0.15 + k * 0.55, 0.37 + k * 0.55, H - 1.12, H - 0.9, 0, 0.18, mats[i])
+        w.solid(H - 0.55, H, [], mats[i])
+        w.box(-0.02, UW + 0.02, H, H + 0.14, -0.02, 0.1, "stone")
+        if i: w.box(-0.12, 0.12, 1.0, H, 0, 0.14, "brick2")
+        # stoop: 5 steps up to the door, iron rails, wall lamp
+        cu = (dh[0] + dh[1]) / 2; cx = ux + cu
+        for k in range(5):
+            B.box(cx - 0.62, cx + 0.62, -1.9 + k * 0.32, 0, 0, (k + 1) * 0.2, "stone", skip=("bottom",))
+        for sx in (-0.62, 0.62): rail((cx + sx, -1.9, 0.2), (cx + sx, -0.2, 1.0), h=0.9)
+        lamp(ux + (dh[1] + 0.35 if i % 2 == 0 else dh[0] - 0.35), -0.03, 2.9)
+    B.quad((x0, 0, H - 0.05), (-x0, 0, H - 0.05), (-x0, D, H - 0.05), (x0, D, H - 0.05), "tar", (4, 4))
+    inner_parapet(x0, -x0, 0, D, H - 0.05, 0.6, t=0.2)
+    for k, (x, y) in enumerate(((-8.6, 6.0), (-3.0, 4.5), (3.1, 7.5), (8.4, 5.0))):
+        B.box(x - 0.4, x + 0.4, y - 0.3, y + 0.3, H, H + 1.1, "brick")
+    ac_unit(4.6, 9.0, H); vent(-5.5, 9.5, H)
+
+# ------------------------------------------------------------------ two-flat (stacked porches, render SS-A10)
+def two_flat(vacant=False):
+    W2, D, H = 4.2, 12.0, 7.2
+    front, right, back, left = footprint(-W2, W2, 0, D)
+    holes = [(0.9, 2.5, 1.2, 3.0), (5.3, 6.3, 0.7, 3.0), (0.9, 2.5, 4.3, 6.1), (5.3, 6.3, 3.8, 6.1)]
+    front.solid(0.7, H, holes)
+    front.box(0, front.L, 0, 0.7, 0, 0.08, "stone", tile=(1.2, 0.5))
+    k = 3 if vacant else None
+    for h in (holes[0], holes[2]): front.opening(*h, k if k is not None else win_kind(0.45), r=0.14)
+    for h in (holes[1], holes[3]):
+        if vacant: front.opening(*h, 3, r=0.1, sill=None, lintel=None)
+        else: door_solid(front, h[0], h[1], h[2], h[3], "d_cream" if h[2] > 2 else "d_red")
+    for w in (right, left, back):
+        n = 3 if w is not back else 2
+        hs = []
+        for f in range(2):
+            for i in range(n):
+                u = w.L * (i + 0.5) / n; z = 1.2 + f * 3.1
+                hs.append((u - 0.5, u + 0.5, z, z + 1.7))
+        w.solid(0.7, H, hs, "brick2" if w is back else "brick")
+        w.box(0, w.L, 0, 0.7, 0, 0.08, "stone", tile=(1.2, 0.5))
+        for h in hs: w.opening(*h, 3 if vacant and random.random() < 0.7 else win_kind(0.35), r=0.12, lintel=None)
+    # stacked wooden porches with white rails, posts and a flat porch roof
+    for z in (0.7, 3.8):
+        B.box(-W2, W2, -2.2, 0, z - 0.15, z, "trim")
+        for xx in (-W2 + 0.1, -1.0, 1.0, W2 - 0.1): B.box(xx - 0.1, xx + 0.1, -2.15, -1.95, z, z + 3.1, "trim")
+        B.box(-W2, W2, -2.15, -2.05, z + 0.9, z + 1.0, "trim")
+        for i in range(17):
+            xx = -W2 + 0.25 + i * 0.5
+            if -0.6 < xx < 0.6 and z < 1: continue
+            B.box(xx - 0.03, xx + 0.03, -2.12, -2.08, z, z + 0.9, "trim")
+    B.box(-W2 - 0.1, W2 + 0.1, -2.35, 0, 6.9, 7.05, "trim")
+    for kk in range(4): B.box(-0.6, 0.6, -2.2 - (kk + 1) * 0.3, -2.2 - kk * 0.3, 0, 0.7 - kk * 0.17, "stone", skip=("bottom",))
+    for w in footprint(-W2, W2, 0, D): w.q(0, w.L, H, H + 0.6, 0, "brick")
+    B.quad((-W2, 0, H), (W2, 0, H), (W2, D, H), (-W2, D, H), "tar", (4, 4))
+    inner_parapet(-W2, W2, 0, D, H, 0.6, t=0.2)
+    front.box(-0.05, front.L + 0.05, H + 0.6, H + 0.72, -0.02, 0.1, "stone")
+    if vacant: decal(front, 0.6, 3.0, 2.0, 3.2, 1)
+
+# ------------------------------------------------------------------ bungalow / vacant / bando (render SS-A09, A11, A12)
+def bungalow(kind="home"):
+    W2, D, EAVE = 4.6, 11.0, 3.3
+    front, right, back, left = footprint(-W2, W2, 0, D)
+    holes = [(1.0, 2.6, 1.0, 2.5), (3.95, 5.25, 0.55, 2.75), (6.6, 8.2, 1.0, 2.5)]
+    front.solid(0.55, EAVE, holes)
+    front.box(0, front.L, 0, 0.55, 0, 0.08, "stone", tile=(1.2, 0.5))
+    board = kind != "home"
+    for h in (holes[0], holes[2]): front.opening(*h, 3 if board else win_kind(0.5), r=0.12)
+    if board: front.opening(*holes[1], 3, r=0.1, sill=None, lintel=None)
+    else:
+        door_solid(front, *holes[1], "d_navy" if random.random() < 0.5 else "d_red")
+        front.bars(holes[1][0], holes[1][1], holes[1][2], holes[1][3], o=0.05, n=6)
+    for w in (right, left, back):
+        n = 3 if w is not back else 2
+        hs = [(w.L * (i + 0.5) / n - 0.5, w.L * (i + 0.5) / n + 0.5, 1.0, 2.4) for i in range(n)]
+        w.solid(0.55, EAVE, hs, "brick")
+        w.box(0, w.L, 0, 0.55, 0, 0.08, "stone", tile=(1.2, 0.5))
+        for h in hs: w.opening(*h, 3 if board and random.random() < 0.8 else win_kind(0.35), r=0.12, lintel=None)
+    if kind == "home":
+        hip_roof(-W2, W2, -2.6, D, EAVE, 2.4)       # one roof carries over the porch (render)
+        # deep front porch: brick piers with stone caps under the roof edge, steps, chain-link yard
+        B.box(-W2, W2, -2.6, 0, 0, 0.55, "concrete")
+        for xx in (-W2 + 0.3, -1.4, 1.4, W2 - 0.3):
+            B.box(xx - 0.3, xx + 0.3, -2.5, -1.9, 0.55, 1.6, "brick"); B.box(xx - 0.14, xx + 0.14, -2.34, -2.06, 1.6, EAVE - 0.3, "trim")
+        B.box(-W2, W2, -2.62, -2.38, EAVE - 0.3, EAVE, "trim")
+    else:
+        gable_roof(-W2, W2, 0, D, EAVE, 2.6, mat="shingle")
+        B.box(-1.5, 1.5, -1.6, 0, 0, 0.55, "concrete")
+        B.box(-1.6, 1.6, -1.7, 0, 2.85, 3.0, "rust")
+        if kind == "bando":
+            decal(front, 5.3, 8.6, 0.6, 2.9, 1); decal(right, 1.0, 9.5, 0.7, 2.6, 0)
+            B.obox((-2.8, -3.5, 0), (1.1, 0.8, 0.5), 0.3, "wood"); B.obox((3.0, -4.0, 0), (0.6, 0.6, 0.9), 0.0, "tire")
+    for kk in range(3): B.box(-0.7, 0.7, -2.6 - (kk + 1) * 0.3, -2.6 - kk * 0.3, 0, 0.55 - kk * 0.17, "stone", skip=("bottom",)) if kind == "home" else None
+    chain_fence([(-W2 - 0.6, -5.4), (-1.0, -5.4)]); chain_fence([(1.0, -5.4), (W2 + 0.6, -5.4)])
+    chain_fence([(-W2 - 0.6, -5.4), (-W2 - 0.6, 1.0)]); chain_fence([(W2 + 0.6, -5.4), (W2 + 0.6, 1.0)])
+    B.quad((-W2 - 0.6, -5.4, 0.01), (W2 + 0.6, -5.4, 0.01), (W2 + 0.6, 0, 0.01), (-W2 - 0.6, 0, 0.01), "yard", (4, 4))
+
+# ------------------------------------------------------------------ Hard Times Rd shops
+def storefront(sign_row_i, W2, D, H, holes, wins, door_u, bars=True, two_storey=False):
+    front, right, back, left = footprint(-W2, W2, 0, D)
+    front.solid(0.0, H, holes)
+    for h in wins:
+        front.opening(*h, 0 if random.random() < 0.6 else 2, r=0.25, sill="concrete", lintel=None)
+        if bars: front.bars(h[0], h[1], h[2], h[3], o=0.06)
+    du = door_u
+    front.opening(du[0], du[1], 0.0, 2.3, 1 if bars else 2, r=0.3, mat="door", sill=None, lintel=None)
+    for w in (right, left):
+        hs = [(w.L * 0.5 - 0.6, w.L * 0.5 + 0.6, 1.2, 2.4)] if not two_storey else [(w.L * (i + 0.5) / 3 - 0.55, w.L * (i + 0.5) / 3 + 0.55, 4.1, 5.8) for i in range(3)]
+        w.solid(0, H, hs, "brick2"); [w.opening(*h, 2, r=0.12, lintel=None) for h in hs]
+    back.solid(0, H, [(back.L / 2 - 0.5, back.L / 2 + 0.5, 0, 2.1)], "brick2")
+    back.opening(back.L / 2 - 0.5, back.L / 2 + 0.5, 0, 2.1, 2, r=0.08, mat="door", sill=None, lintel=None)
+    B.quad((-W2, 0, H), (W2, 0, H), (W2, D, H), (-W2, D, H), "tar", (4, 4))
+    for w in footprint(-W2, W2, 0, D): w.q(0, w.L, H, H + 0.7, 0, "brick")
+    inner_parapet(-W2, W2, 0, D, H, 0.7, t=0.25)
+    front.box(-0.06, front.L + 0.06, H + 0.7, H + 0.84, -0.03, 0.12, "concrete")
+    front.box(-0.04, front.L + 0.04, 0, 0.45, 0, 0.06, "concrete", tile=(1.5, 0.5))
+    ac_unit(-W2 + 2.2, D - 2.5, H); vent(W2 - 1.5, D - 3, H)
+    return front
+def food_mart():
+    W2, D, H = 6.5, 14.0, 7.6
+    wins = [(0.6, 4.6, 0.6, 2.7), (6.4, 9.6, 0.6, 2.7)]; du = (4.9, 6.1)
+    up = [(1.2, 2.4, 4.3, 6.2), (3.6, 4.8, 4.3, 6.2), (8.2, 9.4, 4.3, 6.2), (10.6, 11.8, 4.3, 6.2)]
+    holes = wins + [(du[0], du[1], 0, 2.3), (10.2, 12.4, 0.9, 2.3)] + up
+    f = storefront(0, W2, D, H, holes, wins, du, two_storey=True)
+    f.opening(10.2, 12.4, 0.9, 2.3, 1, r=0.12, sill="concrete", lintel=None)
+    for h in up: f.opening(*h, win_kind(0.45), r=0.14)
+    f.box(-0.05, f.L + 0.05, 2.95, 3.6, 0, 0.12, "concrete")
+    # red awning with the sign above it (render), cornice and ATM panel
+    B.poly([(-W2 - 0.1, 0, 3.0), (W2 + 0.1, 0, 3.0), (W2 + 0.1, -1.3, 2.55), (-W2 - 0.1, -1.3, 2.55)], "awning")
+    B.poly([(-W2 - 0.1, -1.3, 2.55), (W2 + 0.1, -1.3, 2.55), (W2 + 0.1, -1.3, 2.25), (-W2 - 0.1, -1.3, 2.25)], "awning")
+    sign_row(f, 1.0, 12.0, 3.05, 3.85, 0, o=0.2)
+    f.box(10.4, 12.2, 1.0, 2.2, 0, 0.18, "galv")
+    f.box(-0.08, f.L + 0.08, H - 0.5, H, 0, 0.3, "concrete")
+def liquor():
+    W2, D, H = 5.2, 12.0, 4.6
+    wins = [(0.5, 3.9, 0.5, 2.6), (6.5, 9.9, 0.5, 2.6)]; du = (4.4, 6.0)
+    f = storefront(1, W2, D, H, wins + [(du[0], du[1], 0, 2.3)], wins, du)
+    sign_row(f, 0.8, 9.6, 3.0, 4.1, 1, o=0.15)
+    for u in (1.4, 5.2, 9.0): lamp(-W2 + u, -0.2, 4.15)
+    f.box(-0.05, f.L + 0.05, 2.7, 2.95, 0, 0.5, "metal")
+    decal(f, 0.1, 1.3, 0.5, 1.6, 1, o=0.05)
+def gym():
+    W2, D, H = 7.0, 16.0, 5.2
+    wins = [(0.8, 5.4, 0.9, 3.0), (8.6, 13.2, 0.9, 3.0)]; du = (6.2, 7.8)
+    f = storefront(3, W2, D, H, wins + [(du[0], du[1], 0, 2.3)], wins, du, bars=False)
+    sign_row(f, 2.0, 12.0, 3.4, 4.4, 3, o=0.15)
+    for u in (2.5, 7.0, 11.5): lamp(-W2 + u, -0.2, 4.7)
+def auto_repair():
+    """Garage from the owner's render: three roll-up bays, a steel door, sign panel, clerestory windows."""
+    W2, D, H = 9.0, 14.0, 5.4
+    front, right, back, left = footprint(-W2, W2, 0, D)
+    bays = [(3.0, 7.0, 0, 3.8), (7.6, 11.6, 0, 3.8), (12.2, 16.2, 0, 3.8)]
+    holes = bays + [(0.8, 1.9, 0, 2.2), (3.2, 6.0, 4.2, 4.9), (13.2, 16.0, 4.2, 4.9)]
+    front.solid(0, H, holes)
+    for h in bays:
+        P = front.P; r = 0.25
+        B.quad(P(h[0], 0, -r), P(h[1], 0, -r), P(h[1], h[3], -r), P(h[0], h[3], -r), "rollup", uvs=quv(1))
+        B.quad(P(h[0], 0, 0), P(h[0], 0, -r), P(h[0], h[3], -r), P(h[0], h[3], 0), "concrete", (0.5, 0.5))
+        B.quad(P(h[1], 0, -r), P(h[1], 0, 0), P(h[1], h[3], 0), P(h[1], h[3], -r), "concrete", (0.5, 0.5))
+        B.quad(P(h[0], h[3], -r), P(h[1], h[3], -r), P(h[1], h[3], 0), P(h[0], h[3], 0), "concrete", (0.5, 0.5))
+        front.box(h[1], h[1] + 0.6, 0, 0.9, 0, 0.08, "concrete") if h[1] < 16 else None
+    front.opening(0.8, 1.9, 0, 2.2, 2, r=0.08, mat="door", sill=None, lintel=None)
+    for h in holes[4:]: front.opening(*h, 2, r=0.1, lintel=None)
+    sign_row(front, 6.6, 12.4, 4.0, 5.15, 2, o=0.12)
+    lamp(-W2 + 1.35, -0.05, 2.5)
+    for w in (right, left):
+        hs = [(w.L * (i + 0.5) / 3 - 0.8, w.L * (i + 0.5) / 3 + 0.8, 3.4, 4.5) for i in range(3)]
+        w.solid(0, H, hs, "brick"); [w.opening(*h, 2, r=0.1, lintel=None) for h in hs]
+        w.box(-0.02, w.L + 0.02, 1.5, 1.85, 0, 0.03, "awning")
+    back.solid(0, H, [], "brick2")
+    B.quad((-W2, 0, H), (W2, 0, H), (W2, D, H), (-W2, D, H), "tar", (4, 4))
+    for w in footprint(-W2, W2, 0, D): w.q(0, w.L, H, H + 0.5, 0, "brick")
+    inner_parapet(-W2, W2, 0, D, H, 0.5, t=0.25)
+    for w in footprint(-W2, W2, 0, D): w.box(-0.06, w.L + 0.06, H + 0.5, H + 0.66, -0.03, 0.14, "concrete")
+    ac_unit(-5.0, 4.0, H); vent(5, 10, H); vent(-2, 11, H, r=0.25, h=0.4)
+    B.quad((-W2 - 1, -6, 0.01), (W2 + 1, -6, 0.01), (W2 + 1, 0, 0.01), (-W2 - 1, 0, 0.01), "concrete", (3, 3))
+    for (x, y) in ((-8.6, -1.0), (-8.0, -0.9), (-8.3, -1.6)): B.cyl((x, y, 0), (x, y, 0.25), 0.36, "tire", 12)
+
+# ------------------------------------------------------------------ The Court, The Lot, Back Street wall
+def the_court():
+    """Full red court behind a chain-link fence (district plan). Origin at the centre of the street fence."""
+    W2, D = 15.5, 19.0
+    B.quad((-W2, 0.4, 0.04), (W2, 0.4, 0.04), (W2, D, 0.04), (-W2, D, 0.04), "court", (4, 4))
+    ln = lambda x0, y0, x1, y1: B.quad((x0, y0, 0.05), (x1, y0, 0.05), (x1, y1, 0.05), (x0, y1, 0.05), "paint_w")
+    ln(-14, 2.0, 14, 2.1); ln(-14, 17.3, 14, 17.4); ln(-14, 2.0, -13.9, 17.4); ln(13.9, 2.0, 14, 17.4); ln(-0.05, 2.0, 0.05, 17.4)
+    for s in (-1, 1):
+        x = s * 13.0
+        B.cyl((x + s * 1.3, 9.7, 0), (x + s * 1.3, 9.7, 3.4), 0.08, "metal", 6)
+        B.box(x - 0.05 + s * 0.2, x + 0.05 + s * 0.2, 8.8, 10.6, 2.8, 3.9, "paint_w")
+        B.cyl((x - s * 0.1, 9.7, 3.05), (x - s * 0.5, 9.7, 3.05), 0.02, "awning", 5)
+        ln(x - s * 5.0 if s > 0 else x, 7.8, x if s > 0 else x - s * 5.0, 7.9); ln(x - s * 5.0 if s > 0 else x, 11.5, x if s > 0 else x - s * 5.0, 11.6)
+    chain_fence([(-W2, 0.4), (-1.2, 0.4)], 3.0); chain_fence([(1.2, 0.4), (W2, 0.4)], 3.0)
+    chain_fence([(W2, 0.4), (W2, D), (-W2, D), (-W2, 0.4)], 3.0)
+    for x in (-8.0, 8.0):
+        B.box(x - 1, x + 1, 19.4, 19.85, 0, 0.45, "wood"); B.box(x - 1, x + 1, 19.85, 20.0, 0.45, 0.95, "wood")
+def the_lot():
+    """Fenced vacant lot with junk: a stripped car, tires, pallets, a burn barrel. Origin at the street fence."""
+    W2, D = 14.0, 26.0
+    B.quad((-W2, 0.3, 0.02), (W2, 0.3, 0.02), (W2, D, 0.02), (-W2, D, 0.02), "gravel", (5, 5))
+    chain_fence([(-W2, 0.3), (-3.0, 0.3)], 2.0); chain_fence([(3.0, 0.3), (W2, 0.3)], 2.0)
+    chain_fence([(W2, 0.3), (W2, D), (-W2, D), (-W2, 0.3)], 2.0)
+    def car(x, y, yaw):
+        B.obox((x, y, 0.32), (4.6, 1.8, 0.62), yaw, "carpaint")
+        B.obox((x - 0.3 * math.cos(yaw), y - 0.3 * math.sin(yaw), 0.94), (2.4, 1.6, 0.5), yaw, "rust")
+        for (dx, dy) in ((1.5, 0.95), (-1.5, 0.95), (1.5, -0.95)):
+            cx = x + dx * math.cos(yaw) - dy * math.sin(yaw); cy = y + dx * math.sin(yaw) + dy * math.cos(yaw)
+            B.cyl((cx - 0.12 * math.sin(yaw), cy + 0.12 * math.cos(yaw) * 0, 0.34), (cx, cy, 0.34), 0.34, "tire", 10) if False else B.obox((cx, cy, 0.0), (0.7, 0.24, 0.62), yaw, "tire")
+        B.obox((x + 1.5 * math.cos(yaw) + 0.95 * math.sin(yaw), y + 1.5 * math.sin(yaw) - 0.95 * math.cos(yaw), 0.0), (0.5, 0.4, 0.22), yaw, "concrete")
+    car(-6.0, 10.0, 0.35); car(5.5, 17.0, -0.6)
+    for (x, y) in ((8.0, 6.0), (8.6, 6.5), (8.2, 7.2), (-10.5, 20.0)): B.cyl((x, y, 0), (x, y, 0.28), 0.38, "tire", 10)
+    for (x, y, a) in ((-9.0, 4.0, 0.2), (-8.6, 4.3, 0.25)): B.obox((x, y, 0), (1.2, 1.0, 0.15), a, "wood")
+    B.cyl((1.0, 14.0, 0), (1.0, 14.0, 0.9), 0.3, "rust", 10)
+    for k in range(10):
+        x, y = random.uniform(-W2 + 1, W2 - 1), random.uniform(1, D - 1); sz = random.uniform(0.3, 0.6)
+        for ang in (0.0, math.pi / 2):
+            dx, dy = math.cos(ang) * 0.6 * sz, math.sin(ang) * 0.6 * sz
+            B.face([(x - dx, y - dy, 0.0), (x + dx, y + dy, 0.0), (x + dx, y + dy, 0.9 * sz), (x - dx, y - dy, 0.9 * sz)], "grass", [(0, 0), (1, 0), (1, 1), (0, 1)])
+def back_street_wall():
+    """Abandoned two-storey brick building, boarded, with the big BACK STREET piece (district plan)."""
+    W2, D, H = 9.0, 13.0, 7.0
+    front, right, back, left = footprint(-W2, W2, 0, D)
+    holes = [(1.5 + i * 3.0, 2.7 + i * 3.0, 1.0, 2.6) for i in range(5)] + [(1.5 + i * 3.0, 2.7 + i * 3.0, 4.2, 5.8) for i in range(5)] + [(16.0, 17.2, 0, 2.2)]
+    front.solid(0, H, holes, "brick2")
+    for h in holes[:-1]: front.opening(*h, 3 if random.random() < 0.8 else 2, r=0.12, lintel=None)
+    front.opening(*holes[-1], 3, r=0.1, mat="glass", sill=None, lintel=None)
+    decal(front, 0.6, 14.5, 2.6, 4.4, 0, o=0.03)
+    for w in (right, left):
+        w.solid(0, H, [], "brick2"); decal(w, 0.6, w.L - 0.6, 1.0, 5.4, 1 if w is right else 2)
+    back.solid(0, H, [], "brick2")
+    B.quad((-W2, 0, H), (W2, 0, H), (W2, D, H), (-W2, D, H), "tar", (4, 4))
+    for w in footprint(-W2, W2, 0, D): w.q(0, w.L, H, H + 0.5, 0, "brick2")
+    inner_parapet(-W2, W2, 0, D, H, 0.5, t=0.25)
+    # the roof carries the crown and BACK STREET, so it reads from the overview camera (district plan)
+    B.quad((-7.5, 2.0, H + 0.02), (7.5, 2.0, H + 0.02), (7.5, 11.0, H + 0.02), (-7.5, 11.0, H + 0.02), "graffiti", uvs=[(0, 2 / 3), (1, 2 / 3), (1, 1), (0, 1)])
+
 {"church": church, "community-center": community_center, "tower-a": lambda: tower(15),
- "tower-b": lambda: tower(13), "towers-court": court}[BID]()
+ "tower-b": lambda: tower(13), "towers-court": court, "rowhouses": rowhouses,
+ "two-flat": two_flat, "two-flat-vacant": lambda: two_flat(True), "bungalow": bungalow,
+ "vacant-house": lambda: bungalow("vacant"), "bando": lambda: bungalow("bando"),
+ "food-mart": food_mart, "liquor": liquor, "gym": gym, "auto-repair": auto_repair,
+ "the-court": the_court, "the-lot": the_lot, "back-street-wall": back_street_wall}[BID]()
 B.finish()
 bpy.ops.wm.save_as_mainfile(filepath=OUT)
