@@ -12,7 +12,7 @@ What the Eastside contains (streets, businesses, landmarks, named places) comes 
 
 **How to weigh references (owner, 2026-12-01).** High-quality standalone renders of single buildings are the authoritative references. Master sheets, reconciliation sheets and district plans are guides: use them for layout, names, counts and mood, and where they conflict with a standalone render, the render wins. Treat sheet dimensions and plan scale bars as concept, and set the real metric grid yourself. Make tasteful calls on details the references leave open instead of waiting for answers.
 
-**Eastside-specific:** palm trees are allowed on the Eastside (they are not allowed anywhere else in the city). Street names come from the game's existing data or the owner; existing `east.*` place ids in `src/board/locations.ts` must be kept, and building names may follow them or the owner's art.
+**Eastside-specific:** palm trees are allowed on the Eastside (they are not allowed anywhere else in the city). Street names come from the game's existing data or the owner; the Eastside is Rio Gabriel in the game, and its existing `rio.*` place ids in `src/board/locations.ts` (bodega, liquor, auto, taqueria, angels-mural, courtyard, mission) must be kept, and building names may follow them or the owner's art.
 
 ## Before you start
 
