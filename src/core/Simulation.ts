@@ -47,6 +47,7 @@ export function newGame(
     robberyCareer: newRobberyCareer(),
     inventory: newInventoryState(),
     residences: {},
+    housing: { acquisitions: {}, residencePropertyId: null },
     streetLife: newStreetLife(openCity),
     quanny: newQuannyState(),
     danger: newDangerState(seed),

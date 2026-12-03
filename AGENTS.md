@@ -91,12 +91,12 @@ The owner is often at work and reviews by playtesting later. Do not stall produc
 
 ## 00H. BHWE Property & Residence System (Vesper approval for the owner, 2026-12-03)
 
-Task brief: `docs/PROPERTY_RESIDENCE_BRIEF.md`. Every house, rowhouse unit and apartment has a stable id in `cityMap.ts` `PROPERTIES` (Claude: physical identity only). Its role (for sale, rented, bando, private, scenery) is gameplay state, never hardcoded into the map.
+See [the property brief](docs/PROPERTY_RESIDENCE_BRIEF.md) and [integration contract](docs/PROPERTY_INTEGRATION.md). `cityMap.ts` `PROPERTIES` gives every registered house, rowhouse unit and apartment a permanent physical ID. Gameplay keys ownership, tenancy, market availability, crew control and access to those IDs. Changes in gameplay state keep the same physical IDs.
 
-- **Codex:** authoritative property records and state (ownership, tenancy, occupancy, market availability, crew control, access), purchase and rental, residence assignment, access eligibility, rest at the player's residence, persistence and validation.
-- **Claude:** physical property registration, door prompts and property cards, gameplay contract integration, purchase/rental/entry presentation.
-- **Gemini:** keeps consuming household assignments and per-property presence (`peopleHere(<property id>)`); no new work unless a dependency appears.
-- No unapproved prices, free ownership or arbitrary starting residence: those go to the owner via `docs/questions/HOUSING_FOR_VESPER.md`. No real-estate economy, landlord simulation or customisation in this phase.
+- **Claude** owns physical property registration, geometry, entrance anchors, authored household placements in `HOUSEHOLDS`, and property presentation.
+- **Codex** owns authoritative property gameplay state, ownership, rental, access, transaction resolution, residence assignment, validation and persistence.
+- **Gemini** owns dynamic household occupancy and autonomous resident behavior. It consumes the authored household placements and the current player residence through the authoritative housing read contract.
+- Pending the owner's starting-accommodation decision, players without an assigned residence keep the existing home-neighborhood rest action. Prices and rent await approval in `docs/questions/HOUSING_FOR_VESPER.md`.
 
 ## 0. The city comes first (read this before designing anything)
 
