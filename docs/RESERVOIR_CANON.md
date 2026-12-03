@@ -1,8 +1,10 @@
 # THE STIXX — THE RESERVOIR / WESTSIDE
-## Authoritative Hood Hero canon and production contract — v1
-**Owner approval:** 2026-11-22. **Scope:** starting world state, inhabitants, neighborhood logic, activity/territory rules. **Repository:** `kalikeefbiz/Hood-Hero-Lab`.
+## Hood Hero neighborhood source and production contract
+**Owner approval:** 2026-11-22, updated by the 2026-12-03 canon review. **Scope:** starting world state, inhabitants, neighborhood logic, activity/territory rules. **Repository:** `kalikeefbiz/Hood-Hero-Lab`.
 
-**Read with:** `AGENTS.md` section 00, `docs/CITY_PLAN.md`, `docs/RESERVOIR_LAYOUT.md`, `docs/CODEX_CITY_BRIEF.md`, and Claude-authored `src/strip/cityMap.ts`. This document is the **content/canon authority** for the Reservoir. The existing city map remains the **geometric authority**; existing game systems and save-state contracts remain the **mechanical authority**. Do not treat speculative art or prototype NPC definitions as new canon.
+**Read with:** `AGENTS.md` section 00, `docs/CITY_PLAN.md`, `docs/RESERVOIR_LAYOUT.md`, `docs/CODEX_CITY_BRIEF.md`, and Claude-authored `src/strip/cityMap.ts`. This document records Reservoir-specific canon within the current Canon Bible. Claude’s map defines geometry. Gameplay systems and save contracts define implemented behavior. Do not treat speculative art or prototype NPC definitions as new canon.
+
+> For the December 3 owner update, current citywide continuity and household mappings, start with the [Hood Hero Canon Bible](CANON_BIBLE.md).
 
 ### A. Neighborhood identity — LOCKED
 The Reservoir, the Westside of Stixx City, is its oldest neighborhood and arguably its poorest. Art direction: a fictional, alternate-world Detroit/Flint—aging working-class homes, patched storefronts, industrial remnants, vacant and boarded properties, family-owned businesses, and a long-tagged water tower. Opportunity has largely disappeared; the community has not. Residents have deep family histories, work, raise children, help neighbors, and have varying attitudes toward crime.
@@ -18,22 +20,21 @@ The Reservoir, the Westside of Stixx City, is its oldest neighborhood and arguab
 All five streets are socially relevant. **No duplicate Lil Jay's** on other streets. Existing geometry and positions in `src/strip/cityMap.ts` are authoritative, including where descriptions of early concept art differ. Do not add streets or relocate established places for NPC convenience.
 
 ### C. Organization and relationships — LOCKED
-The Reservoir **begins controlled by the Blocc Boys** (`blocks` in existing game data). They pursue income and influence through home invasions, black-market sales (weapons, fictional narcotics and stolen goods), and hired violence. **There is no single centralized active street boss.** Members acquire informal influence through earnings, reputation, relationships and effectiveness, irrespective of age; do not add a rigid chain of command. **Splash Gang is Quanny's close inner group *within* the Blocc Boys, never a sixth faction.**
+The Reservoir **begins controlled by the Blocc Boys** (`blocks` in existing game data). Their primary specialties are home invasions, strong-arm robberies, boosting and stolen-goods resale. **There is no single centralized active street boss.** Members acquire informal influence through earnings, reputation, relationships and effectiveness, irrespective of age; do not add a rigid chain of command. **Splash Gang is Quanny's close inner group *within* the Blocc Boys, never a sixth faction.**
 
-The Blocc Boys have a hostile rivalry with Gabriel's Angels over a past robbery dispute. **At campaign start, the war has not escalated into sustained violent conflict.** A later Quanny/Baby Canon station-area confrontation can precipitate that escalation. Existing alliance: Blocc Boys ↔ Blips. Rivalries, truces and alliances must be allowed to change through player/NPC events; the starting situation is not a perpetual script.
+A recent Blocc Boys robbery of a Rio Gabriel pawn shop starts escalating hostility with Gabriel’s Angels. The Angels demand compensation for an unauthorized operation in their territory and the Blocc Boys refuse. In Week 2 an unavoidable off-screen altercation at Nawf Ave Station starts sustained warfare. The Blocc Boys begin in friendly neutrality with Back Street and the Blips, with room for future political change. [Starting faction relations](CANON_BIBLE.md#factions-and-social-groups)
 
-**Established family context:** Quanny knows Mega and Panic (Ricky) by reputation; he is cordial rather than close, and is not intimidated by them. Panic is incarcerated for murder. Quanny is 18, a respected and ambitious hitter, hotheaded, calculating, unforgiving, and motivated by loyalty, money and standing. He is influential despite his age, not overall leader.
+**Established family context:** Quanny knows Mega and Panic by reputation. He is cordial and unafraid. The relationships are distant. Panic, the protagonist’s older brother, is incarcerated for murder and absent at the start. Quanny is 18, a respected and ambitious hitter, hotheaded, calculating, unforgiving, and motivated by loyalty, money and standing. He is influential despite his age, not overall leader.
 
-**Joining the organization:** player starts unaffiliated. Potential introductions via **Quanny, Ty Ty, Mookie, Big Riq**; reputation/relationships and existing requirements determine outcomes. Player may remain unaffiliated or compete from an opposing faction; neither legitimate work nor civilian friendships require gang membership.
+**Joining the organization:** the protagonist starts as an unaffiliated Reservoir resident with Southside family roots. Eligible introductions can occur through the local social network, including ties to Quanny, Ty Ty, Mookie and Big Riq. Formal affiliation and representation depend on separate gameplay rules. The origin grants no automatic acceptance or protection.
 
 ### D. Approved starting cast — CANONICAL NAMES AND ROLES
 Use **stable IDs** in implementation, but do not rename any already-shipped IDs. Suggested identifiers below for newly approved people are *implementation proposals*, not permission to overwrite earlier characters. Many residents require no bespoke dialogue.
 
-**Blocc Boys (regular roster, 9 additional to Quanny):**
+**Blocc Boys (regular roster, outside Splash Gang):**
 | Name | Approved role | Suggested ID |
 |---|---|---|
-| Ty Ty | Quanny’s twin brother; personable neighborhood hustler and introduction contact; knows everyone | `ty-ty` |
-| Mookie | Established earner and income-first business contact | `mookie` |
+| Mookie | Hero, experienced earner and income-first business contact | `mookie` |
 | Big Riq | Respected veteran whose opinion carries informal weight | `big-riq` |
 | Dooda | Young seller competing over customers and corners | `dooda` |
 | J-Money | Boosting and resale/stolen-goods focus | `j-money` |
@@ -51,9 +52,10 @@ Use **stable IDs** in implementation, but do not rename any already-shipped IDs.
 | Lil Deuce | Young member focused on money and status | `lil-deuce` |
 | K3 | Quiet, observant member | `k3` |
 
-**Civilian / business population:**
+**Unaffiliated, civilian and business population:**
 | Name | Identity and default association | Suggested ID |
 |---|---|---|
+| Ty Ty | Hero, Quanny’s twin brother and independent street hustler. Close to Blocc Boys and Splash Gang. Legitimate daily employment Downtown. | `ty-ty` |
 | Mr. Lewis | Existing `mr-lewis`; lifelong resident, homeowner, owns and operates Lil Jay's Market. Respected by the community and the BB; not a gang participant | `mr-lewis` |
 | Miss Denise | Laundry operator, longtime local who knows local families | `miss-denise` |
 | Unc Ray | Barber shop operator; knows several generations of BB without joining | `unc-ray` |
@@ -67,19 +69,19 @@ Use **stable IDs** in implementation, but do not rename any already-shipped IDs.
 
 **Background population:** in addition to named characters, use unnamed `Blocc Boy member` or unaffiliated residents to fill the world. Do not assign every extra NPC a special plot, handcrafted dialogue tree, unique home, or new gang rank. Supporting residents still have a household or workplace and can react to real events.
 
-**Character complexity tiers:** (1) primary: authored motivations, memories, relationships, meaningful conversation; (2) supporting: schedules, relationships, eligible world actions, contextual dialogue only as needed; (3) background: efficient shared movement/routine/social/event reaction, no bespoke dialogue required. All are world inhabitants, not decorative random encounter prompts. Avoid a default unsolicited generic “steady work?” encounter with no meaningful follow-up.
+**Character relevance.** Heroes, Stewards and Ordinary NPCs are distinct from affiliation, occupation, Set membership, permissions and simulation detail. Miss Denise, Unc Ray, Ms. Tonya, Nell Price, Mr. Harris and Reggie are the initial Stewards. Mr. Lewis remains a Hero. Other supporting cast classifications stay as approved pending the collective review. Persistent named residents use routine and contextual interaction systems at an appropriate simulation detail level. [NPC classification](CANON_BIBLE.md#npc-classification)
 
-**Character interaction production approval — 2026-11-29:** Ty Ty is the canonical replacement for the retired anonymous `contact-blocks` in introductions, sponsorship and local representation. Reservoir players start acquainted with him. BHWE review confirms Quanny and Ty Ty are twin brothers. This family identity is independent of their current trust, affection, grievances, memories, personalities and capabilities; it grants no emotional score bonus. Ty Ty gains neither leadership nor wholesale supply. Mookie's proposed supplier role is deferred; Quanny and Mega retain their existing supply roles. Gameplay's Hero/ordinary registry is independent of the complexity tiers above, affiliation, rank, employment, Set membership and assets. The ten approved Heroes are Mega, Flacco, Quanny, Mr. Lewis, Pablo, Dizzy, Baby Canon, Joker, Loco and Justice. Ordinary is the default for other identities. Hero classification grants no blanket dialogue topics; only existing character-specific authored functionality is registered, and unwritten standalone dialogue remains pending. See `CHARACTER_INTERACTION_CONTRACT.md`.
+**Ty Ty and Mookie.** Ty Ty’s old faction-sponsor and representative assumptions are superseded. His twin bond and local contacts remain relevant. His employer, hours and specialized actions remain unwritten. The retired anonymous `contact-blocks` stays retired. Mookie is a Hero and his possible wholesale role remains deferred. [Ty Ty’s behavioral rules](CANON_BIBLE.md#ty-tys-behavioral-rules)
 
-### E. Households and property ownership — LOCKED PRINCIPLE; PHYSICAL ASSIGNMENTS PENDING
+### E. Households and property ownership — LOCKED PRINCIPLE
 **Multiple characters share existing properties.** Do not require one house per NPC; the visual neighborhood contains fewer homes than people.
-- Mr. Lewis **owns his home** and **Lil Jay's Market**. Assign his home to an existing `HOUSES` entry; do not invent new house geometry.
-- **Quanny and Splash Gang stay/use a shared bando.** The existing boarded-house/abandoned housing stock should supply it. Which specific physical house serves as their base remains to be mapped without contradicting the existing `reservoir.boarded-house` street-work location.
+- Mr. Lewis **owns his home** and **Lil Jay's Market**. His current map assignment is `res-home-04`.
+- **Quanny and Splash Gang stay/use a shared bando.** The mapped base is `res-home-03`. The street-work location `reservoir.boarded-house` is separate.
 - Other BB share bandos or live with relatives. Nonmembers share duplexes and multigenerational homes.
 - Assign remaining commercial operators as above. Operator does not automatically mean deed owner unless explicitly stated: Mr. Lewis's ownership is confirmed; other business operator/owner relationships can be clarified in mechanics without rewriting the starting cast.
 - A house can be a home, shared residence, vacant property, bando or story location. A visible building is **not automatically player-purchasable**.
 
-**Do not guess** which mapped house Mr. Lewis or Splash Gang occupies. Claude owns physical house assignments in `src/strip/cityMap.ts`, in coordination with Codex's stable location/household IDs.
+Treat additional placements as implementation data until approved. Claude owns physical house assignments in `src/strip/cityMap.ts`, in coordination with Codex's stable location/household IDs.
 
 ### F. Location mechanics and game contract — LOCKED INTENT
 No location should become a **fake action**: a functional business exposes an actual rules-backed mechanic; until implemented it may remain coherent world scenery with NPC use rather than a fraudulent “live” gameplay button. Reuse existing systems and IDs. The existing `LOCATIONS` registry may say `status: "live"` for a link that only exposes limited functionality; test actual behavior.
@@ -94,7 +96,7 @@ No location should become a **fake action**: a functional business exposes an ac
 | Boarded house `reservoir.boarded-house` | Existing street-work/illicit opportunities; bando occupancy separately assigned |
 | Water tower `reservoir.water-tower` | Existing territorial/political information and appropriate world encounters; landmark rather than magic territory-capture button |
 | Homes `reservoir.homes` | Existing rest/residence and relevant robbery/property systems; must select valid actual `HOUSES` target without assuming every home is accessible |
-| Barber shop (currently null scenery) | Owner Unc Ray; haircut/grooming and social introductions only when genuine gameplay systems exist |
+| Barber shop (currently null scenery) | Operator Unc Ray, with haircut/grooming and social introductions only when genuine gameplay systems exist |
 | Beauty Supply (currently null scenery) | Ms. Tonya; legitimate retail/apparel or style mechanic if supported |
 | Liquor & Deli (currently null scenery) | Local retail/food/drink mechanic if supported; operator not yet individually named |
 | No Refund Auto & Tires (currently null scenery) | Reggie; legitimate repair/vehicle service once corresponding system exists |
@@ -121,25 +123,23 @@ The **Blocc Boys start in control** of the Reservoir. Territory is contested thr
 **A functional location progresses through three states:** physical scenery → real gameplay-connected place → living location with autonomous NPC use. This is production status, not a new gameplay flag.
 
 ### I. Starting conflicts, player opportunities, story continuity
-- The player begins unaffiliated; family ties to Southside and local ties to Eastside can complicate Westside loyalties.
-- Quanny, Ty Ty, Mookie or Big Riq can vouch for an introduction when appropriate; no instant mandatory recruitment.
-- Angels rivalry starts tense, **before** a violent phase. A Quanny/Baby Canon confrontation is a potential escalation beat, and its schedule and outcome must respect in-world events and player state.
-- **Continuity item unresolved:** one prior treatment referred to a substation; the owner's later wording refers to a train-station incident. Do not select or relocate this scene unilaterally; ask owner before final implementation.
-- Alliances and territory are starting circumstances, not invulnerable locks. NPCs may influence or even drive conflicts, and players can recover from setbacks.
+- The player begins unaffiliated in the Reservoir with Southside family roots. Mega, Panic and Flacco are the primary personal circle.
+- Quanny’s confrontational first encounter allows the false Angels claim and its established hostile consequences. Local ties and future political choices develop through play.
+- The Week 2 Station Incident is an unavoidable off-screen event involving Quanny and Baby Canon at Nawf Ave Station. It escalates the Blocc Boys–Angels rivalry without automatically drawing in Blips or Mudgang. [Season 1 narrative contract](design/SEASON_1.md)
 
 ### J. Agent ownership / handoff
 - **Claude:** existing five-street world, models/textures, sidewalks, doors, `src/strip/cityMap.ts`, physical household/business coordinates, performance and presentation. Do not change other agents' gameplay rules.
 - **Codex:** gameplay behavior and links between established `reservoir.*` locations and **existing** actions/eligibility/economy/saves; canonical character/household data and rules where needed, tests, event outcome verification. **Current next task explicitly excludes control schemes, player movement, camera, joystick, pathfinding and NPC locomotion**; do not touch Claude-owned `src/strip/**` or frozen `src/board/**`.
-- **Gemini:** independent prototype of NPC itineraries/navigation/autonomous behavior. Currently **not authorized to edit the game repository**. Must consume real canonical time, relationships, action results and location contracts *when* an integration is approved; never invent independent irreversible gameplay state.
+- **Gemini:** autonomous simulation, including itineraries, movement and behavior. Consume canonical time, relationships, action results and location contracts. Codex owns irreversible gameplay resolution.
 - **Project owner/Vesper:** canon decisions, architecture boundary review and release/merge approval.
 
 ### K. Unresolved implementation mappings (NOT canon gaps)
-1. Pick exact existing house mapping for Mr. Lewis and the shared Splash Gang bando; avoid assigning every NPC a unique dwelling.
+1. Keep household assignment and access in the separate property work. Ty Ty’s legacy bando placement needs review in light of his independent affiliation.
 2. Map residences/relatives for other named members without architectural expansion.
 3. Confirm the implementation and actual working behavior behind each existing `reservoir.*` location link. Some “live” registry entries may have only info/social actions.
 4. Assign shop-owner identities for Liquor & Deli if needed; no need for another primary NPC solely for a storefront.
-5. Decide the train-station/substation scene location before hardcoding it.
-6. Establish stable IDs for the approved new cast while preserving existing save compatibility and resolving collisions.
+5. Wire Week 2 to the Nawf Ave Station location and the authoritative event and information contracts.
+6. Preserve existing cast IDs and save compatibility when wiring additional residents.
 7. Define owner-approved mechanics if/when currently scenery-only shops become player-interactive.
 
 **Never fill an unresolved mapping by silently overriding accepted canon, mutating Claude's city map, or adding fake interaction content.**

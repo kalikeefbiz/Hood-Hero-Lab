@@ -365,13 +365,13 @@ export function hydratePopulationFromGangWorld(
 
 /**
  * Reads Codex's authoritative character classification once present on `GangWorldView`.
- * Never infers Hero vs. ordinary status from gang rank, model quality, occupation, or Set membership.
+ * Never infers character class from gang rank, model quality, occupation, or Set membership.
  */
 function readAuthoritativeClassification(
   actor: GangWorldCharacter,
-): "hero" | "ordinary" | "unclassified" {
+) {
   const raw = (actor as { classification?: unknown }).classification;
-  if (raw === "hero" || raw === "ordinary") return raw;
+  if (raw === "hero" || raw === "steward" || raw === "ordinary") return raw;
   return "unclassified";
 }
 

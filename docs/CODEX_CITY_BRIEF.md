@@ -4,16 +4,16 @@
 
 **Repository:** `kalikeefbiz/Hood-Hero-Lab` only. Never modify the frozen `kalikeefbiz/Hood-Hero` repository or `src/board/**`.
 
-## Current production assignment — 2026-11-29
+## Character interaction production assignment — 2026-11-29 (historical)
 
 Owner-approved character classification and interaction contract: `docs/CHARACTER_INTERACTION_CONTRACT.md` and `AGENTS.md` 00D. Codex registers canonical classification, character-specific topics, authoritative eligibility and gameplay consequences. Gemini retains personality, agendas, autonomy, contextual encounter generation, NPC-to-NPC social dynamics and world reactions. Claude owns assets, animations and prompts/presentation. The only board exception is the two spelling-only corrections in `src/board/locations.ts`.
 
-The older integration sequence below is historical: #51, #68, #86 and #87 are merged. Gemini's #88/#90 simulation PRs and Codex's #89 snapshot-clock fix remain separate review work. This assignment builds from current main and consumes those established contracts without replacing their implementations. Apply BHWE review corrections to existing PR #91: all ten approved Heroes, authored character-specific capabilities instead of blanket topics, and the Quanny–Ty Ty twin-brother relation independent of emotional scores. Update PR #91; no competing implementation or self-merge.
+PR #91 shipped the original character interaction contract. The owner’s December 3 correction adds Ty Ty to the Hero roster and reaffirms his existing twin-brother relation with Quanny. Consult the [Canon Bible](CANON_BIBLE.md) and the [Gemini handoff](HANDOFF.md#season-1-handoff--2026-12-03) for current continuity. The integration sequence below describes the earlier city wiring work.
 
 ## Implemented — PR #51
 Codex's `codex/reservoir-gameplay-wiring` PR #51 connects **all eight existing Reservoir location IDs** in Claude's `src/strip/cityMap.ts` to actual game rules through the headless API in `src/city/LocationInteractions.ts`. Its report `docs/RESERVOIR_GAMEPLAY_WIRING.md` specifies verified actions, limits, remaining map/house assignments, Gemini contract and test results. **Review this PR before giving additional tasks; those files are on its branch until merged.** Don't duplicate this implementation.
 
-## Current integration sequence
+## Original integration sequence
 1. **Claude** reviews PR #51 for compatibility. If clean, merges it. Claude then creates a separate presentation PR with physical location anchors and visual display of the **existing** API outputs in `src/strip/**`; no new gameplay mechanics.
 2. **Gemini** continues **independent** NPC simulation experiments; no repo write access yet. Its eventual world host supplies validated NPC co-presence (`peopleHere`) and actions through the existing engine. No parallel economy, relationship truth, save slot, renderer or invented location map.
 3. **Claude** owns the future separate player-controller implementation in `src/strip/**` (touch movement, collisions, camera follow and spatial interaction range) with a temporary avatar. This does not change Codex's headless gameplay API or require protagonist integration.
