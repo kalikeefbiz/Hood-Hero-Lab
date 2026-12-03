@@ -1,5 +1,5 @@
 {
- "_doc": "Southside placement: generated into src/strip/southsideMap.ts by scripts/gen_map.py. side n = north side of the street (front faces south), s = south side (front faces north). x = centre; setback from the back of the sidewalk comes from the type. A third element on an entry is the game location id its door opens (src/board/locations.ts).",
+ "_doc": "Southside placement: generated into src/strip/southsideMap.ts by scripts/gen_map.py. side n = north side of the street (front faces south), s = south side (front faces north). x = centre; setback from the back of the sidewalk comes from the type. A third element on an entry is the game location id its door opens (src/board/locations.ts). A rowhouses entry with a location registers its four units as separate homes (SOUTH_HOMES, ids south-row-NN) instead of one door; unitTargets maps units to existing robbery targets.",
  "types": {
   "church": {
    "setback": 3.4,
@@ -98,9 +98,23 @@
     0,
     12
    ],
-   "door": [
-    -8.9,
-    -2.2
+   "units": [
+    [
+     -8.9,
+     -2.6
+    ],
+    [
+     -1.1,
+     -2.6
+    ],
+    [
+     1.1,
+     -2.6
+    ],
+    [
+     8.9,
+     -2.6
+    ]
    ]
   },
   "two-flat": {
@@ -675,5 +689,11 @@
     ]
    ]
   }
- ]
+ ],
+ "unitTargets": {
+  "south-row-01": "home.south.3",
+  "south-row-02": "home.south.1",
+  "south-row-03": "home.south.2",
+  "south-row-04": null
+ }
 }

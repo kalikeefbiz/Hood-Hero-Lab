@@ -89,6 +89,15 @@ The owner is often at work and reviews by playtesting later. Do not stall produc
 - **Questions for the owner are written as a self-contained brief the owner can paste to Vesper**, who holds the canon and usually has the answer. Put it in `docs/questions/`, one file per topic, with the decision needed, the options, and a recommended default. Continue on the default where it is safe and reversible; say so in the brief.
 - Report outcomes plainly (what changed, what was verified, what was not) so the owner can trust a summary without reviewing it.
 
+## 00H. BHWE Property & Residence System (Vesper approval for the owner, 2026-12-03)
+
+Task brief: `docs/PROPERTY_RESIDENCE_BRIEF.md`. Every house, rowhouse unit and apartment has a stable id in `cityMap.ts` `PROPERTIES` (Claude: physical identity only). Its role (for sale, rented, bando, private, scenery) is gameplay state, never hardcoded into the map.
+
+- **Codex:** authoritative property records and state (ownership, tenancy, occupancy, market availability, crew control, access), purchase and rental, residence assignment, access eligibility, rest at the player's residence, persistence and validation.
+- **Claude:** physical property registration, door prompts and property cards, gameplay contract integration, purchase/rental/entry presentation.
+- **Gemini:** keeps consuming household assignments and per-property presence (`peopleHere(<property id>)`); no new work unless a dependency appears.
+- No unapproved prices, free ownership or arbitrary starting residence: those go to the owner via `docs/questions/HOUSING_FOR_VESPER.md`. No real-estate economy, landlord simulation or customisation in this phase.
+
 ## 0. The city comes first (read this before designing anything)
 
 The Actions menu is being retired. Players do things **in the city**: at a

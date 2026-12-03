@@ -1,4 +1,4 @@
-import { SOUTH_WALLS, SOUTH_FENCES, SOUTH_DOORS } from "./southsideMap";
+import { SOUTH_WALLS, SOUTH_FENCES, SOUTH_DOORS, SOUTH_HOMES } from "./southsideMap";
 // Walkable map of the Reservoir for gameplay wiring (Claude owns this file; Codex reads it).
 // Units: metres, three.js world coords (x east, z south, y up), same as layout.ts.
 // Regenerate the wall rectangles when buildings move (art/reservoir/README.md, "Map data").
@@ -130,6 +130,45 @@ export const HOUSES: HomeProperty[] = [
   { id: "res-home-14", street: "Dirty Money Dr", look: "duplex 723", targetId: null, locationId: HOME, label: "Dirty Money Dr, duplex 723", x: -2.8, z: -79.9, radius: 1.6, facing: S },
   { id: "res-home-15", street: "Dirty Money Dr", look: "abandoned", targetId: null, locationId: HOME, label: "Dirty Money Dr, abandoned house", x: -26.1, z: -79.9, radius: 1.8, facing: S },
   { id: "res-home-16", street: "Dirty Money Dr", look: "tan bungalow", targetId: null, locationId: HOME, label: "Dirty Money Dr, tan bungalow (south)", x: -47.1, z: -79.9, radius: 1.8, facing: S },
+  // Southside: the four No Love Lane rowhouse units, each at its own stoop (generated, southsideMap.ts)
+  ...SOUTH_HOMES,
+];
+
+/**
+ * BHWE Property & Residence: every residential property or unit the city registers, by stable id.
+ * Physical identity only (which building, which door you reach it through). Ownership, tenancy,
+ * occupancy, market availability, crew control and access are gameplay state (Codex), never fields
+ * here; a property's role can change without its id changing. Ids are never reused.
+ */
+export interface PropertyRecord {
+  id: string;
+  kind: "house" | "rowhouse-unit" | "apartment";
+  /** Building the property is in (a house is its own building). */
+  building: string;
+  street: string;
+  /** Game location the property belongs to. */
+  locationId: string;
+  /** City anchor you reach it through: the house itself, or the building's lobby door. */
+  anchorId: string;
+  /** Apartments: floor (ground = 1) and unit letter. */
+  floor?: number;
+  unit?: string;
+}
+/** Southside Towers apartments: Tower A floors 2-15 and Tower B floors 2-13, units A-D per floor,
+ *  all reached through the Towers lobby door (south.towers). Ids: south-tower-a-0201 = A, floor 2, unit A. */
+const towerUnits = ([["a", 15], ["b", 13]] as const).flatMap(([t, top]) =>
+  Array.from({ length: top - 1 }, (_, f) => f + 2).flatMap((floor) =>
+    ["A", "B", "C", "D"].map((unit, u): PropertyRecord => ({
+      id: `south-tower-${t}-${String(floor).padStart(2, "0")}${String(u + 1).padStart(2, "0")}`,
+      kind: "apartment", building: `south-tower-${t}`, street: "No Love Lane",
+      locationId: "south.towers", anchorId: "south.towers", floor, unit,
+    }))));
+export const PROPERTIES: PropertyRecord[] = [
+  ...HOUSES.map((h): PropertyRecord => ({
+    id: h.id, kind: h.look === "rowhouse" ? "rowhouse-unit" : "house", building: h.look === "rowhouse" ? "south-rowhouses-1" : h.id,
+    street: h.street, locationId: h.locationId!, anchorId: h.id,
+  })),
+  ...towerUnits,
 ];
 
 /**
