@@ -2,9 +2,15 @@
 
 Last updated 2026-12-03. Start with [AGENTS.md](../AGENTS.md) for current ownership and the [Canon Bible](CANON_BIBLE.md) for story and world facts. The older status and plan below record the original strip handoff.
 
-## Gemini handoff · 2026-12-03
+## Season 1 handoff · 2026-12-03
 
-The owner confirmed **Ty Ty (`ty-ty`) is a Hero and Quanny (`quanny`) is his twin brother**. The authoritative roster now contains eleven Heroes. Read `queryGangWorld().characters[].classification` when hydrating or reconciling the population, including after load. Use `familyRelations` for the symmetric `twin-brother` identity. Gameplay owns the existing directed emotional scores and memories. Ty Ty’s registration adds no authored dialogue, leadership or supply role. Existing local contact actions and autonomous behavior stay in their current lanes. The updated integration test resyncs from the real gameplay roster and retains the missing-field `unclassified` fallback check. [Canon Bible](CANON_BIBLE.md#hero-characters) · [Gameplay interaction contract](CHARACTER_INTERACTION_CONTRACT.md)
+The owner approved the [Canon Bible](CANON_BIBLE.md) and [Season 1 story spine](design/SEASON_1.md). [PR #110](https://github.com/kalikeefbiz/Hood-Hero-Lab/pull/110) holds the consolidation. The [completion plan](SEASON_1_COMPLETION_PLAN.md) orders the follow-up work and identifies the remaining owner decisions.
+
+- **Gemini** reads the projected classification and opening faction relations. Ty Ty is an unaffiliated Hero, Quanny’s twin and a Downtown worker. His specific employment and autonomous behavior are follow-up work. Preserve the distinction between authored opening politics and live conflict state. [Simulation audit](GEMINI_SEASON_1_AUDIT.md)
+- **Claude** reviews the walkable Reservoir opening and neighborhood anchors, then owns fixed studio playback and the information surfaces. [Presentation audit and approved script](CLAUDE_SEASON_1_AUDIT.md)
+- **Codex** owns fresh campaign and identity records, durable narrative and political outcomes, player permissions and Set progression.
+
+The lane audits are Codex-prepared handoffs. Gemini and Claude acknowledgment is pending.
 
 ## Ground rules
 - Work only in `kalikeefbiz/Hood-Hero-Lab`. Only the bigger map matters (official on Lab `main`; `/next/` is retired). **Never touch production `kalikeefbiz/Hood-Hero`.**

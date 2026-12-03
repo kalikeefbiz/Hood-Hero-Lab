@@ -4,7 +4,7 @@ Owner-approved 2026-11-29, corrected by the subsequent BHWE PR #91 review. Imple
 
 ## Canonical registration
 
-`src/content/characterInteractions.ts` is the gameplay source for `CharacterClassification` (`hero` / `ordinary`). Ordinary is the default. The approved Hero IDs are `mega`, `flacco`, `quanny`, `mr-lewis`, `pablo`, `dizzy`, `babycanon`, `joker`, `loco`, `justice`, `ty-ty`. The owner confirmed Ty Ty’s Hero classification on 2026-12-03. See the [Canon Bible](CANON_BIBLE.md#hero-characters). Rank, faction, occupation, employment, business ownership, Set membership, models and animation quality never determine class.
+`src/content/characterInteractions.ts` is the gameplay source for `CharacterClassification` (`hero` / `steward` / `ordinary`). Ordinary is the default. The approved Hero IDs are `mega`, `flacco`, `quanny`, `mr-lewis`, `pablo`, `dizzy`, `babycanon`, `joker`, `loco`, `justice`, `ty-ty`, `mookie`. The December 3 owner review also establishes six Stewards. The [Canon Bible](CANON_BIBLE.md) lists their occupations and classification. See the [Canon Bible](CANON_BIBLE.md#hero-characters). Rank, faction, occupation, employment, business ownership, Set membership, models and animation quality never determine class.
 
 `CHARACTER_INTERACTIONS` separately registers references to existing authored encounter definitions by character ID. The shared `establishedTopics` array is removed. Hero classification adds no generic socialize, inquire, offer or transfer verbs. Adding or changing classification does not unlock a topic. Existing directed relationship, status, story, resources, AP and Set willingness validators still apply. No new dialogue trees or behavioral decisions are introduced. Ordinary contacts get Reach out and relevant introduction, standing, sponsorship and Set invitation actions. Ordinary Set members keep existing social cooperation, information and support actions. No individual loses persistence or eligibility for relationships, employment or business because of class.
 
@@ -16,7 +16,7 @@ Owner-approved 2026-11-29, corrected by the subsequent BHWE PR #91 review. Imple
 | Mr. Lewis | Existing neighbors topic and grocery-delivery service |
 | Dizzy, Baby Canon, Joker | Existing trio aftermath, with its established participant/location/story gates |
 | Pablo | Existing Chains settlement remains a response in Mega’s scene; standalone character dialogue is pending |
-| Ty Ty | Existing introduction, standing, sponsorship and local representation rules. Standalone dialogue is pending. |
+| Ty Ty | Existing social introductions. Fresh Ty Ty is independent and ineligible for organization sponsorship. Standalone dialogue is pending. |
 | Loco, Justice | Classification approved; standalone character dialogue is pending. Incarceration, leadership and other existing rules are unchanged |
 
 The API’s detached `authoredContent` reports registered encounter IDs, location interactions and `dialogueStatus: "authored" | "pending"`. This inventories existing content; it is not an available-action list and does not instantiate a scene. Only returned `prompts[].actions` are executable. Existing topics retain their current encounter/UI entry points and authored discovery conditions; no new walkable topic entry point or arbitrary map anchor is fabricated. Ordinary `contact-angels` retains its already-authored territory-terms topic, demonstrating that authored content does not require Hero classification.
@@ -27,7 +27,7 @@ The API’s detached `authoredContent` reports registered encounter IDs, locatio
 
 Fresh campaigns no longer create `contact-blocks`. Reservoir starts are connected to `ty-ty` with their own ordinary local seeded tie (trust 18). Other starts keep earned introduction paths through the existing local network. Quanny and Ty Ty are canonically twin brothers. `src/content/characterFamilies.ts` registers one symmetric family edge and projects `{ characterId, relation: "twin-brother" }` through `queryGangWorld().characters[].familyRelations` and each interaction view’s `target.familyRelations`. Reading family identity never creates or changes relationship scores or memories. Their previously approved fresh-start numeric defaults (trust 18, affection 0, grievance 0, empty history) remain separate provisional gameplay values, not an inference about closeness from being brothers. Existing supported scores and histories are retained. Quanny/Baby Reek’s close-associate relationship is unchanged. Registration and reload preserve existing supported ties; no trust, grievances, memories, sponsorship or inventory are copied from the retired actor.
 
-Ty Ty can introduce the player, build local standing, sponsor affiliation and satisfy local representative/promotion rules. Existing standing/trust/contribution/cooldown gates remain. Quanny's repair evidence now reads Ty Ty's actual trust alongside Mega and Mr. Lewis, and the existing Quanny connection permits new sponsorship recognition through the existing rule. Ty Ty has no leadership or wholesale role.
+Ty Ty retains eligible social introductions and the Reservoir player acquaintance. The earlier sponsor and local representative assumption is superseded. Membership sponsorship remains a member role. His relationship still contributes to Quanny’s existing repair evidence. Existing campaign state is preserved on load.
 
 `queryGangWorld` excludes the retired identity even when explicitly requested. Street and mapped interaction APIs reject it, introductions exclude it, and campaign simulation checkpoint validation rejects it. Gemini hydrates and reconciles from the authoritative projection; no sim-specific exclusion list or replacement identity is required.
 
@@ -64,7 +64,7 @@ Classification, authored content registration and family identity are derived fr
 
 ## Integration and review
 
-**December 3 correction for Gemini:** consume Ty Ty’s `hero` classification from the authoritative roster. The symmetric twin-brother edge remains available independently of emotional gameplay state. See the [repository handoff](HANDOFF.md#gemini-handoff--2026-12-03).
+**December 3 handoff for Gemini** · Consume Hero, Steward and ordinary classifications from the authoritative roster. Ty Ty and Mookie are Heroes. The symmetric twin-brother edge remains available independently of emotional gameplay state. See the [repository handoff](HANDOFF.md#season-1-handoff--2026-12-03).
 
 The remaining notes record the original PR #91 review and stacked validation.
 
