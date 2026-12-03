@@ -211,10 +211,10 @@ describe("canonical identity and disposable saves", () => {
 
   it("rejects pre-cutoff saves and preserves the supported post-opening entry", () => {
     const s = fresh();
-    expect(s.version).toBe(14);
+    expect(s.version).toBe(GAME_SAVE_VERSION);
     const old = JSON.parse(serialize(s));
-    old.version = 13;
-    old.state.version = 13;
+    old.version = GAME_SAVE_VERSION - 1;
+    old.state.version = GAME_SAVE_VERSION - 1;
     expect(() => deserialize(JSON.stringify(old))).toThrow(
       `version ${GAME_SAVE_VERSION}`,
     );

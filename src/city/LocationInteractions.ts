@@ -9,6 +9,7 @@ import {
 import { worldTime } from "../core/TimeSystem";
 import { presenceOf } from "../board/presence";
 import { ITEMS } from "../content/economy";
+import { cityProperty } from "../content/properties";
 import { robberyTarget, ROBBERY_TARGETS } from "../content/robberyCareer";
 import { BUSINESSES } from "../content/strategy";
 import {
@@ -56,6 +57,14 @@ import {
   startStreetSession,
   validateStartStreetSession,
 } from "../systems/StreetSessions";
+import {
+  performPropertyAction,
+  propertyActionError,
+  propertyRestError,
+  queryProperty,
+  type PropertyCommand,
+  type PropertySite,
+} from "../systems/Properties";
 import { resolveReservoirLocation } from "./reservoirLocations";
 import { isCurrentPresenceTime, type PresenceTime } from "./Presence";
 import {
@@ -80,13 +89,17 @@ export {
 export interface LocationContext {
   actorId: string;
   locationId: string;
-  /** Resolve an individual house at reservoir.homes. */
+  /** The property at the host-confirmed anchor. */
   propertyId?: string;
+  /** Required at a multi-unit property. Standalone houses default to their only unit. */
+  unitId?: string;
   /** Verified people at this location. Include the actor when acting as an NPC. */
   peopleHere?: readonly string[];
   /** The integrated host includes authoritative campaign time with its observation. */
   time?: PresenceTime;
 }
+
+export { queryProperty } from "../systems/Properties";
 
 const socialActions = STREET_SOCIAL_ACTIONS;
 const npcSettlementError = "The daily gameplay resolver settles NPC actions.";
@@ -95,6 +108,7 @@ const businessActions = ["buy", "maintain", "sell", "close"] as const;
 type BusinessAction = (typeof businessActions)[number];
 type LocationActionType =
   | Action["type"]
+  | PropertyCommand
   | `business:${BusinessAction}`
   | "greet"
   | "lewisDelivery"
@@ -126,6 +140,7 @@ type EngineResult = {
   state: GameState;
   error: string | null;
   confirmation?: DayEndWarning;
+  propertyEntry?: PropertySite;
 };
 type Binding = LocationAction & {
   run: (decision?: DayEndDecision) => EngineResult;
@@ -138,25 +153,30 @@ const fromOutcome = (
   typeof result === "string" ? { state, error: result } : fromState(result);
 
 function inspect(state: GameState, context: LocationContext) {
-  const { actorId, locationId, propertyId, peopleHere } = context;
+  const { actorId, locationId, propertyId, unitId, peopleHere } = context;
   const location = resolveReservoirLocation(locationId);
   const actor = Object.hasOwn(state.characters, actorId)
     ? state.characters[actorId]
     : undefined;
-  const property = location?.properties.find((p) => p.id === propertyId);
+  const definition = propertyId === undefined ? undefined : cityProperty(propertyId);
+  const validProperty = definition?.locationId === locationId ? definition : undefined;
+  const property = validProperty ? queryProperty(state, validProperty.id, actorId) : null;
+  const unit = property?.units.find(({ id }) => id === (unitId ?? validProperty?.defaultUnitId));
   const isPlayer = actorId === state.playerId;
   const error = !location
     ? "Unknown city location."
-    : propertyId !== undefined && !property
+    : propertyId !== undefined && !validProperty
       ? "Unknown property at this location."
-      : !actor
-        ? "Unknown actor."
-        : context.time !== undefined &&
-            !isCurrentPresenceTime(state, context.time)
-          ? "That observation is out of date."
-          : peopleHere !== undefined && !Array.isArray(peopleHere)
-            ? "That observation has no valid character list."
-            : null;
+      : unitId !== undefined && !unit
+        ? "Unknown unit at this property."
+        : !actor
+          ? "Unknown actor."
+          : context.time !== undefined &&
+              !isCurrentPresenceTime(state, context.time)
+            ? "That observation is out of date."
+            : peopleHere !== undefined && !Array.isArray(peopleHere)
+              ? "That observation has no valid character list."
+              : null;
   const observedPeople = Array.isArray(peopleHere) ? peopleHere : [];
   const presenceError = (
     isPlayer
@@ -223,6 +243,7 @@ function inspect(state: GameState, context: LocationContext) {
     targetId?: string,
     fields: Partial<Omit<Action, "actor" | "type">> = {},
     quote?: Parameters<typeof add>[5],
+    extraError?: () => string | null,
   ) => {
     const action: Action = { type, actor: actorId, ...fields };
     const { durationMinutes, endsDay } = ACTIONS[type];
@@ -231,6 +252,7 @@ function inspect(state: GameState, context: LocationContext) {
       ACTIONS[type].label,
       isPlayer ? ACTIONS[type].ap : 0,
       () =>
+        extraError?.() ??
         (isPlayer &&
         targetId &&
         socialActions.includes(type as (typeof socialActions)[number])
@@ -256,8 +278,74 @@ function inspect(state: GameState, context: LocationContext) {
     );
   };
 
+  const addRobberies = () => {
+    const selectedTargetId = unit?.role === "robbery" ? unit.robberyTargetId : undefined;
+    const hasProperties = !!location?.properties.length;
+    const targets = ROBBERY_TARGETS.filter(
+      (target) => target.location === locationId && (!property || selectedTargetId === target.id),
+    );
+    // The live Southside host still has one shared rowhouse anchor. Exact unit
+    // contexts scope the action as individual anchors are wired.
+    const chooseUnitError = hasProperties && !selectedTargetId && locationId !== "south.rowhouses"
+      ? "Choose the mapped house or unit first."
+      : null;
+    for (const target of targets)
+      add(
+        { type: "caseTarget", targetId: target.id },
+        `Case ${unit?.label ?? target.name}`,
+        0,
+        () => chooseUnitError ?? opportunityError(state, target.id),
+        () => fromOutcome(state, offerTarget(state, target.id)),
+        { detail: target.circumstance },
+      );
+
+    for (const job of state.robberies?.jobs ?? []) {
+      if (job.location !== locationId || job.status !== "offered") continue;
+      const target = job.targetId ? robberyTarget(job.targetId) : undefined;
+      // Preserve offers saved at the boarded house, including legacy home leads.
+      if (hasProperties && (!target || !targets.includes(target))) continue;
+      add(
+        { type: "startRobbery", targetId: job.id },
+        `Start ${unit?.label ?? target?.name ?? "robbery"}`,
+        1,
+        () => chooseUnitError ?? robberyStartError(state, job.id),
+        () => startRobbery(state, job.id),
+      );
+    }
+  };
+
   if (error || !location || !actor)
-    return { error, location, property, actions };
+    return { error, location, property, unit, actions };
+  if (property) {
+    if (isPlayer && unit) {
+      const site = { propertyId: property.id, locationId, unitId: unit.id };
+      const offerPropertyAction = (type: PropertyCommand, label: string, price?: number | null) =>
+        add(
+          { type, targetId: unit.id },
+          label,
+          0,
+          () => propertyActionError(state, site, actorId, type),
+          () => performPropertyAction(state, site, actorId, type),
+          { cash: price ?? undefined },
+        );
+      if (unit.listing)
+        offerPropertyAction(
+          unit.listing.kind === "sale" ? "buyProperty" : "rentProperty",
+          unit.listing.kind === "sale" ? "Buy home" : "Rent apartment",
+          unit.listing.price,
+        );
+      const holdsHome = unit.role === "market" && (unit.ownerId === actorId || unit.tenantId === actorId);
+      if (unit.role === "bando" || holdsHome)
+        offerPropertyAction("enterProperty", "Enter");
+      if (holdsHome) {
+        if (unit.isCurrentResidence)
+          engine("rest", unit.id, {}, undefined, () => propertyRestError(state, site, actorId));
+        else offerPropertyAction("setResidence", "Make this your residence");
+      }
+      if (unit.role === "robbery") addRobberies();
+    }
+    return { error, location, property, unit, actions };
+  }
   const links = location.links;
   for (const item of links.items ?? []) {
     const { name, price } = ITEMS[item];
@@ -274,11 +362,7 @@ function inspect(state: GameState, context: LocationContext) {
       engine("resign", jobId);
     }
   }
-  // The legacy rest command represents the home district. A mapped door
-  // requires a household assignment before it can represent the actor's home.
-  if (links.rest && !property && actor.home === location.zone) engine("rest");
-
-  if (links.people && !property) {
+  if (links.people) {
     for (const target of people) {
       if (
         target === actorId ||
@@ -326,7 +410,7 @@ function inspect(state: GameState, context: LocationContext) {
   if (links.street && !isPlayer)
     engine("crime", undefined, { market: location.zone });
 
-  if (!isPlayer) return { error, location, property, actions };
+  if (!isPlayer) return { error, location, property, unit, actions };
 
   if (locationId === QUANNY_HOME && people.has("mr-lewis")) {
     add(
@@ -524,45 +608,9 @@ function inspect(state: GameState, context: LocationContext) {
     }
   }
 
-  const targets = ROBBERY_TARGETS.filter(
-    (t) =>
-      t.location === locationId &&
-      (!location.properties.length ||
-        location.properties.some((p) => p.targetId === t.id)) &&
-      (!property || t.id === property.targetId),
-  );
-  for (const target of targets)
-    add(
-      { type: "caseTarget", targetId: target.id },
-      `Case ${property?.label ?? target.name}`,
-      0,
-      () =>
-        location.properties.length && !property
-          ? "Choose the mapped house first."
-          : opportunityError(state, target.id),
-      () => fromOutcome(state, offerTarget(state, target.id)),
-      { detail: target.circumstance },
-    );
+  addRobberies();
 
-  for (const job of state.robberies?.jobs ?? []) {
-    if (job.location !== locationId || job.status !== "offered") continue;
-    const target = job.targetId ? robberyTarget(job.targetId) : undefined;
-    // Preserve offers saved at the boarded house, including legacy home leads.
-    if (location.properties.length && (!target || !targets.includes(target)))
-      continue;
-    add(
-      { type: "startRobbery", targetId: job.id },
-      `Start ${property?.label ?? target?.name ?? "robbery"}`,
-      1,
-      () =>
-        location.properties.length && !property
-          ? "Choose the mapped house first."
-          : robberyStartError(state, job.id),
-      () => startRobbery(state, job.id),
-    );
-  }
-
-  return { error, location, property, actions };
+  return { error, location, property, unit, actions };
 }
 
 export function queryLocation(state: GameState, context: LocationContext) {
@@ -646,7 +694,7 @@ export function executeLocationAction(
     context.time !== undefined && context.actorId !== state.playerId
       ? npcSettlementError
       : null;
-  const result =
+  const result: EngineResult =
     decision === "cancel"
       ? { state, error: null }
       : error || blocked || !action

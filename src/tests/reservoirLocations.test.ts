@@ -109,7 +109,7 @@ describe("Southside location gameplay without rendering", () => {
     for (const id of southIds) {
       const { name, links } = locationById(id)!;
       const location = resolveReservoirLocation(id);
-      expect(location).toEqual({ id, name, zone: "south", links, properties: [] });
+      expect(location).toMatchObject({ id, name, zone: "south", links });
       expect(location?.links).not.toBe(links);
     }
   });
@@ -376,7 +376,7 @@ describe("Reservoir location gameplay without rendering", () => {
     expect(deserialize(serialize(replied)).quanny).toEqual(replied.quanny);
   });
 
-  it("builds trust at the court only with a present contact and offers home-district rest", () => {
+  it("builds trust at the court only with a present contact and refuses district-level rest", () => {
     let s = campaign(court);
     const contact = { type: "contact", targetId: "ty-ty" } as const;
     blocked(s, context(court), contact, /unavailable/);
@@ -404,10 +404,7 @@ describe("Reservoir location gameplay without rendering", () => {
       { type: "rest" },
       /unavailable/,
     );
-    const rested = run(s, context(homes), { type: "rest" });
-    expect(rested.changes.apSpent).toBe(1);
-    expect(player(rested.state).stress).toBe(31);
-    expect(deserialize(serialize(rested.state))).toEqual(rested.state);
+    blocked(s, context(homes), { type: "rest" }, /unavailable/);
   });
 
   it("requires the court location and a verified participant to resolve a confrontation", () => {
