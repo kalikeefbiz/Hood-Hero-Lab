@@ -1,11 +1,13 @@
-# Homes and entry: what each house is for (PROPOSAL, owner to confirm)
+# Homes and entry: what each house is for
+
+Vesper approved all seven defaults in [Homes for Vesper](questions/HOMES_FOR_VESPER.md). See the [property integration contract](PROPERTY_INTEGRATION.md) for the implemented rules, IDs, and pending content.
 
 Owner review 2026-12-02: walking up to Mr. Lewis's home offered entry and listed about 15 people
 "inside". Not every house should open, and only some should be for sale. Canon already says so
 (`docs/RESERVOIR_CANON.md` E: "A visible building is **not automatically player-purchasable**";
 homes must "select valid actual `HOUSES` target without assuming every home is accessible").
 
-## What was wrong, and what is already fixed (Claude, city host)
+## What prompted the proposal
 - The door prompt said **"Go in"** at every house. Houses now say **"<house> · look"**: the card
   shows who lives there and only what gameplay allows there. Places (shops, courts) still say "Go in".
 - All 16 Reservoir homes share one game location (`reservoir.homes`), and the host asked the

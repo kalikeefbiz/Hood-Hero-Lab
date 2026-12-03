@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import type { GameState } from "../src/core/GameState";
 
 // The Reservoir integration preview (strip.html?select, developer location selector): physical anchors open Codex's location API on an
 // isolated test campaign (never saved). Tapping uses the real on-screen pin position.
@@ -143,4 +144,37 @@ test("the Lab playtest note button works on the city page", async ({ page }) => 
   await fab.click();
   await expect(page.getByRole("dialog", { name: "Dev feedback" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Note" })).toBeVisible();
+});
+
+test("house doors show the engine's listing, private access and robbery rules", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("strip.html?select");
+  await page.waitForFunction(() => !!(window as any).__strip?.preview);
+  await page.evaluate(() => {
+    // The isolated selector starts during the opening. Exercise housing after that encounter closes.
+    (window as any).__strip.session.devApply((state: GameState) => {
+      for (const encounter of state.encounters) encounter.status = "closed";
+    });
+  });
+  const card = page.locator(".place");
+  // Use the developer selector's controls while the world streams in the background.
+  const activate = (selector: string) => page.locator(selector).evaluate((control: HTMLElement) => control.click());
+  const chooseHouse = async (id: string) => {
+    await activate("#places");
+    await activate(`.places .pick[data-anchor="${id}"]`);
+  };
+
+  await chooseHouse("res-home-07");
+  await activate(".place .blocked summary");
+  await expect(card.getByRole("button", { name: "Buy home" })).toBeDisabled();
+  await expect(card.locator(".why")).toHaveText("The sale price is pending.");
+
+  await chooseHouse("res-home-04");
+  await expect(card.locator(".household")).toContainText("Mr. Lewis");
+  await expect(card.locator(".act")).toHaveCount(0);
+
+  await chooseHouse("res-home-02");
+  await activate(".place .blocked summary");
+  await expect(card.locator(".act[data-command=caseTarget][data-target='home.reservoir.1']")).toBeVisible();
+  await expect(card.locator(".act[data-command=enterProperty], .act[data-command=rest]")).toHaveCount(0);
 });

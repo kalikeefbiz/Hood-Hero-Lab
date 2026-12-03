@@ -1,3 +1,4 @@
+import { propertiesAt } from "../content/properties";
 import { locationById } from "../board/locations";
 import { DOORS, HOUSES } from "../strip/cityMap";
 
@@ -37,8 +38,9 @@ export function resolveReservoirLocation(id: string) {
     name: location.name,
     zone: location.zone,
     links: structuredClone(location.links),
-    properties: HOUSES.filter((home) => home.locationId === id).map(
-      ({ id, label, street, targetId }) => ({ id, label, street, targetId }),
-    ),
+    properties: propertiesAt(id).map(({ id, label, street, units }) => ({
+      id, label, street,
+      targetId: units.length === 1 && units[0].role === "robbery" ? units[0].robberyTargetId : null,
+    })),
   };
 }
