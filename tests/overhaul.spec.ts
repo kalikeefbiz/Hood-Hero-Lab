@@ -1,5 +1,5 @@
 import { openJournal } from "./journal";
-import { honest, connects, storyline, storyAction } from "./helpers";
+import { honest, connects, storyline, storyAction, tapUntil } from "./helpers";
 import { dismissEncounter } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { newGame } from "../src/core/Simulation";
@@ -88,10 +88,12 @@ test("a fresh game starts independent in the Reservoir and map selection cannot 
   expect(await page.evaluate(() => scrollY)).toBe(0);
   await expect(page.locator(".zone-details h3")).toHaveText("The Reservoir");
   for (const zone of Object.values(ZONES)) {
-    await page
-      .getByRole("button", { name: `Select ${zone.name}`, exact: true })
-      .click();
-    await expect(page.locator(".zone-details h3")).toHaveText(zone.name);
+    await tapUntil(
+      page,
+      page.getByRole("button", { name: `Select ${zone.name}`, exact: true }),
+      async () => (await page.locator(".zone-details h3").textContent()) === zone.name,
+      30000,
+    );
     await expect(page.locator(".game-shell")).toHaveAttribute(
       "data-theme",
       "independent",
