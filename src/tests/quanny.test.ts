@@ -3,6 +3,7 @@ import { inventoryOf } from "../systems/Inventory";
 import { skillsOf } from "../systems/Skills";
 import { describe, expect, it } from "vitest";
 import { newGame, enterGameplay } from "./legacyGame";
+import { newCampaign } from "../core/Simulation";
 import {
   cash,
   player,
@@ -79,7 +80,13 @@ function collection(s: GameState) {
 }
 describe("Quanny first intentional contact", () => {
   it("enters the Reservoir home introduction only on gameplay entry, once, not during initialization or inspection", () => {
-    const initial = newGame("Morgan", "reservoir");
+    const initial = newCampaign("Morgan");
+    expect(player(initial)).toMatchObject({ home: "reservoir", affiliation: null });
+    expect(initial.incidents["the-chains"]).toMatchObject({
+      startedDay: 1,
+      status: "active",
+    });
+    expect(player(initial).connections).not.toContain("quanny");
     boardPeople(initial);
     presenceOf(initial);
     syncEncounters(initial);
@@ -325,10 +332,10 @@ describe("Quanny first intentional contact", () => {
     advanceQuanny(s);
     expect(s.quanny.deception).toBe("unknown");
     const e = record(s, "social", "A genuine sponsor confirms membership", [
-      "ty-ty",
+      "big-riq",
     ]);
     s.danger.recognition.push({
-      observer: "ty-ty",
+      observer: "big-riq",
       subject: s.playerId,
       affiliation: "blocks",
       source: "sponsorship",

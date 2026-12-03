@@ -1,14 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { dismissEncounter } from "./helpers";
+import { dismissEncounter, resumeScenario } from "./helpers";
 
 // Only meaningful in builds made with VITE_DEV_FEEDBACK=1 (the Lab deploy).
 test.skip(!process.env.PLAYWRIGHT_DEV_FEEDBACK, "dev feedback build only");
 
 async function start(page: Page) {
-  await page.goto("/");
-  await page.getByLabel("What do people call you?").fill("Morgan");
-  await page.getByRole("radio", { name: "Southside", exact: false }).check();
-  await page.getByRole("button", { name: "Enter Stixx City" }).click();
+  await resumeScenario(page, "Morgan", "south");
   await dismissEncounter(page);
   await expect(page.getByRole("heading", { name: "Morgan" })).toBeVisible();
 }

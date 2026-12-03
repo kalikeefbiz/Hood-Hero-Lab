@@ -1,5 +1,5 @@
 import { openJournal } from "./journal";
-import { honest, connects, storyline, storyAction } from "./helpers";
+import { honest, connects, storyline, storyAction, tapUntil } from "./helpers";
 import { dismissEncounter } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { newGame } from "../src/core/Simulation";
@@ -55,7 +55,7 @@ async function imagesLoaded(page: Page) {
   }
 }
 
-test("all approved scenes load; every home starts independent and map selection cannot change affiliation", async ({
+test("a fresh game starts independent in the Reservoir and map selection cannot change affiliation", async ({
   page,
 }) => {
   const failures: string[] = [];
@@ -69,34 +69,35 @@ test("all approved scenes load; every home starts independent and map selection 
   });
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || "/");
   await imagesLoaded(page);
-  expect(await page.locator(".zone-choices img").count()).toBe(5);
-  for (const z of Object.values(ZONES)) {
-    await page.getByRole("radio", { name: new RegExp(z.name) }).check();
-    await page.getByLabel("What do people call you?").fill(`From ${z.name}`);
-    await page.getByRole("button", { name: "Enter Stixx City" }).click();
-    await dismissEncounter(page);
+  await expect(page.locator('input[name="home"]')).toHaveCount(0);
+  await page.getByLabel("What do people call you?").fill("Morgan");
+  await page.getByRole("button", { name: "Enter Stixx City" }).click();
+  const modal = page.getByRole("dialog", { name: "Character encounter" });
+  await expect(modal).toContainText("Aye, where you from?");
+  await tapUntil(
+    page,
+    modal.getByRole("button", { name: "Close conversation" }),
+    async () => (await modal.getByText(/three young Angels took my diamond chain/i).count()) > 0,
+  );
+  await dismissEncounter(page);
+  await expect(page.locator(".game-shell")).toHaveAttribute(
+    "data-theme",
+    "independent",
+  );
+  await expect(page.locator(".affiliation")).toHaveText("Independent");
+  await expect(page.locator(".cash-resource strong")).toHaveText("$125");
+  await expect(page.locator(".ap b")).toHaveText("3/3");
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await expect(page.locator(".zone-details h3")).toHaveText("The Reservoir");
+  for (const zone of Object.values(ZONES)) {
+    await page
+      .getByRole("button", { name: `Select ${zone.name}`, exact: true })
+      .click();
+    await expect(page.locator(".zone-details h3")).toHaveText(zone.name);
     await expect(page.locator(".game-shell")).toHaveAttribute(
       "data-theme",
       "independent",
     );
-    await expect(page.locator(".affiliation")).toHaveText("Independent");
-    await expect(page.locator(".cash-resource strong")).toHaveText("$125");
-    await expect(page.locator(".ap b")).toHaveText("3/3");
-    expect(await page.evaluate(() => scrollY)).toBe(0);
-    await expect(page.locator(".zone-details h3")).toHaveText(z.name);
-    for (const zone of Object.values(ZONES)) {
-      await page
-        .getByRole("button", { name: `Select ${zone.name}`, exact: true })
-        .click();
-      await expect(page.locator(".zone-details h3")).toHaveText(zone.name);
-      await expect(page.locator(".game-shell")).toHaveAttribute(
-        "data-theme",
-        "independent",
-      );
-    }
-    await openJournal(page);
-    await page.getByText("Game & save information", { exact: true }).click();
-    await page.getByRole("button", { name: "New game menu" }).click();
   }
   expect(failures).toEqual([]);
 });

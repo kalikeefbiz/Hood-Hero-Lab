@@ -1,4 +1,5 @@
 import { characterFamilyRelations } from "../../content/characterFamilies";
+import { STARTING_FACTION_RELATIONS } from "../../content/factions";
 import { characterClassification, isRetiredCharacter } from "../../content/characterInteractions";
 import { player, type FactionId, type GameState } from "../../core/GameState";
 import { visibleEvents } from "../../core/EventLog";
@@ -159,7 +160,8 @@ export function queryGangWorld(
     factions: [...factionIds].map((id) =>
       factionSummary(state, id, factionIds),
     ),
-    // An enemy edge is a rivalry. No persistent campaign warfare state exists yet.
+    startingPolitics: structuredClone(STARTING_FACTION_RELATIONS),
+    // Legacy enemy edges track opponents. Persisted live warfare is still pending.
     warfare: {
       activeWars: null,
       startingRivalry: { factions: ["blocks", "angels"] as const, activeWar: false as const },

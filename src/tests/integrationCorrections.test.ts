@@ -220,7 +220,7 @@ describe("Integration Corrections — Time-Skip Continuity, Asset Registry & Cla
     expect(updatedPose.assets.clipSpeedMps).toEqual({ walk: 0.85, run: 2.6 });
   });
 
-  it("7. consumes authoritative Hero vs. ordinary classification without inferring, and reflects generic contact removal dynamically", () => {
+  it("7. consumes authoritative character classification without inferring, and reflects generic contact removal dynamically", () => {
     const state = newGame("Classify", "reservoir", 1007);
     const baseWorld = queryGangWorld(state);
 
@@ -244,6 +244,8 @@ describe("Integration Corrections — Time-Skip Continuity, Asset Registry & Cla
     expect(simUnclassified.getStatusRecord("quanny")?.classification).toBe("hero");
     expect(simUnclassified.getStatusRecord("mr-lewis")?.classification).toBe("hero");
     expect(simUnclassified.getStatusRecord("ty-ty")?.classification).toBe("hero");
+    expect(simUnclassified.getStatusRecord("mookie")?.classification).toBe("hero");
+    expect(simUnclassified.getStatusRecord("unc-ray")?.classification).toBe("steward");
     expect(simUnclassified.getStatusRecord("resident-reservoir")?.classification).toBe("ordinary");
     // Generic contact-blocks removed cleanly with zero hardcoded exclusions.
     expect(simUnclassified.getNpc("contact-blocks")).toBeUndefined();

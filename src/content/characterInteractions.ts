@@ -1,5 +1,5 @@
 /** Gameplay classification is authored by stable identity, never inferred from a role or model. */
-export type CharacterClassification = "hero" | "ordinary";
+export type CharacterClassification = "hero" | "steward" | "ordinary";
 interface CharacterInteractionContent {
   classification?: CharacterClassification;
   /** Existing authored definitions; registration never creates a scene or bypasses its gates. */
@@ -36,6 +36,13 @@ export const CHARACTER_INTERACTIONS: Readonly<
     authoredEncounterIds: ["quanny", "life-quanny-continuity"],
   },
   "ty-ty": { classification: "hero" },
+  mookie: { classification: "hero" },
+  "miss-denise": { classification: "steward" },
+  "unc-ray": { classification: "steward" },
+  "ms-tonya": { classification: "steward" },
+  "nell-price": { classification: "steward" },
+  "mr-harris": { classification: "steward" },
+  "reggie-auto": { classification: "steward" },
   "mr-lewis": {
     classification: "hero",
     authoredEncounterIds: ["life-lewis-neighbors"],

@@ -266,16 +266,19 @@ test("Angels first-contact shooting uses hospital presentation and persists its 
   expect((await snapshot(page)).danger.injuries).toEqual(after.danger.injuries);
 });
 
-test("a Reservoir home starts the introduction on entering gameplay, before any travel", async ({
+test("the fixed Reservoir origin starts the introduction before any travel", async ({
   page,
 }) => {
   test.setTimeout(90000);
   await page.goto("/");
-  await page.getByRole("radio", { name: /The Reservoir/ }).check();
+  await expect(page.getByRole("heading", { name: "The Reservoir" })).toBeVisible();
+  await expect(page.locator('input[name="home"]')).toHaveCount(0);
   await expect(modal(page)).toHaveCount(0);
   await page.getByRole("button", { name: /Enter Stixx City/ }).click();
   await expect(modal(page)).toContainText("Aye, where you from?");
   const s = await snapshot(page);
+  expect(player(s)).toMatchObject({ home: "reservoir", affiliation: null });
+  expect(s.incidents["the-chains"]).toMatchObject({ startedDay: 1, status: "active" });
   expect(s.quanny.location).toBe("reservoir.homes");
   expect(s.presence?.trail ?? []).toHaveLength(0);
   await modal(page)
