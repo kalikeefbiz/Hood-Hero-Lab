@@ -33,12 +33,11 @@ be able to change (sold, rented, taken over) without the id changing.
 | Scenery | every other property, including the other 103 tower apartments and all Southside single houses |
 
 ## 3. Requirements (Vesper)
-1. **Identity separate from state.** Store ownership, tenancy, household occupancy, market
-   availability, crew control and access permissions as separate gameplay state per property id.
+1. **Identity separate from state.** Store ownership, tenancy, market
+   availability, crew control and access permissions as separate gameplay state per property id. Claude places authored households. Gemini owns dynamic occupancy.
 2. **Player residence.** Buying or renting sets the player's current residence. Keep the player's
    original neighbourhood (`actor.home` today) distinct from their current residence.
-3. **Rest** resolves against the player's actual residence (at that property), not the district-wide
-   `reservoir.homes` / `south.towers` location. Same for any other home-related function.
+3. **Rest** resolves against the player's actual residence once assigned. Until the owner decides starting accommodation, players without a residence retain the existing home-neighborhood rest action at aggregate rest locations.
 4. **Bandos.** Entry requires standing with the specific controlling group. Splash Gang and the wider
    Blocc Boys stay distinguishable. The player's own Set never owns or controls a faction bando.
    Codex decides eligibility; Claude only shows it.
@@ -51,16 +50,16 @@ be able to change (sold, rented, taken over) without the id changing.
 ## 4. Contract Claude will present (please match it, or say what changes in the PR)
 `queryLocation(state, { locationId, propertyId, ... })` for a property adds:
 ```ts
-property?: {
+property: {
   id: string;                       // PROPERTIES id
   playerResidence: boolean;         // this is where the player lives now
-  market: { mode: "sale" | "rent"; price: number; period?: "week" | "month" } | null;
+  market: { mode: "sale" | "rent"; price: number | null } | null;
   access: { enter: boolean; reason: string | null };   // reason shown when entry is refused
-}
+} | null
 ```
 and these commands among `actions` (normal validate/execute flow, costs and results as usual):
-`buyProperty`, `rentProperty`, `enterProperty`, `rest` (only at the player's residence).
-At a building lobby (`south.towers` with no `propertyId`), return `units`: the apartment ids worth
+`buyProperty`, `rentProperty`, `setResidence`, `enterProperty`, and `rest` (at the player's residence, with the existing fallback before assignment).
+At a building lobby (`south.towers` with no `propertyId`), return `units`: registered apartment views worth
 showing (on the market, or the player's own), never all 104; Claude shows them as a list.
 
 Claude's side once this lands: door prompt per property (`Go in · Home`, `For sale · <house>`,
@@ -70,7 +69,7 @@ rental / entry presentation, and the lobby unit list.
 ## 5. Waiting on the owner (via Vesper): `docs/questions/HOUSING_FOR_VESPER.md`
 Prices and rent; what happens to a player with no residence yet (starting accommodation). Until
 answered: implement the mechanics with prices read from content that has **no approved values**, so
-the actions report "not on the market yet" instead of inventing a price, and leave today's rest
+the actions report that the price or rental rate is pending, and leave today's rest
 behaviour for a player with no residence untouched.
 
 ## 6. Validation (Vesper's list; tests in `src/tests/`, and a city e2e where it fits)
