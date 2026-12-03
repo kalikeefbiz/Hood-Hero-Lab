@@ -35,18 +35,18 @@ describe("BHWE Phase 1 — Character Personality, Two-Controller Autonomy & Terr
       seed: 3001,
     });
 
-    // Authoritative Reservoir Heroes -> HeroNpcController.
+    // Authoritative Reservoir Heroes (aligned with PR #110 canon) -> HeroNpcController.
     expect(sim.getControllerKind("quanny")).toBe("hero");
+    expect(sim.getControllerKind("ty-ty")).toBe("hero");
+    expect(sim.getControllerKind("mookie")).toBe("hero");
     expect(sim.getControllerKind("mr-lewis")).toBe("hero");
 
-    // Ordinary Reservoir characters (including twin Ty Ty, Splash Gang associates, Set members, business operators) -> OrdinaryNpcController.
+    // Ordinary & Steward Reservoir characters (Splash Gang associates, Set members, business stewards) -> OrdinaryNpcController.
     for (const ordId of [
-      "ty-ty",
       "baby-reek",
       "tay-savage",
       "lil-deuce",
       "k3",
-      "mookie",
       "big-riq",
       "bam",
       "nook",
@@ -100,7 +100,8 @@ describe("BHWE Phase 1 — Character Personality, Two-Controller Autonomy & Terr
     const adapter = new AvatarAdapter();
     const poses = adapter.sync(sim, 0);
     expect(poses.find((p) => p.id === "quanny")?.controllerKind).toBe("hero");
-    expect(poses.find((p) => p.id === "ty-ty")?.controllerKind).toBe("ordinary");
+    expect(poses.find((p) => p.id === "ty-ty")?.controllerKind).toBe("hero");
+    expect(poses.find((p) => p.id === "baby-reek")?.controllerKind).toBe("ordinary");
   });
 
   it("2. produces demonstrable behavioral individuality across Mr. Lewis, Quanny, Ty Ty (twins), and ordinary residents", () => {
@@ -161,7 +162,8 @@ describe("BHWE Phase 1 — Character Personality, Two-Controller Autonomy & Terr
     expect(quannyBp.familyRelations).toEqual([{ characterId: "ty-ty", relation: "twin-brother" }]);
     expect(tyTyBp.familyRelations).toEqual([{ characterId: "quanny", relation: "twin-brother" }]);
     expect(sim.getControllerKind("quanny")).toBe("hero");
-    expect(sim.getControllerKind("ty-ty")).toBe("ordinary");
+    expect(sim.getControllerKind("ty-ty")).toBe("hero");
+    expect(tyTyBp.affiliation).toBeNull();
     expect(sim.getAgencyState("quanny")!.dailyDisposition).not.toEqual(
       sim.getAgencyState("ty-ty")!.dailyDisposition,
     );
@@ -647,7 +649,7 @@ describe("BHWE Phase 1 — Character Personality, Two-Controller Autonomy & Terr
     const byId = new Map(reportA.summaries.map((s) => [s.id, s]));
     expect(byId.get("mr-lewis")?.controllerKind).toBe("hero");
     expect(byId.get("quanny")?.controllerKind).toBe("hero");
-    expect(byId.get("ty-ty")?.controllerKind).toBe("ordinary");
+    expect(byId.get("ty-ty")?.controllerKind).toBe("hero");
     expect(byId.get("mr-lewis")?.destinationsObserved).toContain("reservoir.lil-jays");
     expect(byId.get("quanny")?.destinationsObserved.length).toBeGreaterThanOrEqual(2);
     expect(byId.get("ty-ty")?.destinationsObserved.length).toBeGreaterThanOrEqual(2);
