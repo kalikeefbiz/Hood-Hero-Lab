@@ -1,4 +1,4 @@
-import { tapUntil, navigate } from "./helpers";
+import { tapUntil, navigate, resumeScenario } from "./helpers";
 import { AUTO_KEY } from "../src/persistence/SaveSystem";
 import { openJournal } from "./journal";
 import { honest, connects, storyAction, storyline } from "./helpers";
@@ -23,12 +23,9 @@ async function endDay(page: import("@playwright/test").Page) {
 }
 async function start(
   page: import("@playwright/test").Page,
-  home = "Southside",
+  home: "south" | "downtown" = "south",
 ) {
-  await page.goto(process.env.PLAYWRIGHT_BASE_PATH || "/");
-  await page.getByLabel("What do people call you?").fill("Morgan");
-  await page.getByRole("radio", { name: home, exact: false }).check();
-  await page.getByRole("button", { name: "Enter Stixx City" }).click();
+  await resumeScenario(page, "Morgan", home);
   await dismissEncounter(page);
   await expect(page.getByRole("heading", { name: "Morgan" })).toBeVisible();
 }
@@ -62,7 +59,7 @@ test("phone gameplay: contact, lawful income, days, save and load", async ({
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await start(page, "Downtown");
+  await start(page, "downtown");
   await noOverflow(page);
   await nav(page, "Actions");
   await nav(page, "Actions");

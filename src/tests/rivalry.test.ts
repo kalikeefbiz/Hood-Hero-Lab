@@ -69,12 +69,12 @@ describe("living rivalry consequences", () => {
     for (let d = 0; d < 60 && s.zones.reservoir.controller !== "blocks"; d++) {
       s.day++;
       s.ap = 2;
-      if (!politicalError(s, "challenge", "reservoir", "ty-ty")) {
+      if (!politicalError(s, "challenge", "reservoir", "big-riq")) {
         const result = politicalAction(
           s,
           "challenge",
           "reservoir",
-          "ty-ty",
+          "big-riq",
         );
         expect(result.error).toBeNull();
         s = result.state;
@@ -106,7 +106,7 @@ describe("living rivalry consequences", () => {
       "cooperate",
       "priority",
     ] as const) {
-      const result = politicalAction(s, action, "reservoir", "ty-ty");
+      const result = politicalAction(s, action, "reservoir", "big-riq");
       expect(result.error).toBeNull();
       expect(
         result.state.strategic.territories.reservoir.factions.blocks.support,
@@ -132,7 +132,11 @@ describe("living rivalry consequences", () => {
     expect(rivalryView(s, "reservoir")).not.toContain(
       "Your rivals run",
     );
-    player(s).affiliation = "muds"; // Angels' actual ally.
+    player(s).affiliation = "muds";
+    expect(rivalControl(s, "reservoir", player(s))).toBe(false);
+    // A campaign can still contain a formally allied pair.
+    s.factions.angels.allies.push("muds");
+    s.factions.muds.allies.push("angels");
     expect(rivalControl(s, "reservoir", player(s))).toBe(false);
     expect(evaluateEnd(s)).toBeNull();
     player(s).affiliation = null;

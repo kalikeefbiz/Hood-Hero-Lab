@@ -46,9 +46,10 @@ const additions: readonly ResidentDefinition[] = [
   {
     id: "ty-ty",
     name: "Ty Ty",
-    affiliation: "blocks",
+    affiliation: null,
+    occupation: "Works Downtown",
     description:
-      "Quanny’s twin brother. A personable neighborhood hustler who knows everyone and can make introductions.",
+      "Quanny’s twin brother. An independent street hustler with close ties to the Blocc Boys and Splash Gang. He chooses to stay unaffiliated and works a legitimate job Downtown.",
   },
   {
     id: "mookie",

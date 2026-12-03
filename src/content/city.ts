@@ -29,7 +29,7 @@ export const ZONES: Record<ZoneId, Zone> = {
     name: "Southside",
     subtitle: "Old loyalty. New ambition.",
     description:
-      "Back Street is politically isolated. Younger members question Justice’s turn toward legitimate business.",
+      "Back Street shares commercial ties with the Blocc Boys. Younger members question Justice’s turn toward legitimate business.",
     police: 55,
     commerce: 45,
     support: 45,
@@ -53,7 +53,7 @@ export const ZONES: Record<ZoneId, Zone> = {
     name: "The Nawf",
     subtitle: "Northside",
     description:
-      "The Blips’ purple and Mudgang’s brown share the zone. Residents want their long feud to end.",
+      "The Blips and Mudgang contest the Nawf in an active war.",
     police: 60,
     commerce: 40,
     support: 20,

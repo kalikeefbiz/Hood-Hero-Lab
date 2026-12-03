@@ -49,7 +49,6 @@ const fresh = () =>
   newGame("World integration", "reservoir", 2026, { openCity: true });
 const splash = ["baby-reek", "tay-savage", "lil-deuce", "k3"];
 const blocks = [
-  "ty-ty",
   "mookie",
   "big-riq",
   "dooda",
@@ -70,7 +69,7 @@ const civilians = [
   "miss-pat",
   "shay-reservoir",
 ];
-const additions = [...splash, ...blocks, ...civilians];
+const additions = [...splash, ...blocks, "ty-ty", ...civilians];
 const market = "reservoir.lil-jays";
 const court = "reservoir.lot-court";
 const observe = (
@@ -107,6 +106,13 @@ it("registers each approved identity exactly once and preserves existing records
       internalSocialGroup: null,
       rank: null,
     });
+  expect(cast.get("mookie")?.classification).toBe("hero");
+  expect(cast.get("ty-ty")).toMatchObject({
+    affiliation: null,
+    classification: "hero",
+    internalSocialGroup: null,
+    rank: null,
+  });
   for (const id of civilians)
     expect(cast.get(id)).toMatchObject({
       affiliation: null,
@@ -162,6 +168,7 @@ it("projects detached schedules, directed relationships, policing, territory and
     stress: 30,
     police: 12,
     occupation: "Barber shop operator",
+    classification: "steward",
     canRunPublicRoutine: true,
     employment: {
       jobId: "retail-reservoir",
@@ -176,9 +183,17 @@ it("projects detached schedules, directed relationships, policing, territory and
     police: state.zones.reservoir.police,
   });
   expect(view.factions.find(({ id }) => id === "blocks")).toMatchObject({
-    allies: ["blips"],
+    allies: [],
     rivals: ["angels"],
   });
+  expect(view.factions.every(({ allies }) => allies.length === 0)).toBe(true);
+  expect(view.startingPolitics).toEqual([
+    { factions: ["blocks", "backstreet"], stance: "friendly-neutral" },
+    { factions: ["blocks", "blips"], stance: "friendly-neutral" },
+    { factions: ["angels", "muds"], stance: "friendly-neutral" },
+    { factions: ["blocks", "angels"], stance: "hostile" },
+    { factions: ["blips", "muds"], stance: "active-war" },
+  ]);
   expect(view.warfare).toEqual({
     activeWars: null,
     startingRivalry: { factions: ["blocks", "angels"], activeWar: false },

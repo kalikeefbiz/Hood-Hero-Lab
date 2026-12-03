@@ -5,6 +5,7 @@ import { openJournal } from "./journal";
 import { test, expect, type Page } from "@playwright/test";
 import {
   dismissEncounter,
+  resumeScenario,
   navigate,
   category,
   tapUntil,
@@ -20,11 +21,8 @@ async function nav(page: Page, name: string) {
   await navigate(page, name);
 }
 
-async function start(page: Page, home = "Southside") {
-  await page.goto(process.env.PLAYWRIGHT_BASE_PATH || "/");
-  await page.getByLabel("What do people call you?").fill("Test(6.1)");
-  await page.getByRole("radio", { name: home, exact: false }).check();
-  await page.getByRole("button", { name: "Enter Stixx City" }).click();
+async function start(page: Page) {
+  await resumeScenario(page, "Test(6.1)", "south");
   await dismissEncounter(page);
 }
 async function startHistorical(page: Page, home: "south" | "rio" = "south") {

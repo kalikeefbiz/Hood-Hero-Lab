@@ -133,7 +133,11 @@ export function canonicalCharacters(): Character[] {
         name,
         "rio",
         "angels",
-        "Young Angels member. One of the crew that took Cuzzo’s chains.",
+        [
+          "19. Fashionable Hispanic man with a curly Edgar haircut. One of the young Angels who took Cuzzo’s chains.",
+          "18. Light-skinned Hispanic man with sleeve tattoos. One of the young Angels who took Cuzzo’s chains.",
+          "21. Dark-skinned Hispanic man, tall and athletic. One of the young Angels who took Cuzzo’s chains.",
+        ][i],
         {
           traits: {
             loyalty: 50 + i * 7,
@@ -152,7 +156,7 @@ export function canonicalCharacters(): Character[] {
       "Justice",
       "south",
       "backstreet",
-      "Respected older leader, former high-level dealer and owner of legitimate local nightclubs.",
+      "Respected older Back Street leader and former high-level dealer. Moving toward legitimate business through his nightclubs.",
       {
         authority: 90,
         influence: 85,
@@ -166,7 +170,7 @@ export function canonicalCharacters(): Character[] {
       "Mega",
       "south",
       "backstreet",
-      "Your cousin, Cuzzo. People know his name. His chains got taken while he was out with his girl.",
+      "Your cousin, Cuzzo. A known Southside figure and aspiring musician. His chains got taken while he was out with his girl.",
       {
         alias: "Cuzzo",
         notoriety: 65,
@@ -181,7 +185,7 @@ export function canonicalCharacters(): Character[] {
       "Flacco",
       "south",
       null,
-      "Your best friend since you were kids. Still green, but he’s learning.",
+      "Your best friend since you were kids. Inexperienced but ambitious.",
       {
         skills: { social: 35, work: 30, recovery: 20 },
         goals: ["loyalty", "income"],

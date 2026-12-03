@@ -7,7 +7,7 @@
 //   existing SaveSystem keys with the NPC simulation checkpoint attached.
 // - "sandbox" (?sandbox, and the ?select developer selector): a throwaway campaign that lives only
 //   in this tab's memory. Nothing here reads or writes localStorage.
-import { newGame } from "../core/Simulation";
+import { newCampaign } from "../core/Simulation";
 import { advanceActiveTime, advanceDay, advanceWorldTime, worldTime } from "../core/TimeSystem";
 import type { GameState } from "../core/GameState";
 import type { DayEndDecision } from "../core/ActionTiming";
@@ -57,7 +57,7 @@ export class PreviewSession {
   constructor(private presence: PresenceSource, opts: { mode?: SessionMode; seed?: number } = {}) {
     this.mode = opts.mode ?? "sandbox";
     if (this.mode === "sandbox") {
-      this.state = newGame("Preview", "reservoir", opts.seed ?? 2026);
+      this.state = newCampaign("Preview", opts.seed ?? 2026);
       this.origin = "sandbox";
       return;
     }
@@ -75,11 +75,12 @@ export class PreviewSession {
       this.loadNote = e instanceof Error ? e.message : "The Lab save could not be loaded.";
       loaded = null;
     }
-    // A fresh campaign starts in the open city, past The Chains (AGENTS 00B). The board's
+    // A fresh campaign starts at the canonical Reservoir origin (newCampaign), in the open city,
+    // past The Chains (AGENTS 00B). The board's
     // enterGameplay() is not called: there Quanny walks up to you wherever you stand, but in the
     // walkable city he is physically outside Lil Jay's, and the engine's arrival hook opens his
     // first contact when you first arrive at a Reservoir place.
-    this.state = loaded ?? newGame("", "reservoir", opts.seed, { openCity: true });
+    this.state = loaded ?? newCampaign("", opts.seed, { openCity: true });
     this.origin = loaded ? origin : "fresh";
   }
 
