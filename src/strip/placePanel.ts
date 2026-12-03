@@ -1,7 +1,7 @@
 // Bottom sheet that shows what the engine says can be done at a city anchor, and what happened.
 // It only displays: every label, cost, refusal and outcome comes from Codex's location API and the
 // engine's event log. Nothing is calculated or awarded here.
-import type { CityAnchor } from "./anchors";
+import { presenceIdOf, type CityAnchor } from "./anchors";
 import type { LocationQuery, LocationResult, PreviewSession } from "./previewSession";
 import type { LocationAction } from "../city/LocationInteractions";
 import { JOBS } from "../content/jobs";
@@ -141,7 +141,7 @@ export class PlacePanel {
       return;
     }
     const q = s.query(a);
-    const people = this.host.peopleAt(a.locationId);
+    const people = this.host.peopleAt(presenceIdOf(a));
     this.shownPeople = people.join(",");
     if (people.length) {
       const row = el("div", "people");

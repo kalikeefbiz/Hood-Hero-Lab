@@ -25,7 +25,7 @@ import {
 } from "../city/StreetInteractions";
 import { resolveReservoirLocation } from "../city/reservoirLocations";
 import { AUTO_KEY, SAVE_KEY, loadGame, saveGame } from "../persistence/SaveSystem";
-import type { CityAnchor } from "./anchors";
+import { presenceIdOf, type CityAnchor } from "./anchors";
 import { quannyConversation, quannyLocation } from "../systems/QuannyState";
 import { streetConversation } from "../systems/Danger";
 import { locationById } from "../board/locations";
@@ -123,7 +123,7 @@ export class PreviewSession {
       actorId: this.state.playerId,
       locationId: anchor.locationId!,
       propertyId: anchor.propertyId,
-      peopleHere: this.presence.peopleAt(anchor.locationId!),
+      peopleHere: this.presence.peopleAt(presenceIdOf(anchor)),
       time: this.time,
     };
   }

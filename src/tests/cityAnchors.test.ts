@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CITY_ANCHORS, anchorById, anchorsAt, isInteractive } from "../strip/anchors";
+import { CITY_ANCHORS, anchorById, anchorsAt, isInteractive, presenceIdOf } from "../strip/anchors";
 import { HOUSES, HOUSEHOLDS, NPC_SPOTS, WALLS, DOORS, GATHERING_SPOTS } from "../strip/cityMap";
 import { resolveReservoirLocation } from "../city/LocationInteractions";
 import { PreviewSession } from "../strip/previewSession";
@@ -135,5 +135,19 @@ describe("preview session", () => {
     s.arrive(market);
     const delivery = s.query(market).actions.find((a) => a.command.type === "lewisDelivery");
     expect(delivery?.error ?? "absent").not.toBeNull();
+  });
+});
+
+describe("who is at a house", () => {
+  it("asks the simulation for that house, not every home in the Reservoir", () => {
+    const asked: string[] = [];
+    const s = new PreviewSession({ peopleAt: (id) => { asked.push(id); return id === "res-home-04" ? ["mr-lewis"] : []; } });
+    const lewis = anchorById("res-home-04")!;
+    expect(presenceIdOf(lewis)).toBe("res-home-04");
+    s.query(lewis);
+    expect(asked).toContain("res-home-04");
+    expect(asked).not.toContain("reservoir.homes");
+    // A place (not a house) is still asked for by its game location.
+    expect(presenceIdOf(anchorById("reservoir.lil-jays")!)).toBe("reservoir.lil-jays");
   });
 });
