@@ -332,10 +332,10 @@ describe("Quanny first intentional contact", () => {
     advanceQuanny(s);
     expect(s.quanny.deception).toBe("unknown");
     const e = record(s, "social", "A genuine sponsor confirms membership", [
-      "big-riq",
+      "baby-reek",
     ]);
     s.danger.recognition.push({
-      observer: "big-riq",
+      observer: "baby-reek",
       subject: s.playerId,
       affiliation: "blocks",
       source: "sponsorship",

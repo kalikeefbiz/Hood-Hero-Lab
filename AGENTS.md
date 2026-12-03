@@ -57,7 +57,7 @@ Codex and Gemini build character models (mesh, rig, idle/walk/run) by following 
 
 ## 00D. Character interaction production scope (owner-approved 2026-11-29)
 
-Codex owns canonical Hero/ordinary registration, character-specific interaction registration, dialogue eligibility, authored content support and authoritative gameplay consequences. Gemini retains personality-driven behavior, autonomous decisions, personal agendas, contextual encounter generation, NPC-to-NPC social dynamics and behavioral reactions. Claude retains character assets, animations and interaction presentation. Codex must not duplicate Gemini's behavioral simulation.
+Codex owns canonical Hero, Steward and ordinary registration, character-specific interaction registration, dialogue eligibility, authored content support and authoritative gameplay consequences. Gemini retains personality-driven behavior, autonomous decisions, personal agendas, contextual encounter generation, NPC-to-NPC social dynamics and behavioral reactions. Claude retains character assets, animations and interaction presentation. Codex must not duplicate Gemini's behavioral simulation.
 
 The December 3 owner review establishes the fixed Reservoir origin and the Hero, Steward and ordinary classifications. Ty Ty is an independent Hero and Quanny’s twin. Mookie is a Hero. Use the [Canon Bible](docs/CANON_BIBLE.md) and [Season 1 completion plan](docs/SEASON_1_COMPLETION_PLAN.md) for production. Complete playable Season 1 before expanding Season 2. Gameplay registration, affiliation, occupation, services and autonomous behavior have separate authorities.
 

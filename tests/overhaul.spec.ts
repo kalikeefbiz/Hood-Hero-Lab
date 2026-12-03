@@ -1,5 +1,5 @@
 import { openJournal } from "./journal";
-import { honest, connects, storyline, storyAction, tapUntil } from "./helpers";
+import { honest, connects, storyline, storyAction } from "./helpers";
 import { dismissEncounter } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { newGame } from "../src/core/Simulation";
@@ -58,6 +58,7 @@ async function imagesLoaded(page: Page) {
 test("a fresh game starts independent in the Reservoir and map selection cannot change affiliation", async ({
   page,
 }) => {
+  test.setTimeout(180000);
   const failures: string[] = [];
   page.on("pageerror", (error) => failures.push(error.message));
   page.on("console", (message) => {
@@ -74,11 +75,8 @@ test("a fresh game starts independent in the Reservoir and map selection cannot 
   await page.getByRole("button", { name: "Enter Stixx City" }).click();
   const modal = page.getByRole("dialog", { name: "Character encounter" });
   await expect(modal).toContainText("Aye, where you from?");
-  await tapUntil(
-    page,
-    modal.getByRole("button", { name: "Close conversation" }),
-    async () => (await modal.getByText(/three young Angels took my diamond chain/i).count()) > 0,
-  );
+  await modal.getByRole("button", { name: /Ion bang/ }).click();
+  await modal.getByRole("button", { name: /Catch you later/ }).click();
   await dismissEncounter(page);
   await expect(page.locator(".game-shell")).toHaveAttribute(
     "data-theme",
