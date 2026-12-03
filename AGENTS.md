@@ -81,6 +81,14 @@ The Reservoir is built and locked. The next neighborhoods are built to one stand
 - This is a limited access grant for one task. It does not change the division of work in 00A. Gemini's NPC simulation lane, and the "no repo edits yet" limit for everything outside this task, stand.
 - Old assignments elsewhere in this file that conflict with the neighborhood build (for example Claude-only ownership of `art/**` and `public/assets/**`) are read with this exception.
 
+## 00G. Owner availability: bug fixes merge, questions go to Vesper (owner decision 2026-12-03)
+
+The owner is often at work and reviews by playtesting later. Do not stall production waiting for them.
+
+- **A bug the owner reported (or acknowledged) and that an agent fixed is merged to main once tests and build pass**, without waiting for a separate "merge it". Claude merges its own fixes and reviewed Codex fixes. Say in the PR what was fixed and how it was verified. Features and new content still wait for owner approval after playtest (unchanged).
+- **Questions for the owner are written as a self-contained brief the owner can paste to Vesper**, who holds the canon and usually has the answer. Put it in `docs/questions/`, one file per topic, with the decision needed, the options, and a recommended default. Continue on the default where it is safe and reversible; say so in the brief.
+- Report outcomes plainly (what changed, what was verified, what was not) so the owner can trust a summary without reviewing it.
+
 ## 0. The city comes first (read this before designing anything)
 
 The Actions menu is being retired. Players do things **in the city**: at a
