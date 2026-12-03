@@ -3,7 +3,7 @@
 // selector runs on an isolated sandbox campaign.
 import * as THREE from "three";
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { CITY_ANCHORS, anchorById, isInteractive, type CityAnchor } from "./anchors";
+import { CITY_ANCHORS, anchorById, isInteractive, presenceIdOf, type CityAnchor } from "./anchors";
 import { WALLS } from "./cityMap";
 import { STREETS } from "./layout";
 import type { PreviewSession, PresenceSource } from "./previewSession";
@@ -203,7 +203,7 @@ export function startPreview(host: PreviewHost) {
     const now = performance.now();
     if (now - presenceCheck > 500 && panel.open && panel.current?.locationId) {
       presenceCheck = now;
-      if (presence.peopleAt(panel.current.locationId).join(",") !== panel.shownPeople) panel.refresh();
+      if (presence.peopleAt(presenceIdOf(panel.current)).join(",") !== panel.shownPeople) panel.refresh();
     }
   }
   let presenceCheck = 0;

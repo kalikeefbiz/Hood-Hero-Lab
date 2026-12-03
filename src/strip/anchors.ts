@@ -34,6 +34,10 @@ export interface CityAnchor {
 
 const householdOf = new Map(HOUSEHOLDS.map((h) => [h.propertyId, h]));
 
+/** What the simulation's presence is asked for at an anchor: a house is its own property (all
+ *  homes share one game location, so asking for the location would list everyone at every home). */
+export const presenceIdOf = (a: CityAnchor) => (a.kind === "home" && a.propertyId ? a.propertyId : a.locationId!);
+
 export const CITY_ANCHORS: readonly CityAnchor[] = Object.freeze([
   ...DOORS.map((d): CityAnchor => ({
     id: d.locationId!, kind: "place", label: d.label, locationId: d.locationId,

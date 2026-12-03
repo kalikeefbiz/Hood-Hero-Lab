@@ -147,7 +147,9 @@ export function startWalk(host: WalkHost) {
     const person = people.open ? null : living.peopleNear(player.x, player.z, TALK_RADIUS)[0];
     const near = player.nearby;
     const pick = people.open ? null : near.find(isInteractive) ?? near.find((a) => a.kind === "storefront") ?? null;
-    const doorText = pick ? (pick.kind === "storefront" ? `${pick.label} · look` : `Go in · ${nameOf(pick)}`) : "";
+    // Places you go into; houses and storefronts you look at (a house's card shows who lives there
+    // and only what gameplay allows there, e.g. casing a robbery target from outside).
+    const doorText = pick ? (pick.kind === "storefront" ? `${pick.label} · look` : pick.kind === "home" ? `${nameOf(pick)} · look` : `Go in · ${nameOf(pick)}`) : "";
     let text = doorText;
     let disabled = false;
     if (person) {
