@@ -7,10 +7,10 @@ Last updated 2026-12-03. Start with [AGENTS.md](../AGENTS.md) for current owners
 The owner approved the [Canon Bible](CANON_BIBLE.md) and [Season 1 story spine](design/SEASON_1.md). [PR #110](https://github.com/kalikeefbiz/Hood-Hero-Lab/pull/110) holds the consolidation. The [completion plan](SEASON_1_COMPLETION_PLAN.md) orders the follow-up work and identifies the remaining owner decisions.
 
 - **Gemini** reads the projected classification and opening faction relations. Ty Ty is an unaffiliated Hero, Quanny’s twin and a Downtown worker. His specific employment and autonomous behavior are follow-up work. Preserve the distinction between authored opening politics and live conflict state. [Simulation audit](GEMINI_SEASON_1_AUDIT.md)
-- **Claude** reviews the walkable Reservoir opening and neighborhood anchors, then owns fixed studio playback and the information surfaces. [Presentation audit and approved script](CLAUDE_SEASON_1_AUDIT.md)
+- **Claude** reviews the walkable Reservoir opening and neighborhood anchors, then owns fixed studio playback and the information surfaces. [Presentation handoff](CLAUDE_SEASON_1_AUDIT.md) · [Approved studio script](design/SEASON_1.md#approved-studio-script)
 - **Codex** owns fresh campaign and identity records, durable narrative and political outcomes, player permissions and Set progression.
 
-The lane audits are Codex-prepared handoffs. Gemini and Claude acknowledgment is pending.
+The lane audits are Codex-prepared handoffs. Claude accepted its audit on 2026-12-03. Gemini's acknowledgement is pending. Codex hit its usage limit, so Claude finished the #110 consolidation under temporary owner authorization.
 
 ## Ground rules
 - Work only in `kalikeefbiz/Hood-Hero-Lab`. Only the bigger map matters (official on Lab `main`; `/next/` is retired). **Never touch production `kalikeefbiz/Hood-Hero`.**
@@ -24,7 +24,7 @@ The lane audits are Codex-prepared handoffs. Gemini and Claude acknowledgment is
 - Text and presentation pass: done (PR #29).
 - Dev-only feedback tool: done. Flag `VITE_DEV_FEEDBACK=1`, code in `src/devtools/feedback/` (README there has removal steps). Known bug: the "On screen" excerpt in issues arrives empty.
 - Flacco expression portraits: done (PR #33).
-- Season 1 plan: `docs/design/SEASON_1.md` (Chains Days 1-7, rumor Day 8, substation Day 9, fallout Days 10-20, studio with Cuzzo Day 21 still to confirm, Flacco's push Days 22-28). Days 10-20 content needs an owner decision.
+- Season 1 plan: superseded by the December 3 owner review. Use `docs/design/SEASON_1.md` (Week 1 The Chains, Week 2 Station Incident at Nawf Ave Station, Week 3 studio, Week 4 Set). The older day-by-day plan with a Day 9 substation scene is historical.
 - **Street strip: done and deployed** (PR #36). Quanny now stands outside Lil Jay's with a hand-animated street idle (PR after #38). Preview: https://kalikeefbiz.github.io/Hood-Hero-Lab/strip.html. Pipeline and budgets: `art/strip/README.md`. Whole strip is ~15k tris, ~13 MB. Not yet tested on a real iPhone.
 - Codex prototype `codex/immersive-city-prototype` (PR #28): walkable Reservoir on the OLD board, flow proven. **Do not merge as-is** (renames the save slot, adds street mode into BoardRenderer). Reviewed in `docs/CITY_PLAN.md`: port the flow into a new `src/city/` beside the old board.
 

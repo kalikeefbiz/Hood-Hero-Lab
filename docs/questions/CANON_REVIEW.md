@@ -29,6 +29,10 @@
 | **P2-02 · Historical robbery dispute** | Resolved, additional event details deferred | Blocc Boys robbed a Rio Gabriel pawn shop, the Angels demanded compensation for the unauthorized operation, and the Blocc Boys refused. Further details and any link to The Chains remain deferred. [Faction politics](../CANON_BIBLE.md#factions-and-social-groups) |
 | **P2-03 · Ordinary resident depth** | Population design resolved, template biographies deferred | Ordinary NPCs are named, persistent residents with routines, residences, everyday interactions and contextual reactions. Existing generic templates stay production data. Additional biographies and placements require their own source. Preserve the classifications of the supporting Reservoir cast pending the collective review. [NPC classification](../CANON_BIBLE.md#npc-classification) |
 
+## Follow-up questions raised during consolidation
+
+All twelve review items above are settled. These new questions are open. Each one has a safe default that production follows until the owner answers: [Studio venue](STUDIO_VENUE.md) · [Southside roots in play](SOUTHSIDE_ROOTS.md) · [Ty Ty's residence](TY_TY_RESIDENCE.md)
+
 ## Separate property review
 
 Property PRs retain their own decisions on prices, rent, starting accommodation and rest. The fixed Reservoir origin does not specify a property or block later relocation. [Property handoff #107](https://github.com/kalikeefbiz/Hood-Hero-Lab/issues/107) · [Property gameplay #108](https://github.com/kalikeefbiz/Hood-Hero-Lab/pull/108) · [Property map and approvals #109](https://github.com/kalikeefbiz/Hood-Hero-Lab/pull/109)

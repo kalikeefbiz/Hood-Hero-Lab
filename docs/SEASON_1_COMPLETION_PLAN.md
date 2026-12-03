@@ -2,7 +2,7 @@
 
 Owner canon review, December 3, 2026. [Canon Bible](CANON_BIBLE.md) · [Approved Season 1 spine](design/SEASON_1.md) · [Canon decision register](questions/CANON_REVIEW.md)
 
-PR #110 consolidates the approved records on the existing review branch. The Gemini and Claude lane audits were prepared by Codex delegates against their actual code and assets. Each lane’s production owner still needs to acknowledge the handoff and agree to interface and integration decisions. [Gemini audit](GEMINI_SEASON_1_AUDIT.md) · [Claude audit and studio playback script](CLAUDE_SEASON_1_AUDIT.md)
+PR #110 consolidates the approved records on the existing review branch. The Gemini and Claude lane audits were prepared by Codex delegates against their actual code and assets. Claude accepted its audit on December 3. Gemini still needs to acknowledge its audit and agree the interface decisions. Claude finished this consolidation under temporary owner authorization while Codex was at its usage limit. [Gemini audit](GEMINI_SEASON_1_AUDIT.md) · [Claude audit and studio playback script](CLAUDE_SEASON_1_AUDIT.md)
 
 ## Integration audit
 
@@ -16,6 +16,16 @@ PR #110 consolidates the approved records on the existing review branch. The Gem
 | Set recruitment and delegation | Existing recruitment requires space, relationship trust, target loyalty and availability and relevant affiliation checks. Crew assignments already support availability, costs, fulfillment and results in gameplay. | Repeated socializing can satisfy the principal relationship hurdle. Define meaningful evidence beyond trust. Confidence is a working title with calculation and thresholds open. Street prompt registration exposes recruitment, while delegation needs an audited walkable affordance and accessible training flow. Season completion predicate needs approval. | Codex owns gates, progression and assignment resolution. Gemini supplies behavior opportunities. Claude owns player-facing flow. |
 
 Gameplay sources: [ActionEngine](../src/core/ActionEngine.ts) · [CrewAgency](../src/systems/CrewAgency.ts) · [Street interaction contracts](../src/city/CharacterInteractions.ts) · [Opening incident](../src/content/openingIncident.ts) · [Quanny introduction](../src/content/quannyEncounters.ts) · [World projection](../src/systems/gang/Queries.ts)
+
+## Open questions for the owner
+
+These came up while consolidating. Each brief gives a default that production can follow until the owner answers.
+
+| Topic | Why it matters | Brief |
+| --- | --- | --- |
+| Studio venue and entry | Week 3 playback needs a physical place or an authored transition from Mega's invitation. | [STUDIO_VENUE.md](questions/STUDIO_VENUE.md) |
+| What Southside family roots mean in play | Before this PR, fresh campaigns defaulted to a Southside home. Now the origin is the Reservoir, so the player has no home standing in Southside, and Southside community actions need earned standing there. | [SOUTHSIDE_ROOTS.md](questions/SOUTHSIDE_ROOTS.md) |
+| Ty Ty's residence | The map still houses unaffiliated Ty Ty in a Blocc Boys bando (`res-home-15`). | [TY_TY_RESIDENCE.md](questions/TY_TY_RESIDENCE.md) |
 
 ## Dependency order for follow-up PRs
 

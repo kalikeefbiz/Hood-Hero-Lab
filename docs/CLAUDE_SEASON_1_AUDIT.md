@@ -1,6 +1,8 @@
 # Season 1 world and presentation handoff
 
-Owner direction approved December 3, 2026. This is a Codex inspection of the Claude-owned lane for Claude’s integration review. The findings describe the Lab code and existing test coverage. The studio scene below is the owner-approved dialogue source arranged for fixed playback.
+Owner direction approved December 3, 2026. Codex prepared this inspection of the Claude-owned lane. **Claude reviewed it against the walkable host on December 3 and accepts it as the presentation handoff.** The findings describe the Lab code and existing test coverage. The approved studio script is kept in the [Season 1 narrative contract](design/SEASON_1.md#approved-studio-script).
+
+**Claude's notes.** The walkable host now starts fresh campaigns through `newCampaign()`, so the Reservoir origin has a single source. Before the studio can be built, the owner has to decide its venue and entry point (see the [completion plan](SEASON_1_COMPLETION_PLAN.md)). Rumor, feed and News presentation waits on the event contract between Codex and Gemini. Season 1 does not need a walkable Nawf Ave Station. The station keeps the `nawf.el-station` ID for when the Northside is built.
 
 ## Origin, world and anchors
 
@@ -24,39 +26,7 @@ Owner direction approved December 3, 2026. This is a Codex inspection of the Cla
 
 ## Week 3 · A Way Out
 
-Fixed sequence in the owner’s order. Stage rows describe what the player sees. All dialogue rows are spoken in playback.
-
-| Speaker or stage | Text |
-| --- | --- |
-| Stage | Mega took his headphones off and stepped out the booth. |
-| Mega | What you think, cuzzo? |
-| Protagonist | That shit hard. |
-| Stage | He grinned, looking back toward the engineer. |
-| Mega | Run that back one more time for me, bro. |
-| Stage | He came and sat next to me while the beat played through the speakers. |
-| Mega | I’m telling you, cuz. This shit starting to move for real. |
-| Protagonist | Yeah? |
-| Mega | Hell yeah. Motherfuckers starting to reach out. People I don’t even know. |
-| Stage | He sat back for a second. |
-| Mega | I gotta get up out that Southside shit, though. |
-| Protagonist | What you mean? |
-| Mega | Man, these young niggas ain’t listening to nobody. Everybody wanna prove something. Justice trying to get shit going the right way and half these niggas looking at him like he moving funny. |
-| Stage | He shook his head. |
-| Mega | Shit ain’t even about money no more. |
-| Mega | I’m getting tired of that shit, cuzzo. Real talk. I wanna wake up one day and not have to worry about what the fuck happened while I was asleep. |
-| Stage | He looked over at me. |
-| Mega | And when this music shit take off, you coming with me. |
-| Protagonist | Man, you better remember that shit. |
-| Mega | Nigga, who else I’ma take with me? |
-| Stage | We both laughed. |
-| Mega | Nah, for real though. We got too much family wrapped up in this shit already. Look at Panic. |
-| Stage | He looked back toward the booth. |
-| Mega | I’m trying to do something different, cuz. For all of us. |
-| Stage | The engineer called him back over. |
-| Stage | Mega stood up and held his fist out. |
-| Mega | We gon’ be straight. |
-| Stage | I bumped his fist. |
-| Protagonist | Already. |
+The approved fixed script lives in the [Season 1 narrative contract](design/SEASON_1.md#approved-studio-script). Present it from there. Do not keep a second copy.
 
 ## Presentation integration order
 

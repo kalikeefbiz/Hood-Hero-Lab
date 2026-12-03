@@ -18,7 +18,44 @@ The player learns about the incident through street rumors and relevant informat
 
 ## Week 3 · A Way Out
 
-Mega invites the protagonist to the recording studio. As his music begins to gain traction, he talks about escalating Southside tensions, leaving street life, and taking his cousin with him if music succeeds. Present the owner-approved exchange as a fixed sequence with no selectable player responses. Keep its voice and emotional progression, including the mention of Panic. The physical studio anchor and exact trigger need integration review. [Studio script and presentation handoff](../CLAUDE_SEASON_1_AUDIT.md#week-3--a-way-out)
+Mega invites the protagonist to the recording studio. As his music begins to gain traction, he talks about escalating Southside tensions, leaving street life, and taking his cousin with him if music succeeds. Present the owner-approved exchange as a fixed sequence with no selectable player responses. Keep its voice and emotional progression, including the mention of Panic. The physical studio anchor and exact trigger need integration review. [Presentation handoff](../CLAUDE_SEASON_1_AUDIT.md)
+
+### Approved studio script
+
+**Owner-approved, December 3, 2026. This table is the authoritative copy.** Play it in this order. Stage rows are narration of what the player sees. Every dialogue row is spoken. The engineer is a stage role with no lines or biography. Do not edit wording, add choices or reorder beats without an owner decision.
+
+| Speaker or stage | Text |
+| --- | --- |
+| Stage | Mega took his headphones off and stepped out the booth. |
+| Mega | What you think, cuzzo? |
+| Protagonist | That shit hard. |
+| Stage | He grinned, looking back toward the engineer. |
+| Mega | Run that back one more time for me, bro. |
+| Stage | He came and sat next to me while the beat played through the speakers. |
+| Mega | I’m telling you, cuz. This shit starting to move for real. |
+| Protagonist | Yeah? |
+| Mega | Hell yeah. Motherfuckers starting to reach out. People I don’t even know. |
+| Stage | He sat back for a second. |
+| Mega | I gotta get up out that Southside shit, though. |
+| Protagonist | What you mean? |
+| Mega | Man, these young niggas ain’t listening to nobody. Everybody wanna prove something. Justice trying to get shit going the right way and half these niggas looking at him like he moving funny. |
+| Stage | He shook his head. |
+| Mega | Shit ain’t even about money no more. |
+| Mega | I’m getting tired of that shit, cuzzo. Real talk. I wanna wake up one day and not have to worry about what the fuck happened while I was asleep. |
+| Stage | He looked over at me. |
+| Mega | And when this music shit take off, you coming with me. |
+| Protagonist | Man, you better remember that shit. |
+| Mega | Nigga, who else I’ma take with me? |
+| Stage | We both laughed. |
+| Mega | Nah, for real though. We got too much family wrapped up in this shit already. Look at Panic. |
+| Stage | He looked back toward the booth. |
+| Mega | I’m trying to do something different, cuz. For all of us. |
+| Stage | The engineer called him back over. |
+| Stage | Mega stood up and held his fist out. |
+| Mega | We gon’ be straight. |
+| Stage | I bumped his fist. |
+| Protagonist | Already. |
+
 
 ## Week 4 · Strength in Numbers
 
