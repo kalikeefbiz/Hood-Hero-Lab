@@ -1,5 +1,5 @@
 {
- "_doc": "Southside placement: generated into src/strip/southsideMap.ts by scripts/gen_map.py. side n = north side of the street (front faces south), s = south side (front faces north). x = centre; setback from the back of the sidewalk comes from the type. A third element on an entry is the game location id its door opens (src/board/locations.ts). A rowhouses entry with a location registers its four units as separate homes (SOUTH_HOMES, ids south-row-NN) instead of one door; unitTargets maps units to existing robbery targets.",
+ "_doc": "Southside placement: generated into src/strip/southsideMap.ts by scripts/gen_map.py. side n = north side of the street (front faces south), s = south side (front faces north). x = centre; setback from the back of the sidewalk comes from the type. A third element on an entry is the game location id its door opens (src/board/locations.ts). `units` pins each residential unit id to one entrance (street, side, building x, named stoop from its type's `units`) and its robbery target, if any. Unit ids are never derived from list order; never reuse or move one.",
  "types": {
   "church": {
    "setback": 3.4,
@@ -98,24 +98,24 @@
     0,
     12
    ],
-   "units": [
-    [
+   "units": {
+    "west-end": [
      -8.9,
      -2.6
     ],
-    [
+    "west-mid": [
      -1.1,
      -2.6
     ],
-    [
+    "east-mid": [
      1.1,
      -2.6
     ],
-    [
+    "east-end": [
      8.9,
      -2.6
     ]
-   ]
+   }
   },
   "two-flat": {
    "setback": 3.6,
@@ -690,10 +690,34 @@
    ]
   }
  ],
- "unitTargets": {
-  "south-row-01": "home.south.3",
-  "south-row-02": "home.south.1",
-  "south-row-03": "home.south.2",
-  "south-row-04": null
+ "units": {
+  "south-row-01": {
+   "street": "no-love-lane",
+   "side": "n",
+   "x": 30,
+   "target": "home.south.3",
+   "stoop": "west-end"
+  },
+  "south-row-02": {
+   "street": "no-love-lane",
+   "side": "n",
+   "x": 30,
+   "target": "home.south.1",
+   "stoop": "west-mid"
+  },
+  "south-row-03": {
+   "street": "no-love-lane",
+   "side": "n",
+   "x": 30,
+   "target": "home.south.2",
+   "stoop": "east-mid"
+  },
+  "south-row-04": {
+   "street": "no-love-lane",
+   "side": "n",
+   "x": 30,
+   "target": null,
+   "stoop": "east-end"
+  }
  }
 }

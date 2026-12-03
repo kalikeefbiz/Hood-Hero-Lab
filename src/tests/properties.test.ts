@@ -31,6 +31,15 @@ describe("city properties", () => {
       expect(view.actions.map((a) => a.command), h.id).toContainEqual({ type: "caseTarget", targetId: h.targetId });
     }
   });
+  it("keep each rowhouse unit id at its own entrance with its own robbery target (pinned in placement.json)", () => {
+    // Reconciled with gameplay (#108): these ids, doors and targets must never move.
+    const pinned = { "south-row-01": [21.1, "home.south.3"], "south-row-02": [28.9, "home.south.1"], "south-row-03": [31.1, "home.south.2"], "south-row-04": [38.9, null] } as const;
+    for (const [id, [x, target]] of Object.entries(pinned)) {
+      const h = HOUSES.find((u) => u.id === id)!;
+      expect(h, id).toBeDefined();
+      expect([h.x, h.z, h.locationId, h.targetId], id).toEqual([x, 195.4, "south.rowhouses", target]);
+    }
+  });
   it("attach no robbery target to the named residents' private homes", () => {
     for (const hh of HOUSEHOLDS.filter((x) => x.kind === "owner-occupied" || x.kind === "family"))
       expect(HOUSES.find((h) => h.id === hh.propertyId)?.targetId, hh.id).toBeNull();
