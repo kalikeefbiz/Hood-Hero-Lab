@@ -5,6 +5,21 @@ import {
   type Page,
   type Locator,
 } from "@playwright/test";
+import { newGame } from "../src/core/Simulation";
+import type { ZoneId } from "../src/core/GameState";
+import { SAVE_KEY, serialize } from "../src/persistence/SaveSystem";
+
+/** Legacy location scenarios still load through the supported save path. */
+export async function resumeScenario(page: Page, name: string, home: ZoneId) {
+  await page.goto(process.env.PLAYWRIGHT_BASE_PATH || "/");
+  await page.evaluate(
+    ({ key, raw }) => localStorage.setItem(key, raw),
+    { key: SAVE_KEY, raw: serialize(newGame(name, home)) },
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "Resume saved game" }).click();
+}
+
 // Baseline UI tests intentionally put aside the opening conversation first.
 // Modal behavior itself is exercised in encounters.spec.ts.
 export async function dismissEncounter(page: Page) {

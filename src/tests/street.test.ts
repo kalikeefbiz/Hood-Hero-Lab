@@ -165,10 +165,11 @@ describe("complete inventory economy", () => {
           s = act(s, "introduce", "resident-rio");
           s = act(s, "contact", "dizzy");
         } else if (home === "reservoir") {
-          // Ty Ty replaces the generic supplier as the starting social contact.
-          // His existing standing action opens the standing-based market route.
-          s = act(s, "standing", "ty-ty");
-          s = act(s, "standing", "ty-ty");
+          // An unaffiliated acquaintance can introduce an actual member.
+          s = act(s, "introduce", "ty-ty");
+          s = act(s, "standing", "big-riq");
+          s = advanceDay(s);
+          s = act(s, "standing", "big-riq");
         } else s = act(s, "contact", local[0].id);
         if(home==='rio') expect(marketAccess(s,'player',home)).toContain('pay the Angels');
         else expect(marketAccess(s, "player", home)).toBeNull();

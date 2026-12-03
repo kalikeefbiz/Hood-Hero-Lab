@@ -65,8 +65,8 @@ const act = (
   return result.state;
 };
 
-describe("canonical identity and disposable saves", () => {
-  it("projects all ten approved Heroes independently of roles and preserves ordinary identities", () => {
+describe("canonical identity and save compatibility", () => {
+  it("projects the approved Hero and Steward rosters independently of gameplay roles", () => {
     const s = fresh();
     expect(
       queryGangWorld(s)
@@ -78,6 +78,8 @@ describe("canonical identity and disposable saves", () => {
         "mega",
         "flacco",
         "quanny",
+        "ty-ty",
+        "mookie",
         "mr-lewis",
         "pablo",
         "dizzy",
@@ -93,11 +95,24 @@ describe("canonical identity and disposable saves", () => {
     ty.goals.push("stability");
     s.crew.members.push(ty.id);
     expect(queryGangWorld(s, [ty.id]).characters[0]).toMatchObject({
-      classification: "ordinary",
+      classification: "hero",
       affiliation: "angels",
       rank: null,
     });
-    for (const id of ["mookie", "unc-ray", "unregistered-future-character"])
+    expect(
+      queryGangWorld(s)
+        .characters.filter((c) => c.classification === "steward")
+        .map((c) => c.id)
+        .sort(),
+    ).toEqual([
+      "miss-denise",
+      "mr-harris",
+      "ms-tonya",
+      "nell-price",
+      "reggie-auto",
+      "unc-ray",
+    ]);
+    for (const id of ["big-riq", "miss-pat", "unregistered-future-character"])
       expect(characterClassification(id)).toBe("ordinary");
     expect(s.factions.blocks.leaders).toEqual([]);
   });
@@ -105,6 +120,12 @@ describe("canonical identity and disposable saves", () => {
   it("starts Reservoir players acquainted with Ty Ty while keeping the twins’ prior emotional defaults", () => {
     const s = fresh();
     expect(s.characters["contact-blocks"]).toBeUndefined();
+    expect(queryGangWorld(s, ["ty-ty"]).characters[0]).toMatchObject({
+      affiliation: null,
+      internalSocialGroup: null,
+      occupation: "Works Downtown",
+      employment: null,
+    });
     expect(player(s).connections).toContain("ty-ty");
     expect(s.characters["ty-ty"].connections).toContain(s.playerId);
     expect(s.characters.quanny.connections).toContain("ty-ty");
@@ -151,18 +172,21 @@ describe("canonical identity and disposable saves", () => {
     s.characters.quanny.relationships["ty-ty"].grievance = 95;
     s.characters["ty-ty"].relationships.quanny.trust = 83;
     s.characters["ty-ty"].relationships.quanny.affection = 12;
-    s.characters["ty-ty"].affiliation = null;
+    // Supported older campaigns can still carry the previous affiliation.
+    s.characters["ty-ty"].affiliation = "blocks";
     const before = structuredClone(s);
     const projected = queryGangWorld(s, ["quanny", "ty-ty"]);
-    expect(projected.characters[0].classification).toBe("hero");
-    expect(projected.characters[1].classification).toBe("ordinary");
     for (const { id, other } of family) {
       expect(
-        projected.characters.find((c) => c.id === id)!.familyRelations,
-      ).toEqual([{ characterId: other, relation: "twin-brother" }]);
-      expect(view(s, id).target?.familyRelations).toEqual(
-        characterFamilyRelations(id),
-      );
+        projected.characters.find((c) => c.id === id),
+      ).toMatchObject({
+        classification: "hero",
+        familyRelations: [{ characterId: other, relation: "twin-brother" }],
+      });
+      expect(view(s, id).target).toMatchObject({
+        classification: "hero",
+        familyRelations: characterFamilyRelations(id),
+      });
     }
     projected.characters[0].familyRelations.length = 0;
     expect(queryGangWorld(s, ["quanny"]).characters[0].familyRelations).toEqual(
@@ -170,6 +194,7 @@ describe("canonical identity and disposable saves", () => {
     );
     expect(s).toEqual(before);
     const loaded = deserialize(serialize(s));
+    expect(loaded.characters["ty-ty"].affiliation).toBe("blocks");
     expect(loaded.characters.quanny.relationships["ty-ty"]).toEqual(
       before.characters.quanny.relationships["ty-ty"],
     );
@@ -260,50 +285,54 @@ describe("shared authoritative character interaction contract", () => {
     expect(s).toEqual(before);
   });
 
-  it("lets an ordinary contact build directed trust, make introductions, earn sponsorship and represent the organization", () => {
+  it("keeps Ty Ty eligible to introduce contacts and requires a member for sponsorship", () => {
     let s = fresh();
     s = act(s, "introduce");
     expect(player(s).connections).toContain("big-riq");
     expect(player(s).connections).toContain("quanny");
+    const tyTyActions = view(s, "ty-ty").actions.map((a) => a.command.type);
+    expect(tyTyActions).not.toContain("affiliate");
+    expect(tyTyActions).not.toContain("standing");
+    expect(
+      executeStreetConversationAction(s, observe(s, "ty-ty"), {
+        type: "affiliate",
+        targetId: "ty-ty",
+      }).state,
+    ).toBe(s);
+    const member = "big-riq";
     for (let count = 0; count < 5; count++) {
       if (s.ap < 1) {
         s = advanceDay(s);
         while (currentEncounter(s))
           s = dismissEncounter(s, currentEncounter(s)!.id);
       }
-      s = act(s, "standing");
+      s = act(s, "standing", member);
     }
     if (s.ap < 1) {
       s = advanceDay(s);
       while (currentEncounter(s))
         s = dismissEncounter(s, currentEncounter(s)!.id);
     }
+    expect(s.characters[member].relationships.player.trust).toBeGreaterThanOrEqual(35);
     expect(
-      s.characters["ty-ty"].relationships.player.trust,
-    ).toBeGreaterThanOrEqual(35);
-    expect(
-      view(s, "ty-ty").actions.find((a) => a.command.type === "affiliate")
-        ?.error,
+      view(s, member).actions.find((a) => a.command.type === "affiliate")?.error,
     ).toBeNull();
-    s = act(s, "affiliate");
+    s = act(s, "affiliate", member);
     expect(player(s).affiliation).toBe("blocks");
-    expect(representative(s, "reservoir")).toBe("ty-ty");
+    expect(representative(s, "reservoir")).toBe(member);
     expect(
       s.danger.recognition.some(
-        (r) => r.source === "sponsorship" && r.observer === "ty-ty",
+        (r) => r.source === "sponsorship" && r.observer === member,
       ),
     ).toBe(true);
-    expect(s.characters["ty-ty"].memories.length).toBeGreaterThan(0);
-    expect(characterClassification("ty-ty")).toBe("ordinary");
+    expect(s.characters[member].memories.length).toBeGreaterThan(0);
     // Existing promotion gates still use this trusted, non-leader contact.
     s.day += 7;
     s.strategic.lastPromotionDay = s.day - 7;
     expect(promotionRequirements(s).missing).not.toContain(
       "The trust of whoever vouched for you",
     );
-    expect(deserialize(serialize(s)).characters["ty-ty"]).toEqual(
-      s.characters["ty-ty"],
-    );
+    expect(deserialize(serialize(s)).characters[member]).toEqual(s.characters[member]);
   });
 
   it("keeps ordinary residents eligible for the Set and existing authored cooperation", () => {
@@ -343,11 +372,17 @@ describe("shared authoritative character interaction contract", () => {
     expect(currentEncounter(result.state)).toBeUndefined();
   });
 
-  it("uses registration for deeper topics, retains social validation, and rejects a forged ordinary menu action", () => {
+  it("uses registration for deeper topics, retains social validation, and rejects a forged street action", () => {
     const s = fresh();
-    const ordinary = view(s, "ty-ty");
-    expect(ordinary.prompts.some((p) => p.kind === "conversation")).toBe(false);
-    expect(ordinary.actions.some((a) => a.command.type === "socialize")).toBe(
+    const tyTy = view(s, "ty-ty");
+    expect(tyTy.target?.classification).toBe("hero");
+    expect(tyTy.authoredContent).toMatchObject({
+      dialogueStatus: "pending",
+      encounterIds: [],
+      locationInteractions: [],
+    });
+    expect(tyTy.prompts.some((p) => p.kind === "conversation")).toBe(false);
+    expect(tyTy.actions.some((a) => a.command.type === "socialize")).toBe(
       false,
     );
     const forged = executeStreetConversationAction(s, observe(s, "ty-ty"), {

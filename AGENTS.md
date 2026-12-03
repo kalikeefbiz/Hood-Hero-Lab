@@ -4,6 +4,8 @@ These standing instructions apply to all coding agents working in **kalikeefbiz/
 
 ## 00. Current direction (owner decision 2026-11-20; overrides anything below that conflicts)
 
+All production agents consult the [Hood Hero Canon Bible](docs/CANON_BIBLE.md) before planning or editing character, story, faction, neighborhood, property or gameplay lore. Use the [canon questions register](docs/questions/CANON_REVIEW.md) for open decisions, and record sourced owner decisions in the Bible before handing work to another agent. Treat runtime records and previews as evidence of implementation within their stated scope.
+
 Read `docs/CITY_PLAN.md`. Summary:
 
 - **The old board (`src/board/**`) is frozen.** No features, content, fixes or visual changes there. Only a bug that breaks saves or stops the game running may be fixed, and say so in the PR. The game engine, saves, characters and rules stay where they are and keep working.
@@ -17,7 +19,7 @@ Read `docs/CITY_PLAN.md`. Summary:
 
 ## 00A. Three-agent boundaries and current integration contract (owner-approved 2026-11-22; overrides conflicting text anywhere in this repository)
 
-**ONLY active development repository:** `kalikeefbiz/Hood-Hero-Lab`. `kalikeefbiz/Hood-Hero` is frozen and must not be touched. **Authoritative canon:** `docs/RESERVOIR_CANON.md`. **Physical map:** `src/strip/cityMap.ts` (Claude). **Gameplay contract in review:** PR #51, `src/city/LocationInteractions.ts` and `docs/RESERVOIR_GAMEPLAY_WIRING.md` (Codex); these files exist on the PR branch until merged, not necessarily on `main`.
+**ONLY active development repository:** `kalikeefbiz/Hood-Hero-Lab`. `kalikeefbiz/Hood-Hero` is frozen and must not be touched. **Central canon reference:** [Hood Hero Canon Bible](docs/CANON_BIBLE.md), with [the owner-approved Reservoir source](docs/RESERVOIR_CANON.md). **Physical map:** `src/strip/cityMap.ts` (Claude). **Gameplay contract in review:** PR #51, `src/city/LocationInteractions.ts` and `docs/RESERVOIR_GAMEPLAY_WIRING.md` (Codex); these files exist on the PR branch until merged, not necessarily on `main`.
 
 | Agent | Owns | Must not implement without a newly approved task |
 | --- | --- | --- |
@@ -55,11 +57,11 @@ Codex and Gemini build character models (mesh, rig, idle/walk/run) by following 
 
 ## 00D. Character interaction production scope (owner-approved 2026-11-29)
 
-Codex owns canonical Hero/ordinary registration, character-specific interaction registration, dialogue eligibility, authored content support and authoritative gameplay consequences. Gemini retains personality-driven behavior, autonomous decisions, personal agendas, contextual encounter generation, NPC-to-NPC social dynamics and behavioral reactions. Claude retains character assets, animations and interaction presentation. Codex must not duplicate Gemini's behavioral simulation.
+Codex owns canonical Hero, Steward and ordinary registration, character-specific interaction registration, dialogue eligibility, authored content support and authoritative gameplay consequences. Gemini retains personality-driven behavior, autonomous decisions, personal agendas, contextual encounter generation, NPC-to-NPC social dynamics and behavioral reactions. Claude retains character assets, animations and interaction presentation. Codex must not duplicate Gemini's behavioral simulation.
 
-For this assignment, Ty Ty replaces `contact-blocks` as the Reservoir introduction/sponsorship/local representation contact, with a starting Reservoir acquaintance. BHWE review confirms Ty Ty is Quanny’s twin brother; family identity is registered independently of trust, affection, grievances and history. No inherited history, leadership or wholesale role. The anonymous contact is retired; Mookie's supplier role remains deferred. The approved ten-Hero roster includes Loco and Justice; ordinary remains the default for other identities. Hero status grants no blanket dialogue topics. Register only established character-specific authored content and leave unwritten standalone dialogue pending. Gameplay exposes both classification and interaction eligibility through the existing world/street/location contracts. See `docs/CHARACTER_INTERACTION_CONTRACT.md` for registration, save cutoff and integration details.
+The December 3 owner review establishes the fixed Reservoir origin and the Hero, Steward and ordinary classifications. Ty Ty is an independent Hero and Quanny’s twin. Mookie is a Hero. Use the [Canon Bible](docs/CANON_BIBLE.md) and [Season 1 completion plan](docs/SEASON_1_COMPLETION_PLAN.md) for production. Complete playable Season 1 before expanding Season 2. Gameplay registration, affiliation, occupation, services and autonomous behavior have separate authorities.
 
-The frozen-board exception for this assignment is **only** the two player-facing “Block Boys” → “Blocc Boys” spelling corrections in `src/board/locations.ts`. No other board changes are authorized. Update the existing character-interaction PR #91; do not open a competing implementation or merge it.
+The frozen-board exception for this assignment is **only** the two player-facing “Block Boys” → “Blocc Boys” spelling corrections in `src/board/locations.ts`. No other board changes are authorized. PR #91 shipped the original character-interaction registration. The December 3 owner correction is recorded in the [Gemini handoff](docs/HANDOFF.md#season-1-handoff--2026-12-03).
 
 ## 00E. BHWE live host (BHWE 0.1 foundation integration, 2026-12-01)
 
