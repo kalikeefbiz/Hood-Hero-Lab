@@ -16,13 +16,21 @@ import { SeededRng } from "./rng";
 import { activeSlotForMinute, createReservoirNpcProfiles } from "./schedules";
 import { WorldEventTracker } from "./worldEvents";
 import {
+  InformationPropagationEngine,
+  type InformationIngestionResult,
+  type PlayerRelevanceContext,
+  type StructuredSimWorldEvent,
+} from "./informationPropagation";
+import {
   ClassificationRouter,
+  FactionPoliticsEngine,
   HeroNpcController,
   OrdinaryNpcController,
   TerritorialEvaluator,
   classifyHoodHeroAnchor,
   computeDailyDisposition,
   createHoodHeroProfileRegistry,
+  createHoodHeroStartingPolitics,
   extractHoodHeroTerritoryData,
   isAnchorContextEligible,
   projectBehavioralProfile,
@@ -37,6 +45,7 @@ import {
   type MovementPurpose,
   type NarrativeObligation,
   type NpcAgencyState,
+  type PoliticalShiftResult,
   type SimWorldContext,
   type ZoneTerritoryInfo,
 } from "./agency";
@@ -192,6 +201,8 @@ export class LivingBlockSim {
   readonly router: ClassificationRouter;
   readonly ordinaryController: OrdinaryNpcController;
   readonly heroController: HeroNpcController;
+  readonly factionPolitics: FactionPoliticsEngine;
+  readonly informationPropagation: InformationPropagationEngine;
 
   private clockMode: ClockMode;
   private rng: SeededRng;
@@ -212,6 +223,7 @@ export class LivingBlockSim {
   private narrativeObligations: NarrativeObligation[] = [];
   private autonomousProposals: AutonomousIntentionProposal[] = [];
   private worldEventTracker = new WorldEventTracker();
+  private lastPlayerRelevance: PlayerRelevanceContext;
   private conversationTargets = new Map<string, { x: number; z: number }>();
   private disturbances: DisturbanceEvent[] = [];
   private blockedNodes = new Set<string>();
@@ -220,6 +232,7 @@ export class LivingBlockSim {
   private accumulator = 0;
   private sessionTickAccumSec = 0;
   private agencyTickAccumSec = 0;
+  private infoTickAccumSec = 0;
   private agencyCursor = 0;
   private paused = false;
   private speedMultiplier = 1;
@@ -243,19 +256,31 @@ export class LivingBlockSim {
       profiles: createHoodHeroProfileRegistry(),
     });
     this.router = new ClassificationRouter(this.ordinaryController, this.heroController);
+    this.factionPolitics = new FactionPoliticsEngine(
+      createHoodHeroStartingPolitics(options.gangWorld?.time.day ?? options.engineDay ?? 1),
+    );
+    this.informationPropagation = new InformationPropagationEngine();
+    this.lastPlayerRelevance = {
+      playerHood: this.navMap.hood,
+      playerFaction: null,
+      knownCharacterIds: options.gangWorld
+        ? options.gangWorld.characters
+            .filter((c) => {
+              const rel = c.relationships?.player;
+              return Boolean(rel && (rel.trust > 0 || rel.affection > 0 || rel.respect > 0));
+            })
+            .map((c) => c.id)
+        : [],
+      setMemberIds: options.setMemberIds ? [...options.setMemberIds] : [],
+    };
 
     const territoryInit = extractHoodHeroTerritoryData(options.gangWorld);
     this.lastTerritoryData = {
       factions: territoryInit.factions,
       territories: territoryInit.territories,
-      activeWarPairs: [],
+      activeWarPairs: this.factionPolitics.getActiveWarPairs(),
     };
-    this.territorial = new TerritorialEvaluator({
-      factions: this.lastTerritoryData.factions,
-      territories: this.lastTerritoryData.territories,
-      activeWarPairs: this.lastTerritoryData.activeWarPairs,
-      resolveNodeZone: (node) => resolveHoodHeroNodeZone(node, this.navMap.hood),
-    });
+    this.territorial = this.buildTerritorialEvaluator();
 
     this.anchorCatalog = this.groupSessions.anchors.map((anchor) =>
       classifyHoodHeroAnchor(anchor, this.navIndex.nodeById.get(anchor.nodeId), this.navMap.hood),
@@ -675,7 +700,25 @@ export class LivingBlockSim {
     if (snapshot.regionalTensionByZone && typeof snapshot.regionalTensionByZone === "object") {
       sim.regionalTensionByZone = { ...snapshot.regionalTensionByZone };
     }
+    if (snapshot.factionPolitics) {
+      sim.factionPolitics.restore(snapshot.factionPolitics);
+      sim.lastTerritoryData.activeWarPairs = sim.factionPolitics.getActiveWarPairs();
+      sim.territorial = sim.buildTerritorialEvaluator();
+    }
+    if (snapshot.informationPropagation) {
+      sim.informationPropagation.restore(snapshot.informationPropagation);
+    }
     return sim;
+  }
+
+  private buildTerritorialEvaluator(): TerritorialEvaluator {
+    return new TerritorialEvaluator({
+      factions: this.lastTerritoryData.factions,
+      territories: this.lastTerritoryData.territories,
+      activeWarPairs: this.factionPolitics.getActiveWarPairs(),
+      politicalStanceResolver: (a, b) => this.factionPolitics.getStance(a, b),
+      resolveNodeZone: (node) => resolveHoodHeroNodeZone(node, this.navMap.hood),
+    });
   }
 
   serialize(): SimSnapshotV1 {
@@ -713,6 +756,8 @@ export class LivingBlockSim {
       nextSessionSeq: this.groupSessions.getNextSessionSeq(),
       agencyStates: serializedAgency,
       regionalTensionByZone: { ...this.regionalTensionByZone },
+      factionPolitics: this.factionPolitics.serialize(),
+      informationPropagation: this.informationPropagation.serialize(),
     };
   }
 
@@ -742,19 +787,27 @@ export class LivingBlockSim {
   ): void {
     this.clockMode = "campaign";
 
+    this.lastPlayerRelevance = {
+      playerHood: this.navMap.hood,
+      playerFaction: null,
+      knownCharacterIds: world.characters
+        .filter((c) => {
+          const rel = c.relationships?.player;
+          return Boolean(rel && (rel.trust > 0 || rel.affection > 0 || rel.respect > 0));
+        })
+        .map((c) => c.id),
+      setMemberIds: options.setMemberIds ? [...options.setMemberIds] : this.lastPlayerRelevance.setMemberIds,
+    };
+
     // Refresh territorial data before clock/agency re-evaluation so hostile territory rules stay authoritative.
     const territoryData = extractHoodHeroTerritoryData(world);
+    this.factionPolitics.evaluateDailyDrift(world.time.day);
     this.lastTerritoryData = {
       factions: territoryData.factions,
       territories: territoryData.territories,
-      activeWarPairs: this.lastTerritoryData.activeWarPairs,
+      activeWarPairs: this.factionPolitics.getActiveWarPairs(),
     };
-    this.territorial = new TerritorialEvaluator({
-      factions: this.lastTerritoryData.factions,
-      territories: this.lastTerritoryData.territories,
-      activeWarPairs: this.lastTerritoryData.activeWarPairs,
-      resolveNodeZone: (node) => resolveHoodHeroNodeZone(node, this.navMap.hood),
-    });
+    this.territorial = this.buildTerritorialEvaluator();
 
     this.relationships.syncFromGangWorld(world);
     this.applyAuthoritativeClock(world.time);
@@ -1317,6 +1370,14 @@ export class LivingBlockSim {
       const prev = this.regionalTensionByZone[zone] ?? 0;
       this.regionalTensionByZone[zone] = Number(Math.min(1, prev + bump).toFixed(3));
     }
+
+    if (world.worldEvents.length > 0) {
+      this.informationPropagation.ingestGangWorldEvents(
+        world,
+        this.behavioralProfiles,
+        this.lastPlayerRelevance,
+      );
+    }
   }
 
   /**
@@ -1565,6 +1626,15 @@ export class LivingBlockSim {
       this.decayRegionalTension(elapsedSec / 60);
       if (this.clockMode === "campaign" && this.npcs.length > 0) {
         this.tickAgencyRoundRobin(elapsedSec);
+      }
+    }
+
+    // 4d. Coarse-cadence rumor propagation (once per 30 sim seconds, zero 20 Hz overhead).
+    this.infoTickAccumSec += dt;
+    if (this.infoTickAccumSec >= 30.0) {
+      this.infoTickAccumSec = 0;
+      if (this.informationPropagation.getRumors().length > 0 && this.npcs.length > 0) {
+        this.propagateInformationNow();
       }
     }
 
@@ -2359,6 +2429,89 @@ export class LivingBlockSim {
     return this.regionalTensionByZone[zone] ?? 0;
   }
 
+  getFactionPolitics(): FactionPoliticsEngine {
+    return this.factionPolitics;
+  }
+
+  getInformationPropagation(): InformationPropagationEngine {
+    return this.informationPropagation;
+  }
+
+  /**
+   * Event-driven ingestion of an authoritative or fixture world event into the
+   * 3-channel Information Propagation Engine and Faction Politics Engine.
+   * Never resolves gameplay outcomes or mutates Codex `GameState`.
+   */
+  ingestStructuredWorldEvent(
+    event: StructuredSimWorldEvent,
+    playerCtxOverride?: Partial<PlayerRelevanceContext>,
+  ): {
+    info: InformationIngestionResult;
+    politicalShift: PoliticalShiftResult | null;
+  } {
+    const playerCtx: PlayerRelevanceContext = {
+      ...this.lastPlayerRelevance,
+      ...playerCtxOverride,
+    };
+    const info = this.informationPropagation.ingestEvent(
+      event,
+      this.behavioralProfiles,
+      playerCtx,
+    );
+
+    let politicalShift: PoliticalShiftResult | null = null;
+    if (info.ingested && event.escalatesWarBetween) {
+      const [fa, fb] = event.escalatesWarBetween;
+      politicalShift = this.factionPolitics.applyDriver(fa, fb, {
+        kind: "autonomous_event",
+        deltaHostility: 30,
+        deltaCooperation: -20,
+        forceStance: "active_warfare",
+        summary: event.title,
+        day: event.day,
+        minuteOfDay: event.minuteOfDay,
+        sourceEventId: event.sourceEventId ?? event.id,
+      });
+      this.lastTerritoryData.activeWarPairs = this.factionPolitics.getActiveWarPairs();
+      this.territorial = this.buildTerritorialEvaluator();
+    }
+
+    if (info.ingested && event.zone) {
+      const bump =
+        event.kind === "violence" || event.kind === "death"
+          ? 0.45
+          : event.kind === "arrest" || event.kind === "territory-change"
+            ? 0.3
+            : 0.18;
+      const prev = this.regionalTensionByZone[event.zone] ?? 0;
+      this.regionalTensionByZone[event.zone] = Number(Math.min(1, prev + bump).toFixed(3));
+    }
+
+    return { info, politicalShift };
+  }
+
+  /**
+   * Runs one deterministic rumor-propagation hop across active GroupSessions,
+   * NPC relationships, kinship bonds, and street-intel gatherers.
+   */
+  propagateInformationNow(
+    playerCtxOverride?: Partial<PlayerRelevanceContext>,
+  ): { newTransfers: number; playerUpdates: number } {
+    const playerCtx: PlayerRelevanceContext = {
+      ...this.lastPlayerRelevance,
+      ...playerCtxOverride,
+    };
+    return this.informationPropagation.propagateStep({
+      day: this.clock.engineDay,
+      minuteOfDay: this.clock.minuteOfDay,
+      npcs: this.npcs,
+      profiles: this.behavioralProfiles,
+      sessions: this.groupSessions.getSessions(),
+      relationships: this.relationships,
+      playerCtx,
+    });
+  }
+
   getAutonomousProposals(): readonly AutonomousIntentionProposal[] {
     return this.autonomousProposals;
   }
@@ -2510,6 +2663,8 @@ export class LivingBlockSim {
         contextTags: [...p.contextTags],
       })),
       regionalTensionByZone: { ...this.regionalTensionByZone },
+      factionPolitics: this.factionPolitics.serialize(),
+      informationPropagation: this.informationPropagation.serialize(),
     };
   }
 }

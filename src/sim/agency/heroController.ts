@@ -165,12 +165,19 @@ export class HeroNpcController implements NpcBehaviorController {
     anchorEntry?: AnchorCatalogEntry,
   ): SocialCompatibilityScore {
     const config = this.getProfileConfig(ctx.profile.id);
-    return evaluateGroupCompatibilityShared(
+    const activePolicies = this.resolvePolicies(config);
+    let score = evaluateGroupCompatibilityShared(
       ctx,
       session,
       anchorEntry,
       config.weights.grievanceAvoidThreshold,
     );
+    for (const policy of activePolicies) {
+      if (policy.adjustGroupCompatibility) {
+        score = policy.adjustGroupCompatibility(score, ctx, session, config.weights);
+      }
+    }
+    return score;
   }
 
   private buildNarrativeObligationCandidates(ctx: AgencyEvaluationContext): AgendaCandidate[] {

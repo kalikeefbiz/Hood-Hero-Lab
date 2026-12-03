@@ -151,7 +151,7 @@ export interface DecisionLogEntry {
   detail: string;
 }
 
-export type CharacterClassification = "hero" | "ordinary" | "unclassified";
+export type CharacterClassification = "hero" | "steward" | "ordinary" | "unclassified";
 
 export interface SimNpcProfile {
   id: string;
@@ -456,6 +456,10 @@ export interface SimSnapshotV1 {
   agencyStates?: Record<string, import("./agency/types").NpcAgencyState>;
   /** Decaying regional tension per zone from structured WorldEvents (optional). */
   regionalTensionByZone?: Partial<Record<ZoneId, number>>;
+  /** Dynamic faction politics & internal faction tensions (optional for backward compatibility). */
+  factionPolitics?: import("./agency/types").FactionPoliticsSnapshot;
+  /** Event-driven 3-channel information propagation state (optional for backward compatibility). */
+  informationPropagation?: import("./informationPropagation").InformationPropagationSnapshot;
 }
 
 export interface SimInspectorSnapshot {
@@ -476,4 +480,6 @@ export interface SimInspectorSnapshot {
   controllerKinds?: Record<string, import("./agency/types").ControllerKind>;
   autonomousProposals?: import("./agency/types").AutonomousIntentionProposal[];
   regionalTensionByZone?: Partial<Record<ZoneId, number>>;
+  factionPolitics?: import("./agency/types").FactionPoliticsSnapshot;
+  informationPropagation?: import("./informationPropagation").InformationPropagationSnapshot;
 }

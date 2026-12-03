@@ -7,9 +7,10 @@ import type {
 /**
  * Authoritative Classification Router.
  *
- * Strictly consumes Codex's authoritative `classification` (`"hero" | "ordinary"`)
+ * Strictly consumes Codex's authoritative `classification` (`"hero" | "steward" | "ordinary"`)
  * to determine which behavioral controller governs each character:
  * - `"hero"` -> `HeroNpcController`
+ * - `"steward"` -> `OrdinaryNpcController` (with occupational stewardship policies; no third controller)
  * - `"ordinary"` or `"unclassified"` -> `OrdinaryNpcController`
  *
  * Never infers classification from faction rank, occupation, visual assets,

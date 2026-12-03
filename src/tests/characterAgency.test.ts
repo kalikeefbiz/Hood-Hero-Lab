@@ -364,16 +364,19 @@ describe("BHWE Phase 1 — Character Personality, Two-Controller Autonomy & Terr
     const territorial = sim.getTerritorialEvaluator();
     const quanny = sim.getBehavioralProfile("quanny")!;
 
-    // Posture checks from authoritative Codex faction/territory tables.
+    // Posture checks from authoritative Codex faction/territory tables + canon starting politics.
     expect(territorial.evaluatePosture(quanny, "reservoir")).toBe("home_friendly");
-    expect(territorial.evaluatePosture(quanny, "rio")).toBe("hostile"); // Gabriel's Angels (enemy)
-    expect(territorial.evaluatePosture(quanny, "south")).toBe("foreign_faction"); // Back Street
+    expect(territorial.evaluatePosture(quanny, "rio")).toBe("hostile"); // Gabriel's Angels (escalating hostility)
+    expect(territorial.evaluatePosture(quanny, "south")).toBe("friendly_neutral"); // Back Street (friendly neutrality / shared markets)
     expect(territorial.evaluatePosture(quanny, "nawf")).toBe("contested"); // Uncontrolled/contested
 
-    // Quanny cannot casually enter hostile Angels territory (`rio`) or foreign Back Street (`south`) for routine movement.
+    // Quanny cannot casually enter hostile Angels territory (`rio`) for routine movement or personal obligation.
     expect(territorial.canSelectDestination(quanny, "rio", "routine_movement").allowed).toBe(false);
     expect(territorial.canSelectDestination(quanny, "rio", "personal_obligation").allowed).toBe(false);
-    expect(territorial.canSelectDestination(quanny, "south", "routine_movement").allowed).toBe(false);
+    // Friendly neutrality with Back Street permits commercial/social access in Southside,
+    // but still blocks uninvited gang territorial posting (`post_up`) without authorization.
+    expect(territorial.canSelectDestination(quanny, "south", "routine_movement", null, "shop_errand").allowed).toBe(true);
+    expect(territorial.canSelectDestination(quanny, "south", "routine_movement", null, "post_up").allowed).toBe(false);
 
     // Purposeful hostile-territory entry requires BOTH a validated authorizationRef AND a concrete non-loitering activity.
     expect(

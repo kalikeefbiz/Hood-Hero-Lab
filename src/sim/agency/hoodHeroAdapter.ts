@@ -1,7 +1,11 @@
-import type { ZoneId } from "../../core/GameState";
+import type { FactionId, ZoneId } from "../../core/GameState";
 import { HOUSEHOLDS, GATHERING_SPOTS } from "../../strip/cityMap";
 import type { GangWorldView } from "../../systems/gang";
 import type { HangoutAnchor, NavNode, SimNpcProfile } from "../types";
+import type {
+  InitialFactionRelationInput,
+  InitialInternalTensionInput,
+} from "./factionPolitics";
 import type {
   AnchorCatalogEntry,
   AnchorContextKind,
@@ -9,6 +13,7 @@ import type {
   DerivedBehavioralPreferences,
   FactionDiplomaticInfo,
   HeroProfileConfig,
+  SimCharacterClassification,
   ZoneTerritoryInfo,
 } from "./types";
 
@@ -223,10 +228,20 @@ export function projectBehavioralProfile(
   const familyRelations = actor?.familyRelations ?? simProfile.familyRelations ?? [];
 
   const rawClass = (actor as { classification?: unknown } | undefined)?.classification;
-  const classification =
-    rawClass === "hero" || rawClass === "ordinary"
+  const classification: SimCharacterClassification =
+    rawClass === "hero" || rawClass === "ordinary" || rawClass === "steward"
       ? rawClass
-      : simProfile.classification ?? "unclassified";
+      : (simProfile.classification as SimCharacterClassification | undefined) ?? "unclassified";
+
+  const heroRegistry = createHoodHeroProfileRegistry();
+  const heroCfg = classification === "hero" ? heroRegistry.get(simProfile.id) : undefined;
+  const targetedByFactions: readonly FactionId[] = heroCfg?.weights.targetedByFactions
+    ? [...heroCfg.weights.targetedByFactions]
+    : [];
+  const commuteWork = heroCfg?.weights.commuteWork ?? null;
+  const intelGatheringBias =
+    heroCfg?.weights.intelGatheringBias ??
+    (affiliation !== null ? 0.55 : occupation ? 0.35 : 0.45);
 
   return {
     id: simProfile.id,
@@ -260,6 +275,91 @@ export function projectBehavioralProfile(
       affiliation,
       internalSocialGroup,
     ),
+    targetedByFactions,
+    commuteWork,
+    intelGatheringBias,
+  };
+}
+
+/**
+ * Owner-approved starting Stixx City faction political relationships and
+ * emergent intra-faction tension seeds.
+ *
+ * - Blocc Boys / Back Street: Friendly neutrality (shared markets & commercial relationships).
+ * - Blocc Boys / Blips: Friendly neutrality (no mandatory alliance obligation).
+ * - Gabriel's Angels / Mudgang: Friendly neutrality (no mandatory alliance obligation).
+ * - Blocc Boys / Gabriel's Angels: Escalating hostility.
+ * - Blips / Mudgang: Active warfare.
+ * - Back Street internal tension: Justice (legitimate business) vs. younger members
+ *   questioning his direction (balanced starting pull; outcome never predetermined).
+ */
+export function createHoodHeroStartingPolitics(day = 1): {
+  initialRelations: InitialFactionRelationInput[];
+  initialInternalTensions: InitialInternalTensionInput[];
+  day: number;
+} {
+  return {
+    day,
+    initialRelations: [
+      {
+        factionA: "blocks",
+        factionB: "backstreet",
+        stance: "friendly_neutrality",
+        hostility: 8,
+        cooperation: 62,
+        economicTies: 68,
+        personalBond: 18,
+        hasAllianceObligation: false,
+      },
+      {
+        factionA: "blocks",
+        factionB: "blips",
+        stance: "friendly_neutrality",
+        hostility: 10,
+        cooperation: 58,
+        economicTies: 50,
+        personalBond: 15,
+        hasAllianceObligation: false,
+      },
+      {
+        factionA: "angels",
+        factionB: "muds",
+        stance: "friendly_neutrality",
+        hostility: 12,
+        cooperation: 56,
+        economicTies: 48,
+        personalBond: 12,
+        hasAllianceObligation: false,
+      },
+      {
+        factionA: "blocks",
+        factionB: "angels",
+        stance: "escalating_hostility",
+        hostility: 68,
+        cooperation: 5,
+        economicTies: 6,
+        personalBond: -48,
+        hasAllianceObligation: false,
+      },
+      {
+        factionA: "blips",
+        factionB: "muds",
+        stance: "active_warfare",
+        hostility: 92,
+        cooperation: 0,
+        economicTies: 0,
+        personalBond: -75,
+        hasAllianceObligation: false,
+      },
+    ],
+    initialInternalTensions: [
+      {
+        factionId: "backstreet",
+        leaderId: "justice",
+        legitimacyMomentum: 54,
+        streetPushback: 48,
+      },
+    ],
   };
 }
 
@@ -290,11 +390,11 @@ export function extractHoodHeroTerritoryData(world?: GangWorldView): {
   // Fallback for standalone preview when no GangWorldView is attached.
   return {
     factions: [
-      { id: "blocks", allies: ["blips"], rivals: ["angels"] },
-      { id: "angels", allies: ["muds"], rivals: ["blocks"] },
+      { id: "blocks", allies: [], rivals: ["angels"] },
+      { id: "angels", allies: [], rivals: ["blocks"] },
       { id: "backstreet", allies: [], rivals: [] },
-      { id: "blips", allies: ["blocks"], rivals: ["muds"] },
-      { id: "muds", allies: ["angels"], rivals: ["blips"] },
+      { id: "blips", allies: [], rivals: ["muds"] },
+      { id: "muds", allies: [], rivals: ["blips"] },
     ],
     territories: [
       { id: "reservoir", controller: "blocks", contested: false, police: 50 },
@@ -310,8 +410,13 @@ export function extractHoodHeroTerritoryData(world?: GangWorldView): {
  * Declarative Hood Hero `HeroProfileConfig` registry.
  *
  * - `quanny`: Initial full Hero autonomy implementation (Reservoir Blocc Boys / Splash Gang figurehead).
- * - `mr-lewis`: Lightweight reusable `business_stewardship` Hero profile (Lil Jay's Market owner).
- * - Future Heroes (`mega`, `flacco`, `pablo`, `loco`, `justice`, `dizzy`, `babycanon`, `joker`)
+ * - `ty-ty`: Unaffiliated Hero NPC & Quanny's twin brother (kin allegiance, no beef with Blocc Boys /
+ *   Splash Gang, targeted by Gabriel's Angels, daily Downtown legitimate shift with unwritten employer,
+ *   free-time hustling / socializing / street intel).
+ * - `mookie`: Promoted Blocc Boys / Splash Gang Hero (supplier role remains deferred).
+ * - `mr-lewis`: Business stewardship profile (operates cleanly whether classified Hero or Steward).
+ * - `justice`: Back Street Hero pursuing legitimate business amidst emergent internal tension.
+ * - Future Heroes (`mega`, `flacco`, `pablo`, `loco`, `dizzy`, `babycanon`, `joker`)
  *   can be registered declaratively here without modifying core simulation code.
  */
 export function createHoodHeroProfileRegistry(): Map<string, HeroProfileConfig> {
@@ -335,6 +440,7 @@ export function createHoodHeroProfileRegistry(): Map<string, HeroProfileConfig> 
         innerCircleTrustThreshold: 25,
         disturbanceStance: "hold_and_assess",
         heatShiftThreshold: 68,
+        intelGatheringBias: 0.72,
       },
       policyIds: [
         "territorial_presence",
@@ -351,6 +457,91 @@ export function createHoodHeroProfileRegistry(): Map<string, HeroProfileConfig> 
         },
       ],
       longTermMotivations: ["earning_control", "crew_cohesion", "standing_defense"],
+    },
+    {
+      characterId: "ty-ty",
+      weights: {
+        agendaModifiers: {
+          work_duty: 16,
+          errand_run: 10,
+          group_gathering: 8,
+          visit_person: 10,
+          neighborhood_rounds: 8,
+        },
+        anchorContextBias: {
+          commercial_front: 8,
+          community_shared: 8,
+          bando_yard: 2,
+          private_porch: -45,
+        },
+        grievanceAvoidThreshold: 25,
+        innerCircleTrustThreshold: 20,
+        disturbanceStance: "peel_low_profile",
+        heatShiftThreshold: 62,
+        kinAllegianceIds: ["quanny"],
+        protectedFactions: ["blocks"],
+        protectedInternalGroups: ["splash-gang"],
+        targetedByFactions: ["angels"],
+        commuteWork: {
+          zone: "downtown",
+          startMinute: 510, // 08:30
+          endMinute: 990, // 16:30
+          label: "Downtown Legitimate Shift",
+          employerUnwritten: true,
+        },
+        intelGatheringBias: 0.88,
+      },
+      policyIds: [
+        "kin_allegiance",
+        "protected_circle_no_beef",
+        "commute_work_duty",
+        "street_hustle_intel",
+        "contextual_encounter_proposal",
+      ],
+      constraints: [
+        {
+          id: "tyty_no_civilian_porch",
+          reason: "Ty Ty does not loiter on unaffiliated residents' private porches",
+          allowCandidate: (cand) => cand.anchorContext !== "private_porch",
+        },
+      ],
+      longTermMotivations: ["kin_protection", "street_intelligence", "earning_control"],
+    },
+    {
+      characterId: "mookie",
+      weights: {
+        agendaModifiers: {
+          neighborhood_rounds: 10,
+          group_gathering: 10,
+          visit_person: 6,
+          errand_run: 4,
+        },
+        anchorContextBias: {
+          bando_yard: 6,
+          commercial_front: 5,
+          community_shared: 4,
+          private_porch: -55,
+        },
+        grievanceAvoidThreshold: 18,
+        innerCircleTrustThreshold: 24,
+        disturbanceStance: "hold_and_assess",
+        heatShiftThreshold: 64,
+        intelGatheringBias: 0.68,
+      },
+      policyIds: [
+        "territorial_presence",
+        "inner_circle_loyalty",
+        "assertive_disturbance",
+        "contextual_encounter_proposal",
+      ],
+      constraints: [
+        {
+          id: "mookie_no_civilian_porch",
+          reason: "Mookie does not loiter on unaffiliated residents' private porches",
+          allowCandidate: (cand) => cand.anchorContext !== "private_porch",
+        },
+      ],
+      longTermMotivations: ["earning_control", "crew_cohesion"],
     },
     {
       characterId: "mr-lewis",
@@ -372,6 +563,7 @@ export function createHoodHeroProfileRegistry(): Map<string, HeroProfileConfig> 
         innerCircleTrustThreshold: 30,
         disturbanceStance: "retreat_safe",
         heatShiftThreshold: 45,
+        intelGatheringBias: 0.4,
       },
       policyIds: ["business_stewardship", "contextual_encounter_proposal"],
       constraints: [
@@ -382,6 +574,43 @@ export function createHoodHeroProfileRegistry(): Map<string, HeroProfileConfig> 
         },
       ],
       longTermMotivations: ["business_stewardship", "community_stability"],
+    },
+    {
+      characterId: "justice",
+      weights: {
+        agendaModifiers: {
+          work_duty: 18,
+          errand_run: 8,
+          visit_person: 6,
+          neighborhood_rounds: 4,
+          group_gathering: 2,
+        },
+        anchorContextBias: {
+          commercial_front: 12,
+          workplace: 12,
+          community_shared: 6,
+          bando_yard: -18,
+          private_porch: -50,
+        },
+        grievanceAvoidThreshold: 20,
+        innerCircleTrustThreshold: 25,
+        disturbanceStance: "hold_and_assess",
+        heatShiftThreshold: 55,
+        intelGatheringBias: 0.65,
+      },
+      policyIds: [
+        "business_stewardship",
+        "inner_circle_loyalty",
+        "contextual_encounter_proposal",
+      ],
+      constraints: [
+        {
+          id: "justice_no_civilian_porch",
+          reason: "Justice conducts business at commercial and community anchors",
+          allowCandidate: (cand) => cand.anchorContext !== "private_porch",
+        },
+      ],
+      longTermMotivations: ["business_stewardship", "crew_cohesion", "community_stability"],
     },
   ];
 
