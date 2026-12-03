@@ -6,7 +6,7 @@ interface CharacterInteractionContent {
   authoredEncounterIds?: readonly string[];
 }
 
-// Approved ten-Hero roster. Authored capabilities are registered separately from classification.
+// Authored capabilities are registered separately from the owner-approved Hero roster.
 // Do not substitute generic social verbs for a character whose dialogue is still unwritten.
 export const CHARACTER_INTERACTIONS: Readonly<
   Record<string, CharacterInteractionContent>
@@ -35,6 +35,7 @@ export const CHARACTER_INTERACTIONS: Readonly<
     classification: "hero",
     authoredEncounterIds: ["quanny", "life-quanny-continuity"],
   },
+  "ty-ty": { classification: "hero" },
   "mr-lewis": {
     classification: "hero",
     authoredEncounterIds: ["life-lewis-neighbors"],

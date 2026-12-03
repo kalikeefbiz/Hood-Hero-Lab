@@ -4,7 +4,7 @@ Owner-approved 2026-11-29, corrected by the subsequent BHWE PR #91 review. Imple
 
 ## Canonical registration
 
-`src/content/characterInteractions.ts` is the gameplay source for `CharacterClassification` (`hero` / `ordinary`). Ordinary is the default. The ten approved Hero IDs are `mega`, `flacco`, `quanny`, `mr-lewis`, `pablo`, `dizzy`, `babycanon`, `joker`, `loco`, `justice`. Rank, faction, occupation, employment, business ownership, Set membership, models and animation quality never determine class.
+`src/content/characterInteractions.ts` is the gameplay source for `CharacterClassification` (`hero` / `ordinary`). Ordinary is the default. The approved Hero IDs are `mega`, `flacco`, `quanny`, `mr-lewis`, `pablo`, `dizzy`, `babycanon`, `joker`, `loco`, `justice`, `ty-ty`. The owner confirmed Ty Ty’s Hero classification on 2026-12-03. See the [Canon Bible](CANON_BIBLE.md#hero-characters). Rank, faction, occupation, employment, business ownership, Set membership, models and animation quality never determine class.
 
 `CHARACTER_INTERACTIONS` separately registers references to existing authored encounter definitions by character ID. The shared `establishedTopics` array is removed. Hero classification adds no generic socialize, inquire, offer or transfer verbs. Adding or changing classification does not unlock a topic. Existing directed relationship, status, story, resources, AP and Set willingness validators still apply. No new dialogue trees or behavioral decisions are introduced. Ordinary contacts get Reach out and relevant introduction, standing, sponsorship and Set invitation actions. Ordinary Set members keep existing social cooperation, information and support actions. No individual loses persistence or eligibility for relationships, employment or business because of class.
 
@@ -16,6 +16,7 @@ Owner-approved 2026-11-29, corrected by the subsequent BHWE PR #91 review. Imple
 | Mr. Lewis | Existing neighbors topic and grocery-delivery service |
 | Dizzy, Baby Canon, Joker | Existing trio aftermath, with its established participant/location/story gates |
 | Pablo | Existing Chains settlement remains a response in Mega’s scene; standalone character dialogue is pending |
+| Ty Ty | Existing introduction, standing, sponsorship and local representation rules. Standalone dialogue is pending. |
 | Loco, Justice | Classification approved; standalone character dialogue is pending. Incarceration, leadership and other existing rules are unchanged |
 
 The API’s detached `authoredContent` reports registered encounter IDs, location interactions and `dialogueStatus: "authored" | "pending"`. This inventories existing content; it is not an available-action list and does not instantiate a scene. Only returned `prompts[].actions` are executable. Existing topics retain their current encounter/UI entry points and authored discovery conditions; no new walkable topic entry point or arbitrary map anchor is fabricated. Ordinary `contact-angels` retains its already-authored territory-terms topic, demonstrating that authored content does not require Hero classification.
@@ -63,6 +64,10 @@ Classification, authored content registration and family identity are derived fr
 
 ## Integration and review
 
+**December 3 correction for Gemini:** consume Ty Ty’s `hero` classification from the authoritative roster. The symmetric twin-brother edge remains available independently of emotional gameplay state. See the [repository handoff](HANDOFF.md#gemini-handoff--2026-12-03).
+
+The remaining notes record the original PR #91 review and stacked validation.
+
 - **Codex:** this registration, authoritative eligibility, authored content and consequences. No NPC agenda, social AI, autonomous encounter generation or behavioral simulation changes.
 - **Gemini:** continue consuming `queryGangWorld().characters[].classification` and the projected roster, resyncing after gameplay/load/dawn. #90 already reads these values without inference. Preserve personality, autonomy, NPC-to-NPC decisions and reactions in Gemini's lane.
 - **Claude:** render the returned prompt/choices, manage assets/animations and physical interaction range, and call the existing executors. Adopt the prompt fields when wiring the live host. This PR supplies gameplay contracts; presentation adoption remains Claude work. `src/strip/**`, assets and simulation runtime are untouched.
@@ -71,6 +76,6 @@ Main baseline: `3364c51`, with #68, #86 and #87 merged. Reviewed open #88/#90 (s
 
 Regression coverage includes canonical roster/defaults, independent roles, Ty Ty introductions/earned sponsorship/local representation, ordinary Set membership and authored cooperation, free greeting/no knowledge gain, ten-Hero registration, no Hero-granted dialogue verbs, character-specific authored registrations, score-independent family facts, existing business costs, authored priority, stale/missing presence, status/unwillingness, supported save reload and the Lab cutoff. BHWE review validation passed **544 tests in 40 files**, the production build, TypeScript, formatter checks and `git diff --check`. Current CI and browser results are recorded in PR #91. Existing build warnings concern third-party pure annotations, mixed static/dynamic imports and chunk size. Mobile browser results are recorded in the PR.
 
-### Stacked review verification
+### Historical stacked review verification
 
-Gemini #90 remains at `44d4b37`; #89’s persistence correction remains at `4ba2601`. Validate this updated #91 with both changes in an isolated checkout. #90 test 7 must deliberately omit `classification` in its fallback fixture now that gameplay supplies that field. The [fixture-only handoff patch](handoff/pr90-classification-fixture.patch) keeps the no-inference assertion and also verifies the real ten-Hero roster and twin-brother projection. An isolated #90 + updated #91 + #89 checkout passed all **69 tests in seven files** (including the #89 fractional clock regression), with this fixture correction applied. Apply it to #90 during stacked integration; the production-build and CI evidence are recorded in PR #91. No Gemini runtime or autonomous behavior source is modified by this PR. Schema 14 and the independent directed emotional records are checked alongside #89’s fractional-clock restoration/rejection regressions.
+The original stacked review used Gemini #90 at `44d4b37` and #89’s persistence correction at `4ba2601`. Test 7 omitted `classification` in its fallback fixture to exercise the missing-field behavior. The [fixture-only handoff patch](handoff/pr90-classification-fixture.patch) keeps the no-inference assertion and also verifies the real ten-Hero roster and twin-brother projection. An isolated #90 + updated #91 + #89 checkout passed all **69 tests in seven files** (including the #89 fractional clock regression), with this fixture correction applied. This patch was used for the original stacked review and reflects the roster at that time; the production-build and CI evidence are recorded in PR #91. No Gemini runtime or autonomous behavior source is modified by this PR. Schema 14 and the independent directed emotional records are checked alongside #89’s fractional-clock restoration/rejection regressions.

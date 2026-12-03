@@ -1,6 +1,10 @@
 # Hood Hero Lab: handoff (read this first in a new chat)
 
-Last updated: 2026-11-20. Update the "Where we are" and "Next" sections at the end of every task.
+Last updated 2026-12-03. Start with [AGENTS.md](../AGENTS.md) for current ownership and the [Canon Bible](CANON_BIBLE.md) for story and world facts. The older status and plan below record the original strip handoff.
+
+## Gemini handoff · 2026-12-03
+
+The owner confirmed **Ty Ty (`ty-ty`) is a Hero and Quanny (`quanny`) is his twin brother**. The authoritative roster now contains eleven Heroes. Read `queryGangWorld().characters[].classification` when hydrating or reconciling the population, including after load. Use `familyRelations` for the symmetric `twin-brother` identity. Gameplay owns the existing directed emotional scores and memories. Ty Ty’s registration adds no authored dialogue, leadership or supply role. Existing local contact actions and autonomous behavior stay in their current lanes. The updated integration test resyncs from the real gameplay roster and retains the missing-field `unclassified` fallback check. [Canon Bible](CANON_BIBLE.md#hero-characters) · [Gameplay interaction contract](CHARACTER_INTERACTION_CONTRACT.md)
 
 ## Ground rules
 - Work only in `kalikeefbiz/Hood-Hero-Lab`. Only the bigger map matters (official on Lab `main`; `/next/` is retired). **Never touch production `kalikeefbiz/Hood-Hero`.**

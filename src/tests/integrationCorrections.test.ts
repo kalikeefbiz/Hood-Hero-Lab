@@ -224,16 +224,6 @@ describe("Integration Corrections — Time-Skip Continuity, Asset Registry & Cla
     const state = newGame("Classify", "reservoir", 1007);
     const baseWorld = queryGangWorld(state);
 
-    // Real gameplay now supplies the approved roster and score-independent family facts.
-    expect(baseWorld.characters.filter((c) => c.classification === "hero").map((c) => c.id).sort()).toEqual(
-      ["mega", "flacco", "quanny", "mr-lewis", "pablo", "dizzy", "babycanon", "joker", "loco", "justice"].sort(),
-    );
-    expect(baseWorld.characters.find((c) => c.id === "quanny")?.familyRelations).toEqual([
-      { characterId: "ty-ty", relation: "twin-brother" },
-    ]);
-    expect(baseWorld.characters.find((c) => c.id === "ty-ty")?.familyRelations).toEqual([
-      { characterId: "quanny", relation: "twin-brother" },
-    ]);
     // Deliberately omit the authoritative field to exercise the legacy no-inference fallback.
     const noClassificationWorld = structuredClone(baseWorld);
     for (const actor of noClassificationWorld.characters)
@@ -247,23 +237,14 @@ describe("Integration Corrections — Time-Skip Continuity, Asset Registry & Cla
     expect(simUnclassified.getStatusRecord("mr-lewis")?.classification).toBe("unclassified");
     expect(simUnclassified.getStatusRecord("resident-reservoir")?.classification).toBe("unclassified");
 
-    // Once Codex supplies authoritative `classification`, sim propagates it faithfully and reflects removed generic contacts.
-    const enrichedWorld = {
-      ...baseWorld,
-      characters: baseWorld.characters
-        .filter((c) => c.id !== "contact-blocks")
-        .map((c) => ({
-          ...c,
-          classification: (c.id === "quanny" || c.id === "mr-lewis" ? "hero" : "ordinary") as
-            | "hero"
-            | "ordinary",
-        })),
-    };
+    expect(simUnclassified.getStatusRecord("ty-ty")?.classification).toBe("unclassified");
 
-    simUnclassified.syncCampaignState(enrichedWorld);
+    // Resync from real gameplay, using its roster and classification as supplied.
+    simUnclassified.syncCampaignState(baseWorld);
     expect(simUnclassified.getStatusRecord("quanny")?.classification).toBe("hero");
     expect(simUnclassified.getStatusRecord("mr-lewis")?.classification).toBe("hero");
-    expect(simUnclassified.getStatusRecord("ty-ty")?.classification).toBe("ordinary");
+    expect(simUnclassified.getStatusRecord("ty-ty")?.classification).toBe("hero");
+    expect(simUnclassified.getStatusRecord("resident-reservoir")?.classification).toBe("ordinary");
     // Generic contact-blocks removed cleanly with zero hardcoded exclusions.
     expect(simUnclassified.getNpc("contact-blocks")).toBeUndefined();
     expect(simUnclassified.getStatusRecord("contact-blocks")).toBeUndefined();
