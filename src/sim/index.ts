@@ -7,5 +7,6 @@ export * from "./schedules";
 export * from "./population";
 export * from "./groupSessions";
 export * from "./worldEvents";
+export * from "./agency";
 export * from "./engine";
 export * from "./persistence";

@@ -90,7 +90,10 @@ export type ActivityKind =
 export const BEHAVIOR_PRIORITY = {
   idle: 0,
   schedule: 20,
+  agenda: 24,
+  obligation: 32,
   social: 45,
+  narrativeObligation: 52,
   yield: 60,
   playerConversation: 75,
   disturbance: 80,
@@ -134,6 +137,10 @@ export interface SimGoal {
   partnerId?: string;
   /** Active GroupSession id when participating in a group gathering. */
   groupSessionId?: string | null;
+  /** Explicit movement purpose for territorial route & destination enforcement. */
+  movementPurpose?: import("./agency/types").MovementPurpose;
+  /** Validated authorization reference when executing purposeful hostile-territory activity. */
+  authorizationRef?: string | null;
 }
 
 export interface DecisionLogEntry {
@@ -177,6 +184,23 @@ export interface SimNpcProfile {
     caution: number;
     punctuality: number;
   };
+  /** Read-only canonical traits projected from GangWorldView without inventing stats. */
+  canonicalTraits?: {
+    loyalty: number;
+    ambition: number;
+    risk: number;
+    lawful: number;
+  };
+  /** Read-only canonical goals projected from GangWorldView. */
+  canonicalGoals?: ("income" | "status" | "stability" | "loyalty")[];
+  /** Read-only canonical stress [0, 100] from GangWorldView. */
+  stress?: number;
+  /** Read-only canonical personal police scrutiny [0, 100] from GangWorldView. */
+  police?: number;
+  /** Read-only canonical family facts (score-independent) from GangWorldView. */
+  familyRelations?: { characterId: string; relation: string }[];
+  /** True when canonical campaign employment reports an eligible shift today. */
+  hasShiftToday?: boolean;
   /** Visual accent color for preview/debug only (not authoritative art). */
   accentColor: string;
   /** Optional model id matching public/assets/models/characters/<id>.glb. */
@@ -371,6 +395,14 @@ export interface PeopleHereEntry {
   displayName: string;
   isCanonical: boolean;
   classification?: CharacterClassification;
+  /** Governing BHWE controller ("hero" | "ordinary") strictly from authoritative classification. */
+  controllerKind?: import("./agency/types").ControllerKind;
+  /** Current personal agenda category when agency evaluation is active. */
+  agendaKind?: import("./agency/types").AgendaKind;
+  /** Explicit movement purpose for territorial compliance. */
+  movementPurpose?: import("./agency/types").MovementPurpose;
+  /** Optional read-only behavioral demeanor cue for Claude's presentation layer. */
+  demeanorCue?: import("./agency/types").DemeanorCue;
   affiliation: FactionId | null;
   internalSocialGroup?: "splash-gang" | null;
   inPlayerSet?: boolean;
@@ -420,6 +452,10 @@ export interface SimSnapshotV1 {
   groupSessions?: GroupSession[];
   /** Monotonic counter for deterministic GroupSession IDs. */
   nextSessionSeq?: number;
+  /** Ephemeral per-NPC agency states persisted across save/load (optional for backward compatibility). */
+  agencyStates?: Record<string, import("./agency/types").NpcAgencyState>;
+  /** Decaying regional tension per zone from structured WorldEvents (optional). */
+  regionalTensionByZone?: Partial<Record<ZoneId, number>>;
 }
 
 export interface SimInspectorSnapshot {
@@ -436,4 +472,8 @@ export interface SimInspectorSnapshot {
   worldEventReactions: WorldEventReaction[];
   blockedNodeIds: string[];
   recentDecisions: DecisionLogEntry[];
+  agencyStates?: Record<string, import("./agency/types").NpcAgencyState>;
+  controllerKinds?: Record<string, import("./agency/types").ControllerKind>;
+  autonomousProposals?: import("./agency/types").AutonomousIntentionProposal[];
+  regionalTensionByZone?: Partial<Record<ZoneId, number>>;
 }

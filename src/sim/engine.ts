@@ -1,5 +1,5 @@
 import { MINUTES_PER_DAY, WORLD_CLOCK } from "../content/worldClock";
-import type { GameState } from "../core/GameState";
+import type { GameState, ZoneId } from "../core/GameState";
 import type { GangWorldView } from "../systems/gang";
 import { NPC_COLLISION_RADIUS, resolveWorldCollision } from "./derivedNavMap";
 import { RESERVOIR_NAV_MAP } from "../strip/navMap";
@@ -15,6 +15,31 @@ import { createGangWorldRelationshipAdapter, SimRelationshipCache } from "./rela
 import { SeededRng } from "./rng";
 import { activeSlotForMinute, createReservoirNpcProfiles } from "./schedules";
 import { WorldEventTracker } from "./worldEvents";
+import {
+  ClassificationRouter,
+  HeroNpcController,
+  OrdinaryNpcController,
+  TerritorialEvaluator,
+  classifyHoodHeroAnchor,
+  computeDailyDisposition,
+  createHoodHeroProfileRegistry,
+  extractHoodHeroTerritoryData,
+  isAnchorContextEligible,
+  projectBehavioralProfile,
+  resolveHoodHeroNodeZone,
+  type AgencyDecisionResult,
+  type AgencyEvaluationContext,
+  type AnchorCatalogEntry,
+  type AutonomousIntentionProposal,
+  type BehavioralProfile,
+  type ControllerKind,
+  type FactionDiplomaticInfo,
+  type MovementPurpose,
+  type NarrativeObligation,
+  type NpcAgencyState,
+  type SimWorldContext,
+  type ZoneTerritoryInfo,
+} from "./agency";
 import {
   BEHAVIOR_PRIORITY,
   SIM_SNAPSHOT_VERSION,
@@ -164,12 +189,28 @@ export class LivingBlockSim {
   readonly profiles: Map<string, SimNpcProfile>;
   readonly relationships: SimRelationshipCache;
   readonly simMinutesPerSecond: number;
+  readonly router: ClassificationRouter;
+  readonly ordinaryController: OrdinaryNpcController;
+  readonly heroController: HeroNpcController;
 
   private clockMode: ClockMode;
   private rng: SeededRng;
   private clock: SimClockState;
-  private npcs: SimNpcState[];
+  private npcs: SimNpcState[] = [];
   private statusRecords = new Map<string, NpcStatusRecord>();
+  private behavioralProfiles = new Map<string, BehavioralProfile>();
+  private agencyStates = new Map<string, NpcAgencyState>();
+  private territorial: TerritorialEvaluator;
+  private anchorCatalog: AnchorCatalogEntry[];
+  private anchorCatalogByNodeId: Map<string, AnchorCatalogEntry>;
+  private lastTerritoryData: {
+    factions: FactionDiplomaticInfo[];
+    territories: ZoneTerritoryInfo[];
+    activeWarPairs: readonly (readonly [import("../core/GameState").FactionId, import("../core/GameState").FactionId])[];
+  };
+  private regionalTensionByZone: Partial<Record<ZoneId, number>> = {};
+  private narrativeObligations: NarrativeObligation[] = [];
+  private autonomousProposals: AutonomousIntentionProposal[] = [];
   private worldEventTracker = new WorldEventTracker();
   private conversationTargets = new Map<string, { x: number; z: number }>();
   private disturbances: DisturbanceEvent[] = [];
@@ -178,6 +219,8 @@ export class LivingBlockSim {
 
   private accumulator = 0;
   private sessionTickAccumSec = 0;
+  private agencyTickAccumSec = 0;
+  private agencyCursor = 0;
   private paused = false;
   private speedMultiplier = 1;
   private cameraInArea: boolean;
@@ -195,6 +238,32 @@ export class LivingBlockSim {
     this.navMap = options.navMap ?? RESERVOIR_NAV_MAP;
     this.navIndex = buildNavGraphIndex(this.navMap);
     this.groupSessions = new GroupSessionManager(this.navMap);
+    this.ordinaryController = new OrdinaryNpcController();
+    this.heroController = new HeroNpcController({
+      profiles: createHoodHeroProfileRegistry(),
+    });
+    this.router = new ClassificationRouter(this.ordinaryController, this.heroController);
+
+    const territoryInit = extractHoodHeroTerritoryData(options.gangWorld);
+    this.lastTerritoryData = {
+      factions: territoryInit.factions,
+      territories: territoryInit.territories,
+      activeWarPairs: [],
+    };
+    this.territorial = new TerritorialEvaluator({
+      factions: this.lastTerritoryData.factions,
+      territories: this.lastTerritoryData.territories,
+      activeWarPairs: this.lastTerritoryData.activeWarPairs,
+      resolveNodeZone: (node) => resolveHoodHeroNodeZone(node, this.navMap.hood),
+    });
+
+    this.anchorCatalog = this.groupSessions.anchors.map((anchor) =>
+      classifyHoodHeroAnchor(anchor, this.navIndex.nodeById.get(anchor.nodeId), this.navMap.hood),
+    );
+    this.anchorCatalogByNodeId = new Map(
+      this.anchorCatalog.map((entry) => [entry.anchor.nodeId, entry]),
+    );
+
     this.clockMode = options.clockMode ?? (options.gangWorld ? "campaign" : "standalone");
     this.relationships = new SimRelationshipCache(
       options.relationshipAdapter ??
@@ -225,6 +294,7 @@ export class LivingBlockSim {
       for (const rec of hydrated.statusRecords) {
         this.statusRecords.set(rec.id, rec);
       }
+      this.refreshBehavioralProfiles(options.gangWorld);
       this.npcs = hydrated.profiles
         .filter((p) => this.statusRecords.get(p.id)?.canRunPublicRoutine !== false)
         .map((profile) => this.spawnNpcFromProfile(profile));
@@ -232,8 +302,233 @@ export class LivingBlockSim {
     } else {
       const profileList = options.profiles ?? createReservoirNpcProfiles(options.engineState);
       this.profiles = new Map(profileList.map((p) => [p.id, p]));
+      this.refreshBehavioralProfiles();
       this.npcs = profileList.map((profile) => this.spawnNpcFromProfile(profile));
     }
+  }
+
+  private refreshBehavioralProfiles(world?: GangWorldView): void {
+    const actorById = world ? new Map(world.characters.map((c) => [c.id, c])) : null;
+    for (const profile of this.profiles.values()) {
+      const actor = actorById?.get(profile.id);
+      const workSlot = profile.schedule.find((s) => s.activity === "work_shift");
+      const workplace = workSlot
+        ? {
+            nodeId: workSlot.targetNodeId,
+            destinationId: workSlot.destinationId,
+            label: workSlot.destinationLabel,
+          }
+        : null;
+      const bp = projectBehavioralProfile(profile, actor, workplace);
+      this.behavioralProfiles.set(profile.id, bp);
+      this.ensureAgencyState(bp);
+    }
+  }
+
+  private ensureAgencyState(bp: BehavioralProfile): NpcAgencyState {
+    let st = this.agencyStates.get(bp.id);
+    if (!st) {
+      st = {
+        activeAgenda: null,
+        demeanorCue: "relaxed",
+        dailyDisposition: computeDailyDisposition(
+          this.rng.seed,
+          this.clock.engineDay,
+          bp.id,
+          bp.stress,
+          bp.police,
+        ),
+        socialFatigue: 0,
+        recentActivityKeys: [],
+        adjustments: [],
+        lastEvaluatedTotalMinute: -1,
+      };
+      this.agencyStates.set(bp.id, st);
+    } else if (st.dailyDisposition.day !== this.clock.engineDay) {
+      st.dailyDisposition = computeDailyDisposition(
+        this.rng.seed,
+        this.clock.engineDay,
+        bp.id,
+        bp.stress,
+        bp.police,
+      );
+      st.socialFatigue = Math.max(0, st.socialFatigue * 0.25);
+      st.adjustments = [];
+    }
+    return st;
+  }
+
+  private recordRecentActivity(state: NpcAgencyState, key: string): void {
+    const idx = state.recentActivityKeys.indexOf(key);
+    if (idx !== -1) state.recentActivityKeys.splice(idx, 1);
+    state.recentActivityKeys.push(key);
+    if (state.recentActivityKeys.length > 6) {
+      state.recentActivityKeys.shift();
+    }
+  }
+
+  private pushProposal(proposal: AutonomousIntentionProposal): void {
+    if (this.autonomousProposals.some((p) => p.id === proposal.id)) return;
+    this.autonomousProposals.push(proposal);
+    if (this.autonomousProposals.length > 40) {
+      this.autonomousProposals.splice(0, this.autonomousProposals.length - 40);
+    }
+  }
+
+  private buildWorldContext(): SimWorldContext {
+    const isDaytime =
+      this.clock.minuteOfDay >= WORLD_CLOCK.dawnMinute &&
+      this.clock.minuteOfDay < WORLD_CLOCK.duskMinute;
+    return {
+      hood: this.navMap.hood,
+      day: this.clock.engineDay,
+      minuteOfDay: this.clock.minuteOfDay,
+      isDaytime,
+      factions: this.lastTerritoryData.factions,
+      territories: this.lastTerritoryData.territories,
+      activeWarPairs: this.lastTerritoryData.activeWarPairs,
+      regionalTensionByZone: this.regionalTensionByZone,
+      playerContext: this.playerContext,
+    };
+  }
+
+  private buildEvaluationContext(
+    npc: SimNpcState,
+    profile: SimNpcProfile,
+    slotOverride?: ScheduleSlot,
+  ): AgencyEvaluationContext {
+    const bp =
+      this.behavioralProfiles.get(npc.id) ?? projectBehavioralProfile(profile);
+    const agencyState = this.ensureAgencyState(bp);
+    const slot =
+      slotOverride ??
+      this.effectiveSlotForNpc(profile, this.clock.engineDay, this.clock.minuteOfDay).slot;
+
+    return {
+      day: this.clock.engineDay,
+      minuteOfDay: this.clock.minuteOfDay,
+      totalMinutes: campaignTotalMinutes(this.clock.engineDay, this.clock.minuteOfDay),
+      profile: bp,
+      simProfile: profile,
+      npc,
+      agencyState,
+      allNpcs: this.npcs,
+      allProfiles: this.behavioralProfiles,
+      worldContext: this.buildWorldContext(),
+      territorial: this.territorial,
+      anchors: this.anchorCatalog,
+      activeSessions: this.groupSessions.getSessions(),
+      relationships: this.relationships,
+      navIndex: this.navIndex,
+      blockedNodes: this.blockedNodes,
+      narrativeObligations: this.narrativeObligations,
+      circadianSlot: slot,
+      rng: this.rng,
+      getRelationship: (a, b) => this.relationships.getRelationship(a, b),
+      pickSafeNodeAwayFrom: (n, p, hx, hz) => this.pickSafeNodeAwayFrom(n, p, hx, hz),
+    };
+  }
+
+  private evaluateControllerForNpc(
+    npc: SimNpcState,
+    profile: SimNpcProfile,
+    slotOverride?: ScheduleSlot,
+    forceApply = false,
+  ): AgencyDecisionResult | null {
+    const ctx = this.buildEvaluationContext(npc, profile, slotOverride);
+    const controller = this.router.controllerFor(ctx.profile);
+    const result = controller.evaluateAgenda(ctx);
+
+    ctx.agencyState.lastEvaluatedTotalMinute = ctx.totalMinutes;
+    ctx.agencyState.adjustments = result.adjustments;
+    ctx.agencyState.demeanorCue = result.demeanorCue;
+
+    for (const prop of result.proposals) {
+      this.pushProposal(prop);
+    }
+
+    if (result.switched || forceApply) {
+      ctx.agencyState.activeAgenda = result.agenda;
+      if (result.agenda.kind === "visit_person" && result.agenda.targetNpcId) {
+        this.recordRecentActivity(ctx.agencyState, `visit:${result.agenda.targetNpcId}`);
+      } else if (result.agenda.kind === "errand_run") {
+        this.recordRecentActivity(ctx.agencyState, `errand:${result.agenda.targetNodeId}`);
+      } else if (result.agenda.kind === "neighborhood_rounds") {
+        this.recordRecentActivity(ctx.agencyState, `round:${result.agenda.targetNodeId}`);
+      } else if (result.agenda.kind === "group_gathering") {
+        this.recordRecentActivity(ctx.agencyState, `anchor:${result.agenda.targetNodeId}`);
+      }
+    }
+
+    return result;
+  }
+
+  private agendaToSimGoal(
+    npc: SimNpcState,
+    profile: SimNpcProfile,
+    result: AgencyDecisionResult,
+  ): SimGoal {
+    const agenda = result.agenda;
+    let groupSessionId: string | null = null;
+
+    if (agenda.kind === "group_gathering") {
+      const anchor = this.groupSessions.getAnchor(agenda.targetNodeId);
+      if (anchor) {
+        // Keep existing session membership if already at this exact anchor.
+        const currentSession = this.groupSessions.getSession(npc.groupSessionId);
+        if (currentSession && currentSession.anchorNodeId === anchor.nodeId) {
+          groupSessionId = currentSession.id;
+        } else {
+          this.groupSessions.removeParticipant(
+            npc.id,
+            (id, ev, detail) => this.logDecision(id, ev, detail),
+            "agenda_change",
+          );
+          const assigned = this.groupSessions.joinOrCreateAtAnchor({
+            npc,
+            profile,
+            anchor,
+            rng: this.rng,
+            day: this.clock.engineDay,
+            minuteOfDay: this.clock.minuteOfDay,
+            log: (id, ev, detail) => this.logDecision(id, ev, detail),
+          });
+          groupSessionId = assigned.session.id;
+        }
+      }
+    } else if (npc.groupSessionId) {
+      const prev = this.groupSessions.removeParticipant(
+        npc.id,
+        (id, ev, detail) => this.logDecision(id, ev, detail),
+        `agenda_${agenda.kind}`,
+      );
+      if (prev) npc.lastHangoutNodeId = prev.anchorNodeId;
+      npc.groupSessionId = null;
+    }
+
+    const priority =
+      agenda.kind === "narrative_obligation"
+        ? BEHAVIOR_PRIORITY.narrativeObligation
+        : agenda.kind === "work_duty"
+          ? BEHAVIOR_PRIORITY.obligation
+          : agenda.kind === "solo_downtime" || agenda.kind === "keep_low"
+            ? BEHAVIOR_PRIORITY.schedule
+            : BEHAVIOR_PRIORITY.agenda;
+
+    return {
+      slotId: agenda.slotId,
+      targetNodeId: agenda.targetNodeId,
+      destinationId: agenda.destinationId,
+      destinationLabel: agenda.destinationLabel,
+      activity: agenda.activity,
+      reason: agenda.reason,
+      priority,
+      remainingSec: null,
+      partnerId: agenda.targetNpcId ?? undefined,
+      groupSessionId,
+      movementPurpose: agenda.movementPurpose,
+      authorizationRef: agenda.authorizationRef ?? null,
+    };
   }
 
   private spawnNpcFromProfile(profile: SimNpcProfile): SimNpcState {
@@ -283,9 +578,21 @@ export class LivingBlockSim {
     };
 
     const goal = this.buildGoalForScheduleSlot(npc, profile, slot);
-    const path = findNavPath(this.navIndex, startNode.id, goal.targetNodeId, this.blockedNodes) ?? [
+    const bp = this.behavioralProfiles.get(profile.id);
+    const costPred = bp
+      ? this.territorial.createRouteCostPredicate(
+          bp,
+          goal.movementPurpose ?? "routine_movement",
+          goal.authorizationRef,
+        )
+      : undefined;
+    const path = findNavPath(
+      this.navIndex,
       startNode.id,
-    ];
+      goal.targetNodeId,
+      this.blockedNodes,
+      costPred,
+    ) ?? [startNode.id];
     const atDest =
       startNode.id === goal.targetNodeId ? goal.destinationId : startNode.homeId ?? startNode.locationId ?? null;
 
@@ -340,10 +647,53 @@ export class LivingBlockSim {
       validNodeIds,
       validNpcIds,
     );
+
+    // Restore optional ephemeral agency states (backward compatible with pre-agency snapshots).
+    if (snapshot.agencyStates && typeof snapshot.agencyStates === "object") {
+      for (const [id, st] of Object.entries(snapshot.agencyStates)) {
+        if (!validNpcIds.has(id) || !st) continue;
+        const activeAgenda =
+          st.activeAgenda && validNodeIds.has(st.activeAgenda.targetNodeId)
+            ? { ...st.activeAgenda }
+            : null;
+        sim.agencyStates.set(id, {
+          activeAgenda,
+          demeanorCue: st.demeanorCue ?? "relaxed",
+          dailyDisposition: { ...st.dailyDisposition },
+          socialFatigue: typeof st.socialFatigue === "number" ? st.socialFatigue : 0,
+          recentActivityKeys: Array.isArray(st.recentActivityKeys)
+            ? [...st.recentActivityKeys.slice(-6)]
+            : [],
+          adjustments: Array.isArray(st.adjustments)
+            ? st.adjustments.map((a) => ({ ...a }))
+            : [],
+          lastEvaluatedTotalMinute:
+            typeof st.lastEvaluatedTotalMinute === "number" ? st.lastEvaluatedTotalMinute : -1,
+        });
+      }
+    }
+    if (snapshot.regionalTensionByZone && typeof snapshot.regionalTensionByZone === "object") {
+      sim.regionalTensionByZone = { ...snapshot.regionalTensionByZone };
+    }
     return sim;
   }
 
   serialize(): SimSnapshotV1 {
+    const serializedAgency: Record<string, NpcAgencyState> = {};
+    for (const npc of this.npcs) {
+      const st = this.agencyStates.get(npc.id);
+      if (!st) continue;
+      serializedAgency[npc.id] = {
+        activeAgenda: st.activeAgenda ? { ...st.activeAgenda } : null,
+        demeanorCue: st.demeanorCue,
+        dailyDisposition: { ...st.dailyDisposition },
+        socialFatigue: Number(st.socialFatigue.toFixed(4)),
+        recentActivityKeys: [...st.recentActivityKeys],
+        adjustments: st.adjustments.map((a) => ({ ...a })),
+        lastEvaluatedTotalMinute: st.lastEvaluatedTotalMinute,
+      };
+    }
+
     return {
       schemaVersion: SIM_SNAPSHOT_VERSION,
       hood: this.navMap.hood,
@@ -361,6 +711,8 @@ export class LivingBlockSim {
       recentDecisions: this.decisions.map((e) => ({ ...e })),
       groupSessions: this.groupSessions.serialize(),
       nextSessionSeq: this.groupSessions.getNextSessionSeq(),
+      agencyStates: serializedAgency,
+      regionalTensionByZone: { ...this.regionalTensionByZone },
     };
   }
 
@@ -379,9 +731,9 @@ export class LivingBlockSim {
   /**
    * Synchronizes the simulation against Codex's authoritative detached `GangWorldView`:
    * - Applies World Clock V3 (`day`, `minuteOfDay`) and handles dawn/time-jump resampling without respawning.
-   * - Updates canonical population identities, gang/group/Set distinctions, and availability statuses
-   *   (`active`, `temporarily-unavailable`, `laying-low`, `hospitalized`, `incarcerated`, `dead`).
-   * - Refreshes the read-only relationship cache (never settles relationship changes).
+   * - Updates canonical population identities, gang/group/Set distinctions, territorial diplomacy,
+   *   and availability statuses (`active`, `temporarily-unavailable`, `laying-low`, `hospitalized`, `incarcerated`, `dead`).
+   * - Refreshes the read-only relationship cache and behavioral projections (never settles changes).
    * - Consumes deduplicated structured world events.
    */
   syncCampaignState(
@@ -389,6 +741,22 @@ export class LivingBlockSim {
     options: { setMemberIds?: readonly string[] } = {},
   ): void {
     this.clockMode = "campaign";
+
+    // Refresh territorial data before clock/agency re-evaluation so hostile territory rules stay authoritative.
+    const territoryData = extractHoodHeroTerritoryData(world);
+    this.lastTerritoryData = {
+      factions: territoryData.factions,
+      territories: territoryData.territories,
+      activeWarPairs: this.lastTerritoryData.activeWarPairs,
+    };
+    this.territorial = new TerritorialEvaluator({
+      factions: this.lastTerritoryData.factions,
+      territories: this.lastTerritoryData.territories,
+      activeWarPairs: this.lastTerritoryData.activeWarPairs,
+      resolveNodeZone: (node) => resolveHoodHeroNodeZone(node, this.navMap.hood),
+    });
+
+    this.relationships.syncFromGangWorld(world);
     this.applyAuthoritativeClock(world.time);
 
     const hydrated = hydratePopulationFromGangWorld(world, this.navMap, {
@@ -427,6 +795,8 @@ export class LivingBlockSim {
             (id, ev, detail) => this.logDecision(id, ev, detail),
             status.worldStatus,
           );
+          const agency = this.agencyStates.get(profile.id);
+          if (agency) agency.activeAgenda = null;
           this.logDecision(
             profile.id,
             "status_suspended",
@@ -456,7 +826,7 @@ export class LivingBlockSim {
     }
 
     this.npcs = nextNpcs;
-    this.relationships.syncFromGangWorld(world);
+    this.refreshBehavioralProfiles(world);
     this.consumeWorldEvents(world);
   }
 
@@ -480,15 +850,27 @@ export class LivingBlockSim {
   }
 
   /**
-   * Builds a `SimGoal` for a schedule slot. For `flexibleHangout` slots, delegates destination
-   * selection to `GroupSessionManager` so gang/neighborhood gatherings distribute organically
-   * across verified anchors without collapsing into a single crowd.
+   * Builds a `SimGoal` for a schedule slot:
+   * - In `"campaign"` mode, routes through the authoritative `ClassificationRouter`
+   *   (`HeroNpcController` vs `OrdinaryNpcController`) while honoring GroupSession
+   *   distribution and Territorial Awareness.
+   * - In `"standalone"` mode, preserves the lightweight preview schedule + GroupSession behavior.
    */
   private buildGoalForScheduleSlot(
     npc: SimNpcState,
     profile: SimNpcProfile,
     slot: ScheduleSlot,
   ): SimGoal {
+    if (this.clockMode === "campaign") {
+      // For flexible hangout slots during initial spawn or slot transitions, evaluate agency
+      // cleanly; if the NPC picks `group_gathering` or `slot.flexibleHangout` selects a session,
+      // GroupSessionManager handles capacity & compatibility.
+      const decision = this.evaluateControllerForNpc(npc, profile, slot, true);
+      if (decision) {
+        return this.agendaToSimGoal(npc, profile, decision);
+      }
+    }
+
     if (slot.flexibleHangout && this.groupSessions.anchors.length > 0) {
       const assigned = this.groupSessions.assignOrJoinSession({
         npc,
@@ -499,6 +881,9 @@ export class LivingBlockSim {
         rng: this.rng,
         day: this.clock.engineDay,
         minuteOfDay: this.clock.minuteOfDay,
+        canUseAnchor: (n, anchor) => this.canNpcUseHangoutAnchor(n, anchor),
+        evaluateCompatibility: (n, session, anchor) =>
+          this.evaluateNpcSessionCompatibility(n, session, anchor),
         log: (id, ev, detail) => this.logDecision(id, ev, detail),
       });
       if (assigned) {
@@ -517,6 +902,7 @@ export class LivingBlockSim {
           priority: BEHAVIOR_PRIORITY.schedule,
           remainingSec: null,
           groupSessionId: assigned.session.id,
+          movementPurpose: "routine_movement",
         };
       }
     }
@@ -542,7 +928,39 @@ export class LivingBlockSim {
       priority: BEHAVIOR_PRIORITY.schedule,
       remainingSec: null,
       groupSessionId: null,
+      movementPurpose:
+        slot.activity === "work_shift" || slot.activity === "home_rest"
+          ? "personal_obligation"
+          : "routine_movement",
     };
+  }
+
+  private canNpcUseHangoutAnchor(npc: SimNpcState, anchor: HangoutAnchor): boolean {
+    const profile = this.profiles.get(npc.id);
+    if (!profile) return false;
+    const bp = this.behavioralProfiles.get(npc.id) ?? projectBehavioralProfile(profile);
+    const entry = this.anchorCatalogByNodeId.get(anchor.nodeId);
+    const node = this.navIndex.nodeById.get(anchor.nodeId);
+    if (!node) return false;
+    if (!this.territorial.isNodeDestinationEligible(bp, node, "routine_movement").allowed) {
+      return false;
+    }
+    if (!entry) return true;
+    const ctx = this.buildEvaluationContext(npc, profile);
+    return isAnchorContextEligible(bp, entry, ctx);
+  }
+
+  private evaluateNpcSessionCompatibility(
+    npc: SimNpcState,
+    session: GroupSession,
+    anchor: HangoutAnchor,
+  ): { eligible: boolean; scoreDelta: number; reason?: string } {
+    const profile = this.profiles.get(npc.id);
+    if (!profile) return { eligible: true, scoreDelta: 0 };
+    const ctx = this.buildEvaluationContext(npc, profile);
+    const controller = this.router.controllerFor(ctx.profile);
+    const entry = this.anchorCatalogByNodeId.get(anchor.nodeId);
+    return controller.evaluateGroupCompatibility(ctx, session, entry);
   }
 
   /**
@@ -593,7 +1011,7 @@ export class LivingBlockSim {
   ): void {
     const elapsedRealSec = worldMinutesToRealSec(prevMin, elapsedWorldMinutes);
 
-    // 1. Decay time-bounded disturbances across the skipped interval.
+    // 1. Decay time-bounded disturbances and regional tension across the skipped interval.
     for (let i = this.disturbances.length - 1; i >= 0; i--) {
       this.disturbances[i]!.remainingSec -= elapsedRealSec;
       if (this.disturbances[i]!.remainingSec <= 0) {
@@ -601,6 +1019,7 @@ export class LivingBlockSim {
         this.logDecision("world", "disturbance_cleared", ended.label);
       }
     }
+    this.decayRegionalTension(elapsedWorldMinutes);
 
     const settledDuringSkip: SimNpcState[] = [];
 
@@ -611,6 +1030,25 @@ export class LivingBlockSim {
 
       npc.socialCooldownSec = Math.max(0, npc.socialCooldownSec - elapsedRealSec);
       npc.yieldTimerSec = Math.max(0, npc.yieldTimerSec - elapsedRealSec);
+
+      const agency = this.agencyStates.get(npc.id);
+      if (agency) {
+        if (nextDay !== prevDay) {
+          const bp = this.behavioralProfiles.get(npc.id);
+          agency.dailyDisposition = computeDailyDisposition(
+            this.rng.seed,
+            nextDay,
+            npc.id,
+            bp?.stress ?? profile.stress ?? 10,
+            bp?.police ?? profile.police ?? 0,
+          );
+          agency.socialFatigue = Math.max(0, agency.socialFatigue * 0.25);
+          agency.adjustments = [];
+        } else {
+          const fatigueDecay = Math.min(1, elapsedWorldMinutes / 180) * 0.4;
+          agency.socialFatigue = Math.max(0, agency.socialFatigue - fatigueDecay);
+        }
+      }
 
       const { slot: currentSlot, slotIndex, effectiveMinute } = this.effectiveSlotForNpc(
         profile,
@@ -700,15 +1138,24 @@ export class LivingBlockSim {
         travelRealSec = elapsedRealSec;
       }
 
+      const bp = this.behavioralProfiles.get(npc.id);
+      const routePred = bp
+        ? this.territorial.createRouteCostPredicate(
+            bp,
+            freshGoal.movementPurpose ?? "routine_movement",
+            freshGoal.authorizationRef,
+          )
+        : undefined;
       const route = findNavPath(
         this.navIndex,
         originNodeId,
         freshGoal.targetNodeId,
         this.blockedNodes,
+        routePred,
       );
 
       if (!route) {
-        // Destination blocked: assign normal recovery routing from current position.
+        // Destination blocked or territorially disallowed: assign normal recovery routing from current position.
         this.assignGoalWithRouting(npc, profile, freshGoal, reason);
         npc.prevX = npc.x;
         npc.prevZ = npc.z;
@@ -764,6 +1211,20 @@ export class LivingBlockSim {
       reason,
       `Progressed elapsed routines (${elapsedWorldMinutes.toFixed(1)}m) to D${this.clock.engineDay} ${formatSimClock(this.clock.minuteOfDay)}`,
     );
+  }
+
+  private decayRegionalTension(elapsedWorldMinutes: number): void {
+    if (elapsedWorldMinutes <= 0) return;
+    const decay = (elapsedWorldMinutes / 60) * 0.12;
+    for (const zone of Object.keys(this.regionalTensionByZone) as ZoneId[]) {
+      const cur = this.regionalTensionByZone[zone] ?? 0;
+      const next = Math.max(0, Number((cur - decay).toFixed(3)));
+      if (next <= 0.001) {
+        delete this.regionalTensionByZone[zone];
+      } else {
+        this.regionalTensionByZone[zone] = next;
+      }
+    }
   }
 
   /**
@@ -842,6 +1303,19 @@ export class LivingBlockSim {
     const consumed = this.worldEventTracker.consume(world, this.navMap, this.navMap.hood);
     for (const d of consumed.disturbances) {
       this.triggerDisturbance(d);
+    }
+    for (const reaction of consumed.reactions) {
+      const zone = reaction.zone ?? this.navMap.hood;
+      const bump =
+        reaction.kind === "violence" || reaction.kind === "death"
+          ? 0.45
+          : reaction.kind === "crime" || reaction.kind === "arrest" || reaction.kind === "territory-change"
+            ? 0.3
+            : reaction.kind === "disturbance"
+              ? 0.22
+              : 0.08;
+      const prev = this.regionalTensionByZone[zone] ?? 0;
+      this.regionalTensionByZone[zone] = Number(Math.min(1, prev + bump).toFixed(3));
     }
   }
 
@@ -1082,6 +1556,18 @@ export class LivingBlockSim {
       this.tickGroupSessions();
     }
 
+    // 4c. Staggered coarse-cadence agency evaluation in campaign mode (at most 3 NPCs/sec,
+    //     never running expensive agenda scoring on every 20 Hz movement tick).
+    this.agencyTickAccumSec += dt;
+    if (this.agencyTickAccumSec >= 1.0) {
+      const elapsedSec = this.agencyTickAccumSec;
+      this.agencyTickAccumSec = 0;
+      this.decayRegionalTension(elapsedSec / 60);
+      if (this.clockMode === "campaign" && this.npcs.length > 0) {
+        this.tickAgencyRoundRobin(elapsedSec);
+      }
+    }
+
     // 5. Active-view pairwise interactions (yielding & brief social chats).
     if (this.cameraInArea) {
       this.evaluatePairwiseInteractions();
@@ -1099,6 +1585,47 @@ export class LivingBlockSim {
       this.perf.maxStepMs = Math.max(this.perf.maxStepMs, elapsed);
       const alpha = Math.min(1, 1 / Math.min(this.perf.sampleCount, 60));
       this.perf.avgStepMs = this.perf.avgStepMs * (1 - alpha) + elapsed * alpha;
+    }
+  }
+
+  private tickAgencyRoundRobin(elapsedSec: number): void {
+    // Update social fatigue gently across all NPCs in O(N) arithmetic.
+    for (const npc of this.npcs) {
+      const st = this.agencyStates.get(npc.id);
+      if (!st) continue;
+      const inSocial =
+        npc.groupSessionId !== null && npc.groupSessionId !== undefined
+          ? true
+          : npc.goal.activity === "social_chat" || npc.goal.activity === "visit_neighbor";
+      if (inSocial) {
+        st.socialFatigue = Number(Math.min(1, st.socialFatigue + elapsedSec * 0.0045).toFixed(4));
+      } else if (npc.goal.activity === "home_rest") {
+        st.socialFatigue = Number(Math.max(0, st.socialFatigue - elapsedSec * 0.012).toFixed(4));
+      } else {
+        st.socialFatigue = Number(Math.max(0, st.socialFatigue - elapsedSec * 0.002).toFixed(4));
+      }
+    }
+
+    // Evaluate at most 3 NPCs per 1-second coarse slice to protect mobile CPU budget.
+    const batchSize = Math.min(3, this.npcs.length);
+    for (let k = 0; k < batchSize; k++) {
+      const idx = this.agencyCursor % this.npcs.length;
+      this.agencyCursor = (this.agencyCursor + 1) % this.npcs.length;
+      const npc = this.npcs[idx]!;
+      if (npc.goal.priority > BEHAVIOR_PRIORITY.narrativeObligation) continue;
+      if (npc.goal.activity === "player_talk" || npc.goal.activity === "react_disturbance") continue;
+
+      const profile = this.profiles.get(npc.id);
+      if (!profile) continue;
+
+      const decision = this.evaluateControllerForNpc(npc, profile);
+      if (decision && decision.switched) {
+        const nextGoal = this.agendaToSimGoal(npc, profile, decision);
+        this.assignGoalWithRouting(npc, profile, nextGoal, "agency_decision");
+        if (decision.logDetail) {
+          this.logDecision(npc.id, "agency_decision", decision.logDetail);
+        }
+      }
     }
   }
 
@@ -1120,7 +1647,11 @@ export class LivingBlockSim {
         );
         return Math.max(0, slot.endMinute - effectiveMinute);
       },
-      isInFlexibleHangoutSlot: (_npc, profile) => {
+      isInFlexibleHangoutSlot: (npc, profile) => {
+        const agency = this.agencyStates.get(npc.id);
+        if (agency?.activeAgenda?.kind === "group_gathering") {
+          return true;
+        }
         const { slot } = this.effectiveSlotForNpc(
           profile,
           this.clock.engineDay,
@@ -1128,6 +1659,9 @@ export class LivingBlockSim {
         );
         return Boolean(slot.flexibleHangout);
       },
+      canUseAnchor: (n, anchor) => this.canNpcUseHangoutAnchor(n, anchor),
+      evaluateCompatibility: (n, session, anchor) =>
+        this.evaluateNpcSessionCompatibility(n, session, anchor),
       log: (id, ev, detail) => this.logDecision(id, ev, detail),
     });
 
@@ -1135,7 +1669,7 @@ export class LivingBlockSim {
       const npc = this.npcs.find((n) => n.id === action.npcId);
       const profile = npc ? this.profiles.get(npc.id) : undefined;
       if (!npc || !profile) continue;
-      if (npc.goal.priority > BEHAVIOR_PRIORITY.schedule) continue;
+      if (npc.goal.priority > BEHAVIOR_PRIORITY.obligation) continue;
 
       const { slot } = this.effectiveSlotForNpc(
         profile,
@@ -1145,6 +1679,11 @@ export class LivingBlockSim {
 
       if (action.kind === "personal_break") {
         // Depart independently to own bando/home for a personal breather without leaving the schedule slot.
+        const agency = this.agencyStates.get(npc.id);
+        if (agency) {
+          agency.socialFatigue = Math.min(1, agency.socialFatigue + 0.25);
+          agency.activeAgenda = null;
+        }
         const breakGoal: SimGoal = {
           slotId: slot.id,
           targetNodeId: profile.homeNodeId,
@@ -1156,6 +1695,7 @@ export class LivingBlockSim {
           priority: BEHAVIOR_PRIORITY.schedule,
           remainingSec: null,
           groupSessionId: null,
+          movementPurpose: "personal_obligation",
         };
         this.assignGoalWithRouting(npc, profile, breakGoal, "group_depart");
       } else if (action.targetSession && action.targetAnchor) {
@@ -1166,9 +1706,10 @@ export class LivingBlockSim {
           destinationLabel: action.targetAnchor.label,
           activity: slot.activity,
           reason: action.reason,
-          priority: BEHAVIOR_PRIORITY.schedule,
+          priority: BEHAVIOR_PRIORITY.agenda,
           remainingSec: null,
           groupSessionId: action.targetSession.id,
+          movementPurpose: "routine_movement",
         };
         this.assignGoalWithRouting(npc, profile, moveGoal, action.kind);
       }
@@ -1182,11 +1723,12 @@ export class LivingBlockSim {
     // 4a. Check environmental disturbances (highest behavioral priority).
     const activeDist = this.findRelevantDisturbance(npc);
     if (activeDist && npc.goal.priority < BEHAVIOR_PRIORITY.disturbance) {
-      this.interruptNpc(npc, this.buildDisturbanceGoal(npc, profile, activeDist));
+      const distGoal = this.buildDisturbanceGoal(npc, profile, activeDist);
+      this.interruptNpc(npc, distGoal);
       this.logDecision(
         npc.id,
         "interrupt_disturbance",
-        `Reacted to ${activeDist.label} (${profile.traits.caution >= 60 ? "stepping back" : "watching closely"})`,
+        `Reacted to ${activeDist.label} (${distGoal.reason})`,
       );
       return;
     }
@@ -1212,8 +1754,8 @@ export class LivingBlockSim {
       }
     }
 
-    // 4c. Schedule evaluation (only when at schedule/idle priority).
-    if (npc.goal.priority <= BEHAVIOR_PRIORITY.schedule) {
+    // 4c. Schedule evaluation (when at schedule/agenda/obligation priority, not mid-interrupt).
+    if (npc.goal.priority <= BEHAVIOR_PRIORITY.obligation) {
       const { slot } = this.effectiveSlotForNpc(
         profile,
         this.clock.engineDay,
@@ -1253,32 +1795,21 @@ export class LivingBlockSim {
     profile: SimNpcProfile,
     dist: DisturbanceEvent,
   ): SimGoal {
-    const cautious = profile.traits.caution >= 60;
-    if (cautious) {
-      // Pick a safe sidewalk or home node away from the disturbance.
-      const safeTarget = this.pickSafeNodeAwayFrom(npc, profile, dist.x, dist.z);
-      return {
-        slotId: `dist:${dist.id}`,
-        targetNodeId: safeTarget.id,
-        destinationId: safeTarget.homeId ?? safeTarget.locationId ?? safeTarget.id,
-        destinationLabel: `Stepping clear of ${dist.label}`,
-        activity: "react_disturbance",
-        reason: `Moving away from ${dist.label}`,
-        priority: BEHAVIOR_PRIORITY.disturbance,
-        remainingSec: Math.max(3.5, Math.min(8.0, dist.remainingSec)),
-      };
-    }
+    const ctx = this.buildEvaluationContext(npc, profile);
+    const controller = this.router.controllerFor(ctx.profile);
+    const reaction = controller.evaluateDisturbanceReaction(ctx, dist);
+    ctx.agencyState.demeanorCue = reaction.demeanorCue;
 
-    // Less cautious NPCs (e.g. Quanny) hold position and watch cautiously.
     return {
       slotId: `dist:${dist.id}`,
-      targetNodeId: npc.currentNodeId,
-      destinationId: npc.atDestinationId ?? npc.currentNodeId,
-      destinationLabel: `Watching ${dist.label}`,
+      targetNodeId: reaction.targetNodeId,
+      destinationId: reaction.destinationId,
+      destinationLabel: reaction.destinationLabel,
       activity: "react_disturbance",
-      reason: `Sizing up ${dist.label}`,
+      reason: reaction.reason,
       priority: BEHAVIOR_PRIORITY.disturbance,
-      remainingSec: Math.max(3.0, Math.min(7.0, dist.remainingSec)),
+      remainingSec: reaction.remainingSec,
+      movementPurpose: "forced_or_emergency",
     };
   }
 
@@ -1302,6 +1833,7 @@ export class LivingBlockSim {
     let bestScore = -Infinity;
     for (const node of this.navMap.nodes) {
       if (this.blockedNodes.has(node.id)) continue;
+      if (resolveHoodHeroNodeZone(node, this.navMap.hood) !== this.navMap.hood) continue;
       const distFromHazard = Math.hypot(node.x - dx, node.z - dz);
       const distFromNpc = Math.hypot(node.x - npc.x, node.z - npc.z);
       if (distFromNpc > 28) continue;
@@ -1315,8 +1847,12 @@ export class LivingBlockSim {
   }
 
   private interruptNpc(npc: SimNpcState, interruptGoal: SimGoal): void {
-    // Preserve the underlying schedule goal if not already interrupted.
-    if (!npc.interruptedGoal && npc.goal.priority <= BEHAVIOR_PRIORITY.schedule) {
+    // Preserve the underlying routine/agenda/obligation goal if not already interrupted.
+    if (
+      !npc.interruptedGoal &&
+      npc.goal.priority <= BEHAVIOR_PRIORITY.narrativeObligation &&
+      npc.goal.priority < interruptGoal.priority
+    ) {
       npc.interruptedGoal = { ...npc.goal };
     }
     const profile = this.profiles.get(npc.id)!;
@@ -1364,9 +1900,27 @@ export class LivingBlockSim {
     const startId = startNode?.id ?? npc.currentNodeId;
     npc.currentNodeId = startId;
 
-    const path = findNavPath(this.navIndex, startId, goal.targetNodeId, this.blockedNodes);
+    const bp = this.behavioralProfiles.get(npc.id);
+    const purpose: MovementPurpose =
+      goal.movementPurpose ??
+      (goal.priority >= BEHAVIOR_PRIORITY.disturbance
+        ? "forced_or_emergency"
+        : goal.activity === "work_shift" || goal.activity === "home_rest"
+          ? "personal_obligation"
+          : "routine_movement");
+    const routePred = bp
+      ? this.territorial.createRouteCostPredicate(bp, purpose, goal.authorizationRef)
+      : undefined;
+
+    const path = findNavPath(
+      this.navIndex,
+      startId,
+      goal.targetNodeId,
+      this.blockedNodes,
+      routePred,
+    );
     if (path) {
-      npc.goal = goal;
+      npc.goal = { ...goal, movementPurpose: purpose };
       npc.path = path;
       npc.pathIndex = path.length > 1 ? 1 : path.length;
       npc.blockedTicks = 0;
@@ -1380,7 +1934,7 @@ export class LivingBlockSim {
       return;
     }
 
-    // Recovery: target became unreachable. Pick a reachable fallback (home or nearest open sidewalk).
+    // Recovery: target became unreachable or territorially disallowed. Pick a reachable fallback.
     this.logDecision(
       npc.id,
       "route_unreachable",
@@ -1398,6 +1952,7 @@ export class LivingBlockSim {
       reason: `Rerouting after ${goal.destinationLabel} became unreachable`,
       priority: BEHAVIOR_PRIORITY.recovery,
       remainingSec: 6.0,
+      movementPurpose: "forced_or_emergency",
     };
     npc.path = recoveryPath;
     npc.pathIndex = recoveryPath.length > 1 ? 1 : recoveryPath.length;
@@ -1408,12 +1963,20 @@ export class LivingBlockSim {
     profile: SimNpcProfile,
     blockedTargetId: string,
   ) {
+    const bp = this.behavioralProfiles.get(npc.id);
     const candidates = [
       this.navIndex.nodeById.get(profile.homeNodeId),
-      ...this.navMap.nodes.filter((n) => n.kind === "sidewalk" || n.kind === "door"),
+      ...this.navMap.nodes.filter(
+        (n) =>
+          (n.kind === "sidewalk" || n.kind === "door") &&
+          resolveHoodHeroNodeZone(n, this.navMap.hood) === this.navMap.hood,
+      ),
     ];
     for (const node of candidates) {
       if (!node || node.id === blockedTargetId || this.blockedNodes.has(node.id)) continue;
+      if (bp && !this.territorial.isNodeDestinationEligible(bp, node, "forced_or_emergency").allowed) {
+        continue;
+      }
       if (findNavPath(this.navIndex, npc.currentNodeId, node.id, this.blockedNodes)) {
         return node;
       }
@@ -1435,8 +1998,8 @@ export class LivingBlockSim {
           dist < YIELD_RANGE &&
           a.locomotion === "walk" &&
           b.locomotion === "walk" &&
-          a.goal.priority <= BEHAVIOR_PRIORITY.schedule &&
-          b.goal.priority <= BEHAVIOR_PRIORITY.schedule
+          a.goal.priority <= BEHAVIOR_PRIORITY.narrativeObligation &&
+          b.goal.priority <= BEHAVIOR_PRIORITY.narrativeObligation
         ) {
           const facingDot =
             Math.sin(a.facing) * Math.sin(b.facing) + Math.cos(a.facing) * Math.cos(b.facing);
@@ -1459,16 +2022,24 @@ export class LivingBlockSim {
           }
         }
 
-        // 2. Brief social interaction when two nearby NPCs have capacity & positive/neutral affinity.
+        // 2. Brief social interaction when two nearby NPCs have capacity, low fatigue, & compatible ties.
         if (
           dist <= SOCIAL_RANGE &&
           a.socialCooldownSec <= 0 &&
           b.socialCooldownSec <= 0 &&
-          a.goal.priority <= BEHAVIOR_PRIORITY.schedule &&
-          b.goal.priority <= BEHAVIOR_PRIORITY.schedule
+          a.goal.priority <= BEHAVIOR_PRIORITY.agenda &&
+          b.goal.priority <= BEHAVIOR_PRIORITY.agenda
         ) {
           const profA = this.profiles.get(a.id)!;
           const profB = this.profiles.get(b.id)!;
+          const agA = this.agencyStates.get(a.id);
+          const agB = this.agencyStates.get(b.id);
+          if ((agA?.socialFatigue ?? 0) > 0.78 || (agB?.socialFatigue ?? 0) > 0.78) continue;
+
+          const relAB = this.relationships.getRelationship(a.id, b.id);
+          const relBA = this.relationships.getRelationship(b.id, a.id);
+          if ((relAB?.grievance ?? 0) >= 20 || (relBA?.grievance ?? 0) >= 20) continue;
+
           const affinity = this.relationships.getAffinity(a.id, b.id);
           if (affinity < -10) continue;
 
@@ -1764,6 +2335,71 @@ export class LivingBlockSim {
     return this.perf;
   }
 
+  /** Authoritative controller routing kind ("hero" | "ordinary") for a given character ID. */
+  getControllerKind(npcId: string): ControllerKind {
+    const bp = this.behavioralProfiles.get(npcId);
+    if (bp) return this.router.controllerKindFor(bp);
+    const rec = this.statusRecords.get(npcId);
+    return rec?.classification === "hero" ? "hero" : "ordinary";
+  }
+
+  getBehavioralProfile(npcId: string): Readonly<BehavioralProfile> | undefined {
+    return this.behavioralProfiles.get(npcId);
+  }
+
+  getAgencyState(npcId: string): Readonly<NpcAgencyState> | undefined {
+    return this.agencyStates.get(npcId);
+  }
+
+  getTerritorialEvaluator(): TerritorialEvaluator {
+    return this.territorial;
+  }
+
+  getRegionalTension(zone: ZoneId = this.navMap.hood): number {
+    return this.regionalTensionByZone[zone] ?? 0;
+  }
+
+  getAutonomousProposals(): readonly AutonomousIntentionProposal[] {
+    return this.autonomousProposals;
+  }
+
+  drainAutonomousProposals(): AutonomousIntentionProposal[] {
+    return this.autonomousProposals.splice(0, this.autonomousProposals.length);
+  }
+
+  /**
+   * Sets read-only authored narrative obligations supplied by Codex (Phase 2 Contract C1)
+   * or validation harnesses. HeroNpcController prioritizes these over discretionary activities.
+   */
+  setNarrativeObligations(obligations: readonly NarrativeObligation[]): void {
+    this.narrativeObligations = obligations.map((o) => ({ ...o }));
+  }
+
+  getNarrativeObligations(): readonly NarrativeObligation[] {
+    return this.narrativeObligations;
+  }
+
+  /**
+   * Deterministically runs an immediate agency evaluation for a single public NPC
+   * and applies any resulting agenda switch (useful for event-driven triggers & tests).
+   */
+  evaluateNpcAgencyNow(npcId: string, forceApply = false): AgencyDecisionResult | null {
+    const npc = this.npcs.find((n) => n.id === npcId);
+    const profile = npc ? this.profiles.get(npc.id) : undefined;
+    if (!npc || !profile) return null;
+    if (npc.goal.priority > BEHAVIOR_PRIORITY.narrativeObligation) return null;
+
+    const decision = this.evaluateControllerForNpc(npc, profile, undefined, forceApply);
+    if (decision && (decision.switched || forceApply)) {
+      const nextGoal = this.agendaToSimGoal(npc, profile, decision);
+      this.assignGoalWithRouting(npc, profile, nextGoal, "agency_decision");
+      if (decision.logDetail) {
+        this.logDecision(npc.id, "agency_decision", decision.logDetail);
+      }
+    }
+    return decision;
+  }
+
   /**
    * Verified `peopleHere` gameplay contract for Codex.
    * Matches canonical `locationId` (e.g. "reservoir.lil-jays") or `homeId` (e.g. "res-home-02").
@@ -1804,11 +2440,16 @@ export class LivingBlockSim {
   private toPeopleHereEntry(npc: SimNpcState): PeopleHereEntry {
     const profile = this.profiles.get(npc.id);
     const rec = this.statusRecords.get(npc.id);
+    const agency = this.agencyStates.get(npc.id);
     return {
       characterId: npc.id,
       displayName: npc.displayName,
       isCanonical: npc.isCanonical,
       classification: rec?.classification ?? profile?.classification,
+      controllerKind: this.getControllerKind(npc.id),
+      agendaKind: agency?.activeAgenda?.kind,
+      movementPurpose: npc.goal.movementPurpose ?? agency?.activeAgenda?.movementPurpose,
+      demeanorCue: agency?.demeanorCue,
       affiliation: npc.affiliation,
       internalSocialGroup: rec?.internalSocialGroup ?? profile?.internalSocialGroup,
       inPlayerSet: rec?.inPlayerSet ?? profile?.inPlayerSet,
@@ -1825,6 +2466,24 @@ export class LivingBlockSim {
   }
 
   getInspectorSnapshot(): SimInspectorSnapshot {
+    const agencyStates: Record<string, NpcAgencyState> = {};
+    const controllerKinds: Record<string, ControllerKind> = {};
+    for (const npc of this.npcs) {
+      controllerKinds[npc.id] = this.getControllerKind(npc.id);
+      const st = this.agencyStates.get(npc.id);
+      if (st) {
+        agencyStates[npc.id] = {
+          activeAgenda: st.activeAgenda ? { ...st.activeAgenda } : null,
+          demeanorCue: st.demeanorCue,
+          dailyDisposition: { ...st.dailyDisposition },
+          socialFatigue: st.socialFatigue,
+          recentActivityKeys: [...st.recentActivityKeys],
+          adjustments: st.adjustments.map((a) => ({ ...a })),
+          lastEvaluatedTotalMinute: st.lastEvaluatedTotalMinute,
+        };
+      }
+    }
+
     return {
       clockMode: this.clockMode,
       clock: { ...this.clock },
@@ -1844,6 +2503,13 @@ export class LivingBlockSim {
       worldEventReactions: this.worldEventTracker.getReactions().map((r) => ({ ...r })),
       blockedNodeIds: this.getBlockedNodes(),
       recentDecisions: this.decisions.slice(-20),
+      agencyStates,
+      controllerKinds,
+      autonomousProposals: this.autonomousProposals.map((p) => ({
+        ...p,
+        contextTags: [...p.contextTags],
+      })),
+      regionalTensionByZone: { ...this.regionalTensionByZone },
     };
   }
 }

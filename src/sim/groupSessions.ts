@@ -8,6 +8,7 @@ import {
   NPC_SPOTS,
   STOREFRONTS,
 } from "../strip/cityMap";
+import { resolveHoodHeroNodeZone } from "./agency/hoodHeroAdapter";
 import type { NavGraphIndex } from "./pathfinding";
 import { findNavPath } from "./pathfinding";
 import type { SimRelationshipCache } from "./relationships";
@@ -95,6 +96,31 @@ const RESERVOIR_ANCHOR_TUNING: Record<string, AnchorTuning> = {
     tags: ["blocks", "landmark", "big-mouth-blvd"],
     label: "Boarded house (327)",
   },
+  // Private civilian porches & community benches (never default gang magnets).
+  "spot:res-porch-miss-pat": {
+    preferredCapacity: 2,
+    maxCapacity: 2,
+    tags: ["civilian", "private-porch", "dirty-money-dr"],
+    label: "Miss Pat's porch",
+  },
+  "spot:res-stoop-duplex": {
+    preferredCapacity: 2,
+    maxCapacity: 3,
+    tags: ["civilian", "private-porch", "dirty-money-dr"],
+    label: "Duplex stoop (721-723)",
+  },
+  "spot:res-porch-big-mouth": {
+    preferredCapacity: 2,
+    maxCapacity: 3,
+    tags: ["civilian", "private-porch", "big-mouth-blvd"],
+    label: "Big Mouth Blvd porch (dark house)",
+  },
+  "spot:res-laundry-bench": {
+    preferredCapacity: 2,
+    maxCapacity: 3,
+    tags: ["community", "gathering", "dirty-money-dr"],
+    label: "Bench outside the laundry",
+  },
 };
 
 function totalCampaignMinutes(day: number, minuteOfDay: number): number {
@@ -116,9 +142,9 @@ function streetTag(street?: string): string[] {
 
 /**
  * Automatically discovers verified hangout anchors from the active `NavMap`.
- * - Picks up EVERY registered `GATHERING_SPOTS` / `spot:*` gathering node (excluding
- *   individual character `NPC_SPOTS`), so any new physical hangout anchors Claude adds
- *   to `cityMap.ts` are automatically integrated without hardcoding.
+ * - Picks up EVERY registered `GATHERING_SPOTS` / `spot:*` gathering node in `navMap.hood`
+ *   (excluding individual character `NPC_SPOTS`), preserving private-porch vs. bando vs.
+ *   community context so gang hangouts never spill onto unaffiliated homeowners' porches.
  * - Includes verified bando properties (`HOUSEHOLDS` with `kind === "bando"`).
  * - Includes verified neighborhood storefront/landmark anchors configured for the hood.
  */
@@ -128,6 +154,7 @@ export function discoverHangoutAnchors(navMap: NavMap): HangoutAnchor[] {
   const npcSpotIds = new Set(NPC_SPOTS.map((s) => `spot:${s.characterId}`));
   const gatheringByNodeId = new Map(GATHERING_SPOTS.map((g) => [`spot:${g.id}`, g]));
   const houseById = new Map(HOUSES.map((h) => [h.id, h]));
+  const householdByPropId = new Map(HOUSEHOLDS.map((hh) => [hh.propertyId, hh]));
   const doorByNodeId = new Map(
     DOORS.filter((d) => d.locationId).map((d) => [`door:${d.locationId}`, d]),
   );
@@ -139,25 +166,55 @@ export function discoverHangoutAnchors(navMap: NavMap): HangoutAnchor[] {
     anchors.push(anchor);
   };
 
-  // 1. All gathering spots registered in navMap (automatic discovery of Claude's GATHERING_SPOTS).
+  // 1. All gathering spots registered in navMap for this hood.
   for (const node of navMap.nodes) {
     if (node.kind !== "spot" || npcSpotIds.has(node.id)) continue;
+    if (resolveHoodHeroNodeZone(node, navMap.hood) !== navMap.hood) continue;
     const tuning = RESERVOIR_ANCHOR_TUNING[node.id];
     const spotMeta = gatheringByNodeId.get(node.id);
-    const derivedPref = clamp(Math.round((node.radius ?? spotMeta?.radius ?? 2.4) * 1.8), 3, 5);
+    const derivedPref = clamp(
+      Math.round(
+        node.capacity !== undefined
+          ? Math.min(5, node.capacity)
+          : (node.radius ?? spotMeta?.radius ?? 2.4) * 1.8,
+      ),
+      2,
+      5,
+    );
     const preferredCapacity = tuning?.preferredCapacity ?? derivedPref;
-    const maxCapacity = tuning?.maxCapacity ?? preferredCapacity + 1;
+    const maxCapacity =
+      tuning?.maxCapacity ??
+      (node.capacity !== undefined ? Math.max(preferredCapacity, Math.min(6, node.capacity)) : preferredCapacity + 1);
     const destId = node.locationId ?? spotMeta?.locationId ?? node.id;
     const label = tuning?.label ?? spotMeta?.label ?? node.id.replace(/^spot:/, "");
+    const propId = node.homeId ?? spotMeta?.propertyId ?? null;
+    const hh = propId ? householdByPropId.get(propId) : undefined;
+    const isPrivatePorch =
+      hh?.kind === "owner-occupied" ||
+      hh?.kind === "family" ||
+      node.id.includes("porch-") ||
+      node.id.includes("stoop-duplex");
+    const isBandoYard = hh?.kind === "bando" || node.id.includes("yard-");
+    const defaultTags = isPrivatePorch
+      ? ["civilian", "private-porch", ...streetTag(node.street)]
+      : isBandoYard
+        ? [
+            "blocks",
+            "bando",
+            ...(hh?.id.includes("splash") || node.id.includes("splash") ? ["splash-gang"] : []),
+            ...streetTag(node.street),
+          ]
+        : ["community", "blocks", "gathering", ...streetTag(node.street)];
+
     register({
       nodeId: node.id,
       destinationId: destId,
       label,
       street: node.street,
-      kind: "gathering",
+      kind: isBandoYard ? "bando" : "gathering",
       preferredCapacity,
       maxCapacity,
-      tags: tuning?.tags ?? ["blocks", "gathering", ...streetTag(node.street)],
+      tags: tuning?.tags ?? defaultTags,
     });
   }
 
@@ -168,6 +225,7 @@ export function discoverHangoutAnchors(navMap: NavMap): HangoutAnchor[] {
     const nodeId = `home:${hh.propertyId}`;
     const node = nodeById.get(nodeId);
     if (!node) continue;
+    if (resolveHoodHeroNodeZone(node, navMap.hood) !== navMap.hood) continue;
     const tuning = RESERVOIR_ANCHOR_TUNING[nodeId];
     const house = houseById.get(hh.propertyId);
     register({
@@ -192,6 +250,7 @@ export function discoverHangoutAnchors(navMap: NavMap): HangoutAnchor[] {
     if (seen.has(nodeId)) continue;
     const node = nodeById.get(nodeId);
     if (!node) continue;
+    if (resolveHoodHeroNodeZone(node, navMap.hood) !== navMap.hood) continue;
     const door = doorByNodeId.get(nodeId);
     const store = storefrontByNodeId.get(nodeId);
     const destId = node.locationId ?? node.homeId ?? nodeId.replace(/^door:/, "");
@@ -360,6 +419,12 @@ export class GroupSessionManager {
     day: number;
     minuteOfDay: number;
     excludeNodeIds?: ReadonlySet<string>;
+    canUseAnchor?: (npc: SimNpcState, anchor: HangoutAnchor) => boolean;
+    evaluateCompatibility?: (
+      npc: SimNpcState,
+      session: GroupSession,
+      anchor: HangoutAnchor,
+    ) => { eligible: boolean; scoreDelta: number; reason?: string };
     log?: SessionLogCallback;
   }): HangoutAssignment | null {
     const {
@@ -372,6 +437,8 @@ export class GroupSessionManager {
       day,
       minuteOfDay,
       excludeNodeIds,
+      canUseAnchor,
+      evaluateCompatibility,
       log,
     } = params;
 
@@ -386,6 +453,8 @@ export class GroupSessionManager {
       relationships,
       rng,
       excludeNodeIds,
+      canUseAnchor,
+      evaluateCompatibility,
     });
     if (!bestAnchor) return null;
 
@@ -474,6 +543,7 @@ export class GroupSessionManager {
    * and during time skips — never every 20 Hz frame).
    * Handles:
    * - Cleanup of suspended/non-hangout NPCs
+   * - Relationship grievance early departures (even within shared faction)
    * - Over-capacity safety splitting
    * - Individual stay expiration -> independent departures, reassignments, or subgroup splits
    * - Empty session dissolution
@@ -489,6 +559,12 @@ export class GroupSessionManager {
     minuteOfDay: number;
     remainingSlotMinutes: (npc: SimNpcState, profile: SimNpcProfile) => number;
     isInFlexibleHangoutSlot: (npc: SimNpcState, profile: SimNpcProfile) => boolean;
+    canUseAnchor?: (npc: SimNpcState, anchor: HangoutAnchor) => boolean;
+    evaluateCompatibility?: (
+      npc: SimNpcState,
+      session: GroupSession,
+      anchor: HangoutAnchor,
+    ) => { eligible: boolean; scoreDelta: number; reason?: string };
     log?: SessionLogCallback;
   }): SessionLifecycleAction[] {
     const {
@@ -502,6 +578,8 @@ export class GroupSessionManager {
       minuteOfDay,
       remainingSlotMinutes,
       isInFlexibleHangoutSlot,
+      canUseAnchor,
+      evaluateCompatibility,
       log,
     } = params;
 
@@ -511,9 +589,11 @@ export class GroupSessionManager {
 
     for (let sIdx = this.sessions.length - 1; sIdx >= 0; sIdx--) {
       const session = this.sessions[sIdx]!;
+      const sessionAnchor = this.getAnchor(session.anchorNodeId);
       const expiredNpcs: SimNpcState[] = [];
+      const grievanceDepartures: { npc: SimNpcState; reason: string }[] = [];
 
-      // 1. Prune absent NPCs or NPCs whose schedule moved off hangout (while preserving temporary interrupts).
+      // 1. Prune absent NPCs or NPCs whose schedule/agenda moved off hangout (preserving temporary interrupts).
       for (let pIdx = session.participants.length - 1; pIdx >= 0; pIdx--) {
         const part = session.participants[pIdx]!;
         const npc = npcById.get(part.npcId);
@@ -550,6 +630,21 @@ export class GroupSessionManager {
           }
         }
 
+        // Relationship-aware grievance exit: if someone with high grievance is in this gathering,
+        // leave independently rather than staying simply because of shared faction.
+        if (!isTemporarilyInterrupted && sessionAnchor && session.participants.length > 1) {
+          const compat = evaluateCompatibility
+            ? evaluateCompatibility(npc, session, sessionAnchor)
+            : this.defaultSessionCompatibility(npc, session, relationships);
+          if (!compat.eligible) {
+            grievanceDepartures.push({
+              npc,
+              reason: compat.reason ?? `Leaving ${session.destinationLabel} due to personal friction`,
+            });
+            continue;
+          }
+        }
+
         // Check independent stay expiration (only when arrived and not mid-interrupt).
         if (part.arrived && !isTemporarilyInterrupted) {
           const elapsed = nowTotal - totalCampaignMinutes(part.joinedDay, part.joinedMinute);
@@ -557,6 +652,23 @@ export class GroupSessionManager {
             expiredNpcs.push(npc);
           }
         }
+      }
+
+      // 1b. Process grievance-driven independent departures first.
+      for (const dep of grievanceDepartures) {
+        const { npc } = dep;
+        const idx = session.participants.findIndex((p) => p.npcId === npc.id);
+        if (idx === -1) continue;
+        session.participants.splice(idx, 1);
+        npc.groupSessionId = null;
+        npc.lastHangoutNodeId = session.anchorNodeId;
+        log?.(npc.id, "group_session_depart", dep.reason);
+        actions.push({
+          npcId: npc.id,
+          kind: "personal_break",
+          previousAnchorNodeId: session.anchorNodeId,
+          reason: dep.reason,
+        });
       }
 
       // 2. Over-capacity safety split: if a session exceeds maxSize, peel excess member(s) to an open spot.
@@ -580,6 +692,8 @@ export class GroupSessionManager {
             relationships,
             rng,
             excludeNodeIds: exclude,
+            canUseAnchor,
+            evaluateCompatibility,
           });
           if (nextAnchor) {
             const assigned = this.joinOrCreateAtAnchor({
@@ -618,6 +732,8 @@ export class GroupSessionManager {
           relationships,
           rng,
           excludeNodeIds: exclude,
+          canUseAnchor,
+          evaluateCompatibility,
         });
 
         if (splitAnchor) {
@@ -673,7 +789,8 @@ export class GroupSessionManager {
         npc.lastHangoutNodeId = session.anchorNodeId;
 
         const remMin = remainingSlotMinutes(npc, profile);
-        const takePersonalBreak = remMin < 22 || rng.next() < 0.28;
+        const stressFactor = (profile.stress ?? 10) / 100;
+        const takePersonalBreak = remMin < 22 || rng.next() < 0.28 + stressFactor * 0.25;
 
         if (takePersonalBreak) {
           log?.(
@@ -697,6 +814,8 @@ export class GroupSessionManager {
             relationships,
             rng,
             excludeNodeIds: exclude,
+            canUseAnchor,
+            evaluateCompatibility,
           });
           if (nextAnchor) {
             const assigned = this.joinOrCreateAtAnchor({
@@ -740,9 +859,36 @@ export class GroupSessionManager {
     return actions;
   }
 
+  private defaultSessionCompatibility(
+    npc: SimNpcState,
+    session: GroupSession,
+    relationships: SimRelationshipCache,
+  ): { eligible: boolean; scoreDelta: number; reason?: string } {
+    let affinitySum = 0;
+    let count = 0;
+    for (const p of session.participants) {
+      if (p.npcId === npc.id) continue;
+      const rel = relationships.getRelationship(npc.id, p.npcId);
+      if (rel && rel.grievance >= 25) {
+        return {
+          eligible: false,
+          scoreDelta: -80,
+          reason: `Avoiding ${session.destinationLabel} due to grievance with ${p.npcId}`,
+        };
+      }
+      affinitySum += relationships.getAffinity(npc.id, p.npcId);
+      count++;
+    }
+    const avg = count > 0 ? affinitySum / count : 0;
+    return {
+      eligible: true,
+      scoreDelta: clamp(avg * 0.18, -12, 14),
+    };
+  }
+
   /**
-   * Scores candidate hangout anchors using capacity pressure, social/household affinity,
-   * anti-oscillation hysteresis, distance, and deterministic organic variation.
+   * Scores candidate hangout anchors using capacity pressure, relationship compatibility,
+   * anchor context eligibility, anti-oscillation hysteresis, distance, and organic variation.
    */
   private selectBestAnchor(params: {
     npc: SimNpcState;
@@ -752,10 +898,28 @@ export class GroupSessionManager {
     relationships: SimRelationshipCache;
     rng: SeededRng;
     excludeNodeIds?: ReadonlySet<string>;
+    canUseAnchor?: (npc: SimNpcState, anchor: HangoutAnchor) => boolean;
+    evaluateCompatibility?: (
+      npc: SimNpcState,
+      session: GroupSession,
+      anchor: HangoutAnchor,
+    ) => { eligible: boolean; scoreDelta: number; reason?: string };
   }): HangoutAnchor | null {
-    const { npc, profile, navIndex, blockedNodes, relationships, rng, excludeNodeIds } = params;
+    const {
+      npc,
+      profile,
+      navIndex,
+      blockedNodes,
+      relationships,
+      rng,
+      excludeNodeIds,
+      canUseAnchor,
+      evaluateCompatibility,
+    } = params;
     let best: HangoutAnchor | null = null;
     let bestScore = -Infinity;
+
+    const startComp = navIndex.componentByNodeId.get(npc.currentNodeId);
 
     for (const anchor of this.anchors) {
       if (blockedNodes.has(anchor.nodeId)) continue;
@@ -763,6 +927,14 @@ export class GroupSessionManager {
 
       const node = navIndex.nodeById.get(anchor.nodeId);
       if (!node) continue;
+
+      // Default context guard: keep gang members off private civilian porches and civilians out of bandos.
+      if (canUseAnchor) {
+        if (!canUseAnchor(npc, anchor)) continue;
+      } else {
+        if (anchor.tags.includes("private-porch") && profile.affiliation !== null) continue;
+        if (anchor.kind === "bando" && profile.affiliation === null) continue;
+      }
 
       const existing = this.getSessionAtAnchor(anchor.nodeId);
       const occ = existing ? existing.participants.length : 0;
@@ -772,47 +944,43 @@ export class GroupSessionManager {
         continue;
       }
 
-      // Verify reachable from current position (cheap cached adjacency check via findNavPath only if needed).
-      if (
-        npc.currentNodeId !== anchor.nodeId &&
-        !findNavPath(navIndex, npc.currentNodeId, anchor.nodeId, blockedNodes)
-      ) {
-        continue;
+      // Fast O(1) reachability check when no dynamic nodes are blocked; A* fallback only when blocked.
+      if (npc.currentNodeId !== anchor.nodeId) {
+        if (blockedNodes.size === 0 && startComp !== undefined) {
+          const endComp = navIndex.componentByNodeId.get(anchor.nodeId);
+          if (endComp !== undefined && endComp !== startComp) continue;
+        } else if (!findNavPath(navIndex, npc.currentNodeId, anchor.nodeId, blockedNodes)) {
+          continue;
+        }
       }
 
       let score = 0;
 
-      // 1. Occupancy & capacity pressure:
-      //    - Empty anchors get a healthy formation bonus so multiple gatherings coexist.
-      //    - Under-target sessions get a modest social pull (amplified by relationships / group).
-      //    - Sessions at or above targetSize get a sharp penalty so occupied spots stop pulling everyone in.
+      // 1. Occupancy, capacity pressure & relationship compatibility:
       if (occ === 0) {
         score += 14;
-      } else if (existing && occ < existing.targetSize) {
-        score += 11 + Math.min(6, occ * 2.5);
-        // Relationship & internal social group affinity with existing participants.
-        let affinitySum = 0;
-        let sameGroupBonus = 0;
-        for (const p of existing.participants) {
-          affinitySum += relationships.getAffinity(npc.id, p.npcId);
+      } else if (existing) {
+        const compat = evaluateCompatibility
+          ? evaluateCompatibility(npc, existing, anchor)
+          : this.defaultSessionCompatibility(npc, existing, relationships);
+        if (!compat.eligible) continue;
+
+        if (occ < existing.targetSize) {
+          score += 11 + Math.min(6, occ * 2.5);
+          score += compat.scoreDelta;
+          if (
+            profile.internalSocialGroup &&
+            existing.internalSocialGroup === profile.internalSocialGroup
+          ) {
+            score += 8;
+          }
+        } else {
+          // At or above targetSize (e.g. 4/4 or 3/3): strongly favor alternative locations!
+          score -= 26;
         }
-        const avgAffinity = affinitySum / existing.participants.length;
-        score += clamp(avgAffinity * 0.15, -10, 10);
-        if (
-          profile.internalSocialGroup &&
-          existing.internalSocialGroup === profile.internalSocialGroup
-        ) {
-          sameGroupBonus = 9;
-        }
-        score += sameGroupBonus;
-      } else {
-        // At or above targetSize (e.g. 4/4 or 3/3): strongly favor alternative locations!
-        score -= 26;
       }
 
       // 2. Household & neighborhood familiarity (organic, no rank-based posting).
-      //    Keep own-bando weight modest so members naturally hang in their yard sometimes
-      //    without all 12 staying glued to their own porch all morning.
       if (anchor.nodeId === profile.homeNodeId) {
         score += 5;
       }
@@ -832,12 +1000,11 @@ export class GroupSessionManager {
         score -= 32;
       }
 
-      // 4. Mild distance preference so NPCs don't ping-pong across the entire map every cycle,
-      //    while still allowing cross-neighborhood visits to Lot Court or Blocc Boy Blvd.
+      // 4. Mild distance preference so NPCs don't ping-pong across the entire map every cycle.
       const dist = Math.hypot(node.x - npc.x, node.z - npc.z);
       score -= Math.min(8, dist * 0.055);
 
-      // 5. Organic deterministic variation so group sizes vary naturally (not artificially even).
+      // 5. Organic deterministic variation so group sizes vary naturally.
       score += rng.range(-12, 12);
 
       if (score > bestScore) {
@@ -855,13 +1022,14 @@ export class GroupSessionManager {
   ): { style: ParticipationStyle; plannedStayMinutes: number } {
     const roll = rng.next();
     const socialFactor = profile.traits.sociability / 100;
-    if (roll < 0.22) {
+    const stressFactor = (profile.stress ?? 10) / 100;
+    if (roll < 0.22 + stressFactor * 0.14) {
       return {
         style: "passing_through",
         plannedStayMinutes: rng.range(12, 26),
       };
     }
-    if (roll < 0.58 - socialFactor * 0.1) {
+    if (roll < 0.58 - socialFactor * 0.1 + stressFactor * 0.1) {
       return {
         style: "visiting",
         plannedStayMinutes: rng.range(28, 56),

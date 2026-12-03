@@ -1,4 +1,5 @@
 import type { LivingBlockSim } from "../sim/engine";
+import type { AgendaKind, ControllerKind, DemeanorCue } from "../sim/agency/types";
 import type {
   ActivityKind,
   CharacterClassification,
@@ -43,6 +44,12 @@ export interface AvatarPose {
   isCanonical: boolean;
   /** Authoritative Hero vs. ordinary classification from Codex when present; never inferred. */
   classification?: CharacterClassification;
+  /** Governing BHWE controller ("hero" | "ordinary") from ClassificationRouter. */
+  controllerKind?: ControllerKind;
+  /** Current personal agenda kind (read-only cue for optional presentation use). */
+  agendaKind?: AgendaKind;
+  /** Read-only behavioral demeanor cue ("relaxed" | "purposeful" | "social" | "guarded" | "tense"). */
+  demeanorCue?: DemeanorCue;
   /** True when no approved 3D character asset exists yet and a temporary visual representation must be used. */
   isTemporaryVisual: boolean;
   /** Explicit human-readable label when `isTemporaryVisual` is true; null for approved models. */
@@ -190,8 +197,12 @@ export class AvatarAdapter {
       const npc = npcs[i]!;
       const pose = this.poseList[i]!;
       const statusRecord = sim.getStatusRecord(npc.id);
+      const agency = sim.getAgencyState(npc.id);
       pose.displayName = npc.displayName;
       pose.classification = statusRecord?.classification ?? sim.profiles.get(npc.id)?.classification;
+      pose.controllerKind = sim.getControllerKind(npc.id);
+      pose.agendaKind = agency?.activeAgenda?.kind;
+      pose.demeanorCue = agency?.demeanorCue;
       pose.x = lerp(npc.prevX, npc.x, t);
       pose.y = 0;
       pose.z = lerp(npc.prevZ, npc.z, t);
@@ -218,6 +229,7 @@ export class AvatarAdapter {
 
     const profile = sim.profiles.get(npc.id);
     const statusRecord = sim.getStatusRecord(npc.id);
+    const agency = sim.getAgencyState(npc.id);
     const assets = resolveAvatarAssets(profile?.modelId ?? npc.id, this.registry);
     const isTemporaryVisual = !assets.usesApprovedModel;
     const pose: AvatarPose = {
@@ -225,6 +237,9 @@ export class AvatarAdapter {
       displayName: npc.displayName,
       isCanonical: npc.isCanonical,
       classification: statusRecord?.classification ?? profile?.classification,
+      controllerKind: sim.getControllerKind(npc.id),
+      agendaKind: agency?.activeAgenda?.kind,
+      demeanorCue: agency?.demeanorCue,
       isTemporaryVisual,
       temporaryVisualLabel: temporaryLabelFor(npc.isCanonical, isTemporaryVisual),
       worldStatus: statusRecord?.worldStatus,
