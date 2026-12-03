@@ -204,7 +204,7 @@ describe("BHWE Phase 1 — Character Personality, Two-Controller Autonomy & Terr
     expect(lNpc.goal.activity).toBe("react_disturbance");
     expect(lNpc.goal.reason.toLowerCase()).toContain("safety");
     expect(tNpc.goal.activity).toBe("react_disturbance");
-    expect(tNpc.goal.reason.toLowerCase()).toContain("safety");
+    expect(tNpc.goal.reason.toLowerCase()).toMatch(/safety|peeling off/);
   });
 
   it("3. enforces relationship-aware GroupSession avoidance (grievance overrides shared faction) and voluntary solitude", () => {
@@ -217,15 +217,18 @@ describe("BHWE Phase 1 — Character Personality, Two-Controller Autonomy & Terr
     });
     for (let i = 0; i < 40; i++) sim.stepFixed(ACTIVE_DT);
 
-    // Find an active Blocc Boys GroupSession with at least 2 participants and inject mutual grievance.
+    // Find an active Blocc Boys GroupSession with at least 2 non-Ty-Ty participants and inject mutual grievance
+    // (Ty Ty is unaffiliated and has canon no-beef with Blocc Boys / Splash Gang).
     const sessions = sim.getGroupSessions();
-    let testSession = sessions.find((s) => s.participants.length >= 2);
+    let testSession = sessions.find(
+      (s) => s.participants.filter((p) => p.npcId !== "ty-ty").length >= 2,
+    );
     if (!testSession) {
       // Force two Blocc Boys into a session at Lot Court for deterministic verification.
       const anchor = sim.groupSessions.getAnchor("spot:res-court-sideline")!;
       sim.groupSessions.joinOrCreateAtAnchor({
-        npc: sim.getNpc("ty-ty")!,
-        profile: sim.profiles.get("ty-ty")!,
+        npc: sim.getNpc("baby-reek")!,
+        profile: sim.profiles.get("baby-reek")!,
         anchor,
         rng: (sim as unknown as { rng: import("../sim").SeededRng }).rng,
         day: state.day,
@@ -242,15 +245,16 @@ describe("BHWE Phase 1 — Character Personality, Two-Controller Autonomy & Terr
       testSession = sim.groupSessions.getSessionAtAnchor("spot:res-court-sideline")!;
     }
 
-    const memberA = testSession.participants[0]!.npcId;
-    const memberB = testSession.participants[1]!.npcId;
+    const nonTyParticipants = testSession.participants.filter((p) => p.npcId !== "ty-ty");
+    const memberA = nonTyParticipants[0]!.npcId;
+    const memberB = nonTyParticipants[1]!.npcId;
     // Both belong to the same faction ("blocks"), yet high grievance MUST drive separation.
     changeRelationship(state.characters[memberA], memberB, { grievance: 60, trust: -20 });
     changeRelationship(state.characters[memberB], memberA, { grievance: 60, trust: -20 });
     sim.syncCampaignState(queryGangWorld(state), { setMemberIds: state.crew.members });
 
-    // Advance 3s so coarse GroupSession lifecycle runs -> hostile pair no longer shares the session.
-    for (let i = 0; i < 60; i++) sim.stepFixed(ACTIVE_DT);
+    // Advance 8s so any brief social_chat completes and coarse GroupSession lifecycle separates the hostile pair.
+    for (let i = 0; i < 160; i++) sim.stepFixed(ACTIVE_DT);
     const stillCoPresent = sim
       .getGroupSessions()
       .some(

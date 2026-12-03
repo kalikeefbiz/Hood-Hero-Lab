@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { newGame } from "../core/Simulation";
 import { advanceWorldTime, worldTime } from "../core/TimeSystem";
 import { change as changeRelationship } from "../systems/Relationships";
-import { queryGangWorld, type GangWorldView } from "../systems/gang";
+import { queryGangWorld } from "../systems/gang";
 import {
   FactionPoliticsEngine,
   LivingBlockSim,
@@ -14,59 +14,19 @@ import {
   type StructuredSimWorldEvent,
 } from "../sim";
 
-/**
- * Creates an isolated, canon-aligned GangWorldView fixture without touching
- * Codex's authoritative registries or campaign initialization.
- */
-function buildCanonAlignedFixtureWorld(
-  baseWorld: GangWorldView,
-  overrides: {
-    tyTyHeroUnaffiliated?: boolean;
-    mookieHero?: boolean;
-    mrLewisSteward?: boolean;
-  } = {},
-): GangWorldView {
-  const characters = baseWorld.characters.map((c) => {
-    if (overrides.tyTyHeroUnaffiliated && c.id === "ty-ty") {
-      return {
-        ...c,
-        classification: "hero" as const,
-        affiliation: null,
-      };
-    }
-    if (overrides.mookieHero && c.id === "mookie") {
-      return {
-        ...c,
-        classification: "hero" as const,
-      };
-    }
-    if (overrides.mrLewisSteward && c.id === "mr-lewis") {
-      return {
-        ...c,
-        classification: "steward" as unknown as "ordinary",
-      };
-    }
-    return { ...c };
-  });
-
-  return {
-    ...baseWorld,
-    characters,
-  };
-}
-
-describe("BHWE — Phase 1 Canon Alignment", () => {
-  it("1. enforces starting faction politics, non-binding friendly neutrality, dynamic evolution, and Southside territorial rules", () => {
-    const state = newGame("PoliticsTest", "reservoir", 4101, { openCity: true });
+describe("BHWE — Phase 1 Canon Alignment (Integrated with Authoritative PR #110 Main)", () => {
+  it("1. consumes authoritative PR #110 starting faction politics, defers to Codex diplomacy updates, and enforces Southside friendly neutrality", () => {
+    const state = newGame("PoliticsAuthTest", "reservoir", 4101, { openCity: true });
+    const world = queryGangWorld(state);
     const sim = new LivingBlockSim({
-      gangWorld: queryGangWorld(state),
+      gangWorld: world,
       setMemberIds: state.crew.members,
       seed: 4101,
     });
 
     const politics = sim.getFactionPolitics();
 
-    // Approved starting political matrix.
+    // Authoritative starting political matrix consumed from Codex `world.startingPolitics`.
     expect(politics.getStance("blocks", "backstreet")).toBe("friendly_neutrality");
     expect(politics.getStance("blocks", "blips")).toBe("friendly_neutrality");
     expect(politics.getStance("angels", "muds")).toBe("friendly_neutrality");
@@ -99,30 +59,29 @@ describe("BHWE — Phase 1 Canon Alignment", () => {
     expect(territorial.canSelectDestination(quanny, "rio", "routine_movement").allowed).toBe(false);
     expect(territorial.canSelectDestination(quanny, "rio", "personal_obligation").allowed).toBe(false);
 
-    // Dynamic evolution through economic, territorial, and personal drivers.
-    const econShift = politics.applyDriver("blocks", "backstreet", {
-      kind: "economic_interest",
-      deltaEconomicTies: 10,
-      deltaCooperation: 6,
-      summary: "Shared Southside supply deal strengthens commercial ties",
-      day: 2,
-      minuteOfDay: 600,
-    });
-    expect(econShift?.relation.economicTies).toBeGreaterThan(70);
-    expect(econShift?.nextStance).toBe("friendly_neutrality");
+    // Single source of truth check: when Codex updates committed GameState diplomacy
+    // (e.g., formalizing an alliance or clearing a rivalry), FactionPoliticsEngine and
+    // TerritorialEvaluator synchronize immediately on syncCampaignState instead of diverging.
+    state.factions.blocks.allies = ["backstreet"];
+    state.factions.backstreet.allies = ["blocks"];
+    sim.syncCampaignState(queryGangWorld(state), { setMemberIds: state.crew.members });
+    expect(politics.getStance("blocks", "backstreet")).toBe("allied");
+    expect(politics.getRelation("blocks", "backstreet")?.hasAllianceObligation).toBe(true);
+    expect(sim.getTerritorialEvaluator().evaluatePosture(quanny, "south")).toBe("allied");
 
-    const disputeShift = politics.applyDriver("blocks", "backstreet", {
+    // Dynamic evolution through economic and territorial drivers on simulation layer.
+    const disputeShift = politics.applyDriver("blocks", "blips", {
       kind: "territorial_dispute",
       deltaHostility: 32,
       deltaCooperation: -22,
-      summary: "Border corner dispute strains Reservoir-Southside neutrality",
+      summary: "Border corner dispute strains friendly neutrality",
       day: 3,
       minuteOfDay: 900,
     });
     expect(disputeShift?.nextStance).toBe("tense");
   });
 
-  it("2. simulates emergent Back Street internal tension (Justice vs. younger members) without predetermining outcome", () => {
+  it("2. simulates emergent Back Street internal tension (Justice vs. younger members) without predetermining outcome (isolated unit test)", () => {
     const startA = new FactionPoliticsEngine(createHoodHeroStartingPolitics(1));
     const startB = new FactionPoliticsEngine(createHoodHeroStartingPolitics(1));
     const startC = new FactionPoliticsEngine(createHoodHeroStartingPolitics(1));
@@ -167,23 +126,25 @@ describe("BHWE — Phase 1 Canon Alignment", () => {
     expect(splitState.tensionLevel).toBeGreaterThanOrEqual(65);
   });
 
-  it("3. models Ty Ty as an unaffiliated Hero (kin allegiance, no beef with Blocc Boys/Splash Gang, targeted by Angels, Downtown shift, free-time hustle/intel)", () => {
-    let state = newGame("TyTyHeroTest", "reservoir", 4103, { openCity: true });
-    // Set time to 10:00 (inside Ty Ty's daily Downtown shift 08:30–16:30).
+  it("3. validates Ty Ty against authoritative PR #110 campaign records (unaffiliated Hero, kin allegiance, no Blocc Boys/Splash Gang beef, Angels targeting, configurable Downtown shift & free-time hustle/intel)", () => {
+    let state = newGame("TyTyAuthTest", "reservoir", 4103, { openCity: true });
+    // 10:00 (inside default configurable Downtown shift 08:30–16:30).
     state = advanceWorldTime(state, 4 * 60);
 
-    const fixtureWorld = buildCanonAlignedFixtureWorld(queryGangWorld(state), {
-      tyTyHeroUnaffiliated: true,
-    });
+    // Uses ACTUAL authoritative campaign records from PR #110 (zero character fixture overrides).
+    const world = queryGangWorld(state);
     const sim = new LivingBlockSim({
-      gangWorld: fixtureWorld,
+      gangWorld: world,
       setMemberIds: state.crew.members,
       seed: 4103,
     });
 
     const tyProfile = sim.getBehavioralProfile("ty-ty")!;
+    expect(tyProfile.classification).toBe("hero");
     expect(sim.getControllerKind("ty-ty")).toBe("hero");
     expect(tyProfile.affiliation).toBeNull();
+    expect(tyProfile.occupation).toBe("Works Downtown");
+    expect(tyProfile.familyRelations).toEqual([{ characterId: "quanny", relation: "twin-brother" }]);
     expect(tyProfile.targetedByFactions).toContain("angels");
     expect(tyProfile.commuteWork?.zone).toBe("downtown");
     expect(tyProfile.commuteWork?.employerUnwritten).toBe(true);
@@ -195,6 +156,7 @@ describe("BHWE — Phase 1 Canon Alignment", () => {
     expect(territorial.canSelectDestination(tyProfile, "rio", "routine_movement").allowed).toBe(false);
     expect(territorial.canSelectDestination(tyProfile, "rio", "personal_obligation").allowed).toBe(false);
 
+    // Isolated synthetic multi-zone NavMap unit fixture for A* bypass check.
     const miniMap: NavMap = {
       version: 1,
       hood: "reservoir",
@@ -227,29 +189,47 @@ describe("BHWE — Phase 1 Canon Alignment", () => {
     expect(tyRoute).toEqual(["res-a", "dt-bypass", "dt-job"]);
     expect(tyRoute).not.toContain("rio-cut");
 
-    // 3b. Daily Downtown legitimate work shift (08:30–16:30) selects work_duty with unwritten employer.
+    // 3b. Daily Downtown legitimate work shift selects work_duty with unwritten employer.
     const workDecision = sim.evaluateNpcAgencyNow("ty-ty", true)!;
     expect(workDecision.controllerKind).toBe("hero");
     expect(workDecision.agenda.kind).toBe("work_duty");
     expect(workDecision.agenda.destinationId).toBe("commute.downtown");
 
-    // 3c. Outside work hours (18:00), Ty Ty shifts to free-time hustling, socializing, and street intel.
+    // 3c. Configurable work hours & behavioral weights (NOT fixed canon):
+    // Overriding Ty Ty's shift to 13:00–20:00 makes him off-shift at 10:00.
+    const customSim = new LivingBlockSim({
+      gangWorld: world,
+      setMemberIds: state.crew.members,
+      seed: 4103,
+      heroProfileOverrides: {
+        "ty-ty": {
+          commuteWork: {
+            zone: "downtown",
+            startMinute: 780, // 13:00
+            endMinute: 1200, // 20:00
+            label: "Downtown Afternoon Shift",
+            employerUnwritten: true,
+          },
+          intelGatheringBias: 0.92,
+        },
+      },
+    });
+    expect(customSim.getBehavioralProfile("ty-ty")?.commuteWork?.startMinute).toBe(780);
+    expect(customSim.getBehavioralProfile("ty-ty")?.intelGatheringBias).toBe(0.92);
+    const morningOffShift = customSim.evaluateNpcAgencyNow("ty-ty", true)!;
+    expect(morningOffShift.agenda.kind).not.toBe("work_duty");
+
+    // 3d. Outside work hours (18:00), Ty Ty shifts to free-time hustling, socializing, and street intel.
     state = advanceWorldTime(state, 8 * 60); // 18:00
-    sim.syncCampaignState(
-      buildCanonAlignedFixtureWorld(queryGangWorld(state), { tyTyHeroUnaffiliated: true }),
-      { setMemberIds: state.crew.members },
-    );
+    sim.syncCampaignState(queryGangWorld(state), { setMemberIds: state.crew.members });
     const freeTimeDecision = sim.evaluateNpcAgencyNow("ty-ty", true)!;
     expect(["errand_run", "group_gathering", "visit_person", "neighborhood_rounds"]).toContain(
       freeTimeDecision.agenda.kind,
     );
 
-    // 3d. Never develops personal beef with Blocc Boys / Splash Gang members (protected_circle_no_beef).
+    // 3e. Never develops personal beef with Blocc Boys / Splash Gang members (protected_circle_no_beef).
     changeRelationship(state.characters["ty-ty"], "baby-reek", { grievance: 40 });
-    sim.syncCampaignState(
-      buildCanonAlignedFixtureWorld(queryGangWorld(state), { tyTyHeroUnaffiliated: true }),
-      { setMemberIds: state.crew.members },
-    );
+    sim.syncCampaignState(queryGangWorld(state), { setMemberIds: state.crew.members });
     const babyReekSession: GroupSession = {
       id: "sess-test-splash",
       anchorNodeId: "spot:res-lil-jays-stoop",
@@ -288,8 +268,8 @@ describe("BHWE — Phase 1 Canon Alignment", () => {
         day: state.day,
         minuteOfDay: worldTime(state).minuteOfDay,
         isDaytime: true,
-        factions: fixtureWorld.factions,
-        territories: fixtureWorld.territory,
+        factions: world.factions,
+        territories: world.territory,
         activeWarPairs: sim.getFactionPolitics().getActiveWarPairs(),
         regionalTensionByZone: {},
         playerContext: null,
@@ -311,12 +291,9 @@ describe("BHWE — Phase 1 Canon Alignment", () => {
     expect(compatSplash.eligible).toBe(true);
     expect(compatSplash.maxGrievance).toBe(0);
 
-    // 3e. Always sides with Quanny against non-protected outsiders Quanny has grievance with.
+    // 3f. Always sides with Quanny against non-protected outsiders Quanny has grievance with.
     changeRelationship(state.characters.quanny, "resident-reservoir", { grievance: 35 });
-    sim.syncCampaignState(
-      buildCanonAlignedFixtureWorld(queryGangWorld(state), { tyTyHeroUnaffiliated: true }),
-      { setMemberIds: state.crew.members },
-    );
+    sim.syncCampaignState(queryGangWorld(state), { setMemberIds: state.crew.members });
     const outsiderSession: GroupSession = {
       ...babyReekSession,
       id: "sess-test-outsider",
@@ -338,32 +315,31 @@ describe("BHWE — Phase 1 Canon Alignment", () => {
     expect(compatOutsider.reason).toContain("quanny");
   });
 
-  it("4. supports Mookie promoted to Hero and Steward classification via OrdinaryNpcController without a third controller", () => {
-    let state = newGame("MookieStewardTest", "reservoir", 4104, { openCity: true });
-    state = advanceWorldTime(state, 4 * 60); // 10:00 (market open)
-    const fixtureWorld = buildCanonAlignedFixtureWorld(queryGangWorld(state), {
-      mookieHero: true,
-      mrLewisSteward: true,
-    });
+  it("4. verifies Mookie Hero routing and authoritative PR #110 Steward routing via OrdinaryNpcController without a third controller", () => {
+    let state = newGame("MookieStewardAuth", "reservoir", 4104, { openCity: true });
+    state = advanceWorldTime(state, 4 * 60); // 10:00
+    const world = queryGangWorld(state);
     const sim = new LivingBlockSim({
-      gangWorld: fixtureWorld,
+      gangWorld: world,
       setMemberIds: state.crew.members,
       seed: 4104,
     });
 
-    // Mookie routes cleanly to HeroNpcController when classified Hero.
-    expect(sim.getControllerKind("mookie")).toBe("hero");
+    // Authoritative Heroes in Reservoir (PR #110): quanny, ty-ty, mookie, mr-lewis -> HeroNpcController.
+    for (const heroId of ["quanny", "ty-ty", "mookie", "mr-lewis"]) {
+      expect(sim.getBehavioralProfile(heroId)?.classification).toBe("hero");
+      expect(sim.getControllerKind(heroId)).toBe("hero");
+    }
     expect(sim.heroController.getProfileConfig("mookie").characterId).toBe("mookie");
 
-    // Mr. Lewis classified as "steward" routes to OrdinaryNpcController (NO third controller)
-    // and applies occupational stewardship (prioritizes work_duty, rejects bando hangouts).
-    expect(sim.getBehavioralProfile("mr-lewis")?.classification).toBe("steward");
-    expect(sim.getControllerKind("mr-lewis")).toBe("ordinary");
+    // Authoritative Stewards in Reservoir (PR #110): route through OrdinaryNpcController (NO third controller).
+    const stewardIds = ["miss-denise", "unc-ray", "ms-tonya", "nell-price", "mr-harris", "reggie-auto"];
+    for (const stewardId of stewardIds) {
+      expect(sim.getBehavioralProfile(stewardId)?.classification).toBe("steward");
+      expect(sim.getControllerKind(stewardId)).toBe("ordinary");
+    }
 
-    const lewisDecision = sim.evaluateNpcAgencyNow("mr-lewis", true)!;
-    expect(lewisDecision.controllerKind).toBe("ordinary");
-    expect(lewisDecision.agenda.kind).toBe("work_duty");
-
+    // Verify occupational stewardship guard rejects bando_yard hangouts for an authoritative Steward (miss-denise).
     const bandoSession: GroupSession = {
       id: "sess-bando",
       anchorNodeId: "spot:res-bando-yard",
@@ -387,15 +363,15 @@ describe("BHWE — Phase 1 Canon Alignment", () => {
         },
       ],
     };
-    const lewisBandoCompat = sim.ordinaryController.evaluateGroupCompatibility(
+    const stewardBandoCompat = sim.ordinaryController.evaluateGroupCompatibility(
       {
         day: state.day,
         minuteOfDay: worldTime(state).minuteOfDay,
         totalMinutes: 600,
-        profile: sim.getBehavioralProfile("mr-lewis")!,
-        simProfile: sim.profiles.get("mr-lewis")!,
-        npc: sim.getNpc("mr-lewis")!,
-        agencyState: sim.getAgencyState("mr-lewis")! as import("../sim").NpcAgencyState,
+        profile: sim.getBehavioralProfile("miss-denise")!,
+        simProfile: sim.profiles.get("miss-denise")!,
+        npc: sim.getNpc("miss-denise")!,
+        agencyState: sim.getAgencyState("miss-denise")! as import("../sim").NpcAgencyState,
         allNpcs: sim.getNpcs(),
         allProfiles: new Map(sim.getNpcs().map((n) => [n.id, sim.getBehavioralProfile(n.id)!])),
         worldContext: {
@@ -403,8 +379,8 @@ describe("BHWE — Phase 1 Canon Alignment", () => {
           day: state.day,
           minuteOfDay: worldTime(state).minuteOfDay,
           isDaytime: true,
-          factions: fixtureWorld.factions,
-          territories: fixtureWorld.territory,
+          factions: world.factions,
+          territories: world.territory,
           activeWarPairs: [],
           regionalTensionByZone: {},
           playerContext: null,
@@ -416,7 +392,7 @@ describe("BHWE — Phase 1 Canon Alignment", () => {
         navIndex: sim.navIndex,
         blockedNodes: new Set(),
         narrativeObligations: [],
-        circadianSlot: sim.profiles.get("mr-lewis")!.schedule[0]!,
+        circadianSlot: sim.profiles.get("miss-denise")!.schedule[0]!,
         rng: (sim as unknown as { rng: import("../sim").SeededRng }).rng,
         getRelationship: (a, b) => sim.relationships.getRelationship(a, b),
         pickSafeNodeAwayFrom: () => sim.navMap.nodes[0]!,
@@ -437,17 +413,15 @@ describe("BHWE — Phase 1 Canon Alignment", () => {
         ownerResidentIds: ["quanny"],
       },
     );
-    expect(lewisBandoCompat.eligible).toBe(false);
+    expect(stewardBandoCompat.eligible).toBe(false);
   });
 
-  it("5. validates Season 1 Nawf Ave Station scenario: war escalation without dragging Blips/Mudgang, rumor + activity feed propagation, no death/arrest news, and privacy guard", () => {
-    const state = newGame("NawfStationScenario", "reservoir", 4105, { openCity: true });
+  it("5. validates Season 1 Nawf Ave Station scenario against authoritative campaign cast: war escalation without dragging Blips/Mudgang, rumor + activity feed propagation, no death/arrest news, and zero GameState mutation", () => {
+    const state = newGame("NawfStationAuth", "reservoir", 4105, { openCity: true });
     const beforeStateJson = JSON.stringify(state);
-    const fixtureWorld = buildCanonAlignedFixtureWorld(queryGangWorld(state), {
-      tyTyHeroUnaffiliated: true,
-    });
+    const world = queryGangWorld(state);
     const sim = new LivingBlockSim({
-      gangWorld: fixtureWorld,
+      gangWorld: world,
       setMemberIds: state.crew.members,
       seed: 4105,
     });
@@ -457,7 +431,7 @@ describe("BHWE — Phase 1 Canon Alignment", () => {
     expect(politics.getStance("blocks", "blips")).toBe("friendly_neutrality");
     expect(politics.getStance("angels", "muds")).toBe("friendly_neutrality");
 
-    // Authoritative Season 1 off-screen altercation at Nawf Ave Station (neither dies nor is arrested).
+    // Synthetic authoritative event fixture representing Codex's upcoming Week-2 Station Incident.
     const nawfEvent: StructuredSimWorldEvent = {
       id: "ev-s1-nawf-station-altercation",
       sourceEventId: "ev-s1-nawf-station-altercation",
@@ -561,11 +535,8 @@ describe("BHWE — Phase 1 Canon Alignment", () => {
   });
 
   it("6. preserves determinism, SimSnapshotV1 persistence, backward compatibility, and mobile performance (< 1 ms/step)", () => {
-    const state = newGame("AlignmentPersist", "reservoir", 4106, { openCity: true });
-    const world = buildCanonAlignedFixtureWorld(queryGangWorld(state), {
-      tyTyHeroUnaffiliated: true,
-      mookieHero: true,
-    });
+    const state = newGame("AlignmentPersistAuth", "reservoir", 4106, { openCity: true });
+    const world = queryGangWorld(state);
 
     const simA = new LivingBlockSim({ gangWorld: world, setMemberIds: state.crew.members, seed: 4106 });
     const simB = new LivingBlockSim({ gangWorld: world, setMemberIds: state.crew.members, seed: 4106 });

@@ -279,6 +279,67 @@ export class FactionPoliticsEngine {
   }
 
   /**
+   * Synchronizes simulation-side political state against Codex's authoritative
+   * `GangWorldView` faction diplomacy and starting politics.
+   *
+   * Codex remains the single source of truth for committed alliances, rivalries,
+   * and (once persisted) active wars. When Codex updates a faction pair's
+   * authoritative diplomacy, this method reconciles the pair immediately so
+   * `FactionPoliticsEngine` never diverges into a competing source of truth.
+   */
+  syncFromAuthoritative(
+    entries: readonly {
+      factionA: FactionId;
+      factionB: FactionId;
+      authoritativeStance: PoliticalStance;
+      hasAllianceObligation: boolean;
+      /** True when Codex explicitly supplies a live stance override (e.g., committed ally/enemy or persisted war). */
+      authoritativeOverride: boolean;
+    }[],
+    day: number,
+  ): void {
+    for (const entry of entries) {
+      if (entry.factionA === entry.factionB) continue;
+      const key = factionPairKey(entry.factionA, entry.factionB);
+      const existing = this.relations.get(key);
+
+      if (!existing) {
+        const [a, b] = orderedFactionPair(entry.factionA, entry.factionB);
+        const defaults = defaultScoresForStance(entry.authoritativeStance);
+        this.relations.set(key, {
+          factionA: a,
+          factionB: b,
+          stance: entry.authoritativeStance,
+          ...defaults,
+          hasAllianceObligation: entry.hasAllianceObligation,
+          lastUpdatedDay: day,
+          recentDrivers: [],
+        });
+        continue;
+      }
+
+      if (entry.authoritativeOverride) {
+        // Codex's committed GameState diplomacy takes precedence.
+        // Preserve active_warfare escalation when Codex still reports the pair as rivals
+        // (until Codex adds persistent live warfare fields).
+        const preserveSimWarEscalation =
+          existing.stance === "active_warfare" &&
+          entry.authoritativeStance === "escalating_hostility";
+        if (!preserveSimWarEscalation && existing.stance !== entry.authoritativeStance) {
+          const defaults = defaultScoresForStance(entry.authoritativeStance);
+          existing.stance = entry.authoritativeStance;
+          existing.hostility = defaults.hostility;
+          existing.cooperation = defaults.cooperation;
+          existing.hasAllianceObligation = entry.hasAllianceObligation;
+          existing.lastUpdatedDay = day;
+        } else {
+          existing.hasAllianceObligation = entry.hasAllianceObligation;
+        }
+      }
+    }
+  }
+
+  /**
    * Applies an economic, territorial, personal, or event driver to a faction pair.
    *
    * Friendly neutrality NEVER imposes mandatory alliance obligations: escalating

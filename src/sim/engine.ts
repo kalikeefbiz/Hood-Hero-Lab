@@ -1,7 +1,7 @@
 import { MINUTES_PER_DAY, WORLD_CLOCK } from "../content/worldClock";
 import type { GameState, ZoneId } from "../core/GameState";
 import type { GangWorldView } from "../systems/gang";
-import { NPC_COLLISION_RADIUS, resolveWorldCollision } from "./derivedNavMap";
+import { isPointWalkable, NPC_COLLISION_RADIUS, resolveWorldCollision } from "./derivedNavMap";
 import { RESERVOIR_NAV_MAP } from "../strip/navMap";
 import {
   buildNavGraphIndex,
@@ -31,6 +31,7 @@ import {
   computeDailyDisposition,
   createHoodHeroProfileRegistry,
   createHoodHeroStartingPolitics,
+  extractAuthoritativePoliticsFromGangWorld,
   extractHoodHeroTerritoryData,
   isAnchorContextEligible,
   projectBehavioralProfile,
@@ -42,6 +43,7 @@ import {
   type BehavioralProfile,
   type ControllerKind,
   type FactionDiplomaticInfo,
+  type HeroProfileWeightOverrides,
   type MovementPurpose,
   type NarrativeObligation,
   type NpcAgencyState,
@@ -169,6 +171,8 @@ export interface LivingBlockSimOptions {
   setMemberIds?: readonly string[];
   relationshipAdapter?: EngineRelationshipAdapter;
   cameraInArea?: boolean;
+  /** Optional configurable per-Hero weight/schedule overrides (keeps Ty Ty shift hours & weights configurable). */
+  heroProfileOverrides?: HeroProfileWeightOverrides;
 }
 
 function normalizeAngle(rad: number): number {
@@ -224,6 +228,7 @@ export class LivingBlockSim {
   private autonomousProposals: AutonomousIntentionProposal[] = [];
   private worldEventTracker = new WorldEventTracker();
   private lastPlayerRelevance: PlayerRelevanceContext;
+  private readonly heroProfileOverrides?: HeroProfileWeightOverrides;
   private conversationTargets = new Map<string, { x: number; z: number }>();
   private disturbances: DisturbanceEvent[] = [];
   private blockedNodes = new Set<string>();
@@ -251,14 +256,21 @@ export class LivingBlockSim {
     this.navMap = options.navMap ?? RESERVOIR_NAV_MAP;
     this.navIndex = buildNavGraphIndex(this.navMap);
     this.groupSessions = new GroupSessionManager(this.navMap);
+    this.heroProfileOverrides = options.heroProfileOverrides;
     this.ordinaryController = new OrdinaryNpcController();
     this.heroController = new HeroNpcController({
-      profiles: createHoodHeroProfileRegistry(),
+      profiles: createHoodHeroProfileRegistry(this.heroProfileOverrides),
     });
     this.router = new ClassificationRouter(this.ordinaryController, this.heroController);
     this.factionPolitics = new FactionPoliticsEngine(
       createHoodHeroStartingPolitics(options.gangWorld?.time.day ?? options.engineDay ?? 1),
     );
+    if (options.gangWorld) {
+      this.factionPolitics.syncFromAuthoritative(
+        extractAuthoritativePoliticsFromGangWorld(options.gangWorld),
+        options.gangWorld.time.day,
+      );
+    }
     this.informationPropagation = new InformationPropagationEngine();
     this.lastPlayerRelevance = {
       playerHood: this.navMap.hood,
@@ -344,7 +356,7 @@ export class LivingBlockSim {
             label: workSlot.destinationLabel,
           }
         : null;
-      const bp = projectBehavioralProfile(profile, actor, workplace);
+      const bp = projectBehavioralProfile(profile, actor, workplace, this.heroProfileOverrides);
       this.behavioralProfiles.set(profile.id, bp);
       this.ensureAgencyState(bp);
     }
@@ -799,8 +811,13 @@ export class LivingBlockSim {
       setMemberIds: options.setMemberIds ? [...options.setMemberIds] : this.lastPlayerRelevance.setMemberIds,
     };
 
-    // Refresh territorial data before clock/agency re-evaluation so hostile territory rules stay authoritative.
+    // Refresh territorial & political state directly from Codex's authoritative GangWorldView
+    // so FactionPoliticsEngine never diverges into a competing source of truth.
     const territoryData = extractHoodHeroTerritoryData(world);
+    this.factionPolitics.syncFromAuthoritative(
+      extractAuthoritativePoliticsFromGangWorld(world),
+      world.time.day,
+    );
     this.factionPolitics.evaluateDailyDrift(world.time.day);
     this.lastTerritoryData = {
       factions: territoryData.factions,
@@ -2347,7 +2364,10 @@ export class LivingBlockSim {
     const rx = node.x + Math.cos(f) * lat + Math.sin(f) * fwd;
     const rz = node.z - Math.sin(f) * lat + Math.cos(f) * fwd;
     const r = resolveWorldCollision(rx, rz, this.navMap, NPC_COLLISION_RADIUS);
-    return { x: r.x, z: r.z };
+    if (isPointWalkable(r.x, r.z, this.navMap, NPC_COLLISION_RADIUS)) {
+      return { x: r.x, z: r.z };
+    }
+    return { x: node.x, z: node.z };
   }
 
   private logDecision(npcId: string, event: string, detail: string): void {

@@ -2,20 +2,47 @@ import type { FactionId, ZoneId } from "../../core/GameState";
 import { HOUSEHOLDS, GATHERING_SPOTS } from "../../strip/cityMap";
 import type { GangWorldView } from "../../systems/gang";
 import type { HangoutAnchor, NavNode, SimNpcProfile } from "../types";
-import type {
-  InitialFactionRelationInput,
-  InitialInternalTensionInput,
+import {
+  factionPairKey,
+  orderedFactionPair,
+  type InitialFactionRelationInput,
+  type InitialInternalTensionInput,
 } from "./factionPolitics";
 import type {
   AnchorCatalogEntry,
   AnchorContextKind,
   BehavioralProfile,
+  CommuteWorkSpec,
   DerivedBehavioralPreferences,
   FactionDiplomaticInfo,
+  HeroPolicyWeights,
   HeroProfileConfig,
+  PoliticalStance,
   SimCharacterClassification,
   ZoneTerritoryInfo,
 } from "./types";
+
+/**
+ * Configurable per-Hero weight/schedule overrides (e.g. tuning Ty Ty's work hours
+ * or behavioral weights without treating runtime defaults as fixed canon).
+ */
+export type HeroProfileWeightOverrides = Partial<
+  Record<string, Partial<HeroPolicyWeights>>
+>;
+
+/**
+ * Configurable runtime default for Ty Ty's daily Downtown shift.
+ * Per canon (docs/CANON_BIBLE.md & docs/GEMINI_SEASON_1_AUDIT.md), Ty Ty's
+ * specific employer and exact shift hours remain intentionally unwritten;
+ * hosts or future Codex schedule inputs may override this via `heroProfileOverrides`.
+ */
+export const DEFAULT_TY_TY_WORK_SCHEDULE: CommuteWorkSpec = {
+  zone: "downtown",
+  startMinute: 510, // 08:30 (configurable default, not fixed canon)
+  endMinute: 990, // 16:30 (configurable default, not fixed canon)
+  label: "Downtown Legitimate Shift",
+  employerUnwritten: true,
+};
 
 type GangWorldCharacter = GangWorldView["characters"][number];
 
@@ -211,6 +238,7 @@ export function projectBehavioralProfile(
   simProfile: SimNpcProfile,
   actor?: GangWorldCharacter,
   workplace?: { nodeId: string; destinationId: string; label: string } | null,
+  heroProfileOverrides?: HeroProfileWeightOverrides,
 ): BehavioralProfile {
   const traits = actor?.traits ?? simProfile.canonicalTraits ?? {
     loyalty: simProfile.traits.sociability,
@@ -233,12 +261,12 @@ export function projectBehavioralProfile(
       ? rawClass
       : (simProfile.classification as SimCharacterClassification | undefined) ?? "unclassified";
 
-  const heroRegistry = createHoodHeroProfileRegistry();
+  const heroRegistry = createHoodHeroProfileRegistry(heroProfileOverrides);
   const heroCfg = classification === "hero" ? heroRegistry.get(simProfile.id) : undefined;
   const targetedByFactions: readonly FactionId[] = heroCfg?.weights.targetedByFactions
     ? [...heroCfg.weights.targetedByFactions]
     : [];
-  const commuteWork = heroCfg?.weights.commuteWork ?? null;
+  const commuteWork = heroCfg?.weights.commuteWork ? { ...heroCfg.weights.commuteWork } : null;
   const intelGatheringBias =
     heroCfg?.weights.intelGatheringBias ??
     (affiliation !== null ? 0.55 : occupation ? 0.35 : 0.45);
@@ -407,19 +435,125 @@ export function extractHoodHeroTerritoryData(world?: GangWorldView): {
 }
 
 /**
+ * Extracts authoritative faction diplomacy from Codex's `GangWorldView`
+ * (`startingPolitics`, live `factions[].allies/rivals`, and `warfare.activeWars`)
+ * so `FactionPoliticsEngine` synchronizes directly with Codex as the single source of truth.
+ */
+export function extractAuthoritativePoliticsFromGangWorld(world: GangWorldView): {
+  factionA: FactionId;
+  factionB: FactionId;
+  authoritativeStance: PoliticalStance;
+  hasAllianceObligation: boolean;
+  authoritativeOverride: boolean;
+}[] {
+  const byPair = new Map<
+    string,
+    {
+      factionA: FactionId;
+      factionB: FactionId;
+      authoritativeStance: PoliticalStance;
+      hasAllianceObligation: boolean;
+      authoritativeOverride: boolean;
+    }
+  >();
+
+  const setPair = (
+    a: FactionId,
+    b: FactionId,
+    stance: PoliticalStance,
+    hasAllianceObligation: boolean,
+    authoritativeOverride: boolean,
+  ) => {
+    if (a === b) return;
+    const [fa, fb] = orderedFactionPair(a, b);
+    byPair.set(factionPairKey(fa, fb), {
+      factionA: fa,
+      factionB: fb,
+      authoritativeStance: stance,
+      hasAllianceObligation,
+      authoritativeOverride,
+    });
+  };
+
+  // 1. Authored opening stances from Codex (`world.startingPolitics`).
+  const starting = (
+    world as {
+      startingPolitics?: readonly {
+        factions: readonly [FactionId, FactionId];
+        stance: "friendly-neutral" | "hostile" | "active-war";
+      }[];
+    }
+  ).startingPolitics;
+  const startingStanceByPair = new Map<string, "friendly-neutral" | "hostile" | "active-war">();
+  for (const rel of starting ?? []) {
+    const [a, b] = rel.factions;
+    startingStanceByPair.set(factionPairKey(a, b), rel.stance);
+    const mapped: PoliticalStance =
+      rel.stance === "active-war"
+        ? "active_warfare"
+        : rel.stance === "hostile"
+          ? "escalating_hostility"
+          : "friendly_neutrality";
+    setPair(a, b, mapped, false, false);
+  }
+
+  // 2. Live committed diplomacy from `world.factions` (allies & rivals).
+  const factionById = new Map(world.factions.map((f) => [f.id, f]));
+  const ids = Array.from(factionById.keys());
+  for (let i = 0; i < ids.length; i += 1) {
+    for (let j = i + 1; j < ids.length; j += 1) {
+      const a = ids[i]!;
+      const b = ids[j]!;
+      const fa = factionById.get(a)!;
+      const fb = factionById.get(b)!;
+      const key = factionPairKey(a, b);
+
+      const isAlly = fa.allies.includes(b) || fb.allies.includes(a);
+      const isRival = fa.rivals.includes(b) || fb.rivals.includes(a);
+      const startStance = startingStanceByPair.get(key);
+
+      if (isAlly) {
+        setPair(a, b, "allied", true, true);
+      } else if (isRival) {
+        const stance: PoliticalStance =
+          startStance === "active-war" ? "active_warfare" : "escalating_hostility";
+        setPair(a, b, stance, false, true);
+      } else if (startStance === "hostile" || startStance === "active-war") {
+        // Codex cleared a previously hostile/war rivalry in live GameState -> defer to Codex!
+        setPair(a, b, "neutral", false, true);
+      }
+    }
+  }
+
+  // 3. Authoritative persisted active wars (once populated by Codex).
+  const activeWars = (
+    world as { warfare?: { activeWars?: readonly (readonly [FactionId, FactionId])[] | null } }
+  ).warfare?.activeWars;
+  if (Array.isArray(activeWars)) {
+    for (const [a, b] of activeWars) {
+      setPair(a, b, "active_warfare", false, true);
+    }
+  }
+
+  return Array.from(byPair.values());
+}
+
+/**
  * Declarative Hood Hero `HeroProfileConfig` registry.
  *
  * - `quanny`: Initial full Hero autonomy implementation (Reservoir Blocc Boys / Splash Gang figurehead).
  * - `ty-ty`: Unaffiliated Hero NPC & Quanny's twin brother (kin allegiance, no beef with Blocc Boys /
- *   Splash Gang, targeted by Gabriel's Angels, daily Downtown legitimate shift with unwritten employer,
- *   free-time hustling / socializing / street intel).
+ *   Splash Gang, targeted by Gabriel's Angels, configurable daily Downtown legitimate shift with
+ *   unwritten employer, free-time hustling / socializing / street intel).
  * - `mookie`: Promoted Blocc Boys / Splash Gang Hero (supplier role remains deferred).
  * - `mr-lewis`: Business stewardship profile (operates cleanly whether classified Hero or Steward).
  * - `justice`: Back Street Hero pursuing legitimate business amidst emergent internal tension.
- * - Future Heroes (`mega`, `flacco`, `pablo`, `loco`, `dizzy`, `babycanon`, `joker`)
- *   can be registered declaratively here without modifying core simulation code.
+ * - Accepts optional `overrides` so work hours and behavioral weights remain configurable rather
+ *   than treated as fixed canon.
  */
-export function createHoodHeroProfileRegistry(): Map<string, HeroProfileConfig> {
+export function createHoodHeroProfileRegistry(
+  overrides?: HeroProfileWeightOverrides,
+): Map<string, HeroProfileConfig> {
   const configs: HeroProfileConfig[] = [
     {
       characterId: "quanny",
@@ -482,13 +616,7 @@ export function createHoodHeroProfileRegistry(): Map<string, HeroProfileConfig> 
         protectedFactions: ["blocks"],
         protectedInternalGroups: ["splash-gang"],
         targetedByFactions: ["angels"],
-        commuteWork: {
-          zone: "downtown",
-          startMinute: 510, // 08:30
-          endMinute: 990, // 16:30
-          label: "Downtown Legitimate Shift",
-          employerUnwritten: true,
-        },
+        commuteWork: { ...DEFAULT_TY_TY_WORK_SCHEDULE },
         intelGatheringBias: 0.88,
       },
       policyIds: [
@@ -614,5 +742,25 @@ export function createHoodHeroProfileRegistry(): Map<string, HeroProfileConfig> 
     },
   ];
 
-  return new Map(configs.map((c) => [c.characterId, c]));
+  const merged = configs.map((cfg) => {
+    const ov = overrides?.[cfg.characterId];
+    if (!ov) return cfg;
+    return {
+      ...cfg,
+      weights: {
+        ...cfg.weights,
+        ...ov,
+        agendaModifiers: {
+          ...cfg.weights.agendaModifiers,
+          ...(ov.agendaModifiers ?? {}),
+        },
+        anchorContextBias: {
+          ...cfg.weights.anchorContextBias,
+          ...(ov.anchorContextBias ?? {}),
+        },
+      },
+    };
+  });
+
+  return new Map(merged.map((c) => [c.characterId, c]));
 }
