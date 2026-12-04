@@ -90,7 +90,7 @@ export function initializeResidentRelationships(s: GameState, added: ReadonlySet
     const contact = s.characters[contactId];
     const resident = s.characters[residentId];
     if (!contact || !resident || !added.has(residentId)) continue;
-    if (contactId === "quanny" && contact.affiliation !== resident.affiliation) continue;
+    if (residentId === "baby-reek" && contact.affiliation !== resident.affiliation) continue;
     seedRelationship(s, contact, resident);
     connect(s, contact.id, resident.id);
     change(contact, resident.id, { trust, affection });

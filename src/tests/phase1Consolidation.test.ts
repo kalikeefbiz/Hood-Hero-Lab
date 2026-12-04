@@ -128,7 +128,7 @@ describe("Phase 1 — Unified NPC & World Simulation Consolidation", () => {
     expect(babyReek.internalSocialGroup).toBe("splash-gang");
     expect(babyReek.inPlayerSet).toBe(false);
 
-    expect(tyTy.affiliation).toBe("blocks");
+    expect(tyTy.affiliation).toBeNull();
     expect(tyTy.internalSocialGroup).toBeNull();
     expect(tyTy.inPlayerSet).toBe(false);
 

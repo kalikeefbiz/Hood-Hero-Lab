@@ -8,7 +8,7 @@ import { businessAction } from "../src/systems/Businesses";
 import { politicalAction } from "../src/systems/Politics";
 import { connect } from "../src/systems/Relationships";
 import { GAME_SAVE_VERSION, type GameState } from "../src/core/GameState";
-import { dismissEncounter, navigate, tapUntil } from "./helpers";
+import { dismissEncounter, navigate, resumeScenario, tapUntil } from "./helpers";
 const base = process.env.PLAYWRIGHT_BASE_PATH || "/";
 async function nav(page: Page, name: string) {
   await page
@@ -50,10 +50,7 @@ test.beforeEach(async ({ page }) => verifyBuild(page));
 test("actual local investment, contested map, autonomous decisions and persisted continuation", async ({
   page,
 }) => {
-  await page.goto(base);
-  await page.getByLabel("What do people call you?").fill("Test(7) Local");
-  await page.getByRole("radio", { name: "Southside", exact: false }).check();
-  await page.getByRole("button", { name: "Enter Stixx City" }).click();
+  await resumeScenario(page, "Test(7) Local", "south");
   await dismissEncounter(page);
   await page.locator(".strategic-actions summary").click();
   await page.getByRole("button", { name: /Build Community Support/ }).click();

@@ -33,7 +33,7 @@ import {
   player,
   cash,
 } from "../core/GameState";
-import { newGame, enterGameplay } from "../core/Simulation";
+import { CAMPAIGN_ORIGIN, newCampaign, enterGameplay } from "../core/Simulation";
 import {
   advanceActiveTime,
   advanceDay,
@@ -189,8 +189,7 @@ export function App() {
     [screen, setScreen] = useState<Screen>("City"),
     [notice, setNotice] = useState(""),
     [name, setName] = useState(""),
-    [home, setHome] = useState<ZoneId>("south"),
-    [selected, setSelected] = useState<ZoneId>("south"),
+    [selected, setSelected] = useState<ZoneId>(CAMPAIGN_ORIGIN),
     [focus, setFocus] = useState("mega"),
     [actionGroup, setGroup] = useState<ActionCategory>("Streets"),
     [activityFilter, setActivityFilter] = useState("All");
@@ -343,10 +342,10 @@ export function App() {
     setActionFeedback(null);
     const openCity =
       new URLSearchParams(location.search).get("playtest") === "open-city";
-    const next = enterGameplay(newGame(name, home, undefined, { openCity }));
+    const next = enterGameplay(newCampaign(name, undefined, { openCity }));
     setState(next);
-    setSelected(home);
-    setBoard({ zone: home, block: null, place: null });
+    setSelected(player(next).home);
+    setBoard({ zone: player(next).home, block: null, place: null });
     setScreen("City");
     setHistoryEncounterId(null);
     setNotice(
@@ -593,9 +592,7 @@ export function App() {
     return (
       <NewRun
         name={name}
-        home={home}
         setName={setName}
-        setHome={setHome}
         start={start}
         load={() => load(true)}
         hasSave={hasSave}

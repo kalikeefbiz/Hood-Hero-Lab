@@ -1,5 +1,7 @@
 # Gemini brief: the living-block simulation
 
+> **Current canon handoff (2026-12-03).** Ty Ty (`ty-ty`) is a Hero and Quanny’s twin brother. Read the [Gemini handoff](HANDOFF.md#season-1-handoff--2026-12-03) and [Canon Bible](CANON_BIBLE.md) for the authoritative fields and source. The original standalone-simulation brief follows.
+
 Read `AGENTS.md` section 00, `docs/AI_WORKFLOW.md`, `docs/RESERVOIR_MAP.md`. Your One Living Block design is the right shape (headless sim first, rigs second). Your code is not in the repo yet. Step one is getting it reviewable.
 
 ## Step 1: open a draft PR (branch `gemini/living-block`, target Lab main)

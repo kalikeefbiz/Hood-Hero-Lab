@@ -1,4 +1,28 @@
 import type { Faction, FactionId } from "../core/GameState";
+
+type StartingFactionRelation = {
+  factions: readonly [FactionId, FactionId];
+  stance: "friendly-neutral" | "hostile" | "active-war";
+};
+
+/** Authored opening context. Campaign diplomacy and war outcomes belong to runtime state. */
+export const STARTING_FACTION_RELATIONS: readonly StartingFactionRelation[] = [
+  { factions: ["blocks", "backstreet"], stance: "friendly-neutral" },
+  { factions: ["blocks", "blips"], stance: "friendly-neutral" },
+  { factions: ["angels", "muds"], stance: "friendly-neutral" },
+  { factions: ["blocks", "angels"], stance: "hostile" },
+  { factions: ["blips", "muds"], stance: "active-war" },
+];
+
+function startingEnemies(id: FactionId): FactionId[] {
+  return STARTING_FACTION_RELATIONS
+    .filter(
+      ({ factions, stance }) =>
+        stance !== "friendly-neutral" && factions.includes(id),
+    )
+    .map(({ factions: [first, second] }) => (first === id ? second : first));
+}
+
 const influence = (home: string) => ({
   downtown: 8,
   rio: 8,
@@ -14,8 +38,8 @@ export const FACTIONS: Record<FactionId, Faction> = {
     color: "#dbb369",
     home: "rio",
     leaders: ["loco", "pablo"],
-    allies: ["muds"],
-    enemies: ["blocks"],
+    allies: [],
+    enemies: startingEnemies("angels"),
     resources: 800,
     instability: 25,
     influence: influence("rio"),
@@ -28,7 +52,7 @@ export const FACTIONS: Record<FactionId, Faction> = {
     home: "south",
     leaders: ["justice"],
     allies: [],
-    enemies: [],
+    enemies: startingEnemies("backstreet"),
     resources: 650,
     instability: 65,
     influence: influence("south"),
@@ -40,8 +64,8 @@ export const FACTIONS: Record<FactionId, Faction> = {
     color: "#6caaa6",
     home: "reservoir",
     leaders: [],
-    allies: ["blips"],
-    enemies: ["angels"],
+    allies: [],
+    enemies: startingEnemies("blocks"),
     resources: 950,
     instability: 20,
     influence: influence("reservoir"),
@@ -53,8 +77,8 @@ export const FACTIONS: Record<FactionId, Faction> = {
     color: "#a18acb",
     home: "nawf",
     leaders: [],
-    allies: ["blocks"],
-    enemies: ["muds"],
+    allies: [],
+    enemies: startingEnemies("blips"),
     resources: 550,
     instability: 35,
     influence: influence("nawf"),
@@ -66,8 +90,8 @@ export const FACTIONS: Record<FactionId, Faction> = {
     color: "#ac8765",
     home: "nawf",
     leaders: [],
-    allies: ["angels"],
-    enemies: ["blips"],
+    allies: [],
+    enemies: startingEnemies("muds"),
     resources: 550,
     instability: 35,
     influence: influence("nawf"),

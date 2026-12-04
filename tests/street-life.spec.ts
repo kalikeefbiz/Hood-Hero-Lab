@@ -4,7 +4,7 @@ import { newGame } from "../src/core/Simulation";
 import { newGame as legacyGame } from "../src/tests/legacyGame";
 import { boardPeople } from "../src/board/people";
 import { LOCATIONS } from "../src/board/locations";
-import { dismissEncounter, tapUntil } from "./helpers";
+import { dismissEncounter, resumeScenario, tapUntil } from "./helpers";
 import type { GameState } from "../src/core/GameState";
 import { offerRobbery } from "../src/systems/Robbery";
 import { connect } from "../src/systems/Relationships";
@@ -157,10 +157,7 @@ async function resume(page: Page, s: GameState) {
   await close(page);
 }
 async function startFresh(page: Page, choice: "promise" | "decline") {
-  await page.goto("/");
-  await page.locator('input[name="home"][value="south"]').check();
-  await page.getByLabel("What do people call you?").fill("Morgan");
-  await page.getByRole("button", { name: "Enter Stixx City" }).click();
+  await resumeScenario(page, "Morgan", "south");
   const dialog = page.getByRole("dialog", {
     name: "Character encounter",
     exact: true,

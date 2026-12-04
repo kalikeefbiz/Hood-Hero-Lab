@@ -91,10 +91,12 @@ describe("world and canon", () => {
     expect(s.characters.loco.influence).toBe(90);
     expect(s.characters.pablo.status).toBe("active");
   });
-  it("does not propagate hostility through organizational allies", () => {
+  it("does not propagate hostility through legacy organizational allies", () => {
     const s = fresh();
+    s.factions.angels.allies.push("muds");
+    s.factions.muds.allies.push("angels");
     change(s.characters.pablo, "player", { trust: -80, grievance: 80 });
-    expect(s.factions.angels.allies).toContain("muds");
+    expect(deserialize(serialize(s)).factions.angels.allies).toEqual(["muds"]);
     expect(player(s).organizationStanding.muds).toBe(0);
     expect(s.factions.muds.enemies).not.toContain("backstreet");
     expect(

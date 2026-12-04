@@ -3,7 +3,15 @@ export const CHARACTER_FAMILY_TIES = [
   { members: ["quanny", "ty-ty"], relation: "twin-brother" },
 ] as const;
 
-/** One symmetric authored edge, projected separately for each character; never changes trust. */
+/** Story identity for a person outside the starting live population. */
+export const PANIC_FAMILY_RECORD = {
+  name: "Panic",
+  relationship: "protagonist's older brother",
+  statusAtCampaignStart: "incarcerated",
+  eventuallyReleased: true,
+} as const;
+
+/** Symmetric authored edges are projected per character without changing trust. */
 export function characterFamilyRelations(characterId: string) {
   return CHARACTER_FAMILY_TIES.flatMap(({ members, relation }) =>
     (members as readonly string[]).includes(characterId)
