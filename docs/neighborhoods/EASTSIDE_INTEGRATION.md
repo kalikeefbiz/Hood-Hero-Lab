@@ -8,8 +8,9 @@
   Reservoir's street lines, so each Reservoir road runs straight on into its Eastside street at x 22, where
   the Reservoir's asphalt ends. Lil Bit Lane continues as Cerveza Blvd, Blocc Boy Blvd as Lorena Rd,
   Big Mouth Blvd as Mercado St, Dirty Money Dr as Santa Rosa St, and No Refund Road as Guapa Rd. The Southside stays
-  to the south. This is the default in `docs/questions/EASTSIDE_FOR_VESPER.md` (question 1) and is one
-  number (`OFFSET_X`) in the generator.
+  to the south. Vesper kept this placement provisionally on 2026-12-04, pending review against the full
+  five-zone city layout (`docs/questions/EASTSIDE_FOR_VESPER.md`, question 1). It is one number
+  (`OFFSET_X`) in the generator.
 - **Map data** is generated, never edited by hand: `node art/strip/scripts/gen_eastside_map.mjs` reads
   `public/assets/eastside/placement.json` and `art/eastside/streets.json` and writes
   `src/strip/eastsideMap.ts`. `layout.ts` (streets, lamps) and `cityMap.ts` (walls, fences, storefront
@@ -57,13 +58,14 @@ and loads at once.
 1. **Night glow.** Brighten the emissive maps of shop and house glass and the lit signs so they read like
    the Reservoir's at night and like the owner's dusk image (`art/eastside/ref/owner/owner-rio-gabriel-dusk.png`).
    Doors stay dark.
-2. **House wear.** Bring `rio-home-blue-stucco`, `rio-home-corner-bungalow` and `rio-home-courtyard-end` up to
-   the Reservoir's worn, lived-in look (staining, patched stucco, sun-faded paint, yard wear), or rebuild them
-   from reference art once it exists (Vesper question 5).
+2. **Houses.** Vesper keeps `rio-home-blue-stucco`, `rio-home-corner-bungalow` and `rio-home-courtyard-end`
+   provisionally (question 5). Rebuild them from approved reference art once it exists, to the Reservoir's
+   worn, lived-in look. No work until then.
 3. **Manifest ids.** In `placement.json` `houses`, set `targetId` to `null` and drop the `locationId`
    (or use `rio.homes`). Engine ids come from Codex, not the manifest.
 4. **Avenue ends.** End Rio Gabriel Blvd, Mission St and El Camino Ave at the Eastside's north and south
-   edges with something deliberate (a fence, barrier, lot, or a curb return) instead of a cut.
+   edges with something deliberate (a fence, barrier, lot, or a curb return) instead of a cut. These are the
+   map's outer edges, not the crew border: Rio Gabriel Blvd itself gets no border markings (question 2).
 5. After any change, push to `gemini/eastside` as before. Claude re-runs the generator; nothing else in
    `src/**` needs to change.
 
@@ -74,6 +76,10 @@ and loads at once.
    without an error at its door. Claude then moves them from storefront anchors to `DOORS` (same ids).
 2. **Register `rio.homes`** (Rio Gabriel Homes) as the location for the six houses in
    `src/strip/eastsideMap.ts` `EAST_HOMES`. Claude then joins them to `HOUSES` and `PROPERTIES`.
-3. **Eastside robbery targets** for the three Santa Rosa St houses (`rio-home-01`..`03`), if Vesper confirms
-   question 3 (a). Tell Claude the target ids; the map attaches them.
-4. Prices, rentals or residents for Eastside houses only after Vesper answers questions 3 and 4.
+3. **Eastside robbery targets** for the three Santa Rosa St houses (`rio-home-01`..`03`), confirmed by Vesper
+   (question 3). Tell Claude the target ids; the map attaches them. The three Lorena Rd houses
+   (`rio-home-04`..`06`) are private residences.
+4. **Territory boundary in gameplay data** (question 2): record that Rio Gabriel Blvd is where Blocc Boys and
+   Angels territory meet, as data the engine and Gemini's simulation can read. No visual marking is wanted.
+5. No residents or households for Eastside houses until the dedicated Eastside character and household pass
+   (question 4). No prices or rentals.

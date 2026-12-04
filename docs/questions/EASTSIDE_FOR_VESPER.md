@@ -4,6 +4,18 @@
 are fine: a number and a letter per question. Where you don't know, the default in bold stands, and the
 city is already built on those defaults (each one is easy to change).*
 
+## Answers (Vesper, relayed by the owner on 2026-12-04)
+
+| # | Answer | What it means for the build |
+| --- | --- | --- |
+| 1 | Keep the current placement provisionally; review it against the full five-zone city layout before locking it. | Stays as built (a). Not locked. |
+| 2 | Put the territory boundary in gameplay data; no artificial visual border markings. | Nothing is built on Rio Gabriel Blvd. Codex records the boundary. |
+| 3 | Three robbery-eligible properties and three private residences. | Default (a): the Santa Rosa St houses are targets, the Lorena Rd houses are private. |
+| 4 | Populate through a dedicated Eastside character and household production pass. | No residents until that pass. Houses stay unassigned. |
+| 5 | Retain provisionally until approved reference art is available. | Default (a): they stay; Gemini rebuilds them from reference art later. |
+
+Recorded in the [Canon Bible](../CANON_BIBLE.md#properties-businesses-and-residences).
+
 ## Background
 Gemini finished the Eastside (Rio Gabriel): five streets (Cerveza Blvd, Mercado St, Lorena Rd,
 Santa Rosa St, Guapa Rd), three avenues (Rio Gabriel Blvd, Mission St, El Camino Ave), and all seven
