@@ -81,6 +81,8 @@ export class PlacePanel {
   private lastResult: { label: string; result: LocationResult } | null = null;
   /** An action the engine asked the player to confirm (it would end the day). */
   private pending: { act: LocationAction; label: string; warning: NonNullable<LocationResult["confirmation"]> } | null = null;
+  /** An apartment chosen from a building lobby's list (Southside Towers): actions apply to it. */
+  private unit: string | null = null;
 
   constructor(private host: PlacePanelHost) {
     this.root.setAttribute("aria-live", "polite");
@@ -95,6 +97,7 @@ export class PlacePanel {
     this.anchor = anchor;
     this.lastResult = null;
     this.pending = null;
+    this.unit = null;
     this.render(note);
     this.root.hidden = false;
     document.body.classList.add("place-open");
@@ -131,7 +134,10 @@ export class PlacePanel {
     r.append(head);
 
     const p = s.player;
-    r.append(el("p", "status", `Day ${s.state.day} · ${s.state.ap} AP · $${p.wallet.clean} clean · $${p.wallet.illicit} street`));
+    // Where the player lives: with family in their home neighbourhood until they buy or rent (canon).
+    const residence = s.state.housing.residencePropertyId;
+    const home = residence ? `home: ${residence === a.propertyId || residence === this.unit ? "here" : "your place"}` : "home: with family";
+    r.append(el("p", "status", `Day ${s.state.day} · ${s.state.ap} AP · $${p.wallet.clean} clean · $${p.wallet.illicit} street · ${home}`));
     if (note) r.append(el("p", "note", note));
 
     if (a.household) r.append(householdBlock(a, s));
@@ -140,7 +146,9 @@ export class PlacePanel {
       r.append(el("p", "empty", "Scenery for now. No game location is attached to this storefront yet."));
       return;
     }
-    const q = s.query(a);
+    // At a lobby with an apartment chosen, ask gameplay about that apartment.
+    const t: CityAnchor = this.unit ? { ...a, propertyId: this.unit } : a;
+    const q = s.query(t);
     const people = this.host.peopleAt(presenceIdOf(a));
     this.shownPeople = people.join(",");
     if (people.length) {
@@ -155,13 +163,21 @@ export class PlacePanel {
       }
       r.append(row);
     }
+    if (q.property) r.append(propertyBlock(q.property));
+    if (this.unit) {
+      const back = el("button", "ghost", "Back to the lobby");
+      back.type = "button";
+      back.dataset.lobby = "back";
+      back.onclick = () => { this.unit = null; this.lastResult = null; this.render(); };
+      r.append(back);
+    } else if (q.units.length) r.append(this.unitList(q.units));
     if (q.politics) r.append(politicsBlock(q));
     if (q.error) r.append(el("p", "error", q.error));
 
     if (this.pending) r.append(confirmBlock(this.pending.warning, (decision) => {
       const p = this.pending!;
       this.pending = null;
-      const result = s.run(a, p.act.command, decision);
+      const result = s.run(t, p.act.command, decision);
       this.lastResult = decision === "cancel" ? null : { label: p.label, result };
       this.render();
     }));
@@ -182,7 +198,7 @@ export class PlacePanel {
     const blocked = q.actions.filter((x) => x.error);
     if (!q.actions.length && !q.politics) list.append(el("p", "empty", "Nothing the engine offers here right now."));
     else if (!ready.length && blocked.length) list.append(el("p", "empty", "Nothing available right now."));
-    for (const act of ready) list.append(this.actionButton(a, act));
+    for (const act of ready) list.append(this.actionButton(t, act));
     r.append(list);
     if (blocked.length) {
       const fold = el("details", "blocked");
@@ -192,7 +208,7 @@ export class PlacePanel {
       for (const [why, acts] of reasons) {
         fold.append(el("p", "why", why));
         const g = el("div", "actions");
-        for (const act of acts) g.append(this.actionButton(a, act, false));
+        for (const act of acts) g.append(this.actionButton(t, act, false));
         fold.append(g);
       }
       r.append(fold);
@@ -206,6 +222,21 @@ export class PlacePanel {
       foot.append(day);
       r.append(foot);
     }
+  }
+
+  /** The apartments a lobby offers (gameplay decides which: on the market, or the player's own). */
+  private unitList(units: LocationQuery["units"]) {
+    const box = el("div", "units");
+    box.append(el("span", "lbl", "Apartments"));
+    for (const u of units) {
+      const b = el("button", "act");
+      b.type = "button";
+      b.dataset.unit = u.id;
+      b.append(el("span", "name", u.label), el("span", "cost", propertyStatus(u)));
+      b.onclick = () => { this.unit = u.id; this.lastResult = null; this.render(); this.root.scrollTop = 0; };
+      box.append(b);
+    }
+    return box;
   }
 
   private actionButton(a: CityAnchor, act: LocationAction, showWhy = true) {
@@ -295,6 +326,35 @@ function householdBlock(a: CityAnchor, s: PreviewSession) {
   return box;
 }
 
+type PropertyView = NonNullable<LocationQuery["property"]>;
+const GROUP_NAMES: Record<string, string> = { blocks: "Blocc Boys", "splash-gang": "Splash Gang" };
+/** One line for what a property is to the player, from gameplay's property view. */
+export function propertyStatus(p: PropertyView) {
+  if (p.playerResidence) return "Your home";
+  if (p.role === "residence") return "Yours · not where you live now";
+  if (p.market) {
+    const price = p.market.price === null ? (p.market.mode === "sale" ? "price pending" : "rent pending") : `$${p.market.price}`;
+    return `${p.market.mode === "sale" ? "For sale" : "For rent"} · ${price}`;
+  }
+  if (p.role === "bando") return `${GROUP_NAMES[p.controllingGroupId ?? ""] ?? "Crew"} bando`;
+  if (p.role === "private") return "Private home";
+  if (p.role === "robbery") return "Somebody's house";
+  return "A house on the street";
+}
+function propertyBlock(p: PropertyView) {
+  const box = el("div", "property");
+  box.dataset.role = p.playerResidence ? "home" : p.role;
+  box.append(el("span", "lbl", p.label), el("p", "big", propertyStatus(p)));
+  if (p.role === "bando" && !p.access.enter && p.access.reason) box.append(el("p", "dim", p.access.reason));
+  if (p.rent) {
+    const due = p.rent.overdueSince === null
+      ? `Rent $${p.rent.amount} · next due day ${p.rent.dueDay}`
+      : `Rent $${p.rent.amount} overdue since day ${p.rent.overdueSince}. Have it on you by day ${p.rent.overdueSince + p.rent.graceDays} (it is taken each morning) or lose the apartment.`;
+    box.append(el("p", p.rent.overdueSince === null ? "dim" : "warn", due));
+  }
+  return box;
+}
+
 function politicsBlock(q: LocationQuery) {
   const box = el("div", "politics");
   const t = q.politics!.territory;
@@ -311,6 +371,7 @@ function resultBlock(label: string, res: LocationResult, s: PreviewSession) {
     box.append(el("p", "", res.error));
     return box;
   }
+  if (res.propertyEntry) box.append(el("p", "", "You're inside."));
   const events = s.eventsOf(res);
   for (const e of events) box.append(el("p", "", e.text));
   const c = res.changes;
@@ -322,6 +383,16 @@ function resultBlock(label: string, res: LocationResult, s: PreviewSession) {
   if (c.streetTransactionIds.length) deltas.push(`${c.streetTransactionIds.length} street sale${c.streetTransactionIds.length > 1 ? "s" : ""}`);
   if (c.daysElapsed) deltas.push(`${c.daysElapsed} day passed`);
   if (deltas.length) box.append(el("p", "deltas", deltas.join(" · ")));
-  if (!events.length && !deltas.length) box.append(el("p", "dim", res.changed ? "Done." : "Nothing changed."));
+  if (!events.length && !deltas.length && !res.propertyEntry) box.append(el("p", "dim", res.changed ? "Done." : "Nothing changed."));
   return box;
+}
+
+/** A house's door prompt from gameplay's property view: your home, for sale or rent, a bando you may enter, else "look". */
+export function homePromptText(p: PropertyView | null, name: string) {
+  if (!p) return `${name} · look`;
+  if (p.playerResidence) return "Go in · Home";
+  if (p.role === "residence") return `Go in · ${name}`;
+  if (p.market) return `${p.market.mode === "sale" ? "For sale" : "For rent"} · ${name}`;
+  if (p.role === "bando" && p.access.enter) return `Go in · ${name}`;
+  return `${name} · look`;
 }

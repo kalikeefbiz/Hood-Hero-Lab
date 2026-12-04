@@ -10,6 +10,7 @@ import {
 } from "../systems/Danger";
 import { presenceOf } from "../board/presence";
 import { advanceBusinesses } from "../systems/Businesses";
+import { advanceHousing } from "../systems/Properties";
 import { resolveTerritories } from "../systems/Territory";
 import { legitimateProgress } from "../systems/EndConditions";
 import { advanceStreet } from "../systems/StreetEconomy";
@@ -140,6 +141,7 @@ export function advanceDay(state: GameState, { inPlace = false } = {}): GameStat
   advanceSeason1Events(s);
   resolveTerritories(s);
   advanceBusinesses(s);
+  advanceHousing(s);
   advanceIncidents(s);
   evaluatePromises(s);
   advancePressure(s);

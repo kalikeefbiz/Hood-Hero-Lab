@@ -207,7 +207,7 @@ test("the Lab campaign saves the world with the game and restores it on reload",
     const v = JSON.parse(localStorage.getItem(key)!);
     return { version: v.version, sim: !!v.state.sim };
   });
-  expect(envelope).toEqual({ version: 14, sim: true });
+  expect(envelope).toEqual({ version: 15, sim: true });
   await ready(page, "?dev");
   const back = await page.evaluate(() => ({
     origin: (window as any).__strip.session.origin,

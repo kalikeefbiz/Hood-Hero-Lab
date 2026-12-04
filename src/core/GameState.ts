@@ -223,7 +223,7 @@ export interface Asset {
   provenance: "clean" | "illicit";
   recurringIncome: number;
 }
-export const GAME_SAVE_VERSION = 14;
+export const GAME_SAVE_VERSION = 15;
 
 export interface GameState {
   /** Strategy-board lab: the player's physical presence in the city. */
@@ -236,6 +236,7 @@ export interface GameState {
   version: typeof GAME_SAVE_VERSION;
   robberyCareer?: import("../systems/RobberyCareerState").RobberyCareer;
   inventory?: import("../systems/Inventory").InventoryState;
+  housing: import("../systems/Properties").HousingState;
   residences?: Record<string, import("../systems/Residences").Residence>;
   streetLife?: import("../systems/StreetLifeState").StreetLifeState;
   activeRobbery?: import("../systems/Robbery").RobberySession;
