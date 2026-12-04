@@ -1,0 +1,193 @@
+{
+  "_note": "Eastside Streets 2 & 3 measured specs from the owner's 5-building front elevation sheet (art/eastside/ref/owner/guide-sheet-5-buildings.png).",
+  "rio-el-pueblo": {
+    "name": "ElPuebloMarket",
+    "locationId": null,
+    "src": "front-el-pueblo-market.png",
+    "L": 10,
+    "R": 640,
+    "G": 494,
+    "ppm": 77,
+    "depth": 11.5,
+    "steps": [
+      [10, 148, 134],
+      [148, 232, 86],
+      [232, 418, 18],
+      [418, 502, 86],
+      [502, 640, 134]
+    ],
+    "cap": 20,
+    "cap_mat": "terracotta",
+    "roof_z_px": 154,
+    "side": [14, 46, 165, 490],
+    "sidedetail": "concrete",
+    "openings": [
+      { "r": [78, 202, 304, 456], "d": 0.58, "k": "glass" },
+      { "r": [256, 392, 302, 492], "d": 0.62, "k": "door" },
+      { "r": [446, 570, 304, 456], "d": 0.58, "k": "glass" }
+    ],
+    "emissive_rects": [
+      [212, 236, 308, 344, 0.95],
+      [410, 434, 308, 344, 0.95]
+    ],
+    "roof": {
+      "ac": [[240, 360, 0.45]],
+      "stack": [460]
+    }
+  },
+  "rio-food-mart": {
+    "name": "RioGabrielFoodMart",
+    "locationId": null,
+    "src": "front-rio-food-mart.png",
+    "L": 16,
+    "R": 668,
+    "G": 408,
+    "ppm": 82,
+    "depth": 10.5,
+    "steps": [
+      [16, 86, 8],
+      [86, 598, 24],
+      [598, 668, 8]
+    ],
+    "cap": 12,
+    "cap_mat": "concrete",
+    "roof_z_px": 42,
+    "side": [612, 644, 40, 404],
+    "side_skip_y": [146, 220],
+    "sidedetail": "concrete",
+    "openings": [
+      { "r": [88, 268, 214, 344], "d": 0.28, "k": "glass", "bars": [8, 2] },
+      { "r": [288, 392, 224, 406], "d": 0.35, "k": "door" },
+      { "r": [416, 598, 214, 344], "d": 0.28, "k": "glass", "bars": [8, 2] }
+    ],
+    "panels": [
+      { "r": [84, 600, 44, 148], "out": 0.14, "side": "rust" }
+    ],
+    "tarp": {
+      "r": [60, 622, 152, 214],
+      "valance_y": 196,
+      "out": 0.90,
+      "drop": 0.50,
+      "side_caps": true
+    },
+    "roof": {
+      "ac": [[220, 340, 0.40]]
+    }
+  },
+  "rio-apt-1426": {
+    "name": "RioCourtyardApt1426",
+    "locationId": null,
+    "src": "front-rio-apt-1426.png",
+    "L": 10,
+    "R": 678,
+    "G": 456,
+    "ppm": 72,
+    "depth": 12.5,
+    "steps": [
+      [10, 152, 24],
+      [152, 536, 72],
+      [536, 678, 24]
+    ],
+    "cap": 20,
+    "cap_mat": "terracotta",
+    "roof_z_px": 92,
+    "side": [14, 38, 60, 452],
+    "sidedetail": "concrete",
+    "openings": [
+      { "r": [46, 114, 98, 192], "d": 0.22, "k": "glass" },
+      { "r": [574, 642, 98, 192], "d": 0.22, "k": "glass" },
+      { "r": [170, 518, 118, 246], "d": 0.90, "k": "glass" },
+      { "r": [44, 118, 294, 368], "d": 0.22, "k": "glass", "bars": [5, 2] },
+      { "r": [276, 412, 286, 454], "d": 0.85, "k": "door" },
+      { "r": [570, 644, 294, 368], "d": 0.22, "k": "glass", "bars": [5, 2] }
+    ],
+    "emissive_rects": [
+      [240, 266, 300, 336, 0.95],
+      [430, 456, 300, 336, 0.95]
+    ],
+    "roof": {
+      "stack": [240, 460]
+    }
+  },
+  "rio-duplex-1508": {
+    "name": "RioDuplex1508",
+    "locationId": null,
+    "src": "front-rio-duplex-1508.png",
+    "L": 14,
+    "R": 640,
+    "G": 446,
+    "ppm": 79,
+    "depth": 11.0,
+    "steps": [
+      [14, 224, 72],
+      [224, 290, 38],
+      [290, 362, 14],
+      [362, 428, 38],
+      [428, 640, 72]
+    ],
+    "cap": 12,
+    "cap_mat": "concrete",
+    "roof_z_px": 88,
+    "side": [306, 350, 120, 440],
+    "sidedetail": "concrete",
+    "openings": [
+      { "r": [50, 152, 232, 344], "d": 0.22, "k": "glass", "bars": [5, 2] },
+      { "r": [194, 268, 232, 400], "d": 0.30, "k": "door" },
+      { "r": [394, 468, 232, 400], "d": 0.30, "k": "door" },
+      { "r": [508, 610, 232, 344], "d": 0.22, "k": "glass", "bars": [5, 2] }
+    ],
+    "canopies": [
+      { "r": [10, 298, 130, 174], "out": 0.72 },
+      { "r": [364, 644, 130, 174], "out": 0.72 }
+    ],
+    "emissive_rects": [
+      [164, 184, 240, 276, 0.95],
+      [478, 498, 240, 276, 0.95]
+    ],
+    "roof": {
+      "stack": [240, 420]
+    }
+  },
+  "rio-terracotta-apt": {
+    "name": "RioTerracottaApt",
+    "locationId": null,
+    "src": "front-rio-terracotta-apt.png",
+    "L": 46,
+    "R": 1200,
+    "G": 384,
+    "ppm": 82,
+    "depth": 11.0,
+    "steps": [
+      [46, 114, 14],
+      [114, 286, 32],
+      [286, 356, 14],
+      [356, 594, 32],
+      [594, 666, 14],
+      [666, 898, 32],
+      [898, 970, 14],
+      [970, 1136, 32],
+      [1136, 1200, 14]
+    ],
+    "cap": 10,
+    "cap_mat": "concrete",
+    "roof_z_px": 46,
+    "side": [610, 646, 46, 380],
+    "sidedetail": "concrete",
+    "openings": [
+      { "r": [120, 256, 142, 260], "d": 0.24, "k": "glass", "bars": [6, 2] },
+      { "r": [306, 412, 124, 324], "d": 0.55, "k": "door" },
+      { "r": [456, 592, 142, 260], "d": 0.24, "k": "glass", "bars": [6, 2] },
+      { "r": [664, 800, 142, 260], "d": 0.24, "k": "glass", "bars": [6, 2] },
+      { "r": [846, 952, 124, 324], "d": 0.55, "k": "door" },
+      { "r": [996, 1132, 142, 260], "d": 0.24, "k": "glass", "bars": [6, 2] }
+    ],
+    "panels": [
+      { "r": [46, 294, 304, 384], "out": 0.42, "side": "concrete" },
+      { "r": [422, 832, 304, 384], "out": 0.42, "side": "concrete" },
+      { "r": [964, 1200, 304, 384], "out": 0.42, "side": "concrete" }
+    ],
+    "roof": {
+      "stack": [320, 920]
+    }
+  }
+}
