@@ -16,6 +16,7 @@ import { arrest } from "../systems/Incarceration";
 import { startPreview } from "./preview";
 import { startWalk } from "./walk";
 import { startLiving } from "./living";
+import { mountNewsPanel } from "./newsPanel";
 import { mountSimControls } from "./simControls";
 import { PreviewSession, type PresenceSource } from "./previewSession";
 import { loadNeighborhood } from "./neighborhoodPreview";
@@ -364,6 +365,8 @@ const living = (livingRef = startLiving({
   scene, loader, url,
   state: () => session.state,
   revision: () => session.revision,
+  // The simulation's NPC intentions and rumors, handed to the engine to settle.
+  settle: (proposals, info) => { session.settleWorld(proposals, info); },
 }));
 const speed = { value: 1 };
 const dev = params.has("dev");
@@ -372,7 +375,8 @@ const dev = params.has("dev");
 // hidden. The simulation checkpoint is captured at the same campaign minute as the game state.
 const save = (key: "auto" | "manual" = "auto") => session.save(living.withCheckpoint, key);
 let saveDue = false;
-session.onChange(() => { saveDue = true; });
+// Background settling ("world") and reading the news ("read") wait for the 30 s / leave-page save.
+session.onChange((reason) => { if (reason !== "world" && reason !== "read") saveDue = true; });
 let saveTimer = 0;
 // iPhone Safari can start a reload while the old page still holds its WebGL memory, and the new
 // page's context then fails or is lost under memory pressure, leaving a city you can't walk in.
@@ -409,6 +413,7 @@ const start = at && session.mode === "campaign"
 // The header says which campaign this is.
 const saveState = document.querySelector<HTMLElement>("#savestate");
 if (saveState) saveState.textContent = hood ? "Neighborhood preview · test state, not saved" : session.mode === "sandbox" ? "Westside · test state, not saved" : "Westside · Lab campaign, autosaves";
+mountNewsPanel(session);
 const preview = startPreview({ scene, camera, canvas, mode: view, controls, session, presence });
 const simUi = mountSimControls({
   sim: living.sim, session, speed, dev, save: () => save("manual"),

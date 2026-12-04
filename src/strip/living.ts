@@ -9,6 +9,8 @@ import { LivingBlockSim, extractSimSnapshot, reconcileSimFromCampaign, type Camp
 import { AvatarAdapter, type AvatarAssetDescriptor, type AvatarPose } from "../render/AvatarAdapter";
 import type { GameState } from "../core/GameState";
 import { worldTime } from "../core/TimeSystem";
+import type { AutonomousIntentionProposal } from "../sim/agency/types";
+import type { InformationPropagationSnapshot } from "../sim/informationPropagation";
 import { queryGangWorld } from "../systems/gang";
 import { withSimulationSnapshot } from "../persistence/SimulationSnapshot";
 import { RESERVOIR_NAV_MAP } from "./navMap";
@@ -16,6 +18,7 @@ import { Avatar, type AvatarSpec } from "./player/avatar";
 import type { PresenceSource } from "./previewSession";
 import type { Motion } from "./player/controller";
 import { createCityCharacterAssets } from "./characterAssets";
+import { storyPostObligations } from "./storyPosts";
 
 /** Draw settings for an approved rig from the registry. */
 function specFor(assets: AvatarAssetDescriptor): AvatarSpec | null {
@@ -92,7 +95,18 @@ export interface LivingHost {
   state: () => GameState;
   /** Bumps whenever gameplay commits a change the simulation should see. */
   revision: () => number;
+  /**
+   * Hand the engine what the simulation produced since last time: NPC intentions to validate and
+   * resolve, and the rumor state to copy into the campaign's channels. The engine decides; the
+   * host only delivers. Omitted in tests that only watch people move.
+   */
+  settle?: (proposals: readonly AutonomousIntentionProposal[], info: InformationPropagationSnapshot) => void;
 }
+
+/** How often (real seconds) the simulation's proposals and rumors are handed to the engine. */
+const SETTLE_EVERY = 8;
+/** At most this many NPC intentions per hand-off; each resolution copies the campaign once. */
+const SETTLE_MAX = 12;
 
 interface Figure { draw: Avatar | PlaceholderPerson; tag: THREE.Sprite; temporary: boolean }
 
@@ -106,14 +120,22 @@ export function startLiving(host: LivingHost) {
   const figures = new Map<string, Figure>();
   let seenRevision = host.revision();
   let lastSync = { revision: seenRevision, day: host.state().day };
+  let settleTimer = 0;
 
   /** Re-read who exists, their status, relationships and new world events from gameplay. */
   function sync() {
     const state = host.state();
     const world = queryGangWorld(state, undefined, sim.getEventCursor() ?? undefined);
     sim.syncCampaignState(world, { setMemberIds: state.crew.members });
+    // Who exists can change on a sync, so the authored meeting-place windows are re-read too.
+    sim.setNarrativeObligations(storyPostObligations(sim.profiles));
     lastSync = { revision: host.revision(), day: state.day };
   }
+  // At boot the simulation has already picked everyone's first move; let the people with an
+  // authored meeting-place window choose again now that it's known.
+  const posts = storyPostObligations(sim.profiles);
+  sim.setNarrativeObligations(posts);
+  for (const id of new Set(posts.map((o) => o.characterId))) sim.evaluateNpcAgencyNow(id);
 
   function figureFor(p: AvatarPose): Figure {
     let f = figures.get(p.id);
@@ -159,6 +181,14 @@ export function startLiving(host: LivingHost) {
     for (const n of sim.getNpcs()) nearest = Math.min(nearest, Math.hypot(n.x - player.x, n.z - player.z));
     sim.setCameraInArea(nearest < 60);
     const alpha = sim.updateWithClock(dt, worldTime(state));
+    settleTimer += dt;
+    if (host.settle && settleTimer >= SETTLE_EVERY) {
+      settleTimer = 0;
+      // Intentions left over beyond the cap are dropped, not queued: they describe a moment that
+      // has passed, and the simulation proposes again from where people are now.
+      const proposals = sim.drainAutonomousProposals().slice(0, SETTLE_MAX);
+      host.settle(proposals, sim.getInformationPropagation().serialize());
+    }
     const poses = adapter.sync(sim, alpha);
     const unitsPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / (innerHeight || 800);
     live.clear();
