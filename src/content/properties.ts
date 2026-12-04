@@ -54,5 +54,20 @@ export function propertyLabel(property: (typeof PROPERTIES)[number]) {
   );
 }
 
-/** Approved amounts keyed by physical property ID. An absent amount disables payment. */
-export const PROPERTY_PRICES: Readonly<Partial<Record<string, number>>> = {};
+/**
+ * Housing economy, in one place (owner decision 2026-12-04: provisional balancing values, not canon).
+ * Sale price for a house; rent per billing period for a rental. An absent amount disables payment.
+ */
+export const PROPERTY_PRICES: Readonly<Partial<Record<string, number>>> = {
+  "res-home-07": 145_000, // Reservoir: dark house on Kirkwood St by Lil Jay's
+  "res-home-10": 120_000, // Reservoir: dark house on Dirty Money Dr
+  [TOWERS_APARTMENT_ID]: 850, // Southside Towers apartment 2A, per in-game month
+};
+
+/** Rental terms (provisional, for later balancing; docs/PROPERTY_RESIDENCE_BRIEF.md). */
+export const HOUSING_TERMS = Object.freeze({
+  /** One in-game month of rent covers this many game days. */
+  rentPeriodDays: 30,
+  /** Days of unpaid rent after the warning before the tenancy ends. */
+  rentGraceDays: 7,
+});

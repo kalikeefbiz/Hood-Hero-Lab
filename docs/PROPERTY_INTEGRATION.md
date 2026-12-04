@@ -20,7 +20,7 @@ Pass the registered physical ID as `propertyId` for houses, rowhouse units and a
 
 ## Claude's location API
 
-Use `queryProperty(state, propertyId)` from `src/city/LocationInteractions.ts` to read the property's physical identity, gameplay role, holder, `playerResidence`, `market` and `access`. An existing market with `price: null` indicates an approved listing with a pending amount. `access.enter` and `access.reason` describe the actor's rights.
+Use `queryProperty(state, propertyId)` from `src/city/LocationInteractions.ts` to read the property's physical identity, gameplay role, holder, `playerResidence`, `market` and `access`. `market.price` is the sale price or the rent per in-game month from `PROPERTY_PRICES` (`null` would mean an approved listing with no amount). For the player's own rental, `rent` gives the amount, next due day, the day it went overdue (or `null`) and the grace days. `removeHolding(state, propertyId, reason)` in `src/systems/Properties.ts` ends a holding (ownership loss or eviction): residence, access and the listing follow. Rent settles in `advanceHousing`, called from `advanceDay`. `access.enter` and `access.reason` describe the actor's rights.
 
 At the verified entrance, call `queryLocation` with the actor, location, physical `propertyId`, observed people and time. At the Towers lobby, omit `propertyId` until a unit is selected. The lobby's `units` list includes the rental listing and the actor's held apartments. Set `propertyId` to the selected apartment's returned ID and query again.
 

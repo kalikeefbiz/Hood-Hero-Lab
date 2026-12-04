@@ -3,6 +3,7 @@ import { locationById } from "../board/locations";
 import { presenceOf } from "../board/presence";
 import { BALANCE } from "../content/balance";
 import {
+  HOUSING_TERMS,
   propertyDesignation,
   propertyHousehold,
   propertyLabel,
@@ -31,6 +32,13 @@ const acquisitionSchema = z.object({
     illicit: z.number().nonnegative(),
   }),
   eventId: z.string(),
+  /** Rentals: the day the next rent is due, and the day it first went unpaid (warning given). */
+  rent: z
+    .object({
+      dueDay: z.number().int(),
+      overdueSince: z.number().int().nullable(),
+    })
+    .optional(),
 });
 
 export const housingSchema = z.object({
@@ -124,6 +132,15 @@ export function queryProperty(
         : null,
     access: { enter: reason === null, reason },
     playerResidence: state.housing.residencePropertyId === propertyId,
+    rent:
+      holding?.kind === "rental" && holding.holderId === actorId && holding.rent
+        ? {
+            amount: priceOf(propertyId),
+            dueDay: holding.rent.dueDay,
+            overdueSince: holding.rent.overdueSince,
+            graceDays: HOUSING_TERMS.rentGraceDays,
+          }
+        : null,
   };
 }
 
@@ -263,6 +280,10 @@ export function performPropertyAction(
       holderId: actorId,
       paid,
       eventId: event.id,
+      // The first payment covers one rent period.
+      ...(kind === "rental"
+        ? { rent: { dueDay: next.day + HOUSING_TERMS.rentPeriodDays, overdueSince: null } }
+        : {}),
     };
   }
   next.housing.residencePropertyId = physical.id;
@@ -283,6 +304,49 @@ export function propertyRestError(
   );
 }
 
+/**
+ * Ends a holding: a purchase lost or a tenancy ended. Access and the listing follow from the holding
+ * (an approved market property is listed again); if it was the player's residence, they are back
+ * with family and the neighbourhood rest applies. Foreclosure, seizure and sale call this later.
+ */
+export function removeHolding(state: GameState, propertyId: string, reason: string) {
+  const holding = state.housing.acquisitions[propertyId];
+  if (!holding) return false;
+  delete state.housing.acquisitions[propertyId];
+  if (state.housing.residencePropertyId === propertyId) state.housing.residencePropertyId = null;
+  const physical = registeredProperty(propertyId);
+  record(state, "city", `${reason} ${physical ? propertyLabel(physical) : propertyId} is no longer yours.`, [holding.holderId]);
+  return true;
+}
+
+/**
+ * Daily rent settlement (called from advanceDay, the game's one daily settlement path). Rent due is
+ * paid from the tenant's cash; if they can't pay, a warning is recorded, payment is retried each day,
+ * and after HOUSING_TERMS.rentGraceDays the tenancy ends.
+ */
+export function advanceHousing(state: GameState) {
+  for (const [id, holding] of Object.entries(state.housing.acquisitions)) {
+    if (holding.kind !== "rental" || !holding.rent || state.day < holding.rent.dueDay) continue;
+    const tenant = state.characters[holding.holderId];
+    const rent = priceOf(id);
+    const physical = registeredProperty(id);
+    const label = physical ? propertyLabel(physical) : id;
+    if (!tenant || rent === null) continue;
+    const paid = expense(state, tenant, rent, `Rent · ${label}`);
+    if (paid) {
+      record(state, "money", `Paid $${rent} rent for ${label}.`, [tenant.id]);
+      holding.rent = { dueDay: holding.rent.dueDay + HOUSING_TERMS.rentPeriodDays, overdueSince: null };
+      continue;
+    }
+    if (holding.rent.overdueSince === null) {
+      holding.rent.overdueSince = state.day;
+      record(state, "risk", `Rent of $${rent} for ${label} is overdue. Pay within ${HOUSING_TERMS.rentGraceDays} days or lose the apartment.`, [tenant.id]);
+    } else if (state.day - holding.rent.overdueSince >= HOUSING_TERMS.rentGraceDays) {
+      removeHolding(state, id, "Evicted for unpaid rent:");
+    }
+  }
+}
+
 export function validateHousing(
   state: GameState,
   eventIds: ReadonlySet<string>,
@@ -297,7 +361,8 @@ export function validateHousing(
       acquisition.holderId !== state.playerId ||
       !eventIds.has(acquisition.eventId) ||
       !Number.isSafeInteger(paid) ||
-      paid <= 0
+      paid <= 0 ||
+      (acquisition.kind === "rental") !== !!acquisition.rent
     )
       throw new Error("Save contains an invalid housing acquisition.");
   }

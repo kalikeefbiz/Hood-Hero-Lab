@@ -66,11 +66,13 @@ Claude's side once this lands: door prompt per property (`Go in · Home`, `For s
 `For rent · Apartment 2A`, `Go in` at a bando you may enter, otherwise `look`), the card's purchase /
 rental / entry presentation, and the lobby unit list.
 
-## 5. Waiting on the owner (via Vesper): `docs/questions/HOUSING_FOR_VESPER.md`
-Prices and rent; what happens to a player with no residence yet (starting accommodation). Until
-answered: implement the mechanics with prices read from content that has **no approved values**, so
-the actions report that the price or rental rate is pending, and leave today's rest
-behaviour for a player with no residence untouched.
+## 5. Owner decisions (resolved 2026-12-04, `docs/questions/HOUSING_FOR_VESPER.md`)
+**Owner decisions, 2026-12-04** (housing questions resolved; prices are provisional balancing values, not canon):
+- Prices: Kirkwood house by Lil Jay's (`res-home-07`) **$145,000**; Dirty Money Dr house (`res-home-10`) **$120,000**; Southside Towers apartment 2A (`south-tower-a-0201`) **$850 per in-game month**. All in `src/content/properties.ts` (`PROPERTY_PRICES`, `HOUSING_TERMS`).
+- Starting accommodation: the protagonist **lives with family in the Reservoir** until they can afford to move out. They neither own nor rent that home; no relative or address is named. The existing neighbourhood rest stays until they buy or rent; buying or renting moves home and rest.
+- Rent: one in-game month = 30 game days (provisional). Rent is taken from the tenant's cash each morning it is due; unpaid rent gives a warning, and after a 7-day grace period (provisional) the tenancy and its access end.
+- Purchased homes can be lost later: `removeHolding` ends ownership, residence and access and relists the property. Foreclosure, seizure and sale mechanics are a later pass.
+- Obsolete Lab saves are disposable; persistence within the current build must work.
 
 ## 6. Validation (Vesper's list; tests in `src/tests/`, and a city e2e where it fits)
 - Individual homes no longer show residents of unrelated properties (fixed on main, #106).

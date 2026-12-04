@@ -167,7 +167,7 @@ test("house doors show the engine's listing, private access and robbery rules", 
   await chooseHouse("res-home-07");
   await activate(".place .blocked summary");
   await expect(card.getByRole("button", { name: "Buy home" })).toBeDisabled();
-  await expect(card.locator(".why")).toHaveText("The sale price is pending.");
+  await expect(card.locator(".why")).toHaveText("You need $145000.");
 
   await chooseHouse("res-home-04");
   await expect(card.locator(".household")).toContainText("Mr. Lewis");
@@ -192,14 +192,15 @@ test("property cards: listings, the Towers lobby, a crew's bando, and your own h
 
   // A house on the market: the card says so; payment waits on an approved price.
   await choose("res-home-07");
-  await expect(card.locator(".property .big")).toHaveText("For sale · price pending");
+  await expect(card.locator(".property .big")).toHaveText("For sale · $145000");
+  await expect(card.locator(".status")).toContainText("home: with family");
 
   // Southside Towers: the lobby lists the one apartment for rent, not the whole building.
   await choose("south.towers");
   await expect(card.locator(".units [data-unit]")).toHaveCount(1);
   await activate('.units [data-unit="south-tower-a-0201"]');
   await expect(card.locator(".property .lbl")).toHaveText("Tower A, apartment 2A");
-  await expect(card.locator(".property .big")).toHaveText("For rent · rent pending");
+  await expect(card.locator(".property .big")).toHaveText("For rent · $850");
   await expect(card.locator(".act[data-command=rentProperty]")).toBeDisabled();
   await activate("[data-lobby=back]");
   await expect(card.locator(".units [data-unit]")).toHaveCount(1);
@@ -211,19 +212,36 @@ test("property cards: listings, the Towers lobby, a crew's bando, and your own h
   await expect(card.locator(".property .big")).toHaveText("Splash Gang bando");
   await expect(card.locator(".property .dim")).toContainText("Splash Gang");
 
-  // Your own home (test state: as if bought): go in, and rest is offered there.
+  // Money for the test (test state only), then rent the apartment through its card.
   await page.evaluate(() => (window as any).__strip.session.devApply((state: GameState) => {
-    state.housing.acquisitions["res-home-07"] = { kind: "sale", holderId: state.playerId, paid: { clean: 1, illicit: 0 }, eventId: "test" };
-    state.housing.residencePropertyId = "res-home-07";
+    state.characters[state.playerId].wallet.clean = 200000;
+    // Visiting the Reservoir houses opened Quanny's first contact, which holds you there; finish it.
+    for (const encounter of state.encounters) encounter.status = "closed";
   }));
+  await choose("south.towers");
+  await activate('.units [data-unit="south-tower-a-0201"]');
+  await activate(".act[data-command=rentProperty]");
+  await expect(card.locator(".result .deltas")).toContainText("−$850 clean");
+  await expect(card.locator(".property .big")).toHaveText("Your home");
+  await expect(card.locator(".property .dim")).toContainText("Rent $850 · next due day");
+
+  // Then buy the Kirkwood house: it becomes home, and you can go in and rest there.
   await choose("res-home-07");
-  // Arriving in the Reservoir opens Quanny's first contact; finish it (test state) before going in.
+  // Arriving in the Reservoir opens Quanny's first contact; finish it (test state) first.
   await page.evaluate(() => (window as any).__strip.session.devApply((state: GameState) => {
     for (const encounter of state.encounters) encounter.status = "closed";
   }));
   await choose("res-home-07");
+  await activate(".act[data-command=buyProperty]");
+  await expect(card.locator(".result .deltas")).toContainText("−$145000 clean");
   await expect(card.locator(".property .big")).toHaveText("Your home");
   await expect(card.locator(".act[data-command=rest]")).toHaveCount(1);
   await activate(".act[data-command=enterProperty]");
   await expect(card.locator(".result")).toContainText("You're inside.");
+
+  // The apartment is still held, no longer home: it offers to become home again.
+  await choose("south.towers");
+  await activate('.units [data-unit="south-tower-a-0201"]');
+  await expect(card.locator(".property .big")).toHaveText("Yours · not where you live now");
+  await expect(card.locator(".act[data-command=setResidence]")).toHaveCount(1);
 });

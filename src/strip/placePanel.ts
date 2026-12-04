@@ -134,7 +134,10 @@ export class PlacePanel {
     r.append(head);
 
     const p = s.player;
-    r.append(el("p", "status", `Day ${s.state.day} · ${s.state.ap} AP · $${p.wallet.clean} clean · $${p.wallet.illicit} street`));
+    // Where the player lives: with family in their home neighbourhood until they buy or rent (canon).
+    const residence = s.state.housing.residencePropertyId;
+    const home = residence ? `home: ${residence === a.propertyId || residence === this.unit ? "here" : "your place"}` : "home: with family";
+    r.append(el("p", "status", `Day ${s.state.day} · ${s.state.ap} AP · $${p.wallet.clean} clean · $${p.wallet.illicit} street · ${home}`));
     if (note) r.append(el("p", "note", note));
 
     if (a.household) r.append(householdBlock(a, s));
@@ -343,6 +346,12 @@ function propertyBlock(p: PropertyView) {
   box.dataset.role = p.playerResidence ? "home" : p.role;
   box.append(el("span", "lbl", p.label), el("p", "big", propertyStatus(p)));
   if (p.role === "bando" && !p.access.enter && p.access.reason) box.append(el("p", "dim", p.access.reason));
+  if (p.rent) {
+    const due = p.rent.overdueSince === null
+      ? `Rent $${p.rent.amount} · next due day ${p.rent.dueDay}`
+      : `Rent $${p.rent.amount} overdue since day ${p.rent.overdueSince}. Have it on you by day ${p.rent.overdueSince + p.rent.graceDays} (it is taken each morning) or lose the apartment.`;
+    box.append(el("p", p.rent.overdueSince === null ? "dim" : "warn", due));
+  }
   return box;
 }
 

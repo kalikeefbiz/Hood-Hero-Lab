@@ -55,6 +55,7 @@ body.place-open #pad, body.place-open .hint { display: none; }
 .place .property, .place .units { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: #ffffff0c; border: 1px solid #e3c23a44; }
 .place .property .big { font: 700 20px/1.1 "Barlow Condensed", system-ui, sans-serif; color: #e3c23a; margin: 4px 0; }
 .place .property[data-role="home"] .big { color: #6fd08c; }
+.place .property .warn { color: #ff8a6a; margin: 6px 0 0; }
 .place .units { display: flex; flex-direction: column; gap: 8px; }
 .place button[data-lobby] { min-height: 44px; margin: 4px 0; }
 .place .result { border-color: #f0c24b66; background: #f0c24b12; }
