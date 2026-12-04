@@ -8,7 +8,7 @@ import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { STREETS, START, STREET_LAMPS, BOUNDS, type Placed } from "./layout";
+import { STREETS, START, STREET_LAMPS, BOUNDS, type Placed, type Street } from "./layout";
 import { createSharedTextures } from "./sharedTextures";
 import { WALLS, FENCES, DOORS, STOREFRONTS, HOUSES, PLAYER_START, GATHERING_SPOTS } from "./cityMap";
 import { anchorById } from "./anchors";
@@ -20,6 +20,7 @@ import { mountNewsPanel } from "./newsPanel";
 import { mountSimControls } from "./simControls";
 import { PreviewSession, type PresenceSource } from "./previewSession";
 import { loadNeighborhood } from "./neighborhoodPreview";
+import { EAST_BOUNDS } from "./eastsideMap";
 import "./strip.css";
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -50,7 +51,10 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
+// Fog is opaque from 160 m, so nothing past it can be seen: the far plane sits just beyond, and the
+// other neighborhoods' streets are culled instead of drawn as fog (the whole city is loaded at once).
+const FAR = 180;
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, FAR);
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environment = envTex;
@@ -63,7 +67,7 @@ const skyUniforms = {
   sunDir: { value: new THREE.Vector3() },
 };
 const sky = new THREE.Mesh(
-  new THREE.SphereGeometry(300, 32, 16),
+  new THREE.SphereGeometry(FAR - 8, 32, 16),
   new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -180,7 +184,7 @@ function loadScene(file: string): Promise<THREE.Object3D> {
   if (!p) {
     p = loader.loadAsync(url(file)).then(async (g) => {
       await attachShared(g.scene);
-      tune(g.scene);
+      tune(g.scene, file);
       return g.scene;
     });
     sceneCache.set(file, p);
@@ -221,14 +225,21 @@ async function startLoading() {
     }
   }
   const startZ = start0.target[2];
-  ordered = [...streets].sort((a, b) => Math.abs(a.z - startZ) - Math.abs(b.z - startZ));
+  // Nearest street first. Streets that share a z (the Eastside continues the Reservoir's streets)
+  // are told apart by where their buildings stand.
+  const startX = start0.target[0];
+  const midX = (s: Street) => { const b = s.assets.length > 1 ? s.assets.slice(1) : s.assets; return b.reduce((n, a) => n + a.x, 0) / b.length; };
+  ordered = [...streets].sort((a, b) => Math.hypot(midX(a) - startX, a.z - startZ) - Math.hypot(midX(b) - startX, b.z - startZ));
   firstStreet = new Set(ordered[0].assets);
   firstLeft = ordered[0].assets.length;
   allLeft = ordered.reduce((n, s) => n + s.assets.length, 0);
   await runQueue(ordered.flatMap((s) => s.assets), 4);
 }
 
-function tune(root: THREE.Object3D) {
+function tune(root: THREE.Object3D, file = "") {
+  // Southside and Eastside exports leave the emissive colour black (Blender strength 0); their glass
+  // and lit signs glow through the emissive map, so it is switched on here.
+  const lift = file.includes("/eastside/");
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -255,7 +266,7 @@ function tune(root: THREE.Object3D) {
       if (m.aoMap) m.aoMapIntensity = 1.0;
       // Southside glass and shop interiors glow at night through their emissive maps (the exporter
       // leaves the emissive colour black when the Blender strength is 0).
-      if (m.emissiveMap && n.startsWith("SS_")) m.emissive.set(0xffffff);
+      if (m.emissiveMap && (n.startsWith("SS_") || lift)) m.emissive.set(0xffffff);
       if (/Bulb|Neon|Lamp_Lens/.test(n)) emissiveMats.push({ m, night: 6, dusk: 2.5 });
       else if (m.emissiveMap) emissiveMats.push({ m, night: 1.7, dusk: 0.35 });
       if (m.map && !m.userData.shared?.map) m.map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -412,7 +423,25 @@ const start = at && session.mode === "campaign"
   : undefined;
 // The header says which campaign this is.
 const saveState = document.querySelector<HTMLElement>("#savestate");
-if (saveState) saveState.textContent = hood ? "Neighborhood preview · test state, not saved" : session.mode === "sandbox" ? "Westside · test state, not saved" : "Westside · Lab campaign, autosaves";
+const campaignNote = session.mode === "sandbox" ? "test state, not saved" : "Lab campaign, autosaves";
+if (saveState) saveState.textContent = hood ? "Neighborhood preview · test state, not saved" : `Westside · ${campaignNote}`;
+// ...and which neighborhood you are standing in (checked twice a second, not every frame).
+const DISTRICTS = [
+  { title: "Southside", side: "Southside", at: (x: number, z: number) => z > 112 && x > -2 },
+  { title: "Rio Gabriel", side: "Eastside", at: (x: number) => x > EAST_BOUNDS.x0 + 4 },
+  { title: "The Reservoir", side: "Westside", at: () => true },
+];
+let district = DISTRICTS[2], districtTimer = 0;
+function updateDistrict(at: THREE.Vector3, dt: number) {
+  if (hood || (districtTimer += dt) < 0.5) return;
+  districtTimer = 0;
+  const d = DISTRICTS.find((k) => k.at(at.x, at.z))!;
+  if (d === district) return;
+  district = d;
+  const title = document.querySelector<HTMLElement>("h1");
+  if (title) title.textContent = d.title;
+  if (saveState) saveState.textContent = `${d.side} · ${campaignNote}`;
+}
 mountNewsPanel(session);
 const preview = startPreview({ scene, camera, canvas, mode: view, controls, session, presence });
 const simUi = mountSimControls({
@@ -488,6 +517,7 @@ function frame() {
   if (daytime !== wasDaytime) { wasDaytime = daytime; mode = daytime ? "dusk" : "night"; applyMode(); }
   const here = walk ? walk.focus() : controls!.target;
   placeLampLights(here, dt);
+  updateDistrict(here, dt);
   sky.position.copy(camera.position);   // keep the dome inside the far plane anywhere in the city
   living.update(dt, here, camera);
   saveTimer += dt;
