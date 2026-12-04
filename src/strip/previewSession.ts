@@ -29,6 +29,13 @@ import { presenceIdOf, type CityAnchor } from "./anchors";
 import { quannyConversation, quannyLocation } from "../systems/QuannyState";
 import { streetConversation } from "../systems/Danger";
 import { locationById } from "../board/locations";
+import { resolveAutonomousProposal } from "../core/ActionEngine";
+import {
+  acknowledgeActivityFeed,
+  syncSimInformationToCampaign,
+} from "../systems/InformationChannels";
+import type { AutonomousIntentionProposal } from "../sim/agency/types";
+import type { InformationPropagationSnapshot } from "../sim/informationPropagation";
 
 export type LocationQuery = ReturnType<typeof queryLocation>;
 export type LocationResult = ReturnType<typeof executeLocationAction>;
@@ -88,7 +95,10 @@ export class PreviewSession {
   get placeId() { return presenceOf(this.state).location; }
   get time() { return worldTime(this.state); }
 
-  /** Listen for committed changes ("action", "dawn", "time"). */
+  /**
+   * Listen for committed changes ("action", "dawn", "time", "world" for background NPC and
+   * information updates, "read" when the player opens the news).
+   */
   onChange(fn: (reason: string) => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   private commit(next: GameState, reason: string) {
     const dawn = next.day !== this.state.day;
@@ -114,6 +124,41 @@ export class PreviewSession {
     const next = structuredClone(this.state);
     fn(next);
     this.commit(next, "dev");
+  }
+
+  /**
+   * Background world changes, settled by the engine (never decided here):
+   * - NPC intentions the simulation proposed, each validated and resolved by Codex's
+   *   resolveAutonomousProposal (refusals change nothing);
+   * - rumors the simulation has spread to the player, copied into the campaign's channels by
+   *   syncSimInformationToCampaign.
+   * Commits once, as "world", only when something changed.
+   */
+  settleWorld(
+    proposals: readonly AutonomousIntentionProposal[],
+    info?: InformationPropagationSnapshot,
+  ): { resolved: number; learned: number } {
+    if (this.state.end) return { resolved: 0, learned: 0 };
+    let next = this.state;
+    let resolved = 0;
+    for (const p of proposals) {
+      const r = resolveAutonomousProposal(next, p);
+      if (r.ok) { next = r.state; resolved++; }
+    }
+    let learned = 0;
+    if (info && hasNewInformation(next, info)) {
+      if (next === this.state) next = structuredClone(next);
+      const r = syncSimInformationToCampaign(next, info);
+      learned = r.rumorsLearnedByPlayer + r.feedUpdates;
+    }
+    if (next !== this.state) this.commit(next, "world");
+    return { resolved, learned };
+  }
+
+  /** The player has read these Activity Feed entries (the engine records it). */
+  acknowledge(feedIds: readonly string[]) {
+    const next = acknowledgeActivityFeed(this.state, feedIds);
+    if (next !== this.state) this.commit(next, "read");
   }
 
   /** Developer time skip (?dev): advances the campaign clock by in-world minutes. */
@@ -220,4 +265,20 @@ export class PreviewSession {
 
   /** Sandbox lever on the developer card. The campaign moves through days by living them. */
   nextDay() { if (this.mode === "sandbox") this.commit(advanceDay(this.state), "dawn"); }
+}
+
+/**
+ * Cheap check before copying the whole campaign: does the simulation hold a rumor the campaign
+ * hasn't recorded, or one that has now reached the player?
+ */
+function hasNewInformation(s: GameState, info: InformationPropagationSnapshot): boolean {
+  const known = new Map((s.channels?.rumors ?? []).map((r) => [r.sourceEventId, r.knownByPlayer]));
+  const side = s.characters[s.playerId]?.affiliation ?? null;
+  return info.rumors.some((r) => {
+    // The same rumors syncSimInformationToCampaign skips: private, or another faction's business.
+    if (r.visibility === "private") return false;
+    if (r.visibility === "faction_internal" && (!side || !r.factionIds.includes(side))) return false;
+    const k = known.get(r.sourceEventId);
+    return k === undefined || (r.heardByPlayer && !k);
+  });
 }

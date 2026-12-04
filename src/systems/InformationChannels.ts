@@ -341,3 +341,17 @@ export function syncSimInformationToCampaign(
 
   return { rumorsLearnedByPlayer, feedUpdates };
 }
+
+/**
+ * Marks Activity Feed entries as read once the player has seen them. Returns a new state (the
+ * input is untouched); unknown ids are ignored, and nothing changes when every entry is already
+ * read, so callers can compare by reference.
+ */
+export function acknowledgeActivityFeed(s: GameState, ids: readonly ID[]): GameState {
+  const feed = s.channels?.activityFeed ?? [];
+  const wanted = new Set(ids);
+  if (!feed.some((f) => wanted.has(f.id) && !f.acknowledged)) return s;
+  const next = structuredClone(s);
+  for (const f of informationOf(next).activityFeed) if (wanted.has(f.id)) f.acknowledged = true;
+  return next;
+}
