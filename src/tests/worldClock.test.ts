@@ -310,9 +310,9 @@ describe("authoritative clock", () => {
     expect(s.cycleElapsedMs).toBe(32_123);
     expect(deserialize(serialize(s))).toEqual(s);
     const raw = JSON.parse(serialize(s));
-    for (const version of [8, 9, 10, 11, 12, 13]) {
+    for (const version of [8, 9, 10, 11, 12, 13, 14]) {
       raw.version = raw.state.version = version;
-      expect(() => deserialize(JSON.stringify(raw))).toThrow(/version 14/);
+      expect(() => deserialize(JSON.stringify(raw))).toThrow(/version 15/);
     }
   });
 });

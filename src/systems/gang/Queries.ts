@@ -9,6 +9,7 @@ import { canRunPublicRoutine, worldCharacterStatus } from "../CharacterAvailabil
 import { hospitalStay } from "../Danger";
 import { currentEmployment, nextShift, shiftToday } from "../Employment";
 import { inventoryOf } from "../Inventory";
+import { queryHousingWorld } from "../Properties";
 import { npcCanTakeDailyAction } from "../NPCDecisionAI";
 import { rankFor, underlordProgress } from "./Authority";
 
@@ -106,6 +107,7 @@ export function queryGangWorld(
   return {
     time: worldTime(state),
     eventCursor: state.events.at(-1)?.id ?? null,
+    housing: queryHousingWorld(state),
     characters: characters.map((actor) => {
       const status = worldCharacterStatus(state, actor);
       const isPlayer = actor.id === state.playerId;

@@ -120,6 +120,7 @@ export interface ExchangeBaseline {
   lifeIds: string[];
   inventoryIds: string[];
   propertyIds: string[];
+  housingEventIds: string[];
   repaid: Record<string, number>;
 }
 export function baseline(s: GameState): ExchangeBaseline {
@@ -130,6 +131,7 @@ export function baseline(s: GameState): ExchangeBaseline {
     lifeIds: s.streetLife?.exchanges.map((e) => e.id) ?? [],
     inventoryIds: s.inventory?.history.map((e) => e.id) ?? [],
     propertyIds: Object.keys(s.residences ?? {}),
+    housingEventIds: Object.values(s.housing.acquisitions).map(({ eventId }) => eventId),
     repaid: Object.fromEntries(
       s.street.agreements
         .filter((a) => a.debtor === s.playerId)
@@ -151,6 +153,7 @@ export function newExchanges(
   const continues =
     seen.txCount <= tx.length &&
     (seen.txCount === 0 || seen.firstTx === next.firstTx) &&
+    seen.housingEventIds.every((id) => next.housingEventIds.includes(id)) &&
     seen.lots.length <= next.lots.length &&
     seen.lots.every((id, i) => next.lots[i] === id) &&
     Object.entries(seen.repaid).every(([id, n]) => (next.repaid[id] ?? n) >= n);
@@ -237,6 +240,12 @@ export function newExchanges(
       exchanges.push({
         id: r.eventId,
         give: money(r.price, "Residence purchased", "any"),
+      });
+  for (const { eventId, kind, paid } of Object.values(s.housing.acquisitions))
+    if (!seen.housingEventIds.includes(eventId))
+      exchanges.push({
+        id: eventId,
+        give: money(paid.clean + paid.illicit, kind === "sale" ? "Residence purchased" : "Residence rented", "any"),
       });
   // A pack from a plug: the merchandise in, and the cash out if paid up front.
   for (const l of s.street.lots.slice(seen.lots.length)) {

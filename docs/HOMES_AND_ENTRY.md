@@ -1,4 +1,6 @@
-# Homes and entry: what each house is for (PROPOSAL, owner to confirm)
+# Homes and entry: what each house is for
+
+Vesper approved all seven defaults for the owner on 2026-12-03. The [property brief](PROPERTY_RESIDENCE_BRIEF.md) records the decisions and the [integration contract](PROPERTY_INTEGRATION.md) specifies the physical IDs and gameplay interfaces.
 
 Owner review 2026-12-02: walking up to Mr. Lewis's home offered entry and listed about 15 people
 "inside". Not every house should open, and only some should be for sale. Canon already says so
@@ -30,8 +32,8 @@ one of these roles:
 | **private home** | look; meet the residents outside; never enter, buy or rob | Mr. Lewis, Miss Pat, the duplex families |
 | **scenery** | look only | the rest |
 
-## Proposed list (Reservoir, `src/strip/cityMap.ts` HOUSES)
-| House | Street | Today | Proposed role | Why |
+## Approved Reservoir designations (`src/strip/cityMap.ts` HOUSES)
+| House | Street | Today | Approved role | Why |
 |---|---|---|---|---|
 | res-home-01 dark | Lil Bit Lane | no household | scenery | |
 | res-home-02 tan | Lil Bit Lane | target `home.reservoir.1` | robbery target | existing robbery content |
@@ -52,21 +54,13 @@ one of these roles:
 
 `reservoir.boarded-house` (Big Mouth Blvd) stays a place: street work, as the board had it.
 
-## Proposed list (Southside)
-- **Southside Towers** (`south.towers`): the board gave it "people, rest". Proposed: one **rentable
-  apartment** (the Southside player home option); the rest of the building is private.
+## Approved Southside designations
+- **Southside Towers** (`south.towers`): the board gave it "people, rest". One individually registered apartment is the Southside rental option. The other apartments are closed.
 - **Rowhouses** (`south.rowhouses`): the four units are the robbery targets `home.south.1..3` plus
   one private family unit.
 - The Southside's single houses (bungalows, two-flats, vacant houses, bandos) are **scenery** until
   households are assigned. The tagged bandos are candidates for Back Street bandos.
 
-## Who does what
-- **Owner:** confirm or correct the two lists (especially which houses are for sale).
-- **Codex** (`src/city/**`, `src/systems/**`, saves): one gameplay contract per house role. Either
-  a location per house or a property role the location API reads; buying or renting a house sets
-  the player's home, and `rest` follows the player's own home instead of the district. Bando entry
-  is gated by crew standing. Scenery and private homes return no actions. Tests for each role.
-- **Claude** (`src/strip/**`): a `role` on every `HOUSES` entry (and new Southside entries), wired
-  to Codex's ids in one coordinated PR; prompts and cards follow the role (look / go in / buy);
-  review and merge Codex's PR; refresh the preview for the owner's playtest.
-- **Gemini:** no change; `peopleHere(<house id>)` already answers per house.
+## Ownership
+
+Claude registers physical properties, entrance anchors and authored household placements. Codex owns gameplay state, eligibility and transactions at those IDs. Gemini owns dynamic occupancy and autonomous resident behavior. Players without a current residence retain home-neighborhood rest while starting accommodation awaits the owner's decision.
