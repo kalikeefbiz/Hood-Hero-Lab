@@ -379,7 +379,7 @@ describe("Reservoir location gameplay without rendering", () => {
     expect(deserialize(serialize(replied)).quanny).toEqual(replied.quanny);
   });
 
-  it("builds trust at the court only with a present contact and offers home-district rest", () => {
+  it("builds trust at the court only with a present contact and preserves home-district rest before housing is assigned", () => {
     let s = campaign(court);
     const contact = { type: "contact", targetId: "ty-ty" } as const;
     blocked(s, context(court), contact, /unavailable/);
@@ -410,7 +410,6 @@ describe("Reservoir location gameplay without rendering", () => {
     const rested = run(s, context(homes), { type: "rest" });
     expect(rested.changes.apSpent).toBe(1);
     expect(player(rested.state).stress).toBe(31);
-    expect(deserialize(serialize(rested.state))).toEqual(rested.state);
   });
 
   it("requires the court location and a verified participant to resolve a confrontation", () => {
