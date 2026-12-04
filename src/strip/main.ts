@@ -18,6 +18,7 @@ import { startWalk } from "./walk";
 import { startLiving } from "./living";
 import { mountNewsPanel } from "./newsPanel";
 import { mountSimControls } from "./simControls";
+import { mountGearPanel } from "./gearPanel";
 import { PreviewSession, type PresenceSource } from "./previewSession";
 import { loadNeighborhood } from "./neighborhoodPreview";
 import "./strip.css";
@@ -375,8 +376,9 @@ const dev = params.has("dev");
 // hidden. The simulation checkpoint is captured at the same campaign minute as the game state.
 const save = (key: "auto" | "manual" = "auto") => session.save(living.withCheckpoint, key);
 let saveDue = false;
-// Background settling ("world") and reading the news ("read") wait for the 30 s / leave-page save.
-session.onChange((reason) => { if (reason !== "world" && reason !== "read") saveDue = true; });
+// Background settling ("world"), reading the news ("read"), and individual mid-fight shots ("combat")
+// defer saving until the encounter closes ("combat-end") or the 30 s / leave-page save.
+session.onChange((reason) => { if (reason !== "world" && reason !== "read" && reason !== "combat") saveDue = true; });
 let saveTimer = 0;
 // iPhone Safari can start a reload while the old page still holds its WebGL memory, and the new
 // page's context then fails or is lost under memory pressure, leaving a city you can't walk in.
@@ -415,13 +417,28 @@ const saveState = document.querySelector<HTMLElement>("#savestate");
 if (saveState) saveState.textContent = hood ? "Neighborhood preview · test state, not saved" : session.mode === "sandbox" ? "Westside · test state, not saved" : "Westside · Lab campaign, autosaves";
 mountNewsPanel(session);
 const preview = startPreview({ scene, camera, canvas, mode: view, controls, session, presence });
-const simUi = mountSimControls({
-  sim: living.sim, session, speed, dev, save: () => save("manual"),
-  where: () => (walk ? walk.focus() : controls!.target),
+const gear = mountGearPanel({
+  session,
+  url,
+  onOpen: () => {
+    if (preview.api.panel.open) preview.api.panel.hide();
+    walk?.api.people.hide();
+  },
 });
+preview.api.onPanelOpen(() => gear.hide());
 if (view === "walk") {
   walk = startWalk({ scene, camera, canvas, loader, url, preview: preview.api, living, start });
   sunFollows = walk.focus();
+}
+const simUi = mountSimControls({
+  sim: living.sim, session, speed, dev, save: () => save("manual"),
+  where: () => (walk ? walk.focus() : controls!.target),
+  launchScenario: walk ? (kind, opts) => { walk!.combat.launchScenario(kind, opts); } : undefined,
+});
+// Optional direct URL launch for reproducible sandbox combat scenarios (?sandbox&scenario=offensive|defensive[&unarmed=1]).
+const scenarioParam = params.get("scenario");
+if (walk && session.mode === "sandbox" && (scenarioParam === "offensive" || scenarioParam === "defensive")) {
+  walk.combat.launchScenario(scenarioParam, { unarmed: params.has("unarmed") });
 }
 
 const clock = new THREE.Clock();
@@ -490,6 +507,7 @@ function frame() {
   placeLampLights(here, dt);
   sky.position.copy(camera.position);   // keep the dome inside the far plane anywhere in the city
   living.update(dt, here, camera);
+  if (walk) walk.updateCombat(dt);
   saveTimer += dt;
   if (saveDue || saveTimer > 30) { saveDue = false; saveTimer = 0; save(); }
   simUi.update(dt);
@@ -516,7 +534,8 @@ applyMode();
 frame();
 (window as unknown as { __strip: unknown }).__strip = {
   scene, camera, controls, renderer, view, preview: preview.api, walk: walk?.api ?? null, sim: living.sim,
-  session, living, save, setMode: (m: Mode) => { mode = m; applyMode(); },
+  session, living, save, combat: walk?.combat ?? null, gear,
+  setMode: (m: Mode) => { mode = m; applyMode(); },
   /** Sandbox clock speed (the campaign always runs at 1×). */
   setSpeed: (n: number) => { if (session.mode === "sandbox") speed.value = n; },
   // Developer levers for checking the world reacts to real engine outcomes (?dev only).

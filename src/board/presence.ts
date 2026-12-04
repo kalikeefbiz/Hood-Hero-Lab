@@ -1,3 +1,4 @@
+import { combatEngaged } from "../systems/CombatState";
 import { interruptSession } from "../systems/SessionLifecycle";
 import { quannyConversation } from "../systems/QuannyState";
 import { expose, hospitalStay, streetConversation } from "../systems/Danger";
@@ -121,7 +122,8 @@ export function moveTo(s: GameState, location: string): GameState {
     player(s).status !== "active" ||
     hospitalStay(s) ||
     streetConversation(s) ||
-    quannyConversation(s)
+    quannyConversation(s) ||
+    combatEngaged(s, s.playerId)
   )
     return s;
   const prev = presenceOf(s);

@@ -19,6 +19,7 @@ import {
 import { dialogueSpeaker, type DialogueSpeaker } from "../presentation/Dialogue";
 import type { Illustration } from "../ui/characterArt";
 import { worldCharacterStatus } from "../systems/CharacterAvailability";
+import { combatEngaged } from "../systems/CombatState";
 import { streetConversation } from "../systems/Danger";
 import { currentEncounter } from "../systems/EncounterLifecycle";
 import { quannyConversation } from "../systems/QuannyState";
@@ -77,6 +78,8 @@ export function characterInteractionError(
     quannyConversation(state)
   )
     return "Finish the active encounter first.";
+  if (combatEngaged(state, actorId) || combatEngaged(state, targetId))
+    return "Finish the active combat encounter first.";
   if (state.activeRobbery && state.activeRobbery.status !== "ended")
     return "Finish the job you’re on first.";
   if (state.activeSession && state.activeSession.status !== "ended")
