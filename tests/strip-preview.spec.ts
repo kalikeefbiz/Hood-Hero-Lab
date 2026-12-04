@@ -178,3 +178,52 @@ test("house doors show the engine's listing, private access and robbery rules", 
   await expect(card.locator(".act[data-command=caseTarget][data-target='home.reservoir.1']")).toBeVisible();
   await expect(card.locator(".act[data-command=enterProperty], .act[data-command=rest]")).toHaveCount(0);
 });
+
+test("property cards: listings, the Towers lobby, a crew's bando, and your own home", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("strip.html?select");
+  await page.waitForFunction(() => !!(window as any).__strip?.preview);
+  await page.evaluate(() => (window as any).__strip.session.devApply((state: GameState) => {
+    for (const encounter of state.encounters) encounter.status = "closed";
+  }));
+  const card = page.locator(".place");
+  const activate = (selector: string) => page.locator(selector).evaluate((control: HTMLElement) => control.click());
+  const choose = async (id: string) => { await activate("#places"); await activate(`.places .pick[data-anchor="${id}"]`); };
+
+  // A house on the market: the card says so; payment waits on an approved price.
+  await choose("res-home-07");
+  await expect(card.locator(".property .big")).toHaveText("For sale · price pending");
+
+  // Southside Towers: the lobby lists the one apartment for rent, not the whole building.
+  await choose("south.towers");
+  await expect(card.locator(".units [data-unit]")).toHaveCount(1);
+  await activate('.units [data-unit="south-tower-a-0201"]');
+  await expect(card.locator(".property .lbl")).toHaveText("Tower A, apartment 2A");
+  await expect(card.locator(".property .big")).toHaveText("For rent · rent pending");
+  await expect(card.locator(".act[data-command=rentProperty]")).toBeDisabled();
+  await activate("[data-lobby=back]");
+  await expect(card.locator(".units [data-unit]")).toHaveCount(1);
+  const back = await card.locator(".units [data-unit]").boundingBox();
+  expect(back!.height).toBeGreaterThanOrEqual(44);
+
+  // Splash Gang's bando: closed to an outsider, with gameplay's reason.
+  await choose("res-home-03");
+  await expect(card.locator(".property .big")).toHaveText("Splash Gang bando");
+  await expect(card.locator(".property .dim")).toContainText("Splash Gang");
+
+  // Your own home (test state: as if bought): go in, and rest is offered there.
+  await page.evaluate(() => (window as any).__strip.session.devApply((state: GameState) => {
+    state.housing.acquisitions["res-home-07"] = { kind: "sale", holderId: state.playerId, paid: { clean: 1, illicit: 0 }, eventId: "test" };
+    state.housing.residencePropertyId = "res-home-07";
+  }));
+  await choose("res-home-07");
+  // Arriving in the Reservoir opens Quanny's first contact; finish it (test state) before going in.
+  await page.evaluate(() => (window as any).__strip.session.devApply((state: GameState) => {
+    for (const encounter of state.encounters) encounter.status = "closed";
+  }));
+  await choose("res-home-07");
+  await expect(card.locator(".property .big")).toHaveText("Your home");
+  await expect(card.locator(".act[data-command=rest]")).toHaveCount(1);
+  await activate(".act[data-command=enterProperty]");
+  await expect(card.locator(".result")).toContainText("You're inside.");
+});

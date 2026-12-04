@@ -15,6 +15,7 @@ import { FollowCamera } from "./player/followCamera";
 import type { startPreview } from "./preview";
 import type { startLiving } from "./living";
 import { PersonPanel } from "./personPanel";
+import { homePromptText } from "./placePanel";
 
 type PreviewApi = ReturnType<typeof startPreview>["api"];
 
@@ -141,15 +142,27 @@ export function startWalk(host: WalkHost) {
     return personCache;
   }
 
+  /**
+   * A house's door prompt from gameplay's property view (your home, for sale or rent, a bando you
+   * may enter), otherwise "look". Re-asked only when the game state changes.
+   */
+  let homeCache: { key: string; text: string } | null = null;
+  function homeDoorText(pick: CityAnchor) {
+    const key = `${pick.id}|${preview.session.revision}`;
+    if (homeCache?.key === key) return homeCache.text;
+    const text = homePromptText(preview.session.query(pick).property, nameOf(pick));
+    homeCache = { key, text };
+    return text;
+  }
+
   function offer() {
     // A person (someone the simulation has right next to you, standing or walking past) and/or a
     // door. With both, the person takes the main prompt and the door gets its own button.
     const person = people.open ? null : living.peopleNear(player.x, player.z, TALK_RADIUS)[0];
     const near = player.nearby;
     const pick = people.open ? null : near.find(isInteractive) ?? near.find((a) => a.kind === "storefront") ?? null;
-    // Places you go into; houses and storefronts you look at (a house's card shows who lives there
-    // and only what gameplay allows there, e.g. casing a robbery target from outside).
-    const doorText = pick ? (pick.kind === "storefront" ? `${pick.label} · look` : pick.kind === "home" ? `${nameOf(pick)} · look` : `Go in · ${nameOf(pick)}`) : "";
+    // Places you go into; storefronts you look at; a house says what gameplay says it is to you.
+    const doorText = pick ? (pick.kind === "storefront" ? `${pick.label} · look` : pick.kind === "home" ? homeDoorText(pick) : `Go in · ${nameOf(pick)}`) : "";
     let text = doorText;
     let disabled = false;
     if (person) {

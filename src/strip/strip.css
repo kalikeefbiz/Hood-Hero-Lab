@@ -52,6 +52,11 @@ body.place-open #pad, body.place-open .hint { display: none; }
 .place .household, .place .politics, .place .result { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: #ffffff0c; border: 1px solid #ffffff14; }
 .place .household { border-color: #5fd0c055; }
 .place .politics .big { font: 700 22px/1.1 "Barlow Condensed", system-ui, sans-serif; color: #6caaa6; margin: 4px 0; }
+.place .property, .place .units { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: #ffffff0c; border: 1px solid #e3c23a44; }
+.place .property .big { font: 700 20px/1.1 "Barlow Condensed", system-ui, sans-serif; color: #e3c23a; margin: 4px 0; }
+.place .property[data-role="home"] .big { color: #6fd08c; }
+.place .units { display: flex; flex-direction: column; gap: 8px; }
+.place button[data-lobby] { min-height: 44px; margin: 4px 0; }
 .place .result { border-color: #f0c24b66; background: #f0c24b12; }
 .place .result.bad { border-color: #e0675a77; background: #e0675a14; }
 .place .result .deltas { font-weight: 700; color: #f0c24b; }
