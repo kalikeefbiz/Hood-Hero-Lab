@@ -1,0 +1,1075 @@
+// Trusted BHWE host combat controller for the walkable city (CCJ-01).
+// Owns spatial queries (2D WALLS line-of-sight, encounter area, separation), player aim/fire/reload
+// routing, autonomous NPC combat tactics & ambush detection, and VFX/UI synchronization.
+// Never duplicates combat rules, hit rolls, ammo accounting or injury resolution: all gameplay
+// truth lives in src/systems/Combat.ts via PreviewSession transactions.
+import * as THREE from "three";
+import type { ZoneId } from "../core/GameState";
+import { hasActionBudget } from "../core/ActionBudget";
+import { worldCharacterStatus } from "../systems/CharacterAvailability";
+import {
+  combatTime,
+  firearmState,
+  queryCombat,
+  type CombatAim,
+  type CombatFrame,
+} from "../systems/Combat";
+import type { CombatEncounter } from "../systems/CombatState";
+import { hospitalStay } from "../systems/Danger";
+import { EQUIPMENT } from "../systems/Equipment";
+import { isAtWar } from "../systems/FactionDiplomacy";
+import { skillRank } from "../systems/Skills";
+import { WALLS } from "./cityMap";
+import { firstWallHit } from "./player/collision";
+import type { PlayerController } from "./player/controller";
+import type { Avatar } from "./player/avatar";
+import type { PreviewSession } from "./previewSession";
+import type { startLiving } from "./living";
+import { CombatVfxPool } from "./weaponVisuals";
+import { CombatUi, buildOutcomeView, type CombatHudSnapshot } from "./combatUi";
+
+const ENCOUNTER_RADIUS = 26;
+const DEPART_HYSTERESIS = 2;
+const MAX_FIRE_RANGE = 28;
+const AMBUSH_DETECT_RANGE = 14;
+const PERSON_HIT_RADIUS = 0.42;
+
+/** Derive the canonical zone from world coordinates (Reservoir vs Southside). */
+export function zoneAt(x: number, z: number): ZoneId {
+  return z >= 108 ? "south" : "reservoir";
+}
+
+/**
+ * Pure 2D segment-vs-circle intersection test along (ax,az)->(bx,bz).
+ * Returns normalized t in [0, 1] or null if missed.
+ */
+function segmentCircleHit(
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  cx: number,
+  cz: number,
+  r: number,
+): number | null {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const len2 = dx * dx + dz * dz;
+  if (len2 < 1e-6) return null;
+  const t = Math.max(0, Math.min(1, ((cx - ax) * dx + (cz - az) * dz) / len2));
+  const px = ax + dx * t;
+  const pz = az + dz * t;
+  const d2 = (px - cx) * (px - cx) + (pz - cz) * (pz - cz);
+  return d2 <= r * r ? t : null;
+}
+
+export interface SpatialAimResult {
+  aim: CombatAim;
+  blockedByWall: boolean;
+  impactX: number;
+  impactZ: number;
+}
+
+/**
+ * Compute a trusted 2D aim observation from shooter (ax,az) toward target point (tx,tz).
+ * Uses WALLS only (FENCES are see-through and do not block shots).
+ * Returns the first unobstructed character intersected along the ray, or null if a wall hits first.
+ */
+export function computeSpatialAim(
+  actorId: string,
+  ax: number,
+  az: number,
+  tx: number,
+  tz: number,
+  preferredTargetId: string | null,
+  candidates: readonly { id: string; x: number; z: number }[],
+): SpatialAimResult {
+  const dx = tx - ax;
+  const dz = tz - az;
+  const dist = Math.hypot(dx, dz);
+  const clampedDist = Math.min(Math.max(dist, 0.5), MAX_FIRE_RANGE);
+  const ex = dist > 1e-4 ? ax + (dx / dist) * clampedDist : ax;
+  const ez = dist > 1e-4 ? az + (dz / dist) * clampedDist : az + clampedDist;
+
+  // 1. Check solid building footprints (WALLS only; FENCES are see-through).
+  const wallT = firstWallHit(ax, az, ex, ez, WALLS);
+
+  // 2. Check all nearby canonical characters along the ray before wallT.
+  let bestId: string | null = null;
+  let bestT = wallT;
+  for (const c of candidates) {
+    if (c.id === actorId) continue;
+    const hitT = segmentCircleHit(ax, az, ex, ez, c.x, c.z, PERSON_HIT_RADIUS);
+    if (hitT !== null && hitT < bestT) {
+      bestT = hitT;
+      bestId = c.id;
+    }
+  }
+
+  // If the preferred target is at the endpoint and unobstructed, ensure clean hit.
+  if (!bestId && preferredTargetId && wallT >= 0.999) {
+    const pref = candidates.find((c) => c.id === preferredTargetId);
+    if (pref && Math.hypot(pref.x - ax, pref.z - az) <= MAX_FIRE_RANGE) {
+      const prefWall = firstWallHit(ax, az, pref.x, pref.z, WALLS);
+      if (prefWall >= 0.999) {
+        bestId = preferredTargetId;
+        bestT = Math.min(1, Math.hypot(pref.x - ax, pref.z - az) / clampedDist);
+      }
+    }
+  }
+
+  const impactX = ax + (ex - ax) * bestT;
+  const impactZ = az + (ez - az) * bestT;
+  const blockedByWall = bestId === null && wallT < 0.999;
+
+  return {
+    aim: {
+      actorId,
+      targetId: bestId,
+      quality: bestId ? 1 : 0,
+    },
+    blockedByWall,
+    impactX,
+    impactZ,
+  };
+}
+
+interface EncounterArea {
+  encounterId: string;
+  centerX: number;
+  centerZ: number;
+  radius: number;
+  zone: ZoneId;
+  seenInside: Set<string>;
+  departed: Set<string>;
+}
+
+interface NpcAiSchedule {
+  nextDecisionAtMs: number;
+  strafeSign: number;
+}
+
+export interface CombatHostDeps {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  session: PreviewSession;
+  living: ReturnType<typeof startLiving>;
+  player: PlayerController;
+  avatar: Avatar;
+  onClosePanels: () => void;
+  onResetScenario?: () => void;
+}
+
+export function startCombatHost(deps: CombatHostDeps) {
+  const { scene, camera, session, living, player, avatar } = deps;
+  const vfx = new CombatVfxPool(scene);
+
+  let area: EncounterArea | null = null;
+  let lastEncounterId: string | null = null;
+  let lockedTargetId: string | null = null;
+  let cmdSeq = 0;
+  let ambushTimer = 0;
+  let shownTerminalFor: string | null = null;
+  let lastScenario: { kind: "offensive" | "defensive"; unarmed?: boolean } | null = null;
+
+  const npcSchedules = new Map<string, NpcAiSchedule>();
+  const ambushCooldown = new Map<string, number>();
+  const muzzleTmp = new THREE.Vector3();
+  const projTmp = new THREE.Vector3();
+
+  const ui = new CombatUi({
+    onFire: () => void firePlayer(),
+    onReload: () => void reloadPlayer(),
+    onToggleDraw: () => void togglePlayerDraw(),
+    onCycleTarget: () => cycleTarget(),
+    onDismissOutcome: () => {
+      // Allow ordinary play again when player is active.
+    },
+    onSandboxReset: () => {
+      if (lastScenario && session.mode === "sandbox") {
+        launchScenario(lastScenario.kind, { unarmed: lastScenario.unarmed });
+      } else {
+        deps.onResetScenario?.();
+      }
+    },
+  });
+
+  // ---------------------------------------------------------------- helpers
+  function actorPosition(id: string): { x: number; z: number; heading: number } | null {
+    if (id === session.state.playerId) {
+      return { x: player.x, z: player.z, heading: player.heading };
+    }
+    const npc = living.sim.getNpc(id);
+    if (npc) return { x: npc.x, z: npc.z, heading: npc.facing };
+    const fig = living.figures.get(id);
+    if (fig) {
+      return {
+        x: fig.draw.root.position.x,
+        z: fig.draw.root.position.z,
+        heading: fig.draw.root.rotation.y,
+      };
+    }
+    return null;
+  }
+
+  function drawnPosition(id: string): { x: number; y: number; z: number } | null {
+    if (id === session.state.playerId) {
+      return { x: avatar.root.position.x, y: 1.35, z: avatar.root.position.z };
+    }
+    const fig = living.figures.get(id);
+    if (fig) {
+      const p = fig.draw.root.position;
+      return { x: p.x, y: 1.35, z: p.z };
+    }
+    const pos = actorPosition(id);
+    return pos ? { x: pos.x, y: 1.35, z: pos.z } : null;
+  }
+
+  function muzzleOf(id: string): { x: number; y: number; z: number } {
+    if (id === session.state.playerId) {
+      const p = avatar.muzzleWorldPosition(muzzleTmp);
+      return { x: p.x, y: p.y, z: p.z };
+    }
+    const fig = living.figures.get(id);
+    if (fig) {
+      const p = fig.draw.muzzleWorldPosition(muzzleTmp);
+      return { x: p.x, y: p.y, z: p.z };
+    }
+    const pos = actorPosition(id);
+    if (!pos) return { x: player.x, y: 1.3, z: player.z };
+    return {
+      x: pos.x + Math.sin(pos.heading) * 0.45,
+      y: 1.32,
+      z: pos.z + Math.cos(pos.heading) * 0.45,
+    };
+  }
+
+  function nearbyCandidates(cx: number, cz: number, radius: number) {
+    const out: { id: string; x: number; z: number }[] = [
+      { id: session.state.playerId, x: player.x, z: player.z },
+    ];
+    for (const p of living.peopleNear(cx, cz, radius)) {
+      out.push({ id: p.characterId, x: p.x, z: p.z });
+    }
+    return out;
+  }
+
+  /** Build a fresh, verified CombatFrame against the current campaign snapshot. */
+  function buildFrame(opts?: {
+    ambush?: { attackerId: string; defenderId: string };
+    includeDeparted?: boolean;
+  }): CombatFrame {
+    const st = session.state;
+    const cx = area ? area.centerX : player.x;
+    const cz = area ? area.centerZ : player.z;
+    const rad = area ? area.radius : ENCOUNTER_RADIUS;
+    const zone = area ? area.zone : zoneAt(player.x, player.z);
+    const departedSet = area?.departed ?? new Set<string>();
+
+    const presentSet = new Set<string>();
+    const playerDist = Math.hypot(player.x - cx, player.z - cz);
+    if (playerDist <= rad && !departedSet.has(st.playerId)) {
+      presentSet.add(st.playerId);
+    }
+    for (const p of living.peopleNear(cx, cz, rad)) {
+      if (!departedSet.has(p.characterId)) {
+        presentSet.add(p.characterId);
+      }
+    }
+
+    const departed =
+      opts?.includeDeparted && departedSet.size > 0
+        ? [...departedSet].filter((id) => !presentSet.has(id))
+        : undefined;
+
+    return {
+      at: combatTime(st),
+      zone,
+      present: [...presentSet],
+      ...(departed?.length ? { departed } : {}),
+      ...(opts?.ambush ? { ambush: opts.ambush } : {}),
+    };
+  }
+
+  function liveOpponentsOf(enc: CombatEncounter, actorId: string): string[] {
+    const st = session.state;
+    const foes = enc.attackers.includes(actorId) ? enc.defenders : enc.attackers;
+    return foes.filter((id) => {
+      const ch = st.characters[id];
+      return ch && worldCharacterStatus(st, ch) === "active" && !area?.departed.has(id);
+    });
+  }
+
+  function pickDefaultTarget(enc: CombatEncounter): string | null {
+    const foes = liveOpponentsOf(enc, session.state.playerId);
+    if (!foes.length) return null;
+    if (lockedTargetId && foes.includes(lockedTargetId)) return lockedTargetId;
+
+    // Prefer nearest opponent with clear LOS, else nearest overall.
+    let bestId = foes[0]!;
+    let bestScore = Infinity;
+    for (const id of foes) {
+      const pos = actorPosition(id);
+      if (!pos) continue;
+      const dist = Math.hypot(pos.x - player.x, pos.z - player.z);
+      const clear = firstWallHit(player.x, player.z, pos.x, pos.z, WALLS) >= 0.999;
+      const score = dist + (clear ? 0 : 100);
+      if (score < bestScore) {
+        bestScore = score;
+        bestId = id;
+      }
+    }
+    lockedTargetId = bestId;
+    return bestId;
+  }
+
+  function cycleTarget() {
+    const active = session.activeCombat();
+    if (!active) return;
+    const foes = liveOpponentsOf(active.encounter, session.state.playerId);
+    if (!foes.length) {
+      lockedTargetId = null;
+      return;
+    }
+    const idx = lockedTargetId ? foes.indexOf(lockedTargetId) : -1;
+    lockedTargetId = foes[(idx + 1) % foes.length]!;
+  }
+
+  // ---------------------------------------------------------------- encounter lifecycle
+  function syncEncounterStart(enc: CombatEncounter) {
+    deps.onClosePanels();
+    ui.hideOutcome();
+    lastEncounterId = enc.id;
+    lockedTargetId = null;
+    npcSchedules.clear();
+
+    area = {
+      encounterId: enc.id,
+      centerX: player.x,
+      centerZ: player.z,
+      radius: ENCOUNTER_RADIUS,
+      zone: enc.zone,
+      seenInside: new Set([session.state.playerId]),
+      departed: new Set(),
+    };
+
+    const allParticipants = [...enc.attackers, ...enc.defenders];
+    const now = combatTime(session.state);
+    for (const id of allParticipants) {
+      if (id === session.state.playerId) continue;
+      const pos = actorPosition(id);
+      if (pos && Math.hypot(pos.x - area.centerX, pos.z - area.centerZ) <= area.radius) {
+        area.seenInside.add(id);
+      }
+      const ch = session.state.characters[id];
+      const rank = ch ? skillRank(ch, "combat") : 1;
+      // Stagger initial NPC reaction by 0.9-1.5s in encounter time.
+      npcSchedules.set(id, {
+        nextDecisionAtMs: now + 900 + Math.max(0, 4 - rank) * 150,
+        strafeSign: id.charCodeAt(0) % 2 === 0 ? 1 : -1,
+      });
+      living.sim.enterCombat(id, {
+        facePos: { x: player.x, z: player.z },
+        run: false,
+      });
+    }
+
+    pickDefaultTarget(enc);
+    ui.showFeedback(
+      enc.mode === "defensive"
+        ? "AMBUSH! Draw your weapon or run to cover!"
+        : "Combat authorized — 12s window open.",
+      enc.mode === "defensive" ? "bad" : "info",
+      2.4,
+    );
+  }
+
+  function handleEncounterClosed(encId: string) {
+    living.sim.leaveAllCombat();
+    area = null;
+    lockedTargetId = null;
+    npcSchedules.clear();
+    lastEncounterId = null;
+
+    const q = queryCombat(session.state, encId);
+    if (!q) return;
+    const st = session.state;
+    const pid = st.playerId;
+    const pStatus = worldCharacterStatus(st, st.characters[pid]);
+    const stay = hospitalStay(st);
+    const playerState: "active" | "hospitalized" | "dead" =
+      pStatus === "dead" || st.end === "killed"
+        ? "dead"
+        : stay || pStatus === "hospitalized"
+          ? "hospitalized"
+          : "active";
+
+    const view = buildOutcomeView(
+      q.encounter,
+      pid,
+      playerState,
+      (id) => st.characters[id]?.name ?? id,
+      (id) => {
+        const c = st.characters[id];
+        return c ? worldCharacterStatus(st, c) : "unavailable";
+      },
+      stay ? { days: Math.max(1, stay.releaseDay - st.day), bill: stay.bill } : null,
+      session.mode === "sandbox",
+    );
+    shownTerminalFor = encId;
+    ui.showOutcome(view);
+  }
+
+  /** Initiate an authorized offensive combat encounter against targetId (1 AP). */
+  function startOffensiveEncounter(targetId: string): { ok: boolean; reason: string | null } {
+    if (session.inCombat()) return { ok: false, reason: "Already in combat." };
+    const st = session.state;
+    const pid = st.playerId;
+
+    // Include any nearby eligible Set members as autonomous attackers, and nearby allied defenders.
+    const near = living.peopleNear(player.x, player.z, ENCOUNTER_RADIUS);
+    const attackers = [pid];
+    for (const p of near) {
+      if (p.characterId === targetId) continue;
+      if (!st.crew.members.includes(p.characterId)) continue;
+      const ch = st.characters[p.characterId];
+      if (!ch || worldCharacterStatus(st, ch) !== "active") continue;
+      if (skillRank(ch, "combat") >= 2 && hasActionBudget(st, ch, 1)) {
+        attackers.push(p.characterId);
+      }
+    }
+
+    const defenders = [targetId];
+    const frame = buildFrame();
+    const requestId = `offense-${targetId}-${combatTime(st)}-${++cmdSeq}`;
+    const res = session.combatStart(
+      pid,
+      { requestId, mode: "offensive", attackers, defenders },
+      frame,
+    );
+    if (!res.ok) {
+      ui.showFeedback(res.reason, "bad");
+      return { ok: false, reason: res.reason };
+    }
+    const active = session.activeCombat();
+    if (active) syncEncounterStart(active.encounter);
+    return { ok: true, reason: null };
+  }
+
+  /** Check whether an offensive encounter can currently be started against targetId. */
+  function offensiveErrorFor(targetId: string): string | null {
+    const st = session.state;
+    const frame = buildFrame();
+    return session.canStartCombat(
+      st.playerId,
+      {
+        requestId: `probe-${targetId}`,
+        mode: "offensive",
+        attackers: [st.playerId],
+        defenders: [targetId],
+      },
+      frame,
+    );
+  }
+
+  // ---------------------------------------------------------------- player actions
+  function togglePlayerDraw() {
+    const pid = session.state.playerId;
+    const fs = session.firearmOf(pid);
+    const res = session.combatCarry(pid, fs.drawn ? "holster" : "draw");
+    if (!res.ok) {
+      ui.showFeedback(res.reason, "bad");
+    } else {
+      ui.showFeedback(fs.drawn ? "Holstered." : "Weapon drawn.", "info", 1.2);
+      update(0);
+    }
+  }
+
+  function reloadPlayer() {
+    const active = session.activeCombat();
+    if (!active) return;
+    const pid = session.state.playerId;
+    const frame = buildFrame();
+    const res = session.combatIntent(
+      pid,
+      { kind: "reload", encounterId: active.encounter.id, id: `p-reload-${++cmdSeq}` },
+      frame,
+    );
+    if (!res.ok) {
+      ui.showFeedback(res.reason, "bad");
+      return;
+    }
+    avatar.triggerReload();
+    ui.showFeedback("Reloaded!", "info", 1.2);
+    update(0);
+  }
+
+  function firePlayer() {
+    const active = session.activeCombat();
+    if (!active) return;
+    const st = session.state;
+    const pid = st.playerId;
+    const enc = active.encounter;
+    const targetId = pickDefaultTarget(enc);
+    const targetPos = targetId ? actorPosition(targetId) : null;
+
+    // Aim toward the locked target if available, else straight along player's facing direction.
+    const aimX = targetPos ? targetPos.x : player.x + Math.sin(player.heading) * 18;
+    const aimZ = targetPos ? targetPos.z : player.z + Math.cos(player.heading) * 18;
+
+    const candidates = nearbyCandidates(
+      area?.centerX ?? player.x,
+      area?.centerZ ?? player.z,
+      ENCOUNTER_RADIUS + 4,
+    );
+    const spatial = computeSpatialAim(pid, player.x, player.z, aimX, aimZ, targetId, candidates);
+
+    // Capture target's pose BEFORE commit (if hit, they leave the sim on next sync).
+    const preHitTargetId = spatial.aim.targetId;
+    const preHitPose = preHitTargetId ? actorPosition(preHitTargetId) : null;
+    const preHitName = preHitTargetId ? st.characters[preHitTargetId]?.name ?? preHitTargetId : "";
+
+    const frame = buildFrame();
+    const res = session.combatIntent(
+      pid,
+      { kind: "fire", encounterId: enc.id, id: `p-fire-${++cmdSeq}` },
+      frame,
+      spatial.aim,
+    );
+
+    // Never play muzzle flash or VFX on a rejected command!
+    if (!res.ok) {
+      ui.showFeedback(res.reason, "bad");
+      return;
+    }
+
+    // Play weapon recoil + pooled muzzle flash & tracer.
+    avatar.triggerRecoil();
+    const muzzle = muzzleOf(pid);
+    const hitEvent = res.eventId
+      ? session.state.events.find((e) => e.id === res.eventId)
+      : undefined;
+    const wasHit = Boolean(hitEvent?.text.includes("hit"));
+    vfx.spawnShot(
+      muzzle,
+      { x: spatial.impactX, y: wasHit ? 1.25 : 1.15, z: spatial.impactZ },
+      wasHit,
+    );
+
+    if (wasHit && preHitTargetId) {
+      const newStatus = worldCharacterStatus(
+        session.state,
+        session.state.characters[preHitTargetId],
+      );
+      if (preHitPose && (newStatus === "hospitalized" || newStatus === "dead")) {
+        vfx.spawnFallen(
+          preHitPose.x,
+          preHitPose.z,
+          preHitPose.heading,
+          preHitName,
+          newStatus === "dead" ? "death" : "hospital",
+        );
+      }
+      ui.showFeedback(
+        newStatus === "dead"
+          ? `HIT — ${preHitName} fatally injured!`
+          : `HIT — ${preHitName} hospitalized!`,
+        "hit",
+        2.4,
+      );
+    } else if (spatial.blockedByWall) {
+      ui.showFeedback("BLOCKED BY COVER — wall absorbed the shot", "info", 1.5);
+    } else {
+      ui.showFeedback("MISS", "info", 1.1);
+    }
+    update(0);
+  }
+
+  // ---------------------------------------------------------------- autonomous NPC combat AI
+  function checkNpcAmbushes(dt: number) {
+    if (session.inCombat() || session.state.end) return;
+    ambushTimer += dt;
+    if (ambushTimer < 0.45) return;
+    ambushTimer = 0;
+
+    const st = session.state;
+    const pid = st.playerId;
+    if (worldCharacterStatus(st, st.characters[pid]) !== "active") return;
+    const now = combatTime(st);
+
+    const near = living.peopleNear(player.x, player.z, AMBUSH_DETECT_RANGE);
+    for (const p of near) {
+      const id = p.characterId;
+      const cooldownUntil = ambushCooldown.get(id) ?? 0;
+      if (now < cooldownUntil) continue;
+
+      const npc = st.characters[id];
+      if (!npc || worldCharacterStatus(st, npc) !== "active") continue;
+      if (skillRank(npc, "combat") < 2) continue;
+      if (!hasActionBudget(st, npc, 1)) continue;
+
+      const fs = firearmState(npc);
+      if (!fs.drawn || fs.loaded <= 0) continue;
+
+      // Must have a live lethal conflict or active war with player.
+      const pAff = st.characters[pid].affiliation;
+      const nAff = npc.affiliation;
+      const atWar = Boolean(st.politics && pAff && nAff && isAtWar(st, nAff, pAff));
+      const lethalConflict = st.danger.conflicts.some(
+        (c) =>
+          c.lethal &&
+          c.state !== "settled" &&
+          c.participants.includes(id) &&
+          c.participants.includes(pid),
+      );
+      if (!atWar && !lethalConflict) continue;
+
+      // Must have unobstructed LOS to the player.
+      if (firstWallHit(p.x, p.z, player.x, player.z, WALLS) < 0.999) continue;
+
+      // Include any nearby Set member allies as defenders.
+      const defenders = [pid];
+      for (const ally of living.peopleNear(player.x, player.z, ENCOUNTER_RADIUS)) {
+        if (st.crew.members.includes(ally.characterId)) {
+          const ac = st.characters[ally.characterId];
+          if (ac && worldCharacterStatus(st, ac) === "active") {
+            defenders.push(ally.characterId);
+          }
+        }
+      }
+
+      const frame = buildFrame({ ambush: { attackerId: id, defenderId: pid } });
+      const res = session.combatStart(
+        pid,
+        {
+          requestId: `ambush-${id}-${now}-${++cmdSeq}`,
+          mode: "defensive",
+          attackers: [id],
+          defenders,
+        },
+        frame,
+      );
+      if (res.ok) {
+        const active = session.activeCombat();
+        if (active) syncEncounterStart(active.encounter);
+        return;
+      }
+      // Handle denial cleanly (e.g. open conversation or spent daily action) without tight retry loops.
+      ambushCooldown.set(id, now + 4000);
+    }
+  }
+
+  function stepNpcCombat(enc: CombatEncounter) {
+    const st = session.state;
+    const now = combatTime(st);
+    const allNpcs = [...enc.attackers, ...enc.defenders].filter((id) => id !== st.playerId);
+
+    for (const npcId of allNpcs) {
+      // Re-check live encounter & NPC availability before every decision.
+      const live = queryCombat(session.state, enc.id);
+      if (!live?.active) return;
+      const ch = session.state.characters[npcId];
+      if (!ch || worldCharacterStatus(session.state, ch) !== "active") {
+        living.sim.leaveCombat(npcId);
+        continue;
+      }
+      const myPos = actorPosition(npcId);
+      if (!myPos) continue;
+
+      const foes = liveOpponentsOf(live.encounter, npcId);
+      if (!foes.length) continue;
+
+      // Pick nearest live opponent.
+      let nearestFoeId = foes[0]!;
+      let nearestFoePos = actorPosition(nearestFoeId);
+      let nearestDist = nearestFoePos
+        ? Math.hypot(nearestFoePos.x - myPos.x, nearestFoePos.z - myPos.z)
+        : Infinity;
+      for (const fId of foes.slice(1)) {
+        const fp = actorPosition(fId);
+        if (!fp) continue;
+        const d = Math.hypot(fp.x - myPos.x, fp.z - myPos.z);
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearestFoeId = fId;
+          nearestFoePos = fp;
+        }
+      }
+      if (!nearestFoePos) continue;
+
+      const fs = firearmState(ch);
+      const hasWeaponAndAmmo = Boolean(fs.equipped && (fs.loaded > 0 || fs.reserve > 0));
+      let sched = npcSchedules.get(npcId);
+      if (!sched) {
+        sched = { nextDecisionAtMs: now + 900, strafeSign: 1 };
+        npcSchedules.set(npcId, sched);
+      }
+
+      // Tactical movement through LivingBlockSim's combat hold.
+      if (!hasWeaponAndAmmo) {
+        // Unarmed or dry: flee away from threat toward encounter perimeter.
+        const awayX = myPos.x - nearestFoePos.x;
+        const awayZ = myPos.z - nearestFoePos.z;
+        const len = Math.hypot(awayX, awayZ) || 1;
+        living.sim.updateCombatTactics(npcId, {
+          moveTo: { x: myPos.x + (awayX / len) * 6, z: myPos.z + (awayZ / len) * 6 },
+          run: true,
+        });
+        continue;
+      }
+
+      // Armed NPC: strafe / maintain 6-11m range and clear LOS, always facing opponent.
+      const toX = nearestFoePos.x - myPos.x;
+      const toZ = nearestFoePos.z - myPos.z;
+      const dist = Math.hypot(toX, toZ) || 1;
+      const losClear = firstWallHit(myPos.x, myPos.z, nearestFoePos.x, nearestFoePos.z, WALLS) >= 0.999;
+
+      let moveTo: { x: number; z: number } | undefined;
+      let run = false;
+      if (!losClear || dist > 11) {
+        // Close distance / sidestep around cover.
+        const perpX = (-toZ / dist) * sched.strafeSign;
+        const perpZ = (toX / dist) * sched.strafeSign;
+        moveTo = {
+          x: myPos.x + (toX / dist) * 3 + perpX * (losClear ? 1 : 3),
+          z: myPos.z + (toZ / dist) * 3 + perpZ * (losClear ? 1 : 3),
+        };
+        run = dist > 13;
+      } else if (dist < 4.5) {
+        // Back off slightly for firing space.
+        moveTo = {
+          x: myPos.x - (toX / dist) * 2.5,
+          z: myPos.z - (toZ / dist) * 2.5,
+        };
+      }
+      living.sim.updateCombatTactics(npcId, {
+        moveTo,
+        facePos: { x: nearestFoePos.x, z: nearestFoePos.z },
+        run,
+      });
+
+      // Encounter-time gated combat action decisions.
+      if (now < sched.nextDecisionAtMs) continue;
+      const rank = skillRank(ch, "combat");
+      const cadenceMs = Math.max(950, 1650 - rank * 180);
+      sched.nextDecisionAtMs = now + cadenceMs;
+      sched.strafeSign *= -1;
+
+      if (!fs.drawn) {
+        session.combatCarry(npcId, "draw");
+        continue;
+      }
+
+      if (fs.loaded <= 0 && fs.reserve > 0) {
+        const frame = buildFrame();
+        const res = session.combatIntent(
+          npcId,
+          { kind: "reload", encounterId: enc.id, id: `npc-reload-${npcId}-${++cmdSeq}` },
+          frame,
+        );
+        if (res.ok) {
+          living.figures.get(npcId)?.draw.triggerReload();
+        }
+        continue;
+      }
+
+      if (fs.loaded > 0 && losClear && dist <= MAX_FIRE_RANGE) {
+        const candidates = nearbyCandidates(
+          area?.centerX ?? player.x,
+          area?.centerZ ?? player.z,
+          ENCOUNTER_RADIUS + 4,
+        );
+        const spatial = computeSpatialAim(
+          npcId,
+          myPos.x,
+          myPos.z,
+          nearestFoePos.x,
+          nearestFoePos.z,
+          nearestFoeId,
+          candidates,
+        );
+        const preHitTargetId = spatial.aim.targetId;
+        const preHitPose = preHitTargetId ? actorPosition(preHitTargetId) : null;
+        const preHitName = preHitTargetId
+          ? session.state.characters[preHitTargetId]?.name ?? preHitTargetId
+          : "";
+
+        const frame = buildFrame();
+        const res = session.combatIntent(
+          npcId,
+          { kind: "fire", encounterId: enc.id, id: `npc-fire-${npcId}-${++cmdSeq}` },
+          frame,
+          spatial.aim,
+        );
+        if (res.ok) {
+          living.figures.get(npcId)?.draw.triggerRecoil();
+          const muzzle = muzzleOf(npcId);
+          const hitEvent = res.eventId
+            ? session.state.events.find((e) => e.id === res.eventId)
+            : undefined;
+          const wasHit = Boolean(hitEvent?.text.includes("hit"));
+          vfx.spawnShot(
+            muzzle,
+            { x: spatial.impactX, y: wasHit ? 1.25 : 1.15, z: spatial.impactZ },
+            wasHit,
+          );
+          if (wasHit && preHitTargetId && preHitTargetId !== session.state.playerId) {
+            const newStatus = worldCharacterStatus(
+              session.state,
+              session.state.characters[preHitTargetId],
+            );
+            if (preHitPose && (newStatus === "hospitalized" || newStatus === "dead")) {
+              vfx.spawnFallen(
+                preHitPose.x,
+                preHitPose.z,
+                preHitPose.heading,
+                preHitName,
+                newStatus === "dead" ? "death" : "hospital",
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- separation & escape
+  function checkSeparation(enc: CombatEncounter) {
+    if (!area) return;
+    let newlyDeparted = false;
+    const allIds = [...enc.attackers, ...enc.defenders];
+    for (const id of allIds) {
+      if (area.departed.has(id)) continue;
+      const pos = actorPosition(id);
+      if (!pos) continue;
+      const dist = Math.hypot(pos.x - area.centerX, pos.z - area.centerZ);
+      if (dist <= area.radius) {
+        area.seenInside.add(id);
+      } else if (area.seenInside.has(id) && dist > area.radius + DEPART_HYSTERESIS) {
+        area.departed.add(id);
+        newlyDeparted = true;
+      }
+    }
+    if (newlyDeparted) {
+      const frame = buildFrame({ includeDeparted: true });
+      session.combatObserve(enc.id, frame);
+    }
+  }
+
+  // ---------------------------------------------------------------- isolated sandbox scenarios
+  function launchScenario(kind: "offensive" | "defensive", opts: { unarmed?: boolean } = {}) {
+    if (session.mode !== "sandbox") return false;
+    lastScenario = { kind, unarmed: opts.unarmed };
+    living.sim.leaveAllCombat();
+    vfx.clearFallen();
+    ui.hideOutcome();
+    deps.onClosePanels();
+    area = null;
+    lastEncounterId = null;
+    lockedTargetId = null;
+    shownTerminalFor = null;
+    ambushCooldown.clear();
+
+    const ok = session.setupCombatScenario(kind, opts);
+    if (!ok) return false;
+
+    // Resync simulation to the new sandbox scenario state.
+    living.sync();
+
+    // Place the player and scenario participants cleanly on Lil Bit Lane with clear LOS.
+    player.place(4.0, 5.2, -Math.PI / 2); // facing west along Lil Bit Lane
+    const holdPost = (id: string, x: number, z: number, facing: number) => {
+      const npc = living.sim.getNpc(id);
+      if (!npc) return;
+      npc.x = x;
+      npc.z = z;
+      npc.prevX = x;
+      npc.prevZ = z;
+      npc.facing = facing;
+      npc.prevFacing = facing;
+      npc.path = [];
+      npc.pathIndex = 0;
+      npc.speed = 0;
+      npc.locomotion = "idle";
+      npc.goal = {
+        ...npc.goal,
+        activity: "post_up",
+        destinationLabel: "Lil Bit Lane",
+        priority: 65,
+        remainingSec: 180,
+      };
+    };
+    holdPost("quanny", -3.8, 5.2, Math.PI / 2);
+    if (kind === "offensive") {
+      holdPost("mookie", 3.2, 7.4, -Math.PI / 2);
+      ui.showFeedback(
+        "Scenario A ready: walk up to Quanny or tap 'Engage' to start an offensive encounter (1 AP).",
+        "info",
+        4.0,
+      );
+    } else {
+      ui.showFeedback(
+        opts.unarmed
+          ? "Scenario B (Unarmed): Quanny is armed and hostile — watch for ambush, run to cover or escape!"
+          : "Scenario B (Armed Defense): 0 AP · Quanny is about to ambush you!",
+        "bad",
+        3.5,
+      );
+    }
+    return true;
+  }
+
+  // ---------------------------------------------------------------- main per-frame update
+  function update(dt: number) {
+    vfx.update(dt);
+
+    const st = session.state;
+    const pid = st.playerId;
+    const pChar = st.characters[pid];
+    const pFs = firearmState(pChar);
+    const active = session.activeCombat();
+
+    // Sync protagonist's visible handgun & upper-body stance from authoritative state.
+    avatar.setWeaponDrawn(pFs.drawn);
+    avatar.setCombatPose(pFs.drawn ? (active ? "aim" : "carry") : "none");
+
+    // Detect encounter start (including reload-mid-fight resume!).
+    if (active && lastEncounterId !== active.encounter.id) {
+      syncEncounterStart(active.encounter);
+    }
+
+    // Detect encounter close (silent expiry, dawn, incapacitation, separation).
+    if (!active && lastEncounterId) {
+      handleEncounterClosed(lastEncounterId);
+    }
+
+    // If player loaded directly into a hospitalized or dead state, show the outcome screen.
+    const pStatus = worldCharacterStatus(st, pChar);
+    const stay = hospitalStay(st);
+    const playerIncapacitated = pStatus === "dead" || st.end === "killed" || Boolean(stay) || pStatus === "hospitalized";
+    if (playerIncapacitated && !active && !ui.outcomeOpen && shownTerminalFor !== `status:${st.day}:${pStatus}`) {
+      shownTerminalFor = `status:${st.day}:${pStatus}`;
+      ui.showOutcome({
+        title: pStatus === "dead" || st.end === "killed" ? "Fatal Injury" : "Admitted to Hospital",
+        subtitle: stay
+          ? `Recovery: ${Math.max(1, stay.releaseDay - st.day)} day(s) · Hospital bill: $${stay.bill}`
+          : pStatus === "dead"
+            ? "You did not survive."
+            : "You are recovering in the hospital.",
+        details: ["Movement is disabled while incapacitated."],
+        severity: "bad",
+        playerStatus: pStatus === "dead" || st.end === "killed" ? "dead" : "hospitalized",
+        canResetSandbox: session.mode === "sandbox",
+      });
+    }
+
+    if (active) {
+      const enc = active.encounter;
+      checkSeparation(enc);
+      // Re-query in case observeCombat just closed it.
+      const stillActive = session.activeCombat();
+      if (stillActive) {
+        stepNpcCombat(stillActive.encounter);
+      }
+    } else if (!playerIncapacitated) {
+      checkNpcAmbushes(dt);
+    }
+
+    // Build HUD snapshot for CombatUi.
+    const liveNow = session.activeCombat();
+    if (!liveNow) {
+      ui.update(dt, {
+        active: false,
+        mode: "offensive",
+        remainingMs: 0,
+        equippedName: null,
+        drawn: false,
+        loaded: 0,
+        capacity: 0,
+        reserve: 0,
+        targetName: null,
+        targetClear: false,
+        targetScreen: null,
+        canCycleTarget: false,
+        participants: [],
+      });
+      return;
+    }
+
+    const enc = liveNow.encounter;
+    const targetId = pickDefaultTarget(enc);
+    const foes = liveOpponentsOf(enc, pid);
+    let targetScreen: { x: number; y: number; visible: boolean } | null = null;
+    let targetClear = false;
+    if (targetId) {
+      const tp = drawnPosition(targetId);
+      if (tp) {
+        targetClear = firstWallHit(player.x, player.z, tp.x, tp.z, WALLS) >= 0.999;
+        projTmp.set(tp.x, tp.y, tp.z).project(camera);
+        const visible = projTmp.z <= 1 && Math.abs(projTmp.x) <= 1.05 && Math.abs(projTmp.y) <= 1.05;
+        targetScreen = {
+          x: (projTmp.x * 0.5 + 0.5) * (innerWidth || 390),
+          y: (-projTmp.y * 0.5 + 0.5) * (innerHeight || 800),
+          visible,
+        };
+      }
+    }
+
+    const isAttacker = enc.attackers.includes(pid);
+    const participants = [...enc.attackers, ...enc.defenders].map((id) => {
+      const sameSide = (isAttacker && enc.attackers.includes(id)) || (!isAttacker && enc.defenders.includes(id));
+      const c = session.state.characters[id];
+      return {
+        id,
+        name: id === pid ? "You" : c?.name ?? id,
+        side: (sameSide ? "ally" : "foe") as "ally" | "foe",
+        status: c ? worldCharacterStatus(session.state, c) : "unavailable",
+      };
+    });
+
+    const curFs = session.firearmOf(pid);
+    const snap: CombatHudSnapshot = {
+      active: true,
+      mode: enc.mode,
+      remainingMs: liveNow.remainingMs,
+      equippedName: curFs.equipped ? EQUIPMENT[curFs.equipped].name : null,
+      drawn: curFs.drawn,
+      loaded: curFs.loaded,
+      capacity: curFs.capacity,
+      reserve: curFs.reserve,
+      targetName: targetId ? session.state.characters[targetId]?.name ?? targetId : null,
+      targetClear,
+      targetScreen,
+      canCycleTarget: foes.length > 1,
+      participants,
+    };
+    ui.update(dt, snap);
+  }
+
+  function isPlayerMovementBlocked(): boolean {
+    const st = session.state;
+    const p = st.characters[st.playerId];
+    return Boolean(st.end || hospitalStay(st) || worldCharacterStatus(st, p) !== "active");
+  }
+
+  return {
+    update,
+    buildFrame,
+    startOffensiveEncounter,
+    offensiveErrorFor,
+    firePlayer,
+    reloadPlayer,
+    togglePlayerDraw,
+    cycleTarget,
+    launchScenario,
+    isPlayerMovementBlocked,
+    get active() { return Boolean(session.activeCombat()); },
+    get lockedTarget() { return lockedTargetId; },
+    get area() { return area ? { ...area, seenInside: [...area.seenInside], departed: [...area.departed] } : null; },
+    dispose: () => {
+      living.sim.leaveAllCombat();
+      vfx.dispose();
+      ui.dispose();
+    },
+  };
+}

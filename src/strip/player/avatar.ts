@@ -5,6 +5,9 @@ import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { PlayerView } from "./controller";
 import { Wardrobe, WARDROBE_SLOTS, bindToBody, firstSkinned, type BodyMasks, type Outfit } from "./wardrobe";
+import { createHandgunMesh } from "../weaponVisuals";
+
+export type CombatPose = "none" | "carry" | "aim";
 
 export interface AvatarSpec {
   /** Rigged model (GLB). */
@@ -84,6 +87,15 @@ export class Avatar {
   private dressing = Promise.resolve();
   private lift = 0;
   private units = 1;
+  private weaponMesh: THREE.Group | null = null;
+  private handBone: THREE.Object3D | null = null;
+  private upperArmBone: THREE.Object3D | null = null;
+  private forearmBone: THREE.Object3D | null = null;
+  private weaponDrawn = false;
+  private combatPose: CombatPose = "none";
+  private recoilTimer = 0;
+  private reloadTimer = 0;
+  private muzzleLocal = new THREE.Vector3(0, 0.055, 0.19);
 
   constructor(private spec: AvatarSpec, private loader: GLTFLoader, private url: (p: string) => string) {
     this.root.name = "player-avatar";
@@ -195,9 +207,79 @@ export class Avatar {
     add("idle", clip(idle) ?? clip(g));
     add("walk", clip(walk));
     add("run", clip(run));
+    this.attachHandgunRig(model);
     this.loaded = true;
     this.setState("idle");
     this.actions.idle?.setEffectiveWeight(1);
+  }
+
+  /**
+   * Discovers the rig's right-hand and right-arm bones (varies across protagonist, Quanny, Mega,
+   * Flacco) and attaches a scale-compensated handgun mesh without altering the skeleton or clips.
+   */
+  private attachHandgunRig(model: THREE.Object3D) {
+    const findBone = (patterns: RegExp[]): THREE.Object3D | null => {
+      let found: THREE.Object3D | null = null;
+      model.traverse((o) => {
+        if (found) return;
+        const n = o.name || "";
+        if (patterns.some((re) => re.test(n))) found = o;
+      });
+      return found;
+    };
+    this.handBone = findBone([/^hand\.?r$/i, /righthand$/i, /hand_r$/i, /right_hand$/i]);
+    this.upperArmBone = findBone([/^upper_?arm\.?r$/i, /rightarm$/i, /upperarm_r$/i, /arm\.?r$/i]);
+    this.forearmBone = findBone([/^forearm\.?r$/i, /rightforearm$/i, /lower_?arm\.?r$/i]);
+
+    const gun = createHandgunMesh();
+    const inv = 1 / Math.max(0.01, this.units);
+    if (this.handBone) {
+      gun.scale.setScalar(inv);
+      gun.position.set(0, 0.04 * inv, 0.03 * inv);
+      gun.rotation.set(Math.PI * 0.45, 0, 0);
+      this.handBone.add(gun);
+    } else {
+      // Fallback anchor if a rig has an unexpected bone hierarchy.
+      gun.position.set(0.24, 1.05, 0.22);
+      this.root.add(gun);
+    }
+    gun.visible = this.weaponDrawn;
+    this.weaponMesh = gun;
+  }
+
+  /** Show or hide the handgun strictly from authoritative firearmState(character).drawn. */
+  setWeaponDrawn(drawn: boolean) {
+    this.weaponDrawn = drawn;
+    if (this.weaponMesh) this.weaponMesh.visible = drawn;
+  }
+
+  /** Set the additive upper-body combat stance ("none" | "carry" | "aim"). */
+  setCombatPose(pose: CombatPose) {
+    this.combatPose = pose;
+  }
+
+  /** Play a short procedural recoil impulse on an accepted shot. */
+  triggerRecoil() {
+    this.recoilTimer = 0.18;
+  }
+
+  /** Play a short procedural reload gesture on an accepted reload. */
+  triggerReload() {
+    this.reloadTimer = 0.65;
+  }
+
+  /** World-space muzzle position for tracers and muzzle flashes. */
+  muzzleWorldPosition(out: THREE.Vector3): THREE.Vector3 {
+    if (this.weaponMesh && this.weaponMesh.visible) {
+      this.weaponMesh.updateWorldMatrix(true, false);
+      return out.copy(this.muzzleLocal).applyMatrix4(this.weaponMesh.matrixWorld);
+    }
+    const h = this.root.rotation.y;
+    return out.set(
+      this.root.position.x + Math.sin(h) * 0.45,
+      this.root.position.y + 1.32,
+      this.root.position.z + Math.cos(h) * 0.45,
+    );
   }
 
   private setState(next: "idle" | "walk" | "run") {
@@ -229,6 +311,37 @@ export class Avatar {
     if (run) run.timeScale = p.motion === "run" ? THREE.MathUtils.clamp(p.speed / s.run, 0.7, 1.4) : 1;
     this.blend(dt);
     this.mixer.update(dt);
+    this.applyCombatLayer(dt);
+  }
+
+  private applyCombatLayer(dt: number) {
+    if (this.recoilTimer > 0) this.recoilTimer = Math.max(0, this.recoilTimer - dt);
+    if (this.reloadTimer > 0) this.reloadTimer = Math.max(0, this.reloadTimer - dt);
+    if (!this.weaponDrawn && this.combatPose === "none" && this.recoilTimer <= 0 && this.reloadTimer <= 0) {
+      return;
+    }
+    const recoil = this.recoilTimer > 0 ? Math.sin((this.recoilTimer / 0.18) * Math.PI) : 0;
+    const reload = this.reloadTimer > 0 ? Math.sin((this.reloadTimer / 0.65) * Math.PI) : 0;
+
+    if (this.upperArmBone) {
+      if (this.reloadTimer > 0) {
+        this.upperArmBone.rotation.x += 0.45 + reload * 0.3;
+        this.upperArmBone.rotation.z -= 0.2 * reload;
+      } else if (this.combatPose === "aim") {
+        this.upperArmBone.rotation.x += 1.05 + recoil * 0.25;
+      } else if (this.combatPose === "carry" || this.weaponDrawn) {
+        this.upperArmBone.rotation.x += 0.35;
+      }
+    }
+    if (this.forearmBone) {
+      if (this.reloadTimer > 0) {
+        this.forearmBone.rotation.x += 0.45 * reload;
+      } else if (this.combatPose === "aim") {
+        this.forearmBone.rotation.x += 0.15 + recoil * 0.18;
+      } else if (this.combatPose === "carry" || this.weaponDrawn) {
+        this.forearmBone.rotation.x += 0.22;
+      }
+    }
   }
 
   /** Which clip is playing (for tests and the debug readout). */

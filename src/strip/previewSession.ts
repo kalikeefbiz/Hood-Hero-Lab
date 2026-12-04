@@ -36,6 +36,35 @@ import {
 } from "../systems/InformationChannels";
 import type { AutonomousIntentionProposal } from "../sim/agency/types";
 import type { InformationPropagationSnapshot } from "../sim/informationPropagation";
+import {
+  buyCombatAmmo,
+  combatStartError,
+  combatTime,
+  firearmState,
+  observeCombat,
+  prepareCombatFirearm,
+  queryCombat,
+  setCombatCarry,
+  startCombat,
+  submitCombatIntent,
+  type CombatAim,
+  type CombatFrame,
+  type CombatIntent,
+  type CombatResult,
+  type CombatStart,
+} from "../systems/Combat";
+import { combatEngaged } from "../systems/CombatState";
+import {
+  COMBAT_AMMO,
+  grantEquipment,
+  type EquipmentId,
+} from "../systems/Equipment";
+import { equipmentContactError, obtainContactEquipment } from "../systems/Robbery";
+import { giveItem, takeItem } from "../systems/InventoryExchanges";
+import { gain, receivePhysical } from "../systems/Inventory";
+import { skillsOf } from "../systems/Skills";
+import { addGrievance } from "../systems/Danger";
+import { record } from "../core/EventLog";
 
 export type LocationQuery = ReturnType<typeof queryLocation>;
 export type LocationResult = ReturnType<typeof executeLocationAction>;
@@ -111,8 +140,11 @@ export class PreviewSession {
   advance(elapsedMs: number) {
     if (elapsedMs <= 0 || this.state.end) return;
     const day = this.state.day;
+    const openBefore = this.state.combat?.encounters.filter((e) => !e.outcome).length ?? 0;
     const next = advanceActiveTime(this.state, elapsedMs);
+    const openAfter = next.combat?.encounters.filter((e) => !e.outcome).length ?? 0;
     if (next.day !== day) this.commit(next, "dawn");
+    else if (openAfter < openBefore) this.commit(next, "combat-end");
     else this.state = next; // a clock tick alone changes nobody's status or relationships
   }
 
@@ -261,6 +293,184 @@ export class PreviewSession {
       locationId,
       place: locationById(locationId)?.name ?? locationId,
     };
+  }
+
+  // ------------------------------------------------------------ combat & equipment (CCJ-01)
+  /** Active combat encounter involving actorId (defaults to player), if any. */
+  activeCombat(actorId = this.state.playerId) {
+    const enc = this.state.combat?.encounters.find(
+      (e) => !e.outcome && (e.attackers.includes(actorId) || e.defenders.includes(actorId)),
+    );
+    return enc ? queryCombat(this.state, enc.id) ?? null : null;
+  }
+
+  /** Whether actorId is currently engaged in a live combat encounter. */
+  inCombat(actorId = this.state.playerId): boolean {
+    return combatEngaged(this.state, actorId);
+  }
+
+  /** Read-only firearm projection for any character. */
+  firearmOf(actorId = this.state.playerId) {
+    const c = this.state.characters[actorId];
+    return c ? firearmState(c) : { equipped: null, drawn: false, loaded: 0, capacity: 0, reserve: 0 };
+  }
+
+  /** Check offensive/defensive combat start eligibility without mutating state. */
+  canStartCombat(sourceActorId: string, request: CombatStart, frame: CombatFrame): string | null {
+    return combatStartError(this.state, sourceActorId, request, frame);
+  }
+
+  /** Commit an authorized combat encounter start through BHWE. */
+  combatStart(sourceActorId: string, request: CombatStart, frame: CombatFrame): CombatResult {
+    const result = startCombat(this.state, sourceActorId, request, frame);
+    if (result.ok && result.state !== this.state) this.commit(result.state, "combat-start");
+    return result;
+  }
+
+  /** Commit a fire or reload combat intention through BHWE. */
+  combatIntent(actorId: string, intent: CombatIntent, frame: CombatFrame, aim?: CombatAim): CombatResult {
+    const result = submitCombatIntent(this.state, actorId, intent, frame, aim);
+    if (result.ok && result.state !== this.state) {
+      const closed = result.encounterId ? !queryCombat(result.state, result.encounterId)?.active : false;
+      this.commit(result.state, closed ? "combat-end" : "combat");
+    }
+    return result;
+  }
+
+  /** Commit verified physical separation/escape observation through BHWE. */
+  combatObserve(encounterId: string, frame: CombatFrame): CombatResult {
+    const result = observeCombat(this.state, encounterId, frame);
+    if (result.ok && result.state !== this.state) this.commit(result.state, "combat-end");
+    return result;
+  }
+
+  /** Equip, unequip, draw or holster a firearm for any character (works outside and inside combat). */
+  combatCarry(
+    actorId: string,
+    command: "draw" | "holster" | { equip: EquipmentId | null },
+  ): CombatResult {
+    const result = setCombatCarry(this.state, actorId, command);
+    if (result.ok && result.state !== this.state) {
+      this.commit(result.state, this.inCombat(actorId) ? "combat" : "action");
+    }
+    return result;
+  }
+
+  /** Load a drawn firearm from carried reserve ammo between encounters. */
+  combatPrepare(actorId: string, operationId: string): CombatResult {
+    const result = prepareCombatFirearm(this.state, actorId, operationId);
+    if (result.ok && result.state !== this.state) this.commit(result.state, "action");
+    return result;
+  }
+
+  /** Purchase combat ammunition from an eligible equipment contact. */
+  combatBuyAmmo(
+    actorId: string,
+    contactId: string,
+    quantity: number,
+    operationId: string,
+    frame: CombatFrame,
+  ): CombatResult {
+    const result = buyCombatAmmo(this.state, actorId, contactId, quantity, operationId, frame);
+    if (result.ok && result.state !== this.state) this.commit(result.state, "action");
+    return result;
+  }
+
+  /** Obtain a Law-19 firearm from an eligible criminal equipment contact. */
+  obtainContactWeapon(contactId: string): { ok: boolean; reason: string | null } {
+    const err = equipmentContactError(this.state, contactId);
+    if (err) return { ok: false, reason: err };
+    const next = obtainContactEquipment(this.state, contactId);
+    if (next === this.state) return { ok: false, reason: "Could not obtain equipment." };
+    this.commit(next, "action");
+    return { ok: true, reason: null };
+  }
+
+  /** Transfer a carried item (weapon or ammo) to a Set member via existing InventoryExchanges. */
+  giveSetItem(memberId: string, slotId: string, quantity: number): { ok: boolean; reason: string | null } {
+    const res = giveItem(this.state, memberId, slotId, quantity);
+    if (typeof res === "string") return { ok: false, reason: res };
+    if (res !== this.state) this.commit(res, "action");
+    return { ok: true, reason: null };
+  }
+
+  /** Take a carried item back from a Set member via existing InventoryExchanges. */
+  takeSetItem(memberId: string, slotId: string, quantity: number): { ok: boolean; reason: string | null } {
+    const res = takeItem(this.state, memberId, slotId, quantity);
+    if (typeof res === "string") return { ok: false, reason: res };
+    if (res !== this.state) this.commit(res, "action");
+    return { ok: true, reason: null };
+  }
+
+  /**
+   * Isolated sandbox-only combat scenario fixture (never touches localStorage or campaign saves).
+   * Provisions certified participants, weapons, ammo and an active lethal conflict for immediate
+   * playtesting of Scenario A (offensive) and Scenario B (defensive ambush, armed or unarmed).
+   */
+  setupCombatScenario(kind: "offensive" | "defensive", opts: { unarmed?: boolean } = {}): boolean {
+    if (this.mode !== "sandbox") return false;
+    let s = newCampaign("Preview", kind === "offensive" ? 20261 : 20262, { openCity: true });
+    // Clear street onboarding gate so offensive combat is immediately eligible in sandbox.
+    if (s.streetLife) {
+      s.streetLife.decision = "decline";
+      s.streetLife.lesson = "complete";
+      s.streetLife.workEvent = "sandbox-work";
+    }
+    const pid = s.playerId;
+    const foeId = "quanny";
+    const allyId = "mookie";
+
+    // Certify player, opponent, and (for offensive) autonomous Set member ally.
+    for (const id of [pid, foeId, ...(kind === "offensive" ? [allyId] : [])]) {
+      const c = s.characters[id];
+      if (!c) continue;
+      const sk = skillsOf(c);
+      sk.milestones.certified = 1;
+      sk.xp.combat = Math.max(sk.xp.combat, 220);
+      c.status = "active";
+      c.lastActionDay = -1;
+    }
+
+    s.characters[pid].wallet.clean = 250;
+    s.ap = kind === "offensive" ? 2 : 0;
+
+    // Helper to provision a firearm + loaded mag + reserve through authoritative inventory helpers.
+    const arm = (actorId: string, drawn: boolean, reserveRounds: number, tag: string) => {
+      const ev = record(s, "risk", `Sandbox fixture loadout for ${actorId}`, [actorId]);
+      grantEquipment(s, actorId, "law-19", ev.id);
+      receivePhysical(s, actorId, gain(COMBAT_AMMO, 6 + reserveRounds, ev.id));
+      let r = setCombatCarry(s, actorId, { equip: "law-19" });
+      if (r.ok) s = r.state;
+      r = setCombatCarry(s, actorId, "draw");
+      if (r.ok) s = r.state;
+      r = prepareCombatFirearm(s, actorId, `fixture-load-${actorId}-${tag}`);
+      if (r.ok) s = r.state;
+      if (!drawn) {
+        r = setCombatCarry(s, actorId, "holster");
+        if (r.ok) s = r.state;
+      }
+    };
+
+    if (kind === "offensive") {
+      // Recruit Set member ally for autonomous Set participation.
+      if (!s.crew.members.includes(allyId)) s.crew.members.push(allyId);
+      arm(pid, true, 12, "off-p");
+      // Opponent starts holstered so they do not ambush before player initiates Scenario A offense;
+      // they draw and return fire autonomously once the offensive encounter opens.
+      arm(foeId, false, 12, "off-f");
+      arm(allyId, true, 6, "off-a");
+      const conflictEv = record(s, "risk", "Sandbox offensive conflict", [pid, foeId]);
+      addGrievance(s, pid, foeId, "Sandbox offensive conflict", conflictEv.id, 90, true);
+    } else {
+      // Defensive ambush: opponent is armed, drawn, loaded; player has 0 AP and starts holstered (or unarmed).
+      arm(foeId, true, 12, "def-f");
+      if (!opts.unarmed) arm(pid, false, 12, "def-p");
+      const conflictEv = record(s, "risk", "Sandbox defensive ambush conflict", [foeId, pid]);
+      addGrievance(s, foeId, pid, "Sandbox defensive ambush conflict", conflictEv.id, 90, true);
+    }
+
+    this.commit(s, "action");
+    return true;
   }
 
   /** Sandbox lever on the developer card. The campaign moves through days by living them. */

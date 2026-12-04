@@ -5,8 +5,19 @@
 import type { LivingBlockSim } from "../sim";
 import type { DayEndDecision } from "../core/ActionTiming";
 import type { StreetConversationCommand, StreetPresenceObservation } from "../city/StreetInteractions";
+import type { CombatFrame } from "../systems/Combat";
+import { AMMO_UNIT_PRICE } from "../systems/Equipment";
+import { equipmentContactError } from "../systems/Robbery";
+import { TRIO } from "../systems/StreetAccess";
+import { isAtWar } from "../systems/FactionDiplomacy";
 import type { PreviewSession, StreetResult, StreetView } from "./previewSession";
 import { confirmBlock, dialogueBlock, el, portrait, type Spoken } from "./placePanel";
+
+export interface PersonPanelCombatHooks {
+  buildFrame(): CombatFrame;
+  offensiveErrorFor(targetId: string): string | null;
+  startOffensive(targetId: string): { ok: boolean; reason: string | null };
+}
 
 export interface PersonPanelHost {
   session: PreviewSession;
@@ -15,6 +26,7 @@ export interface PersonPanelHost {
   observe(targetId: string): StreetPresenceObservation | null;
   player(): { x: number; z: number };
   onClose(): void;
+  combat?: PersonPanelCombatHooks;
 }
 
 type Action = StreetView["actions"][number];
@@ -136,6 +148,115 @@ export class PersonPanel {
         box.append(fold);
       }
       r.append(box);
+    }
+
+    // CCJ-01: Authorized offensive combat initiation when a lethal conflict or active war exists.
+    if (this.host.combat && !s.inCombat()) {
+      const st = s.state;
+      const pid = st.playerId;
+      const target = st.characters[id];
+      const pAff = st.characters[pid]?.affiliation;
+      const tAff = target?.affiliation;
+      const atWar = Boolean(st.politics && pAff && tAff && isAtWar(st, pAff, tAff));
+      const lethalBeef = st.danger.conflicts.some(
+        (c) =>
+          c.lethal &&
+          c.state !== "settled" &&
+          c.participants.includes(pid) &&
+          c.participants.includes(id),
+      );
+      if (atWar || lethalBeef) {
+        const cErr = this.host.combat.offensiveErrorFor(id);
+        const cBox = el("div", "prompt k-combat");
+        cBox.append(el("span", "lbl", "Combat · Lethal Conflict"));
+        const cList = el("div", "actions");
+        const engage = el("button", "act combat-engage");
+        engage.type = "button";
+        engage.dataset.command = "startCombat";
+        engage.dataset.target = id;
+        engage.append(el("span", "name", `Engage ${who?.name ?? id} (Offensive)`));
+        engage.append(el("span", "cost", "1 AP · 12s window"));
+        if (cErr) {
+          engage.disabled = true;
+          engage.append(el("span", "why", cErr));
+        } else {
+          engage.onclick = () => {
+            const res = this.host.combat!.startOffensive(id);
+            if (res.ok) {
+              this.hide();
+            } else {
+              this.last = {
+                label: "Engage",
+                result: { state: s.state, error: res.reason, eventIds: [] },
+                greet: false,
+              };
+              this.render();
+            }
+          };
+        }
+        cList.append(engage);
+        cBox.append(cList);
+        r.append(cBox);
+      }
+    }
+
+    // CCJ-01: Equipment & ammunition acquisition from canonical criminal equipment contacts.
+    if (this.host.combat && !s.inCombat() && (id === "quanny" || TRIO.includes(id))) {
+      const eqBox = el("div", "prompt k-equipment");
+      eqBox.append(el("span", "lbl", "Firearms & Ammunition"));
+      const eqList = el("div", "actions");
+
+      const weaponErr = equipmentContactError(s.state, id);
+      const buyGun = el("button", "act");
+      buyGun.type = "button";
+      buyGun.dataset.command = "obtainLaw19";
+      buyGun.dataset.target = id;
+      buyGun.append(el("span", "name", "Get Law-19 Handgun"));
+      buyGun.append(el("span", "cost", "1 AP · $75"));
+      if (weaponErr) {
+        buyGun.disabled = true;
+        buyGun.append(el("span", "why", weaponErr));
+      } else {
+        buyGun.onclick = () => {
+          const res = s.obtainContactWeapon(id);
+          this.last = {
+            label: "Law-19 Handgun",
+            result: { state: s.state, error: res.ok ? null : res.reason, eventIds: [] },
+            greet: false,
+          };
+          this.render();
+        };
+      }
+      eqList.append(buyGun);
+
+      for (const qty of [6, 12]) {
+        const buyAmmo = el("button", "act");
+        buyAmmo.type = "button";
+        buyAmmo.dataset.command = `buyAmmo:${qty}`;
+        buyAmmo.dataset.target = id;
+        buyAmmo.append(el("span", "name", `Buy ${qty} rds Ammunition`));
+        buyAmmo.append(el("span", "cost", `$${qty * AMMO_UNIT_PRICE}`));
+        buyAmmo.onclick = () => {
+          const frame = this.host.combat!.buildFrame();
+          const res = s.combatBuyAmmo(
+            s.state.playerId,
+            id,
+            qty,
+            `street-ammo-${id}-${qty}-${Date.now()}`,
+            frame,
+          );
+          this.last = {
+            label: `Buy ${qty} rds Ammunition`,
+            result: { state: s.state, error: res.ok ? null : res.reason, eventIds: [] },
+            greet: false,
+          };
+          this.render();
+        };
+        eqList.append(buyAmmo);
+      }
+
+      eqBox.append(eqList);
+      r.append(eqBox);
     }
   }
 

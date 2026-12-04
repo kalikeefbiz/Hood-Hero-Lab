@@ -25,6 +25,7 @@ import {
   businessError,
   BUSINESS_MAINTENANCE_COST,
 } from "../systems/Businesses";
+import { combatEngaged } from "../systems/CombatState";
 import {
   encounterDefinition,
   openEncounter,
@@ -205,9 +206,11 @@ function inspect(state: GameState, context: LocationContext) {
     const { cash, timing = INSTANT_ACTION, daytimeOnly, dialogue, ...details } = quote;
     const error =
       presenceError ??
-      (daytimeOnly && !daytime
-        ? "This service is closed after dark."
-        : validate());
+      (combatEngaged(state, actorId)
+        ? "Finish the active combat encounter first."
+        : daytimeOnly && !daytime
+          ? "This service is closed after dark."
+          : validate());
     const registration = CHARACTER_LOCATION_INTERACTIONS.find(
       (entry) =>
         entry.type === command.type &&
