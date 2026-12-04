@@ -1,11 +1,13 @@
 import { gain, gainError, receivePhysical } from "./Inventory";
 import { z } from "zod";
+import type { ItemStack } from "./InventoryTypes";
 import type { Character } from "../core/GameState";
 import { skillRank } from "./Skills";
 export const EQUIPMENT = {
   "law-19": {
     name: "Law-19",
     type: "Semi-automatic handgun",
+    capacity: 6,
     attack: 2,
     defense: 1,
     rank: 2,
@@ -14,6 +16,7 @@ export const EQUIPMENT = {
     name: "Law-19 Switch",
     type: "Fully automatic handgun",
     attack: 5,
+    capacity: 8,
     defense: 5,
     rank: 3,
   },
@@ -21,6 +24,7 @@ export const EQUIPMENT = {
     name: "ARP",
     type: "Semi-automatic AR",
     attack: 5,
+    capacity: 10,
     defense: 6,
     rank: 4,
   },
@@ -31,6 +35,7 @@ export const equipmentSchema = z
   .object({
     owned: z.array(item).refine((v) => new Set(v).size === v.length),
     equipped: item.nullable(),
+    drawnSlot: z.string().min(1).optional(),
   })
   .refine((v) => v.equipped === null || v.owned.includes(v.equipped));
 export type Equipment = z.infer<typeof equipmentSchema>;
@@ -39,19 +44,23 @@ export const equipmentOf = (c: Character) =>
 export function equipError(c: Character, id: EquipmentId | null) {
   if (id === null) return null;
   if (
-    !EQUIPMENT[id] ||
+    !Object.hasOwn(EQUIPMENT, id) ||
     !(c.inventory
       ? c.inventory.slots.some((x) => x.kind === "equipment" && x.itemId === id)
-      : equipmentOf(c).owned.includes(id))
+      : c.equipment?.owned.includes(id))
   )
     return "You don’t have that.";
-  if (skillRank(c, "combat") < EQUIPMENT[id].rank)
+  if (!c.skillProgress || skillRank(c, "combat") < EQUIPMENT[id].rank)
     return "You need more fighting experience to use this.";
   return null;
 }
 export function equip(c: Character, id: EquipmentId | null) {
   const error = equipError(c, id);
-  if (!error) equipmentOf(c).equipped = id;
+  if (!error) {
+    const equipment = equipmentOf(c);
+    if (equipment.equipped !== id) delete equipment.drawnSlot;
+    equipment.equipped = id;
+  }
   return error;
 }
 export function equipmentBonus(c: Character) {
@@ -68,7 +77,7 @@ export function grantEquipmentError(
 ) {
   if (
     !s.characters[actor] ||
-    !EQUIPMENT[id] ||
+    !Object.hasOwn(EQUIPMENT, id) ||
     !s.events.some((e) => e.id === sourceEventId && e.actors.includes(actor))
   )
     return "That isn’t yours to take.";
@@ -97,4 +106,32 @@ export function grantEquipment(
     operations: [],
   }).operations.push(`equipment:${actor}:${id}:${sourceEventId}`);
   return true;
+}
+
+export const COMBAT_AMMO = "combat-ammo";
+export const AMMO_UNIT_PRICE = 3;
+
+export function equippedFirearm(c: Character) {
+  const id = c.equipment?.equipped;
+  if (!id || equipError(c, id)) return undefined;
+  const slots = c.inventory?.slots.filter(
+    (x): x is Extract<ItemStack, { kind: "equipment" }> =>
+      x.kind === "equipment" && x.itemId === id,
+  );
+  return slots?.find((x) => x.id === c.equipment?.drawnSlot) ??
+    slots?.sort((a, b) => a.id.localeCompare(b.id))[0];
+}
+
+/** Detached projection for presentation and agency. */
+export function firearmState(c: Character) {
+  const weapon = equippedFirearm(c);
+  return {
+    equipped: c.equipment?.equipped ?? null,
+    drawn: !!weapon && weapon.id === c.equipment?.drawnSlot,
+    loaded: weapon?.loaded ?? 0,
+    capacity: weapon ? EQUIPMENT[weapon.itemId as EquipmentId].capacity : 0,
+    reserve: c.inventory?.slots.reduce(
+      (n, x) => n + (x.itemId === COMBAT_AMMO ? x.quantity : 0), 0,
+    ) ?? 0,
+  };
 }

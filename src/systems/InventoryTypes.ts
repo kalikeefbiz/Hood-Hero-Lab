@@ -15,11 +15,11 @@ export const stackSchema = z.discriminatedUnion("kind", [
     kind: z.literal("merchandise"),
     lotId: z.string().min(1),
   }),
-  z.object({ ...common, kind: z.literal("equipment") }),
+  z.object({ ...common, kind: z.literal("equipment"), loaded: z.number().int().nonnegative().optional() }),
   z.object({ ...common, kind: z.literal("possession") }),
 ]);
 export type ItemStack = z.infer<typeof stackSchema>;
-export type ItemGain = Omit<ItemStack, "id"> & { lotId?: string };
+export type ItemGain = Omit<ItemStack, "id"> & { lotId?: string; loaded?: number };
 export const inventorySchema = z.object({ slots: z.array(stackSchema) });
 export type Inventory = z.infer<typeof inventorySchema>;
 export const inventoryStateSchema = z.object({

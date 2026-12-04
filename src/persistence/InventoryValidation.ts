@@ -1,6 +1,7 @@
 import type { GameState } from "../core/GameState";
 import { ITEM_DEFINITIONS as D } from "../content/inventory";
 import { capacityOf, syncCarried, type ItemStack } from "../systems/Inventory";
+import { EQUIPMENT, type EquipmentId } from "../systems/Equipment";
 import { RESIDENCES } from "../systems/Residences";
 
 export function validateInventory(s: GameState) {
@@ -26,6 +27,8 @@ export function validateInventory(s: GameState) {
     for (const x of slots) {
       if (x.kind !== D[x.itemId].kind || x.quantity > D[x.itemId].stack)
         throw new Error("Invalid physical stack or stack limit.");
+      if (x.kind === "equipment" && (x.loaded ?? 0) > EQUIPMENT[x.itemId as EquipmentId].capacity)
+        throw new Error("Weapon exceeds ammunition capacity.");
       all.push({ owner, stack: x });
     }
   }

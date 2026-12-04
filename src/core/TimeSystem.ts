@@ -1,3 +1,4 @@
+import { settleCombatClock } from "../systems/Combat";
 import { tickRobberyCareer } from "../systems/RobberyCareer";
 import { interruptSession } from "../systems/SessionLifecycle";
 import { awardSkill } from "../systems/Skills";
@@ -67,7 +68,7 @@ function advanceTo(state: GameState, days: number, offset: number, inPlace: bool
   if (!inPlace) next = days ? structuredClone(state) : { ...state };
   for (let d = 0; d < days && !next.end; d++) advanceDay(next, { inPlace: true });
   if (!next.end) next.cycleElapsedMs = offset;
-  return next;
+  return settleCombatClock(next, inPlace || days > 0);
 }
 
 /** Pass foreground, unpaused wall-clock time. AP and movement do not gate this. */
@@ -76,7 +77,8 @@ export function advanceActiveTime(
   elapsedMs: number,
   { inPlace = false } = {},
 ) {
-  if (state.end || !Number.isFinite(elapsedMs) || elapsedMs <= 0) return state;
+  if (state.end) return settleCombatClock(state, inPlace);
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return state;
   const total = state.cycleElapsedMs + elapsedMs;
   return advanceTo(state, Math.floor(total / CYCLE_MS), total % CYCLE_MS, inPlace);
 }
@@ -87,7 +89,8 @@ export function advanceWorldTime(
   minutes: number,
   { inPlace = false } = {},
 ) {
-  if (state.end || !Number.isFinite(minutes) || minutes <= 0) return state;
+  if (state.end) return settleCombatClock(state, inPlace);
+  if (!Number.isFinite(minutes) || minutes <= 0) return state;
   const total = minutesFromDawn(state.cycleElapsedMs) + minutes;
   // Converting a saved millisecond offset back to minutes can put an exact
   // dawn just below the boundary. Snap only within floating-point precision.
@@ -105,13 +108,14 @@ export function advanceWorldTime(
 
 /** By default the caller's state is preserved. Use inPlace only with exclusively owned state. */
 export function advanceDay(state: GameState, { inPlace = false } = {}): GameState {
-  if (state.end) return state;
+  if (state.end) return settleCombatClock(state, inPlace);
   const s = inPlace ? state : structuredClone(state);
   interruptSession(s, "The day ended. Anyone still waiting moved on.");
   settleWorkplaceScenes(s);
   settleAttendance(s);
   s.day++;
   s.cycleElapsedMs = 0;
+  settleCombatClock(s, true);
   tickRobberyCareer(s);
   advanceConflicts(s);
   advanceQuanny(s);
@@ -149,7 +153,7 @@ export function advanceDay(state: GameState, { inPlace = false } = {}): GameStat
   if (s.end) {
     s.ap = 0;
     syncEncounters(s);
-    return s;
+    return settleCombatClock(s, true);
   }
   const p = player(s),
     income =
@@ -208,7 +212,7 @@ export function advanceDay(state: GameState, { inPlace = false } = {}): GameStat
     { importance: "routine" },
   );
   syncEncounters(s);
-  return s;
+  return settleCombatClock(s, true);
 }
 
 export function serveSentence(state: GameState): GameState {

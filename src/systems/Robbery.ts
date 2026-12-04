@@ -1,3 +1,4 @@
+import { combatEngaged } from "./CombatState";
 import { eventPlace } from "../core/WorldEvents";
 import { ROBBERY_BALANCE } from "../content/robberyCareer";
 import { careerSessionSchema } from "./RobberyCareerState";
@@ -29,7 +30,7 @@ import { addExposure } from "./CriminalExposure";
 import { arrest } from "./Incarceration";
 import { hospitalStay, streetConversation, hospitalize } from "./Danger";
 import { currentEncounter } from "./EncounterLifecycle";
-import { TRIO, lessonError, personalBeef } from "./StreetAccess";
+import { TRIO, lessonError, personalBeef, robberyContactError } from "./StreetAccess";
 import { atPerson } from "./StreetLife";
 import { skillsOf, skillRank, awardCombat, awardRobbery } from "./Skills";
 import {
@@ -202,16 +203,7 @@ export function robberySourceError(s: GameState, id: string) {
     (TRIO.includes(id) && TRIO.some((member) => personalBeef(s, member)))
   )
     return "Squash your beef with them before you ask for work.";
-  const trust = s.characters[id]?.relationships[s.playerId]?.trust ?? 0;
-  if (TRIO.includes(id))
-    return trust >= 35
-      ? null
-      : "They don’t trust you enough to put you on yet.";
-  if (id === "quanny")
-    return s.quanny.business === "open" && trust >= 45
-      ? null
-      : "Quanny doesn’t trust you enough to put you on.";
-  return "They don’t have work like that for you.";
+  return robberyContactError(s, s.playerId, id);
 }
 export function robberyOfferError(s: GameState, id: string) {
   const access = robberySourceError(s, id);
@@ -335,6 +327,7 @@ export function purchasePrep(
   return s;
 }
 export function robberyStartError(s: GameState, jobId: string) {
+  if (combatEngaged(s, s.playerId)) return "Finish the combat encounter first.";
   const intro = lessonError(s);
   if (intro) return intro;
   const j = s.robberies?.jobs.find((j) => j.id === jobId);

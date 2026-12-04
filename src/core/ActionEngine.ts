@@ -4,6 +4,8 @@ import {
   type DayEndDecision,
   type TimedActionResult,
 } from "./ActionTiming";
+import { commitActionBudget, hasActionBudget } from "./ActionBudget";
+import { combatEngaged } from "../systems/CombatState";
 import { gain, gainError, receivePhysical } from "../systems/Inventory";
 export {
   validateAutonomousProposal,
@@ -343,6 +345,8 @@ export function validateAction(s: GameState, a: Action): string | null {
     t = a.target ? s.characters[a.target] : undefined,
     i = a.incidentId ? s.incidents[a.incidentId] : undefined;
   if (!c) return "Unknown actor";
+  if (combatEngaged(s, c.id) || (t && combatEngaged(s, t.id)))
+    return "Finish the combat encounter first.";
   if (
     c.id === s.playerId &&
     s.activeRobbery &&
@@ -355,11 +359,7 @@ export function validateAction(s: GameState, a: Action): string | null {
   if (c.id === s.playerId && (streetConversation(s) || quannyConversation(s)))
     return "Finish this conversation first.";
   if (c.status !== "active") return "Actor is not active";
-  if (
-    c.id === s.playerId
-      ? s.ap < ACTIONS[a.type].ap
-      : c.availableDay > s.day || c.lastActionDay >= s.day
-  )
+  if (!hasActionBudget(s, c, ACTIONS[a.type].ap))
     return c.id === s.playerId ? "Not enough AP left today" : "They’re busy right now";
   if (["apply", "acceptJob"].includes(a.type)) {
     const error = jobError(s, a.actor, a.jobId);
@@ -590,12 +590,9 @@ export function resolveAction(s: GameState, a: Action, socialZone?: ZoneId) {
     return;
   }
   if (a.type === "crime") return transact(s, a.actor, a.market, a.partner);
-  if (c.id === s.playerId) s.ap -= ACTIONS[a.type].ap;
-  else {
-    c.lastActionDay = s.day;
-    if (["gig", "crime", "work"].includes(a.type))
-      c.agency.lastAssignmentDay = s.day;
-  }
+  commitActionBudget(s, c, ACTIONS[a.type].ap);
+  if (c.id !== s.playerId && ["gig", "crime", "work"].includes(a.type))
+    c.agency.lastAssignmentDay = s.day;
   let text = "";
   let category: "social" | "money" | "crew" | "incident" | "risk" = "social";
   const initialStress = c.stress;

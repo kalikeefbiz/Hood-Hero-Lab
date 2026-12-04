@@ -144,6 +144,10 @@ export function syncCarried(c: Character) {
   c.equipment.owned = owned;
   if (c.equipment.equipped && !owned.includes(c.equipment.equipped))
     c.equipment.equipped = null;
+  if (c.equipment.drawnSlot && !c.inventory.slots.some(
+    (x) => x.id === c.equipment!.drawnSlot && x.kind === "equipment" &&
+      x.itemId === c.equipment!.equipped,
+  )) delete c.equipment.drawnSlot;
 }
 export function receivePhysical(
   s: GameState,
@@ -229,14 +233,15 @@ export function logInventory(
   to: string,
   item: ItemGain,
   operationId?: string,
+  actor = s.playerId,
 ) {
   const e = record(
     s,
     "money",
     `${D[item.itemId].name} ×${item.quantity}: ${action} (${from} → ${to}).`,
     [
-      s.playerId,
-      ...[from, to].filter((x) => !!s.characters[x] && x !== s.playerId),
+      actor,
+      ...[from, to].filter((x) => !!s.characters[x] && x !== actor),
     ],
     undefined,
     { title: "Items moved" },
@@ -245,7 +250,7 @@ export function logInventory(
     id: `inventory-${s.nextId++}`,
     day: s.day,
     action,
-    actor: s.playerId,
+    actor,
     from,
     to,
     itemId: item.itemId,

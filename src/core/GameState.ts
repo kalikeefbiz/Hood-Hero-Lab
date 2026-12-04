@@ -228,6 +228,7 @@ export const GAME_SAVE_VERSION = 15;
 export interface GameState {
   /** Strategy-board lab: the player's physical presence in the city. */
   quanny: import("../systems/QuannyState").QuannyState;
+  combat?: import("../systems/CombatState").CombatState;
   danger: import("../systems/DangerState").DangerState;
   presence?: import("../board/presence").Presence;
   sim?: import("../sim/types").SimSnapshotV1;

@@ -23,6 +23,16 @@ export function lessonError(s: GameState) {
       : null)
   );
 }
+/** Canonical equipment contact access, independent of the host's presence adapter. */
+export function robberyContactError(s: GameState, actorId: string, contactId: string) {
+  const trust = s.characters[contactId]?.relationships[actorId]?.trust ?? 0;
+  if (TRIO.includes(contactId))
+    return trust >= 35 ? null : "They don’t trust you enough to put you on yet.";
+  if (contactId === "quanny")
+    return s.quanny.business === "open" && trust >= 45
+      ? null : "Quanny doesn’t trust you enough to put you on.";
+  return "They don’t have work like that for you.";
+}
 export function personalBeef(s: GameState, id: string) {
   return s.danger.conflicts.some(
     (c) =>

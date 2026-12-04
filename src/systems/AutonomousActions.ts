@@ -1,3 +1,5 @@
+import { commitActionBudget } from "../core/ActionBudget";
+import { combatEngaged } from "./CombatState";
 import { reservoirIdentity } from "../content/reservoirResidents";
 import { record } from "../core/EventLog";
 import { clamp, player, type Character, type GameState, type ID } from "../core/GameState";
@@ -18,7 +20,7 @@ export interface AutonomousResolutionResult {
   eventId?: ID;
 }
 
-function isProtectedByTyTy(target: Character): boolean {
+export function isProtectedByTyTy(target: Character): boolean {
   if (target.affiliation === "blocks") return true;
   return reservoirIdentity(target).internalSocialGroup === "splash-gang";
 }
@@ -55,6 +57,8 @@ export function validateAutonomousProposal(
 
   const actor = s.characters[proposal.actorId];
   if (!actor) return `Unknown actor: ${proposal.actorId}.`;
+  if (combatEngaged(s, actor.id) || (proposal.targetId && combatEngaged(s, proposal.targetId)))
+    return "Finish the combat encounter first.";
   if (actor.status !== "active") {
     return `${actor.name} is currently ${actor.status} and cannot act autonomously.`;
   }
@@ -195,7 +199,7 @@ export function resolveAutonomousProposal(
       isIllicit ? "Autonomous street hustle" : "Autonomous local errand",
     );
     actor.stress = clamp(actor.stress + (isIllicit ? 4 : 2));
-    actor.lastActionDay = s.day;
+    commitActionBudget(s, actor, 1);
 
     // Parity: illicit autonomous activity incurs real police exposure through CriminalExposure.
     if (isIllicit) {
