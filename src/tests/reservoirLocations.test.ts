@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { locationById } from "../board/locations";
+import { HOUSES } from "../strip/cityMap";
 import {
   CITY_LOCATION_IDS,
   executeLocationAction,
@@ -109,7 +110,9 @@ describe("Southside location gameplay without rendering", () => {
     for (const id of southIds) {
       const { name, links } = locationById(id)!;
       const location = resolveReservoirLocation(id);
-      expect(location).toEqual({ id, name, zone: "south", links, properties: [] });
+      // Mapped homes (the rowhouse units) come from the city map; other places have none.
+      const properties = HOUSES.filter((h) => h.locationId === id).map(({ id, label, street, targetId }) => ({ id, label, street, targetId }));
+      expect(location).toEqual({ id, name, zone: "south", links, properties });
       expect(location?.links).not.toBe(links);
     }
   });

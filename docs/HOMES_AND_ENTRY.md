@@ -1,4 +1,7 @@
-# Homes and entry: what each house is for (PROPOSAL, owner to confirm)
+# Homes and entry: what each house is for
+
+**Status 2026-12-03: approved by Vesper for the owner (all defaults). Implementation brief:
+`docs/PROPERTY_RESIDENCE_BRIEF.md`, which supersedes the "Who does what" section below.**
 
 Owner review 2026-12-02: walking up to Mr. Lewis's home offered entry and listed about 15 people
 "inside". Not every house should open, and only some should be for sale. Canon already says so
