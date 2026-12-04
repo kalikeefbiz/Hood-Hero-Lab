@@ -100,7 +100,10 @@ describe("Reservoir World Simulation — Distributed Gang Presence & GroupSessio
 
           // Every NPC remains on valid walkable ground.
           for (const npc of sim.getNpcs()) {
-            expect(isPointWalkable(npc.x, npc.z, sim.navMap, NPC_COLLISION_RADIUS - 0.05)).toBe(true);
+            expect(
+              isPointWalkable(npc.x, npc.z, sim.navMap, NPC_COLLISION_RADIUS - 0.05),
+              `seed=${seed} day=${state.day} min=${targetMinute} npc=${npc.id} pos=(${npc.x.toFixed(2)},${npc.z.toFixed(2)}) node=${npc.currentNodeId} target=${npc.goal.targetNodeId} dest=${npc.goal.destinationId}`,
+            ).toBe(true);
           }
         }
       }

@@ -930,8 +930,10 @@ export function evaluateDisturbanceReactionShared(
 
 /**
  * Reusable BHWE Ordinary NPC Controller.
- * Governs all persistent non-Hero characters with lightweight personal agenda evaluation,
- * relationship/family awareness, territorial compliance, routine adjustments, and contextual reactions.
+ * Governs all persistent non-Hero characters (including `"steward"` business operators
+ * via built-in occupational stewardship rules — no third controller required) with
+ * lightweight personal agenda evaluation, relationship/family awareness, territorial
+ * compliance, routine adjustments, and contextual reactions.
  * Contains zero hardcoded character IDs.
  */
 export class OrdinaryNpcController implements NpcBehaviorController {
@@ -939,7 +941,22 @@ export class OrdinaryNpcController implements NpcBehaviorController {
 
   evaluateAgenda(ctx: AgencyEvaluationContext): AgencyDecisionResult {
     const adjustments = evaluateRoutineAdjustments(ctx);
-    const candidates = generateSharedAgendaCandidates(ctx, { grievanceAvoidThreshold: 25 });
+    let candidates = generateSharedAgendaCandidates(ctx, { grievanceAvoidThreshold: 25 });
+
+    if (ctx.profile.classification === "steward") {
+      // Occupational stewardship policy for business operators below Hero relevance.
+      candidates = candidates.filter((cand) => cand.anchorContext !== "bando_yard");
+      for (const cand of candidates) {
+        if (cand.kind === "work_duty") cand.score += 18;
+        if (cand.kind === "errand_run") cand.score += 6;
+        if (cand.kind === "solo_downtime") cand.score += 6;
+        if (cand.kind === "group_gathering") cand.score -= 14;
+        if (cand.kind === "neighborhood_rounds") cand.score -= 14;
+        if (cand.anchorContext === "workplace") cand.score += 14;
+        if (cand.anchorContext === "commercial_front") cand.score += 4;
+      }
+    }
+
     return selectAgendaWithHysteresis(ctx, candidates, "ordinary", adjustments, []);
   }
 
@@ -947,6 +964,9 @@ export class OrdinaryNpcController implements NpcBehaviorController {
     ctx: AgencyEvaluationContext,
     disturbance: DisturbanceEvent,
   ): DisturbanceReactionDecision {
+    if (ctx.profile.classification === "steward") {
+      return evaluateDisturbanceReactionShared(ctx, disturbance, "retreat_safe");
+    }
     return evaluateDisturbanceReactionShared(ctx, disturbance);
   }
 
@@ -955,6 +975,15 @@ export class OrdinaryNpcController implements NpcBehaviorController {
     session: GroupSession,
     anchorEntry?: AnchorCatalogEntry,
   ): SocialCompatibilityScore {
-    return evaluateGroupCompatibilityShared(ctx, session, anchorEntry, 25);
+    const base = evaluateGroupCompatibilityShared(ctx, session, anchorEntry, 25);
+    if (ctx.profile.classification === "steward" && anchorEntry?.contextKind === "bando_yard") {
+      return {
+        ...base,
+        eligible: false,
+        scoreDelta: -100,
+        reason: "Business steward avoids gang bando hangouts",
+      };
+    }
+    return base;
   }
 }

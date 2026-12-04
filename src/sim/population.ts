@@ -369,7 +369,7 @@ export function hydratePopulationFromGangWorld(
  */
 function readAuthoritativeClassification(
   actor: GangWorldCharacter,
-) {
+): "hero" | "steward" | "ordinary" | "unclassified" {
   const raw = (actor as { classification?: unknown }).classification;
   if (raw === "hero" || raw === "steward" || raw === "ordinary") return raw;
   return "unclassified";

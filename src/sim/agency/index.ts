@@ -1,4 +1,5 @@
 export * from "./types";
+export * from "./factionPolitics";
 export * from "./territorial";
 export * from "./ordinaryController";
 export * from "./policies";

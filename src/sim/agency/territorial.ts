@@ -1,10 +1,12 @@
 import type { FactionId, ZoneId } from "../../core/GameState";
 import type { ActivityKind, NavNode } from "../types";
 import type {
-  BehavioralProfile,
   FactionDiplomaticInfo,
   ITerritorialEvaluator,
   MovementPurpose,
+  PoliticalStance,
+  TerritorialActorRef,
+  TerritorialDecisionActorRef,
   TerritorialEligibilityResult,
   TerritorialPosture,
   ZoneTerritoryInfo,
@@ -20,6 +22,7 @@ export interface TerritorialEvaluatorOptions {
   factions: readonly FactionDiplomaticInfo[];
   territories: readonly ZoneTerritoryInfo[];
   activeWarPairs?: readonly (readonly [FactionId, FactionId])[];
+  politicalStanceResolver?: (a: FactionId, b: FactionId) => PoliticalStance | undefined;
   resolveNodeZone: (node: NavNode) => ZoneId;
 }
 
@@ -28,18 +31,26 @@ export interface TerritorialEvaluatorOptions {
  *
  * Physical connectivity in `NavMap` does NOT establish behavioral eligibility.
  * Enforces territorial posture on BOTH destination selection and A* route traversal:
- * - Gang-affiliated characters never enter hostile territory for discretionary
- *   `routine_movement` or `personal_obligation`.
+ * - Gang-affiliated characters (and unaffiliated characters explicitly targeted by
+ *   a faction via `targetedByFactions`, e.g. kinship targeting) never enter hostile
+ *   territory for discretionary `routine_movement` or `personal_obligation`.
  * - Purposeful hostile-territory entry requires an explicit validated authorization
  *   (`authorized_faction_activity` or `autonomous_gameplay_event` with an authorizationRef
  *   and concrete non-loitering activity) or `forced_or_emergency`.
- * - Foreign non-enemy faction territory is blocked for gang-affiliated discretionary
+ * - `friendly_neutral` territory (shared markets / commercial neutrality without
+ *   mandatory alliance obligations) permits commercial errands, visits, and personal
+ *   obligations while still blocking uninvited gang territorial posting (`post_up`).
+ * - Foreign non-friendly faction territory is blocked for gang-affiliated discretionary
  *   `routine_movement` while allowing explicit obligations or authorized events.
  */
 export class TerritorialEvaluator implements ITerritorialEvaluator {
   private readonly factionById: Map<FactionId, FactionDiplomaticInfo>;
   private readonly territoryByZone: Map<ZoneId, ZoneTerritoryInfo>;
   private readonly activeWars: Set<string>;
+  private readonly politicalStanceResolver?: (
+    a: FactionId,
+    b: FactionId,
+  ) => PoliticalStance | undefined;
   private readonly zoneResolver: (node: NavNode) => ZoneId;
 
   constructor(options: TerritorialEvaluatorOptions) {
@@ -50,6 +61,7 @@ export class TerritorialEvaluator implements ITerritorialEvaluator {
       this.activeWars.add(`${a}|${b}`);
       this.activeWars.add(`${b}|${a}`);
     }
+    this.politicalStanceResolver = options.politicalStanceResolver;
     this.zoneResolver = options.resolveNodeZone;
   }
 
@@ -62,17 +74,23 @@ export class TerritorialEvaluator implements ITerritorialEvaluator {
   }
 
   evaluatePosture(
-    actor: Pick<BehavioralProfile, "affiliation" | "homeZone">,
+    actor: TerritorialActorRef,
     targetZone: ZoneId,
   ): TerritorialPosture {
     const territory = this.territoryByZone.get(targetZone);
     const controller = territory?.controller ?? null;
     const affiliation = actor.affiliation;
 
+    // Even unaffiliated characters (e.g., kin targeted by a hostile faction) treat
+    // that faction's controlled territory as hostile.
+    if (controller && actor.targetedByFactions?.includes(controller)) {
+      return "hostile";
+    }
+
     if (!affiliation) {
       if (targetZone === actor.homeZone) return "home_friendly";
       if (territory?.contested) return "contested";
-      return controller ? "neutral_commercial" : "neutral_commercial";
+      return "neutral_commercial";
     }
 
     if (controller === affiliation) {
@@ -82,6 +100,25 @@ export class TerritorialEvaluator implements ITerritorialEvaluator {
     if (controller === null) {
       if (territory?.contested) return "contested";
       return targetZone === actor.homeZone ? "home_friendly" : "neutral_commercial";
+    }
+
+    // Consult dynamic FactionPoliticsEngine stance first when wired.
+    const dynamicStance = this.politicalStanceResolver?.(affiliation, controller);
+    if (dynamicStance) {
+      if (dynamicStance === "active_warfare" || dynamicStance === "escalating_hostility") {
+        return "hostile";
+      }
+      if (dynamicStance === "allied") {
+        return territory?.contested ? "contested" : "allied";
+      }
+      if (dynamicStance === "friendly_neutrality") {
+        return territory?.contested ? "contested" : "friendly_neutral";
+      }
+      // "neutral" or "tense" falls through to foreign_faction unless activeWars overrides.
+      if (this.activeWars.has(`${affiliation}|${controller}`)) {
+        return "hostile";
+      }
+      return "foreign_faction";
     }
 
     const faction = this.factionById.get(affiliation);
@@ -106,7 +143,7 @@ export class TerritorialEvaluator implements ITerritorialEvaluator {
   }
 
   canSelectDestination(
-    actor: Pick<BehavioralProfile, "affiliation" | "homeZone" | "stress" | "police">,
+    actor: TerritorialDecisionActorRef,
     targetZone: ZoneId,
     purpose: MovementPurpose,
     authorizationRef?: string | null,
@@ -154,6 +191,23 @@ export class TerritorialEvaluator implements ITerritorialEvaluator {
       };
     }
 
+    if (posture === "friendly_neutral" && actor.affiliation !== null) {
+      // Friendly neutrality allows shared markets, errands, visits, and commerce,
+      // but blocks uninvited gang territorial posting without authorization.
+      if (purpose === "routine_movement" && activity === "post_up" && !authorizationRef) {
+        return {
+          allowed: false,
+          posture,
+          reason: `Blocked uninvited gang posting in friendly-neutral territory (${targetZone})`,
+        };
+      }
+      return {
+        allowed: true,
+        posture,
+        reason: `Commercial/social access permitted under friendly neutrality (${targetZone})`,
+      };
+    }
+
     if (posture === "foreign_faction" && actor.affiliation !== null) {
       if (purpose === "routine_movement") {
         return {
@@ -179,7 +233,7 @@ export class TerritorialEvaluator implements ITerritorialEvaluator {
   }
 
   isNodeDestinationEligible(
-    actor: Pick<BehavioralProfile, "affiliation" | "homeZone" | "stress" | "police">,
+    actor: TerritorialDecisionActorRef,
     node: NavNode,
     purpose: MovementPurpose,
     authorizationRef?: string | null,
@@ -192,10 +246,11 @@ export class TerritorialEvaluator implements ITerritorialEvaluator {
   /**
    * Produces a per-node traversal cost multiplier for A* pathfinding:
    * - `Infinity` blocks transit through hostile or disallowed foreign zones.
-   * - `> 1` adds mild friction through contested or high-heat zones.
+   * - `1.15` applies slight caution across friendly-neutral commercial zones.
+   * - `> 1.4` adds mild friction through contested or high-heat zones.
    */
   createRouteCostPredicate(
-    actor: Pick<BehavioralProfile, "affiliation" | "homeZone" | "stress" | "police">,
+    actor: TerritorialDecisionActorRef,
     purpose: MovementPurpose,
     authorizationRef?: string | null,
   ): (node: NavNode) => number {
@@ -216,6 +271,8 @@ export class TerritorialEvaluator implements ITerritorialEvaluator {
             purpose === "autonomous_gameplay_event") &&
           Boolean(authorizationRef);
         multiplier = hasAuth ? 1.8 : Infinity;
+      } else if (posture === "friendly_neutral") {
+        multiplier = 1.15;
       } else if (posture === "foreign_faction" && actor.affiliation !== null) {
         multiplier = purpose === "routine_movement" ? Infinity : 1.6;
       } else if (posture === "contested") {

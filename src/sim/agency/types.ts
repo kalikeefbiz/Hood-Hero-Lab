@@ -17,6 +17,13 @@ import type {
 export type ControllerKind = "ordinary" | "hero";
 
 /**
+ * Simulation-side classification type accepting Codex's authoritative classifications
+ * including the owner-approved `steward` classification for business operators below
+ * Hero relevance (routed through OrdinaryNpcController with occupational stewardship).
+ */
+export type SimCharacterClassification = CharacterClassification | "steward";
+
+/**
  * Explicit movement purpose taxonomy enforcing Territorial Awareness and
  * Purposeful Hostile-Territory Presence across both controllers.
  */
@@ -31,6 +38,7 @@ export type MovementPurpose =
 export type TerritorialPosture =
   | "home_friendly"
   | "allied"
+  | "friendly_neutral"
   | "neutral_commercial"
   | "foreign_faction"
   | "contested"
@@ -91,6 +99,15 @@ export interface DerivedBehavioralPreferences {
   errandMotivation: number;    // 0..1
 }
 
+export interface CommuteWorkSpec {
+  zone: ZoneId;
+  startMinute: number;
+  endMinute: number;
+  label: string;
+  /** True when the specific employer is intentionally unwritten in canon. */
+  employerUnwritten?: boolean;
+}
+
 /**
  * Transient, read-only projection of a canonical character into BHWE agency space.
  * Always rebuilt from authoritative `GangWorldView` on sync/load; never stored as truth.
@@ -99,7 +116,7 @@ export interface BehavioralProfile {
   id: string;
   displayName: string;
   isCanonical: boolean;
-  classification: CharacterClassification;
+  classification: SimCharacterClassification;
   affiliation: FactionId | null;
   internalSocialGroup: string | null;
   inPlayerSet: boolean;
@@ -119,6 +136,12 @@ export interface BehavioralProfile {
   police: number;
   familyRelations: readonly CanonicalFamilyRelation[];
   preferences: DerivedBehavioralPreferences;
+  /** Factions that actively target this character even if unaffiliated (e.g., via kinship). */
+  targetedByFactions?: readonly FactionId[];
+  /** Optional daily legitimate off-hood work commute (employer may be intentionally unwritten). */
+  commuteWork?: CommuteWorkSpec | null;
+  /** 0..1 propensity to pick up and relay street information/rumors. */
+  intelGatheringBias?: number;
 }
 
 export interface PersonalAgenda {
@@ -306,6 +329,18 @@ export interface HeroPolicyWeights {
   innerCircleTrustThreshold: number;
   disturbanceStance: DisturbanceReactionDecision["stance"];
   heatShiftThreshold: number;
+  /** Character IDs this Hero always sides with (e.g., twin/kin allegiance). */
+  kinAllegianceIds?: readonly string[];
+  /** Factions this Hero never develops personal beef with. */
+  protectedFactions?: readonly FactionId[];
+  /** Internal social groups this Hero never develops personal beef with. */
+  protectedInternalGroups?: readonly string[];
+  /** Factions that target this Hero even when unaffiliated. */
+  targetedByFactions?: readonly FactionId[];
+  /** Optional daily legitimate commute work schedule. */
+  commuteWork?: CommuteWorkSpec | null;
+  /** 0..1 street information gathering propensity. */
+  intelGatheringBias?: number;
 }
 
 export interface HeroConstraint {
@@ -330,6 +365,12 @@ export interface HeroBehaviorPolicy {
     disturbance: DisturbanceEvent,
     weights: HeroPolicyWeights,
   ): DisturbanceReactionDecision | null;
+  adjustGroupCompatibility?(
+    base: SocialCompatibilityScore,
+    ctx: AgencyEvaluationContext,
+    session: GroupSession,
+    weights: HeroPolicyWeights,
+  ): SocialCompatibilityScore;
 }
 
 export type HeroLongTermMotivation =
@@ -337,7 +378,9 @@ export type HeroLongTermMotivation =
   | "crew_cohesion"
   | "standing_defense"
   | "business_stewardship"
-  | "community_stability";
+  | "community_stability"
+  | "kin_protection"
+  | "street_intelligence";
 
 export interface HeroProfileConfig {
   characterId: string;
@@ -347,34 +390,104 @@ export interface HeroProfileConfig {
   longTermMotivations: readonly HeroLongTermMotivation[];
 }
 
+export type PoliticalStance =
+  | "allied"
+  | "friendly_neutrality"
+  | "neutral"
+  | "tense"
+  | "escalating_hostility"
+  | "active_warfare";
+
+export type PoliticalDriverKind =
+  | "economic_interest"
+  | "territorial_dispute"
+  | "personal_relationship"
+  | "autonomous_event";
+
+export interface PoliticalDriverRecord {
+  day: number;
+  minuteOfDay: number;
+  kind: PoliticalDriverKind;
+  deltaHostility: number;
+  deltaCooperation: number;
+  summary: string;
+  sourceEventId?: string;
+}
+
+export interface FactionRelationState {
+  factionA: FactionId;
+  factionB: FactionId;
+  stance: PoliticalStance;
+  hostility: number;
+  cooperation: number;
+  economicTies: number;
+  personalBond: number;
+  /** True only for formal alliances; friendly_neutrality never imposes alliance obligations. */
+  hasAllianceObligation: boolean;
+  lastUpdatedDay: number;
+  recentDrivers: PoliticalDriverRecord[];
+}
+
+export type InternalTensionTrajectory =
+  | "balanced"
+  | "legitimate_shift"
+  | "street_pushback"
+  | "strained_split";
+
+export interface FactionInternalTensionState {
+  factionId: FactionId;
+  leaderId: string;
+  legitimacyMomentum: number;
+  streetPushback: number;
+  tensionLevel: number;
+  trajectory: InternalTensionTrajectory;
+  lastUpdatedDay: number;
+  recentDrivers: PoliticalDriverRecord[];
+}
+
+export interface FactionPoliticsSnapshot {
+  relations: FactionRelationState[];
+  internalTensions: FactionInternalTensionState[];
+}
+
 export interface TerritorialEligibilityResult {
   allowed: boolean;
   posture: TerritorialPosture;
   reason: string;
 }
 
+export type TerritorialActorRef = Pick<
+  BehavioralProfile,
+  "affiliation" | "homeZone" | "targetedByFactions"
+>;
+
+export type TerritorialDecisionActorRef = Pick<
+  BehavioralProfile,
+  "affiliation" | "homeZone" | "stress" | "police" | "targetedByFactions"
+>;
+
 export interface ITerritorialEvaluator {
   resolveNodeZone(node: NavNode): ZoneId;
   evaluatePosture(
-    actor: Pick<BehavioralProfile, "affiliation" | "homeZone">,
+    actor: TerritorialActorRef,
     targetZone: ZoneId,
   ): TerritorialPosture;
   canSelectDestination(
-    actor: Pick<BehavioralProfile, "affiliation" | "homeZone" | "stress" | "police">,
+    actor: TerritorialDecisionActorRef,
     targetZone: ZoneId,
     purpose: MovementPurpose,
     authorizationRef?: string | null,
     activity?: ActivityKind,
   ): TerritorialEligibilityResult;
   isNodeDestinationEligible(
-    actor: Pick<BehavioralProfile, "affiliation" | "homeZone" | "stress" | "police">,
+    actor: TerritorialDecisionActorRef,
     node: NavNode,
     purpose: MovementPurpose,
     authorizationRef?: string | null,
     activity?: ActivityKind,
   ): TerritorialEligibilityResult;
   createRouteCostPredicate(
-    actor: Pick<BehavioralProfile, "affiliation" | "homeZone" | "stress" | "police">,
+    actor: TerritorialDecisionActorRef,
     purpose: MovementPurpose,
     authorizationRef?: string | null,
   ): (node: NavNode) => number;
