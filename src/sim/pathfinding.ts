@@ -3,6 +3,8 @@ import type { NavEdge, NavMap, NavNode } from "./types";
 export interface NavGraphIndex {
   nodeById: Map<string, NavNode>;
   adjacency: Map<string, { to: string; edge: NavEdge }[]>;
+  /** Connected-component ID per node for O(1) baseline reachability checks. */
+  componentByNodeId: Map<string, number>;
 }
 
 export function buildNavGraphIndex(navMap: NavMap): NavGraphIndex {
@@ -27,24 +29,46 @@ export function buildNavGraphIndex(navMap: NavMap): NavGraphIndex {
     list.sort((a, b) => a.to.localeCompare(b.to));
   }
 
-  return { nodeById, adjacency };
+  // Precompute connected components for fast O(1) reachability checks.
+  const componentByNodeId = new Map<string, number>();
+  let nextComp = 0;
+  for (const node of navMap.nodes) {
+    if (componentByNodeId.has(node.id)) continue;
+    const compId = nextComp++;
+    const stack = [node.id];
+    componentByNodeId.set(node.id, compId);
+    while (stack.length > 0) {
+      const cur = stack.pop()!;
+      for (const { to } of adjacency.get(cur) ?? []) {
+        if (!componentByNodeId.has(to)) {
+          componentByNodeId.set(to, compId);
+          stack.push(to);
+        }
+      }
+    }
+  }
+
+  return { nodeById, adjacency, componentByNodeId };
 }
 
 /**
  * Deterministic A* pathfinder over `NavMap`.
- * Respects `blockedNodes` so unreachable destinations return `null` cleanly.
+ * Respects `blockedNodes` and optional `nodeCostPredicate` (returning `Infinity` to prohibit
+ * transit through hostile or ineligible territory) so unreachable destinations return `null` cleanly.
  */
 export function findNavPath(
   index: NavGraphIndex,
   startId: string,
   goalId: string,
   blockedNodes?: ReadonlySet<string>,
+  nodeCostPredicate?: (node: NavNode) => number,
 ): string[] | null {
   if (!index.nodeById.has(startId) || !index.nodeById.has(goalId)) return null;
   if (blockedNodes?.has(goalId)) return null;
+  const goal = index.nodeById.get(goalId)!;
+  if (nodeCostPredicate && !Number.isFinite(nodeCostPredicate(goal))) return null;
   if (startId === goalId) return [startId];
 
-  const goal = index.nodeById.get(goalId)!;
   const heuristic = (id: string): number => {
     const n = index.nodeById.get(id)!;
     return Math.hypot(goal.x - n.x, goal.z - n.z);
@@ -83,7 +107,14 @@ export function findNavPath(
 
     for (const { to, edge } of neighbors) {
       if (blockedNodes?.has(to) && to !== startId) continue;
-      const tentativeG = curG + edge.cost;
+      let costMultiplier = 1;
+      if (nodeCostPredicate && to !== startId) {
+        const toNode = index.nodeById.get(to);
+        if (!toNode) continue;
+        costMultiplier = nodeCostPredicate(toNode);
+        if (!Number.isFinite(costMultiplier) || costMultiplier <= 0) continue;
+      }
+      const tentativeG = curG + edge.cost * costMultiplier;
       if (tentativeG + 1e-9 < (gScore.get(to) ?? Infinity)) {
         cameFrom.set(to, current);
         gScore.set(to, tentativeG);

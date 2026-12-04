@@ -70,15 +70,28 @@ export function mountDevInspector(
       const interrupted = npc.interruptedGoal
         ? `${npc.interruptedGoal.activity} (${npc.interruptedGoal.destinationLabel})`
         : "none";
+      const controllerKind = snap.controllerKinds?.[npc.id] ?? "ordinary";
+      const agency = snap.agencyStates?.[npc.id];
+      const agendaSummary = agency?.activeAgenda
+        ? `${agency.activeAgenda.kind} · ${agency.activeAgenda.movementPurpose} (score ${agency.activeAgenda.utilityScore.toFixed(1)})`
+        : "baseline schedule";
+      const adjustmentsSummary =
+        agency && agency.adjustments.length > 0
+          ? agency.adjustments.map((a) => a.kind).join(", ")
+          : "none";
       detailEl.innerHTML = `
         <div class="inspector-row">
           <strong>${npc.displayName}</strong>
           <span class="badge ${npc.isCanonical ? "badge-canon" : "badge-test"}">
             ${npc.isCanonical ? "Canonical" : "Test Resident"}
           </span>
+          <span class="badge">${controllerKind === "hero" ? "Hero Controller" : "Ordinary Controller"}</span>
           ${npc.affiliation ? `<span class="badge badge-faction">${npc.affiliation}</span>` : ""}
         </div>
         <div class="inspector-kv"><span>ID:</span><code>${npc.id}</code></div>
+        <div class="inspector-kv"><span>Agenda:</span><span>${agendaSummary}</span></div>
+        <div class="inspector-kv"><span>Demeanor / Fatigue:</span><span>${agency?.demeanorCue ?? "relaxed"} · fatigue ${((agency?.socialFatigue ?? 0) * 100).toFixed(0)}%</span></div>
+        <div class="inspector-kv"><span>Adjustments:</span><span>${adjustmentsSummary}</span></div>
         <div class="inspector-kv"><span>Activity:</span><span>${npc.goal.activity} (${npc.locomotion})</span></div>
         <div class="inspector-kv"><span>Destination:</span><span>${npc.goal.destinationLabel} [<code>${npc.goal.destinationId}</code>]</span></div>
         <div class="inspector-kv"><span>Reason:</span><span>${npc.goal.reason}</span></div>
@@ -88,8 +101,9 @@ export function mountDevInspector(
       `;
     }
 
+    const proposalCount = snap.autonomousProposals?.length ?? 0;
     presenceEl.innerHTML = `
-      <div class="inspector-subhead">Active GroupSessions (${snap.groupSessions.length})</div>
+      <div class="inspector-subhead">Active GroupSessions (${snap.groupSessions.length}) · Proposals (${proposalCount})</div>
       <div class="inspector-presence-list" data-testid="inspector-group-sessions">
         ${
           snap.groupSessions.length > 0

@@ -41,12 +41,15 @@ function renderRoster() {
   const poseById = new Map(poses.map((p) => [p.id, p]));
   const rows = sim.getStatusRecords().map((rec) => {
     const pose = poseById.get(rec.id);
+    const ctrl = pose?.controllerKind === "hero" ? "Hero" : "Ord";
     const badge = !rec.canRunPublicRoutine
       ? `<span class="badge off">${rec.worldStatus}</span>`
       : pose?.isTemporaryVisual
-        ? `<span class="badge temp">temp visual</span>`
-        : `<span class="badge">approved GLB</span>`;
-    const act = pose ? `${pose.activity} (${pose.locomotion})` : "off-street";
+        ? `<span class="badge temp">${ctrl} · temp</span>`
+        : `<span class="badge">${ctrl} · GLB</span>`;
+    const act = pose
+      ? `${pose.agendaKind ?? pose.activity} (${pose.demeanorCue ?? pose.locomotion})`
+      : "off-street";
     return `<div class="roster-row"><span><strong>${rec.displayName}</strong> <small>${rec.id}</small></span><span>${act} ${badge}</span></div>`;
   });
   rosterEl.innerHTML = rows.join("");
