@@ -1,0 +1,662 @@
+// The walkable city: BHWE's live host. The real engine and Codex's location and street-conversation
+// APIs on the player's Lab campaign (previewSession.ts), Gemini's NPC simulation on the campaign
+// clock (living.ts), and Claude's streets, characters and controls.
+//
+// Nothing happens on import. The app shell (app.ts) calls `startCity` after the player picks New
+// Game or Continue; it initializes in stages and reports each one, and only then starts the frame
+// loop, the clock and input. `dispose` releases everything it made (renderer and GPU memory, the
+// simulation, listeners, timers and panels), so returning to the menu and playing again starts
+// clean. ?sandbox, ?select and neighborhood previews run a throwaway campaign that is never saved.
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { STREETS, START, STREET_LAMPS, BOUNDS, type Placed } from "./layout";
+import { createSharedTextures } from "./sharedTextures";
+import { WALLS, FENCES, DOORS, STOREFRONTS, HOUSES, PLAYER_START, GATHERING_SPOTS } from "./cityMap";
+import { anchorById } from "./anchors";
+import { arrest } from "../systems/Incarceration";
+import { startPreview } from "./preview";
+import { startWalk } from "./walk";
+import { startLiving } from "./living";
+import { mountNewsPanel } from "./newsPanel";
+import { mountSimControls } from "./simControls";
+import { PreviewSession, type PresenceSource } from "./previewSession";
+import { loadNeighborhood } from "./neighborhoodPreview";
+import { districtAt, filesOf, planStreets, type District } from "./districts";
+import { LoadError, type CityHandle, type Reporter, type StartChoice } from "./loading";
+
+type Mode = "dusk" | "night";
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const url = (p: string) => `${base}/${p.replace(/^\//, "")}`;
+
+/** How many cities are alive right now (the lifecycle tests check it never exceeds one). */
+export const cityStats = { started: 0, disposed: 0, get live() { return this.started - this.disposed; } };
+
+// The Lab playtest-notes tool is mounted once per page; each city points it at itself.
+let feedbackMounted = false;
+
+export interface CityOptions {
+  choice: StartChoice;
+  /** The HUD's Menu button. */
+  onMenu: () => void;
+}
+
+export async function startCity(opts: CityOptions, report: Reporter): Promise<CityHandle> {
+  const life = new AbortController();
+  const signal = life.signal;
+  const cleanups: (() => void)[] = [];
+  let disposed = false;
+  let raf = 0;
+  const root = document.querySelector<HTMLElement>("#game")!;
+  const params = new URLSearchParams(location.search);
+  // Hosts that only pass a #name (the hosted preview) can use #select / #dev / #night instead.
+  for (const flag of ["select", "dev", "night", "sandbox"]) if (location.hash === `#${flag}`) params.set(flag, "");
+  if (params.has("night")) params.set("mode", "night");
+  let mode: Mode = params.get("mode") === "night" ? "night" : "dusk";
+  // Neighborhood preview (neighborhoodPreview.ts): a builder's placement manifest on a throwaway sandbox.
+  const hood = params.get("hood") ?? (import.meta.env.VITE_NEIGHBORHOOD_PREVIEW as string | undefined) ?? null;
+  let start0: { eye: number[]; target: number[] } = START;
+  // ?select&eye=x,y,z&look=x,y,z: open the developer camera at a given view (review screenshots).
+  const vec = (k: string) => params.get(k)?.split(",").map(Number).filter((n) => Number.isFinite(n));
+  const eyeParam = vec("eye")?.length === 3 && vec("look")?.length === 3;
+  if (eyeParam) start0 = { eye: vec("eye")!, target: vec("look")! };
+  let bounds = BOUNDS;
+  cityStats.started++;
+
+  // Objects to release on dispose that the scene traversal doesn't reach.
+  let renderer: THREE.WebGLRenderer | null = null;
+  let ktx2: KTX2Loader | null = null;
+  let pmrem: THREE.PMREMGenerator | null = null;
+  let envTex: THREE.Texture | null = null;
+  let controls: OrbitControls | undefined;
+  const scene = new THREE.Scene();
+  let api: unknown = null;
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    cancelAnimationFrame(raf);
+    life.abort();
+    for (const c of cleanups.splice(0)) { try { c(); } catch (e) { console.error("city cleanup", e); } }
+    controls?.dispose();
+    const textures = new Set<THREE.Texture>();
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      for (const mat of (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) as THREE.Material[]) {
+        for (const v of Object.values(mat)) if (v instanceof THREE.Texture) textures.add(v);
+        mat.dispose();
+      }
+    });
+    for (const t of textures) t.dispose();
+    scene.clear();
+    ktx2?.dispose();
+    envTex?.dispose();
+    pmrem?.dispose();
+    if (renderer) { renderer.dispose(); renderer.forceContextLoss(); }
+    root.replaceChildren();
+    delete document.body.dataset.view;
+    delete document.body.dataset.mode;
+    document.body.classList.remove("place-open");
+    const w = window as unknown as { __strip?: unknown };
+    if (w.__strip === api) delete w.__strip;
+    cityStats.disposed++;
+  }
+  const alive = () => { if (disposed) throw new LoadError("Loading was cancelled."); };
+
+  try {
+    // ------------------------------------------------------------ stage: renderer
+    report({ stage: "renderer" });
+    const tpl = document.querySelector<HTMLTemplateElement>("#game-ui")!;
+    root.replaceChildren(tpl.content.cloneNode(true));
+    const canvas = root.querySelector<HTMLCanvasElement>("#strip")!;
+    const r = (renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" }));
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, params.has("hq") ? 3 : 2));
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.toneMapping = THREE.AgXToneMapping;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Fog is opaque from 160 m, so nothing past it can be seen: the far plane sits just beyond, and
+    // the other neighborhoods' streets are culled instead of drawn as fog.
+    const FAR = 180;
+    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, FAR);
+    pmrem = new THREE.PMREMGenerator(r);
+    envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+
+    // sky dome (gradient)
+    const skyUniforms = {
+      top: { value: new THREE.Color() },
+      horizon: { value: new THREE.Color() },
+      glow: { value: new THREE.Color() },
+      sunDir: { value: new THREE.Vector3() },
+    };
+    const sky = new THREE.Mesh(
+      new THREE.SphereGeometry(FAR - 8, 32, 16),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: skyUniforms,
+        vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+        fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 glow; uniform vec3 sunDir; varying vec3 vDir;
+          void main(){ float h = clamp(vDir.y*1.6,0.,1.); vec3 c = mix(horizon, top, pow(h,0.6));
+            float s = max(dot(normalize(vDir), normalize(sunDir)),0.); c += glow*pow(s,8.)*0.8 + glow*pow(s,90.)*2.;
+            gl_FragColor = vec4(c,1.); }`,
+      }),
+    );
+    sky.frustumCulled = false;
+    scene.add(sky);
+
+    const hemi = new THREE.HemisphereLight();
+    const sun = new THREE.DirectionalLight();
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.03;
+    const sc = sun.shadow.camera as THREE.OrthographicCamera;
+    sc.left = -45; sc.right = 45; sc.top = 30; sc.bottom = -30; sc.near = 1; sc.far = 160;
+    scene.add(hemi, sun, sun.target);
+
+    // The shadow box follows the player around the block, snapped to a 4 m grid so shadows don't
+    // shimmer while walking.
+    const sunOffset = new THREE.Vector3(-55, 14, -38);
+    let sunFollows = new THREE.Vector3(0, 0, 4);   // becomes the camera target once controls exist
+    const followSun = (force = false) => {
+      const t = sunFollows;
+      const x = Math.round(t.x / 4) * 4, z = Math.round(t.z / 4) * 4;
+      if (!force && x === sun.target.position.x && z === sun.target.position.z) return;
+      sun.target.position.set(x, 0, z);
+      sun.position.set(x, 0, z).add(sunOffset);
+    };
+    const nightLights: THREE.PointLight[] = [];
+    const emissiveMats: { m: THREE.MeshStandardMaterial; night: number; dusk: number }[] = [];
+    const applyMode = () => {
+      const night = mode === "night";
+      skyUniforms.top.value.set(night ? 0x03050c : 0x2a3f6e);
+      skyUniforms.horizon.value.set(night ? 0x1b1f33 : 0xf0a46a);
+      skyUniforms.glow.value.set(night ? 0x223355 : 0xffb070);
+      const sunPos = night ? new THREE.Vector3(-30, 45, -40) : new THREE.Vector3(-55, 14, -38);
+      skyUniforms.sunDir.value.copy(sunPos).normalize();
+      sunOffset.copy(sunPos);
+      followSun(true);
+      sun.color.set(night ? 0x8fa6ff : 0xffb27a);
+      sun.intensity = night ? 0.22 : 2.6;
+      hemi.color.set(night ? 0x2a3555 : 0x9fb6e0);
+      hemi.groundColor.set(night ? 0x0c0b10 : 0x4a3428);
+      hemi.intensity = night ? 0.12 : 0.9;
+      r.toneMappingExposure = night ? 1.35 : 1.0;
+      scene.fog = new THREE.Fog(night ? 0x0b0d16 : 0xc98f6c, 35, 160);
+      scene.environmentIntensity = night ? 0.07 : 0.7;
+      for (const l of nightLights) l.visible = night;
+      for (const e of emissiveMats) e.m.emissiveIntensity = night ? e.night : e.dusk;
+      document.body.dataset.mode = mode;
+    };
+
+    ktx2 = new KTX2Loader().setTranscoderPath(url("basis/")).detectSupport(r);
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
+    // strip.html?map draws the gameplay map (cityMap.ts) over the city for checking.
+    if (params.has("map")) {
+      const g = new THREE.Group();
+      const line = (pts: number[][], color: number) => {
+        const geo = new THREE.BufferGeometry().setFromPoints(pts.map(([x, z]) => new THREE.Vector3(x, 0.15, z)));
+        g.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color, depthTest: false })));
+      };
+      for (const w of WALLS) line([[w.x0, w.z0], [w.x1, w.z0], [w.x1, w.z1], [w.x0, w.z1], [w.x0, w.z0]], 0xff3030);
+      for (const f of FENCES) line([[f.ax, f.az], [f.bx, f.bz]], 0xff9a20);
+      const ring = (x: number, z: number, rad: number, color: number) =>
+        line(Array.from({ length: 25 }, (_, i) => [x + rad * Math.cos((i / 24) * Math.PI * 2), z + rad * Math.sin((i / 24) * Math.PI * 2)]), color);
+      for (const d of DOORS) ring(d.x, d.z, d.radius, 0x30ff60);
+      for (const d of [...STOREFRONTS, ...HOUSES]) ring(d.x, d.z, d.radius, 0x30c0ff);
+      for (const s of GATHERING_SPOTS) ring(s.x, s.z, s.radius, 0xffe040);
+      ring(PLAYER_START.x, PLAYER_START.z, 0.5, 0xffffff);
+      g.renderOrder = 999;
+      scene.add(g);
+    }
+    const attachShared = createSharedTextures(ktx2, url("assets/tex/"), Math.min(8, r.capabilities.getMaxAnisotropy()));
+    const progress = root.querySelector<HTMLElement>("#progress")!;
+
+    const tune = (obj: THREE.Object3D, file = "") => {
+      // Southside and Eastside exports leave the emissive colour black (Blender strength 0); their
+      // glass and lit signs glow through the emissive map, so it is switched on here.
+      const lift = file.includes("/eastside/");
+      obj.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const raw of mats) {
+          const m = raw as THREE.MeshStandardMaterial;
+          const n = m.name || "";
+          m.side = THREE.FrontSide;
+          if (/Decal|Fence|Leaves|Grass|Wire/.test(n)) {
+            m.transparent = /Decal/.test(n);
+            m.alphaTest = /Decal/.test(n) ? 0.02 : 0.5;
+            m.depthWrite = !/Decal/.test(n);
+            m.side = THREE.DoubleSide;
+            if (/Decal/.test(n)) {
+              m.polygonOffset = true;
+              m.polygonOffsetFactor = -2;
+              mesh.castShadow = false;
+            }
+            if (/Wire|Leaves/.test(n)) mesh.castShadow = /Leaves/.test(n);
+          }
+          if (/Window|Glass/.test(n)) m.envMapIntensity = 1.6;
+          if (m.aoMap) m.aoMapIntensity = 1.0;
+          if (m.emissiveMap && (n.startsWith("SS_") || lift)) m.emissive.set(0xffffff);
+          if (/Bulb|Neon|Lamp_Lens/.test(n)) emissiveMats.push({ m, night: 6, dusk: 2.5 });
+          else if (m.emissiveMap) emissiveMats.push({ m, night: 1.7, dusk: 0.35 });
+          if (m.map && !m.userData.shared?.map) m.map.anisotropy = Math.min(8, r.capabilities.getMaxAnisotropy());
+        }
+      });
+    };
+
+    // A file used several times (the houses) downloads once and is cloned; clones share geometry,
+    // materials and textures. Byte counts come from the downloads themselves.
+    const sceneCache = new Map<string, Promise<THREE.Object3D>>();
+    const bytesOf = new Map<string, number>();
+    let onFileDone: ((file: string, ok: boolean) => void) | null = null;
+    const loadScene = (file: string): Promise<THREE.Object3D> => {
+      let p = sceneCache.get(file);
+      if (!p) {
+        p = loader.loadAsync(url(file), (e) => { bytesOf.set(file, e.loaded); onBytes?.(); }).then(async (g) => {
+          await attachShared(g.scene);
+          tune(g.scene, file);
+          onFileDone?.(file, true);
+          return g.scene;
+        }, (e) => { onFileDone?.(file, false); throw e; });
+        sceneCache.set(file, p);
+        return p;
+      }
+      return p.then((s) => s.clone());
+    };
+    let onBytes: (() => void) | null = null;
+    const failed: string[] = [];
+    const place = async (a: Placed) => {
+      try {
+        const obj = await loadScene(a.file);
+        if (disposed) return;
+        obj.position.set(a.x, 0, a.z);
+        obj.rotation.y = a.rotY ?? 0;
+        scene.add(obj);
+      } catch (e) {
+        if (!failed.includes(a.file)) failed.push(a.file);
+        console.error("strip asset failed", a.file, e);
+      }
+    };
+    const runQueue = async (items: Placed[], width: number, after?: () => void) => {
+      let i = 0;
+      await Promise.all(Array.from({ length: width }, async () => {
+        while (i < items.length && !disposed) { await place(items[i++]); after?.(); }
+      }));
+    };
+
+    // Street lamps at night: a fixed pool of lamp lights moves to the lamps nearest the player, so
+    // the city can have many more lamps than lights (the light count, and so the shaders, never change).
+    const LAMP_POOL = Math.min(13, STREET_LAMPS.length);
+    const lampLights: THREE.PointLight[] = [];
+    for (let i = 0; i < LAMP_POOL; i++) {
+      const l = new THREE.PointLight(0xffb36a, 70, 24, 2);
+      const p = STREET_LAMPS[i];
+      l.position.set(p[0], p[1], p[2]);
+      scene.add(l); nightLights.push(l); lampLights.push(l);
+    }
+    let lampTimer = 1;
+    const placeLampLights = (at: THREE.Vector3, dt: number) => {
+      lampTimer += dt;
+      if (lampTimer < 0.5 || STREET_LAMPS.length <= LAMP_POOL) return;
+      lampTimer = 0;
+      const near = [...STREET_LAMPS].sort((a, b) => Math.hypot(a[0] - at.x, a[2] - at.z) - Math.hypot(b[0] - at.x, b[2] - at.z));
+      for (let i = 0; i < LAMP_POOL; i++) lampLights[i].position.set(near[i][0], near[i][1], near[i][2]);
+    };
+    for (const p of [[0.0, 4.35, 0.9], [4.75, 3.75, -4.6]]) {
+      const l = new THREE.PointLight(0xffd9a0, 16, 9, 2);
+      l.position.set(p[0], p[1], p[2]); scene.add(l); nightLights.push(l);
+    }
+    const windowGlow = new THREE.PointLight(0xdfe8ff, 14, 8, 2);
+    windowGlow.position.set(0, 1.6, 1.4); scene.add(windowGlow); nightLights.push(windowGlow);
+
+    // Default: walk the protagonist (player controller). ?select / previews: the developer
+    // location selector with a free orbit camera.
+    const view: "walk" | "select" = params.has("select") || hood ? "select" : "walk";
+    document.body.dataset.view = view;
+    root.querySelector("#mode")!.addEventListener("click", () => { mode = mode === "dusk" ? "night" : "dusk"; applyMode(); });
+    root.querySelector("#menu-btn")!.addEventListener("click", () => opts.onMenu());
+
+    let streets = STREETS;
+    let hoodName = "the city";
+    if (hood) {
+      const n = await loadNeighborhood(hood, url);
+      alive();
+      if (n) {
+        streets = n.streets; bounds = n.bounds; hoodName = n.name;
+        if (!eyeParam) start0 = n.start;
+        const title = root.querySelector<HTMLElement>("h1");
+        if (title) title.textContent = n.name;
+      }
+    }
+
+    // ------------------------------------------------------------ stage: campaign
+    report({ stage: "campaign" });
+    let livingRef: ReturnType<typeof startLiving> | null = null;
+    const presence: PresenceSource = { peopleAt: (id) => livingRef?.presence.peopleAt(id) ?? [] };
+    const choice = opts.choice;
+    const session = choice.kind === "sandbox"
+      ? new PreviewSession(presence, { mode: "sandbox" })
+      : new PreviewSession(presence, { mode: "campaign", start: choice.kind, name: choice.kind === "new" ? choice.name : undefined });
+    report({ stage: "campaign", detail: `${session.origin === "autosave" ? "Autosave" : session.origin === "manual" ? "Saved game" : session.origin === "sandbox" ? "Test campaign" : "New campaign"} · day ${session.state.day}` });
+    await Promise.resolve();
+    alive();
+
+    // ------------------------------------------------------------ stage: simulation
+    report({ stage: "simulation" });
+    const living = (livingRef = startLiving({
+      scene, loader, url,
+      state: () => session.state,
+      revision: () => session.revision,
+      // The simulation's NPC intentions and rumors, handed to the engine to settle.
+      settle: (proposals, info) => { session.settleWorld(proposals, info); },
+    }));
+    report({ stage: "simulation", detail: `${living.sim.getNpcs().length} people in the neighborhood` });
+    await Promise.resolve();
+    alive();
+
+    // Where the player stands when the city opens: the door of the place the engine has them at.
+    const at = anchorById(session.placeId);
+    const start = at && session.mode === "campaign"
+      ? { x: at.x + Math.sin(at.facing) * 1.6, z: at.z + Math.cos(at.facing) * 1.6, heading: at.facing + Math.PI }
+      : undefined;
+    const startPoint = view === "walk"
+      ? { x: start?.x ?? PLAYER_START.x, z: start?.z ?? PLAYER_START.z }
+      : { x: start0.target[0], z: start0.target[2] };
+
+    // ------------------------------------------------------------ stage: environment
+    // The district you start in loads before play; the rest of the city follows in the background.
+    const plan = planStreets(streets, startPoint);
+    const requiredFiles = new Set(filesOf(plan.required));
+    let filesDone = 0;
+    const envDetail = plan.district?.title ?? hoodName;
+    const sumBytes = () => [...requiredFiles].reduce((n, f) => n + (bytesOf.get(f) ?? 0), 0);
+    const envReport = () => report({ stage: "environment", done: filesDone, total: requiredFiles.size, bytes: sumBytes(), detail: envDetail });
+    onFileDone = (file) => { if (requiredFiles.has(file)) { filesDone++; envReport(); } };
+    onBytes = envReport;
+    envReport();
+    await runQueue(plan.required.flatMap((s) => s.assets), 4);
+    onFileDone = null; onBytes = null;
+    alive();
+    if (failed.length) throw new LoadError(`${failed.length} of ${requiredFiles.size} city files didn't load.`, [...failed]);
+    applyMode();
+
+    // ------------------------------------------------------------ gameplay modules (no clock yet)
+    let walk: ReturnType<typeof startWalk> | null = null;
+    let move: THREE.Vector2 | null = null;
+    const keys = new Set<string>();
+    if (view === "select") {
+      const orbit = new OrbitControls(camera, canvas);
+      controls = orbit;
+      sunFollows = orbit.target;
+      orbit.enableDamping = true;
+      orbit.dampingFactor = 0.08;
+      orbit.maxPolarAngle = Math.PI * 0.495;
+      orbit.minDistance = 1.2;
+      orbit.maxDistance = hood || eyeParam ? 160 : 38;
+      orbit.target.set(start0.target[0], start0.target[1], start0.target[2]);
+      camera.position.set(start0.eye[0], start0.eye[1], start0.eye[2]);
+
+      // joystick: slides the look-target along the ground, camera follows
+      const pad = root.querySelector<HTMLElement>("#pad")!;
+      const knob = pad.querySelector<HTMLElement>(".knob")!;
+      const m = (move = new THREE.Vector2());
+      let padId: number | null = null;
+      const padMove = (e: PointerEvent) => {
+        const rect = pad.getBoundingClientRect();
+        const dx = e.clientX - (rect.left + rect.width / 2), dy = e.clientY - (rect.top + rect.height / 2);
+        const max = rect.width / 2;
+        const len = Math.min(max, Math.hypot(dx, dy));
+        const a = Math.atan2(dy, dx);
+        knob.style.transform = `translate(${Math.cos(a) * len}px, ${Math.sin(a) * len}px)`;
+        m.set((Math.cos(a) * len) / max, (Math.sin(a) * len) / max);
+      };
+      pad.addEventListener("pointerdown", (e) => { padId = e.pointerId; pad.setPointerCapture(e.pointerId); padMove(e); e.stopPropagation(); });
+      pad.addEventListener("pointermove", (e) => { if (e.pointerId === padId) padMove(e); });
+      const padEnd = (e: PointerEvent) => { if (e.pointerId !== padId) return; padId = null; m.set(0, 0); knob.style.transform = ""; };
+      pad.addEventListener("pointerup", padEnd);
+      pad.addEventListener("pointercancel", padEnd);
+      addEventListener("keydown", (e) => keys.add(e.key.toLowerCase()), { signal });
+      addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()), { signal });
+
+      root.querySelector("#street")!.addEventListener("click", () => {
+        const dir = new THREE.Vector3().subVectors(camera.position, orbit.target).setY(0).normalize();
+        orbit.target.y = 1.6;
+        camera.position.copy(orbit.target).addScaledVector(dir, 2.2).setY(1.7);
+      });
+      root.querySelector("#overview")!.addEventListener("click", () => {
+        orbit.target.set(start0.target[0], start0.target[1], start0.target[2]);
+        camera.position.set(start0.eye[0], start0.eye[1], start0.eye[2]);
+      });
+    }
+
+    const speed = { value: 1 };
+    const dev = params.has("dev");
+    // Saving: autosave after every committed change, at dawn, every 30 s of play and when the tab is
+    // hidden. The simulation checkpoint is captured at the same campaign minute as the game state.
+    const save = (key: "auto" | "manual" = "auto") => session.save(living.withCheckpoint, key);
+    let saveDue = false;
+    // Background settling ("world") and reading the news ("read") wait for the 30 s / leave-page save.
+    cleanups.push(session.onChange((reason) => { if (reason !== "world" && reason !== "read") saveDue = true; }) as () => void);
+    let saveTimer = 0;
+    // iPhone Safari can start a reload while the old page still holds its WebGL memory, and the new
+    // page's context then fails or is lost under memory pressure, leaving a city you can't walk in.
+    // Leaving for good: save, then hand the GPU memory back. Coming back from the back-forward cache
+    // with a dead context: reload. A context lost mid-play: save and offer a one-tap reload.
+    let leaving = false;
+    addEventListener("pagehide", (e) => {
+      save();
+      if (e.persisted) return;
+      leaving = true;
+      r.dispose();
+      r.forceContextLoss();
+    }, { signal });
+    addEventListener("pageshow", (e) => { if (e.persisted && r.getContext().isContextLost()) location.reload(); }, { signal });
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      if (leaving || disposed) return;
+      save();
+      const b = document.createElement("button");
+      b.id = "glreset";
+      b.type = "button";
+      b.textContent = "The phone dropped the 3D view. Tap to reload (your game is saved).";
+      b.onclick = () => location.reload();
+      root.append(b);
+    });
+    canvas.addEventListener("webglcontextrestored", () => { if (!leaving && !disposed) location.reload(); });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); }, { signal });
+
+    // The header says which campaign this is, and which neighborhood you are standing in.
+    const saveState = root.querySelector<HTMLElement>("#savestate");
+    const campaignNote = session.mode === "sandbox" ? "test state, not saved" : "Lab campaign, autosaves";
+    if (saveState) saveState.textContent = hood ? "Neighborhood preview · test state, not saved" : `Westside · ${campaignNote}`;
+    let district: District | null = null, districtTimer = 1;
+    const updateDistrict = (p: THREE.Vector3, dt: number) => {
+      if (hood || (districtTimer += dt) < 0.5) return;
+      districtTimer = 0;
+      const d = districtAt(p.x, p.z);
+      if (d === district) return;
+      district = d;
+      const title = root.querySelector<HTMLElement>("h1");
+      if (title) title.textContent = d.title;
+      if (saveState) saveState.textContent = `${d.side} · ${campaignNote}`;
+    };
+    mountNewsPanel(session);
+    const preview = startPreview({ scene, camera, canvas, mode: view, controls, session, presence });
+    const simUi = mountSimControls({
+      sim: living.sim, session, speed, dev, save: () => save("manual"), signal,
+      where: () => (walk ? walk.focus() : controls!.target),
+    });
+    if (view === "walk") {
+      walk = startWalk({ scene, camera, canvas, loader, url, preview: preview.api, living, start, signal });
+      sunFollows = walk.focus();
+    }
+
+    // ------------------------------------------------------------ stage: characters
+    // The protagonist and the people within sight of the start, so nobody pops in on the first frame.
+    const resize = () => {
+      const w = innerWidth, h = innerHeight;
+      r.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.fov = w < h ? 62 : 50;
+      camera.updateProjectionMatrix();
+    };
+    addEventListener("resize", resize, { signal });
+    resize();
+    const here0 = walk ? walk.focus() : controls!.target;
+    if (walk) walk.update(0);
+    living.update(0, here0, camera);
+    const people = [...living.figures.values()].map((f) => (f.draw as { ready?: Promise<void> }).ready).filter(Boolean) as Promise<void>[];
+    const waits = [...(walk ? [walk.api.avatarReady()] : []), ...people];
+    let charsDone = 0;
+    report({ stage: "characters", done: 0, total: waits.length });
+    const settled = await Promise.allSettled(waits.map((p) => p.finally(() => report({ stage: "characters", done: ++charsDone, total: waits.length }))));
+    alive();
+    if (walk && settled[0].status === "rejected") throw new LoadError("Your character didn't load.", []);
+    const missingPeople = settled.slice(walk ? 1 : 0).filter((s) => s.status === "rejected").length;
+    if (missingPeople) console.error(`${missingPeople} people's models didn't load; they show as stand-ins`);
+
+    // ------------------------------------------------------------ stage: shaders
+    report({ stage: "shaders" });
+    applyMode();
+    followSun(true);
+    await r.compileAsync(scene, camera);
+    alive();
+    r.render(scene, camera);
+
+    // ------------------------------------------------------------ gameplay
+    const clock = new THREE.Clock();
+    let wasDaytime = params.has("mode") ? session.time.isDaytime : !session.time.isDaytime;
+    const fpsEl = root.querySelector<HTMLElement>("#fps")!;
+    let frames = 0, acc = 0;
+    // Lab playtest notes (src/devtools/feedback): the same tool as the main game, fed from this page.
+    let notePaused = false;
+    addEventListener("hh:pause", () => { notePaused = true; }, { signal });
+    addEventListener("hh:resume", () => { notePaused = false; clock.getDelta(); }, { signal });
+    if (import.meta.env.VITE_DEV_FEEDBACK === "1" || params.has("feedback")) {
+      const source = {
+        capture: () => {
+          try {
+            r.render(scene, camera);
+            const src = r.domElement;
+            const scale = Math.min(1, 960 / Math.max(1, src.width));
+            const out = document.createElement("canvas");
+            out.width = Math.round(src.width * scale);
+            out.height = Math.round(src.height * scale);
+            out.getContext("2d")!.drawImage(src, 0, 0, out.width, out.height);
+            return out.toDataURL("image/jpeg", 0.72);
+          } catch { return null; }
+        },
+        game: () => session.state,
+        screen: () => {
+          const p = walk?.api.player();
+          const t = session.time.minuteOfDay;
+          return `City (${view}) · ${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}` +
+            (p ? ` · player ${p.x.toFixed(1)},${p.z.toFixed(1)}` : "");
+        },
+        visibleText: () =>
+          [document.querySelector(".place:not([hidden])"), document.querySelector("#prompt:not([hidden])"), document.querySelector("#waiting:not([hidden])")]
+            .map((e) => (e?.textContent ?? "").replace(/\s+/g, " ").trim()).filter(Boolean).join(" | "),
+      };
+      if (feedbackMounted) void import("../devtools/feedback/context").then((m) => { if (!disposed) m.setFeedbackSource(source); });
+      else { feedbackMounted = true; void import("../devtools/feedback").then((m) => m.mountFeedback(source)); }
+      cleanups.push(() => void import("../devtools/feedback/context").then((m) => m.setFeedbackSource({})));
+    }
+
+    const frame = () => {
+      if (disposed) return;
+      raf = requestAnimationFrame(frame);
+      const dt = Math.min(0.05, clock.getDelta());
+      if (notePaused) return;
+      if (walk) {
+        walk.update(dt);
+        walk.focus();
+      } else if (controls && move) {
+        const kx = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
+        const ky = (keys.has("s") || keys.has("arrowdown") ? 1 : 0) - (keys.has("w") || keys.has("arrowup") ? 1 : 0);
+        const mx = move.x + kx, my = move.y + ky;
+        if (mx || my) {
+          const fwd = new THREE.Vector3().subVectors(controls.target, camera.position).setY(0).normalize();
+          const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0));
+          const step = new THREE.Vector3().addScaledVector(right, mx).addScaledVector(fwd, -my).multiplyScalar(3.2 * dt);
+          controls.target.add(step);
+          controls.target.x = THREE.MathUtils.clamp(controls.target.x, bounds.x0, bounds.x1);
+          controls.target.z = THREE.MathUtils.clamp(controls.target.z, bounds.z0, bounds.z1);
+          camera.position.add(step);
+        }
+      }
+      // Foreground play time moves the campaign clock (World Clock V3); the simulation follows it.
+      session.advance(dt * 1000 * (session.mode === "sandbox" ? speed.value : 1));
+      // Lighting follows the clock at dawn and dusk (the Dusk / Night button still overrides between).
+      const daytime = session.time.isDaytime;
+      if (daytime !== wasDaytime) { wasDaytime = daytime; mode = daytime ? "dusk" : "night"; applyMode(); }
+      const here = walk ? walk.focus() : controls!.target;
+      placeLampLights(here, dt);
+      updateDistrict(here, dt);
+      sky.position.copy(camera.position);   // keep the dome inside the far plane anywhere in the city
+      living.update(dt, here, camera);
+      saveTimer += dt;
+      if (saveDue || saveTimer > 30) { saveDue = false; saveTimer = 0; save(); }
+      simUi.update(dt);
+      preview.update(dt);
+      controls?.update();
+      followSun();
+      if (camera.position.y < 0.4) camera.position.y = 0.4;
+      r.render(scene, camera);
+      frames++; acc += dt;
+      if (acc > 1) { fpsEl.textContent = `${Math.round(frames / acc)} fps`; frames = 0; acc = 0; }
+    };
+    clock.getDelta();
+    frame();
+
+    // The rest of the city arrives while you play, nearest first (the small line above the stick).
+    const backgroundFiles = filesOf(plan.background).filter((f) => !requiredFiles.has(f));
+    if (plan.background.length) {
+      progress.classList.add("background");
+      let doneBg = 0;
+      onFileDone = (file) => {
+        if (!backgroundFiles.includes(file)) return;
+        doneBg++;
+        progress.textContent = `Loading more of the city… ${doneBg}/${backgroundFiles.length}`;
+      };
+      progress.textContent = `Loading more of the city…`;
+      void runQueue(plan.background.flatMap((s) => s.assets), 4).then(() => {
+        if (disposed) return;
+        applyMode();
+        progress.remove();
+        if (failed.length) console.error(`City files that didn't load: ${failed.join(", ")}`);
+      });
+    } else progress.remove();
+
+    api = {
+      scene, camera, controls, renderer: r, view, preview: preview.api, walk: walk?.api ?? null, sim: living.sim,
+      session, living, save, setMode: (m: Mode) => { mode = m; applyMode(); },
+      /** Sandbox clock speed (the campaign always runs at 1×). */
+      setSpeed: (n: number) => { if (session.mode === "sandbox") speed.value = n; },
+      // Developer levers for checking the world reacts to real engine outcomes (?dev only).
+      dev: dev ? {
+        arrest: (id: string) => session.devApply((s) => arrest(s, id, "Developer check", 1)),
+        skip: (minutes: number) => session.skip(minutes),
+      } : null,
+    };
+    (window as unknown as { __strip: unknown }).__strip = api;
+
+    return {
+      save: () => { if (session.mode === "campaign" && !disposed) save(); },
+      dispose,
+      get disposed() { return disposed; },
+    };
+  } catch (e) {
+    dispose();
+    throw e;
+  }
+}

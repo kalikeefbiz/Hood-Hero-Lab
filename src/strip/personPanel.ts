@@ -2,6 +2,7 @@
 // are, which prompts and choices exist, their costs and refusals, and what happened all come from
 // Codex's street-conversation API (src/city/StreetInteractions.ts). The NPC pausing to face you and
 // picking their routine back up afterwards is Gemini's simulation (begin/endPlayerConversation).
+import { uiRoot } from "./uiRoot";
 import type { LivingBlockSim } from "../sim";
 import type { DayEndDecision } from "../core/ActionTiming";
 import type { StreetConversationCommand, StreetPresenceObservation } from "../city/StreetInteractions";
@@ -31,7 +32,7 @@ export class PersonPanel {
   constructor(private host: PersonPanelHost) {
     this.root.setAttribute("aria-live", "polite");
     this.root.hidden = true;
-    document.body.append(this.root);
+    uiRoot().append(this.root);
   }
 
   get open() { return !this.root.hidden; }
