@@ -217,9 +217,7 @@ export function violence(
   conflict.lethal ||= shooting || war;
   conflict.seriousness = clamp(conflict.seriousness + 12);
   if (fatal) {
-    p.status = "dead";
-    s.ap = 0;
-    finalizeEnding(s);
+    killPlayer(s);
   } else {
     hospitalize(s, shooting ? "shooting" : "assault", e.id);
     // Police respond to witnessed violence; criminal exposure, not victimhood, permits arrest.
@@ -284,6 +282,18 @@ export function hospitalize(
     },
   );
 }
+function admitNpc(c: Character, releaseDay: number, eventId: string) {
+  c.status = "laying-low";
+  c.availableDay = releaseDay;
+  c.hospitalizationEventId = eventId;
+}
+
+function killPlayer(s: GameState) {
+  player(s).status = "dead";
+  s.ap = 0;
+  finalizeEnding(s);
+}
+
 export function dischargePatient(s: GameState) {
   const stay = hospitalStay(s);
   if (stay && s.day >= stay.releaseDay && player(s).status !== "dead") {
@@ -905,6 +915,11 @@ export function introductoryShooting(
 }
 
 /** Reusable player initiation for a later, physically present dispute. No early instant kills. */
+function isExperiencedFighter(c: Character) {
+  return skillRank(c, "combat") >= 3 && c.notoriety >= 35 &&
+    (skillsOf(c).milestones.violentSuccess ?? 0) >= 3;
+}
+
 export function initiateConflict(
   s: GameState,
   target: string,
@@ -953,9 +968,8 @@ export function initiateConflict(
       s.characters[id]?.status === "active" &&
       s.characters[id].affiliation === npc.affiliation,
   ).length;
-  const experience = skillsOf(p).milestones.violentSuccess ?? 0;
   const practicedSkill = proficiency(p, 'combat') + equipmentBonus(p).attack * 3;
-  const capable = skillRank(p, 'combat') >= 3 && p.notoriety >= 35 && experience >= 3;
+  const capable = isExperiencedFighter(p);
   const chance = clamp(
     0.02 +
       (practicedSkill - proficiency(npc, "combat") - equipmentBonus(npc).defense * 3) / 120 +
@@ -1001,7 +1015,7 @@ export function initiateConflict(
         subjectId: npc.id, ...eventCause(s, e.id),
       } },
     );
-    if (npc.status === "laying-low") npc.hospitalizationEventId = outcome.id;
+    if (npc.status === "laying-low") admitNpc(npc, npc.availableDay, outcome.id);
   } else {
     awardCombat(s, p.id, e.id, "defense");
     awardSkill(s, p.id, "survival", 50, `escape:${c.id}`);
@@ -1012,4 +1026,50 @@ export function initiateConflict(
   }
   if (random(s) < s.zones[npc.home].police / 160)
     arrest(s, p.id, "witnessed violence", approach === "retaliate" ? 3 : 1, e.id);
+}
+
+/** Resolve a verified gameplay hit using Danger's saved random stream and lifecycle. */
+export function resolveCombatHit(
+  s: GameState,
+  shooter: Character,
+  target: Character,
+  shotEventId: string,
+) {
+  const protectedStoryParticipant =
+    !s.politics?.stationIncident.resolved &&
+    (target.id === "quanny" || target.id === "babycanon");
+  const fatal = !protectedStoryParticipant &&
+    (target.id !== "quanny" || isExperiencedFighter(shooter)) && random(s) < Math.max(
+    0.03, 0.12 - proficiency(target, "survival") / 1400 - equipmentBonus(target).defense / 200,
+  );
+  if (target.equipment) delete target.equipment.drawnSlot;
+  if (fatal) {
+    target.status = "dead";
+    delete target.hospitalizationEventId;
+    record(s, "risk", `${name(target)} was fatally injured in the encounter.`,
+      [shooter.id, target.id], [shooter.id, target.id], {
+        importance: "critical",
+        world: { kind: "death", subjectId: target.id, fatalities: 1, ...eventCause(s, shotEventId) },
+      });
+    if (target.id === s.playerId) killPlayer(s);
+    return "death";
+  }
+  if (target.id === s.playerId) {
+    hospitalize(s, "shooting", shotEventId);
+  } else {
+    const event = record(s, "risk", `${name(target)} was admitted to the hospital.`,
+      [shooter.id, target.id], [shooter.id, target.id], {
+        importance: "major",
+        world: {
+          kind: "injury", transition: "hospital-admission",
+          subjectId: target.id, ...eventCause(s, shotEventId),
+        },
+      });
+    admitNpc(target, Math.max(target.availableDay, s.day + 5), event.id);
+  }
+  return "hospital";
+}
+
+export function rollCombatHit(s: GameState, shooter: Character, aimQuality: number) {
+  return random(s) < aimQuality * (0.65 + proficiency(shooter, "combat") / 350);
 }

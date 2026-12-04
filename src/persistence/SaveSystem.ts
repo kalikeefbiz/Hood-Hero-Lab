@@ -34,6 +34,7 @@ import { validateConsignments } from "../systems/Consignment";
 import { STREET_BALANCE } from "../content/street";
 import { quannySchema } from "../systems/QuannyState";
 import { validateQuanny } from "../systems/Quanny";
+import { combatSchema, validateCombatReferences } from "../systems/CombatState";
 import { dangerSchema } from "../systems/DangerState";
 import { validateDangerReferences } from "../systems/Danger";
 import { strategicSchema } from "./StrategicSchema";
@@ -233,6 +234,7 @@ const schema = z.object({
   housing: housingSchema,
   presence: presenceSchema.optional(),
   quanny: quannySchema,
+  combat: combatSchema.optional(),
   danger: dangerSchema,
   version: z.literal(GAME_SAVE_VERSION),
   activeSession: streetSessionSchema.optional(),
@@ -605,6 +607,7 @@ export function deserialize(raw: string): GameState {
   )
     throw new Error("Invalid street-life records.");
   validateDangerReferences(s);
+  validateCombatReferences(s);
   validateQuanny(s);
   for (const c of Object.values(s.characters)) {
     const p = skillsOf(c);

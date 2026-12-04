@@ -27,6 +27,7 @@ export const ITEM_DEFINITIONS = {
     stack: 1,
   },
   arp: { kind: "equipment", name: "ARP", load: 6, stack: 1 },
+  "combat-ammo": { kind: "possession", name: "Ammunition", load: 0.125, stack: 30 },
   gloves: { kind: "possession", name: "Gloves", load: 1, stack: 5 },
   mask: { kind: "possession", name: "Mask", load: 1, stack: 5 },
   "pattern-token": {
