@@ -475,6 +475,31 @@ export function extractAuthoritativePoliticsFromGangWorld(world: GangWorldView):
     });
   };
 
+  // 0. Live persisted authoritative stances from Codex (`world.politics`).
+  const persistedPolitics = (
+    world as {
+      politics?: readonly {
+        factions: readonly [FactionId, FactionId];
+        stance: "allied" | "friendly-neutral" | "neutral" | "tense" | "hostile" | "active-war";
+        hasAllianceObligation: boolean;
+      }[];
+    }
+  ).politics;
+  if (Array.isArray(persistedPolitics) && persistedPolitics.length > 0) {
+    for (const rel of persistedPolitics) {
+      const [a, b] = rel.factions;
+      const mapped: PoliticalStance =
+        rel.stance === "active-war"
+          ? "active_warfare"
+          : rel.stance === "hostile"
+            ? "escalating_hostility"
+            : rel.stance === "friendly-neutral"
+              ? "friendly_neutrality"
+              : rel.stance;
+      setPair(a, b, mapped, rel.hasAllianceObligation, true);
+    }
+  }
+
   // 1. Authored opening stances from Codex (`world.startingPolitics`).
   const starting = (
     world as {
@@ -487,14 +512,17 @@ export function extractAuthoritativePoliticsFromGangWorld(world: GangWorldView):
   const startingStanceByPair = new Map<string, "friendly-neutral" | "hostile" | "active-war">();
   for (const rel of starting ?? []) {
     const [a, b] = rel.factions;
-    startingStanceByPair.set(factionPairKey(a, b), rel.stance);
-    const mapped: PoliticalStance =
-      rel.stance === "active-war"
-        ? "active_warfare"
-        : rel.stance === "hostile"
-          ? "escalating_hostility"
-          : "friendly_neutrality";
-    setPair(a, b, mapped, false, false);
+    const key = factionPairKey(a, b);
+    startingStanceByPair.set(key, rel.stance);
+    if (!byPair.has(key)) {
+      const mapped: PoliticalStance =
+        rel.stance === "active-war"
+          ? "active_warfare"
+          : rel.stance === "hostile"
+            ? "escalating_hostility"
+            : "friendly_neutrality";
+      setPair(a, b, mapped, false, false);
+    }
   }
 
   // 2. Live committed diplomacy from `world.factions` (allies & rivals).

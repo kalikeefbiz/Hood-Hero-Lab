@@ -24,6 +24,7 @@ import { evaluatePromises } from "../systems/Commitments";
 import { syncEncounters } from "../systems/EncounterLifecycle";
 import { advanceNPCs } from "../systems/NPCDecisionAI";
 import { advanceFactions } from "../systems/Factions";
+import { advanceSeason1Events } from "../systems/Season1Events";
 import { advanceIncidents } from "../systems/Incidents";
 import { advancePressure } from "../systems/Reputation";
 import { settlePlayerProgress } from "../systems/Progression";
@@ -136,6 +137,7 @@ export function advanceDay(state: GameState, { inPlace = false } = {}): GameStat
   processCrewActivities(s);
   advanceNPCs(s);
   advanceFactions(s);
+  advanceSeason1Events(s);
   resolveTerritories(s);
   advanceBusinesses(s);
   advanceIncidents(s);

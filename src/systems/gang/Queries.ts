@@ -3,6 +3,7 @@ import { STARTING_FACTION_RELATIONS } from "../../content/factions";
 import { characterClassification, isRetiredCharacter } from "../../content/characterInteractions";
 import { player, type FactionId, type GameState } from "../../core/GameState";
 import { visibleEvents } from "../../core/EventLog";
+import { activeWarPairs, isAtWar, politicsOf } from "../FactionDiplomacy";
 import { worldTime } from "../../core/TimeSystem";
 import { reservoirIdentity } from "../../content/reservoirResidents";
 import { canRunPublicRoutine, worldCharacterStatus } from "../CharacterAvailability";
@@ -161,10 +162,13 @@ export function queryGangWorld(
       factionSummary(state, id, factionIds),
     ),
     startingPolitics: structuredClone(STARTING_FACTION_RELATIONS),
-    // Legacy enemy edges track opponents. Persisted live warfare is still pending.
+    politics: structuredClone(politicsOf(state).relations),
     warfare: {
-      activeWars: null,
-      startingRivalry: { factions: ["blocks", "angels"] as const, activeWar: false as const },
+      activeWars: activeWarPairs(state),
+      startingRivalry: {
+        factions: ["blocks", "angels"] as const,
+        activeWar: isAtWar(state, "blocks", "angels"),
+      },
     },
     territory: territorySummary(state).map((zone) => ({
       ...zone,

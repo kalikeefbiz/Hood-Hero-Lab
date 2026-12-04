@@ -226,27 +226,38 @@ export class InformationPropagationEngine {
         locationId: details.locationId,
         title: ev.title ?? `World ${details.kind}`,
         summary: ev.text ?? ev.title ?? `World ${details.kind}`,
-        actorIds: details.subjectId ? [details.subjectId] : [],
-        factionIds: [
-          ...(details.controller ? [details.controller] : []),
-          ...(details.previousController ? [details.previousController] : []),
-        ],
-        visibility: inferVisibilityFromCodexEvent(ev),
+        actorIds: details.actorIds
+          ? [...details.actorIds]
+          : details.subjectId
+            ? [details.subjectId]
+            : [...ev.actors],
+        factionIds: details.factionIds
+          ? [...details.factionIds]
+          : [
+              ...(details.controller ? [details.controller] : []),
+              ...(details.previousController ? [details.previousController] : []),
+            ],
+        visibility: details.visibility ?? inferVisibilityFromCodexEvent(ev),
         severity:
-          details.kind === "death" || details.kind === "territory-change"
+          details.severity ??
+          (details.kind === "death" || details.kind === "territory-change"
             ? "major"
             : details.kind === "arrest" ||
                 details.kind === "violence" ||
                 details.kind === "faction-development"
               ? "significant"
-              : "minor",
+              : "minor"),
         publicIncident:
-          details.kind === "death" ||
-          details.kind === "arrest" ||
-          details.kind === "territory-change" ||
-          Boolean(details.locationId),
-        fatalities: details.kind === "death" ? 1 : 0,
-        arrests: details.kind === "arrest" ? 1 : 0,
+          details.publicIncident ??
+          (details.kind === "death" ||
+            details.kind === "arrest" ||
+            details.kind === "territory-change" ||
+            Boolean(details.locationId)),
+        fatalities: details.fatalities ?? (details.kind === "death" ? 1 : 0),
+        arrests: details.arrests ?? (details.kind === "arrest" ? 1 : 0),
+        ...(details.escalatesWarBetween
+          ? { escalatesWarBetween: details.escalatesWarBetween }
+          : {}),
       };
       const res = this.ingestEvent(structured, profiles, playerCtx);
       if (res.ingested) results.push(res);
