@@ -103,7 +103,7 @@ export class WorldEventTracker {
           navMap.nodes.find((n) => n.id === doorNodeId(details.locationId!))
         : undefined;
 
-      if (locatedCoords && isDisturbanceKind && !alreadyReactedToCause) {
+      if (locatedCoords && isDisturbanceKind && !alreadyReactedToCause && !details.suppressLocalCommotion) {
         this.rememberSourceId(causalKey);
         const disturbanceId = `wev-${ev.id}`;
         const kind: DisturbanceEvent["kind"] =

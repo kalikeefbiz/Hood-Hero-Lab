@@ -4,6 +4,8 @@ import {
 } from "./SimulationSnapshot";
 import { eventPlace } from "../core/WorldEvents";
 import { registerReservoirResidents } from "../core/Simulation";
+import { politicsOf } from "../systems/FactionDiplomacy";
+import { informationOf } from "../systems/InformationChannels";
 import { BALANCE } from "../content/balance";
 import { CYCLE_MS } from "../content/worldClock";
 import { validateRobberyCareer } from "../systems/RobberyCareer";
@@ -141,6 +143,90 @@ const presenceSchema = z.object({
 });
 const schema = z.object({
   sim: z.unknown().optional(),
+  politics: z
+    .object({
+      relations: z.array(
+        z.object({
+          factions: z.tuple([faction, faction]),
+          stance: z.enum([
+            "allied",
+            "friendly-neutral",
+            "neutral",
+            "tense",
+            "hostile",
+            "active-war",
+          ]),
+          hasAllianceObligation: z.boolean(),
+          startedDay: integer,
+          lastChangedDay: integer,
+          sourceEventId: id.optional(),
+        }),
+      ),
+      stationIncident: z.object({
+        resolved: z.boolean(),
+        targetDay: integer.optional(),
+        resolvedDay: integer.nullable(),
+        eventId: id.nullable(),
+        participants: z.tuple([z.literal("quanny"), z.literal("babycanon")]),
+        locationId: z.literal("nawf.el-station"),
+      }),
+      resolvedProposalIds: z.array(id),
+    })
+    .optional(),
+  channels: z
+    .object({
+      rumors: z.array(
+        z.object({
+          id,
+          sourceEventId: id,
+          day: integer,
+          zone: zone.optional(),
+          locationId: id.optional(),
+          title: z.string(),
+          text: z.string(),
+          visibility: z.enum([
+            "private",
+            "local_witnesses",
+            "faction_internal",
+            "street_public",
+            "city_public",
+          ]),
+          knownByPlayer: z.boolean(),
+          heardFromId: id.optional(),
+          heardDay: integer.optional(),
+        }),
+      ),
+      activityFeed: z.array(
+        z.object({
+          id,
+          sourceEventId: id,
+          day: integer,
+          zone: zone.optional(),
+          locationId: id.optional(),
+          title: z.string(),
+          text: z.string(),
+          relevanceReasons: z.array(z.string()),
+          deliveredViaRumor: z.boolean(),
+          acknowledged: z.boolean(),
+        }),
+      ),
+      news: z.array(
+        z.object({
+          id,
+          sourceEventId: id,
+          day: integer,
+          zone: zone.optional(),
+          locationId: id.optional(),
+          headline: z.string(),
+          summary: z.string(),
+          reasons: z.array(
+            z.enum(["public_death", "public_arrest", "major_public_incident"]),
+          ),
+        }),
+      ),
+      publishedEventIds: z.array(id),
+    })
+    .optional(),
   robberyCareer: robberyCareerSchema,
   inventory: inventoryStateSchema,
   residences: record(residenceSchema),
@@ -274,6 +360,23 @@ const schema = z.object({
         transition: z.enum(["hospital-admission", "hospital-discharge", "custody-start", "custody-end"]).optional(),
         previousController: faction.nullable().optional(),
         controller: faction.nullable().optional(),
+        actorIds: z.array(id).optional(),
+        factionIds: z.array(faction).optional(),
+        visibility: z
+          .enum([
+            "private",
+            "local_witnesses",
+            "faction_internal",
+            "street_public",
+            "city_public",
+          ])
+          .optional(),
+        severity: z.enum(["minor", "significant", "major"]).optional(),
+        publicIncident: z.boolean().optional(),
+        fatalities: nonnegative.optional(),
+        arrests: nonnegative.optional(),
+        escalatesWarBetween: z.tuple([faction, faction]).optional(),
+        suppressLocalCommotion: z.boolean().optional(),
       }).optional(),
     }),
   ),
@@ -762,6 +865,8 @@ export function deserialize(raw: string): GameState {
     throw new Error("Save contains missing or invalid world event references.");
   validateRobberyCareer(s);
   registerReservoirResidents(s);
+  politicsOf(s);
+  informationOf(s);
   const snapshot = campaignSimulationSnapshot(s, sim);
   if (snapshot) s.sim = snapshot;
   return s;

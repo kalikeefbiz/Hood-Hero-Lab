@@ -297,3 +297,86 @@ export function rivalryView(s: GameState, zone: ZoneId) {
     return `Sets are fighting over this neighborhood, and business on the street is shaky.${ownsHere ? " Your business here may feel it." : ""}`;
   return "Things are steady here for now.";
 }
+
+export interface PlayerRumorView {
+  id: string;
+  day: number;
+  title: string;
+  text: string;
+  zone?: ZoneId;
+  heardFrom?: string;
+}
+
+export interface PlayerActivityFeedView {
+  id: string;
+  day: number;
+  title: string;
+  text: string;
+  zone?: ZoneId;
+  deliveredViaRumor: boolean;
+  acknowledged: boolean;
+}
+
+export interface PlayerNewsView {
+  id: string;
+  day: number;
+  headline: string;
+  summary: string;
+  zone?: ZoneId;
+}
+
+export interface PlayerInformationChannelsView {
+  rumors: PlayerRumorView[];
+  activityFeed: PlayerActivityFeedView[];
+  news: PlayerNewsView[];
+}
+
+/** Player-safe street rumors: exposes ONLY rumors that have reached the player. */
+export function streetRumorsView(s: GameState): PlayerRumorView[] {
+  const rumors = s.channels?.rumors ?? [];
+  return rumors
+    .filter((r) => r.knownByPlayer && r.visibility !== "private")
+    .map((r) => ({
+      id: r.id,
+      day: r.heardDay ?? r.day,
+      title: playerText(s, r.title),
+      text: playerText(s, r.text),
+      ...(r.zone ? { zone: r.zone } : {}),
+      ...(r.heardFromId ? { heardFrom: characterName(s, r.heardFromId) } : {}),
+    }));
+}
+
+/** Player-safe Activity Feed: concise developments relevant to the player. */
+export function activityFeedView(s: GameState): PlayerActivityFeedView[] {
+  const feed = s.channels?.activityFeed ?? [];
+  return feed.map((f) => ({
+    id: f.id,
+    day: f.day,
+    title: playerText(s, f.title),
+    text: playerText(s, f.text),
+    ...(f.zone ? { zone: f.zone } : {}),
+    deliveredViaRumor: f.deliveredViaRumor,
+    acknowledged: f.acknowledged,
+  }));
+}
+
+/** Player-safe Stixx City News: public deaths, arrests, and major public incidents only. */
+export function stixxCityNewsView(s: GameState): PlayerNewsView[] {
+  const news = s.channels?.news ?? [];
+  return news.map((n) => ({
+    id: n.id,
+    day: n.day,
+    headline: playerText(s, n.headline),
+    summary: playerText(s, n.summary),
+    ...(n.zone ? { zone: n.zone } : {}),
+  }));
+}
+
+/** Unified read-only 3-channel presentation contract for Claude's UI layer. */
+export function informationChannelsView(s: GameState): PlayerInformationChannelsView {
+  return {
+    rumors: streetRumorsView(s),
+    activityFeed: activityFeedView(s),
+    news: stixxCityNewsView(s),
+  };
+}

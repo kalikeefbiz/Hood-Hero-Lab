@@ -5,6 +5,11 @@ import {
   type TimedActionResult,
 } from "./ActionTiming";
 import { gain, gainError, receivePhysical } from "../systems/Inventory";
+export {
+  validateAutonomousProposal,
+  resolveAutonomousProposal,
+  type AutonomousResolutionResult,
+} from "../systems/AutonomousActions";
 import { completeWorkIntro } from "../systems/StreetLife";
 import { awardSkill, proficiency, skillsOf } from "../systems/Skills";
 import { equipmentBonus } from "../systems/Equipment";

@@ -231,6 +231,8 @@ export interface GameState {
   danger: import("../systems/DangerState").DangerState;
   presence?: import("../board/presence").Presence;
   sim?: import("../sim/types").SimSnapshotV1;
+  politics?: import("../systems/FactionDiplomacy").PersistedPoliticsState;
+  channels?: import("../systems/InformationChannels").PersistedInformationState;
   version: typeof GAME_SAVE_VERSION;
   robberyCareer?: import("../systems/RobberyCareerState").RobberyCareer;
   inventory?: import("../systems/Inventory").InventoryState;

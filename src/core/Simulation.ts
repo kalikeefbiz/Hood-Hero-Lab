@@ -8,6 +8,8 @@ import { beginQuanny } from "../systems/Quanny";
 import { presenceOf } from "../board/presence";
 import { newQuannyState } from "../systems/QuannyState";
 import { newDangerState } from "../systems/DangerState";
+import { newPoliticsState } from "../systems/FactionDiplomacy";
+import { newInformationState } from "../systems/InformationChannels";
 import { syncTerritory, newStrategy } from "../systems/Territory";
 import { newStreetState } from "../systems/StreetEconomy";
 import { GAME_SAVE_VERSION, player, type GameState, type ZoneId } from "./GameState";
@@ -62,6 +64,8 @@ export function newGame(
     streetLife: newStreetLife(openCity),
     quanny: newQuannyState(),
     danger: newDangerState(seed),
+    politics: newPoliticsState(1, seed),
+    channels: newInformationState(),
     strategic: newStrategy({ zones: ZONES, factions: FACTIONS }),
     street: newStreetState(),
     day: 1,

@@ -195,7 +195,7 @@ it("projects detached schedules, directed relationships, policing, territory and
     { factions: ["blips", "muds"], stance: "active-war" },
   ]);
   expect(view.warfare).toEqual({
-    activeWars: null,
+    activeWars: [["blips", "muds"]],
     startingRivalry: { factions: ["blocks", "angels"], activeWar: false },
   });
   ray.traits.lawful = -1;
