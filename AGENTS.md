@@ -100,6 +100,10 @@ Task brief: `docs/PROPERTY_RESIDENCE_BRIEF.md`. Every house, rowhouse unit and a
 - **Gemini:** keeps consuming household assignments and per-property presence (`peopleHere(<property id>)`); no new work unless a dependency appears.
 - No unapproved prices, free ownership or arbitrary starting residence: those go to the owner via `docs/questions/HOUSING_FOR_VESPER.md`. No real-estate economy, landlord simulation or customisation in this phase.
 
+## 00I. Systems development paused for visual polish (owner decision 2026-12-04)
+
+Systems development is temporarily paused. The next few days are dedicated to visual quality, character assets and presentation. The last systems state is checkpointed at tag `pre-alpha-pre-polish` (`514cb5b`). Before resuming any systems work, read `docs/checkpoints/PRE_ALPHA_PRE_POLISH.md`: it records the open PRs, branches, unfinished work and known issues, and section 7 says exactly where systems development resumes.
+
 ## 0. The city comes first (read this before designing anything)
 
 The Actions menu is being retired. Players do things **in the city**: at a
