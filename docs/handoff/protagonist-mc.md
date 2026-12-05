@@ -191,3 +191,28 @@ Six of the paid library clips are not used:
   - The one-hand draw dips to the waistband and back (prompt 5's beat), so its gun shows from about 1 s.
   - A holster played without a draw before it crossfades from the aim pose.
   - The cross-body draw (prompt 2) is not in the set.
+
+## Combat range runs on CCJ (2026-12-05)
+
+`combat.html` is a test range for the MC's combat presentation, wired to the existing Crime, Combat & Justice API. It adds no rules of its own. The host adapter is `src/strip/combatRange.ts`. It builds a throwaway fixture campaign that is never loaded from or written to storage. In that campaign the player is certified at combat rank 4, owns the Law-19, Law-19 Switch and ARP plus 36 rounds, and has a lethal conflict with three generic set contacts who stand in as range figures.
+
+CCJ calls used by the range:
+- **Equip, draw and holster:** `setCombatCarry`.
+- **Weapon and ammo display:** `firearmState`.
+- **Drills:** `startCombat`, an offensive encounter (1 AP, 12 s window), checked with `queryCombat`.
+- **Fire and reload:** `submitCombatIntent`, with a `CombatAim` built from the crosshair ray and a line-of-sight check.
+- **Loading between drills:** `prepareCombatFirearm`.
+- **Timing:** `combatTime` and `CombatFrame` for timing and presence. `advanceActiveTime` drives the clock and expiry.
+- **Downed figures:** `worldCharacterStatus`.
+
+What the range decides, all presentation:
+- the aim observation (crosshair raycast, line of sight);
+- which clip plays: `drawOneHand`/`holster` for the Law-19, `drawTwoHand`/`holsterTwoHand` otherwise;
+- the over-the-shoulder aim camera;
+- muzzle flash, tracer and impact effects;
+- the HUD.
+
+Known gaps:
+- There are no fire or reload clips yet.
+- The ARP has no model. The gun prop is hidden for it.
+- CCJ ends a drill on the first hit, so one hit drops the figure.

@@ -1,6 +1,7 @@
-// combat.html: a small test lot for previewing the MC's combat animations (draw one hand, draw two
-// hands, holster) with the real player controller, avatar and follow camera. Presentation only:
-// no game state, no rules, no saves. The practice targets are boards on posts, not people.
+// combat.html: the combat test range. The real player controller, avatar and follow camera, driving
+// the existing Crime, Combat & Justice API through an isolated, disposable fixture campaign
+// (combatRange.ts). The page renders what CCJ returns and supplies the host's observations (who is
+// present, what the crosshair ray hits); it decides no outcome itself and never touches storage.
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
@@ -10,6 +11,8 @@ import { PlayerController } from "./player/controller";
 import { Avatar, protagonistMC, withModelUrl } from "./player/avatar";
 import { FollowCamera } from "./player/followCamera";
 import type { Rect } from "./cityMap";
+import { CombatRange, RANGE_OPPONENTS, RANGE_WEAPONS, type RangeOpponent } from "./combatRange";
+import type { EquipmentId } from "../systems/Equipment";
 import "./combatPreview.css";
 
 // Absolute urls pass through: a host may serve the model elsewhere (scripts/build-combat-preview.mjs --model).
@@ -83,11 +86,13 @@ const brick = canvasTex(256, (g) => {
   }
 });
 const solids: Rect[] = [];
+const obstacles: THREE.Object3D[] = []; // what an aim ray can strike before a figure
 function block(id: string, x: number, z: number, sx: number, sz: number, h: number, mat: THREE.Material) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(sx, h, sz), mat);
   m.position.set(x, h / 2, z);
   m.castShadow = m.receiveShadow = true;
   scene.add(m);
+  obstacles.push(m);
   solids.push({ id, x0: x - sx / 2, x1: x + sx / 2, z0: z - sz / 2, z1: z + sz / 2 });
 }
 const wallMat = (w: number, h: number) => {
@@ -108,40 +113,47 @@ post.castShadow = true;
 const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffc27a, emissiveIntensity: 0 }));
 bulb.position.copy(lamp.position);
 scene.add(post, bulb);
+obstacles.push(post);
 
-// Practice targets: a ringed board on a post. Solid, so you can't walk through them.
-const ring = canvasTex(256, (g) => {
-  g.fillStyle = "#efe7d6"; g.fillRect(0, 0, 256, 256);
-  for (const [r, c] of [[118, "#1d1d1f"], [92, "#efe7d6"], [66, "#1d1d1f"], [40, "#efe7d6"], [16, "#c8321e"]] as const) {
-    g.fillStyle = c; g.beginPath(); g.arc(128, 128, r, 0, Math.PI * 2); g.fill();
-  }
-});
-const targets: THREE.Vector3[] = [];
-const circles: { x: number; z: number; r: number }[] = [];
-for (const [x, z] of [[-4, -9], [2.5, -10], [8, -4]]) {
-  const g = new THREE.Group();
-  const stand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.3, 0.08), new THREE.MeshStandardMaterial({ color: 0x5a4a38 }));
-  stand.position.y = 0.65;
-  const board = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.03), [
-    ...Array(4).fill(new THREE.MeshStandardMaterial({ color: 0xd8cfbd })),
-    new THREE.MeshStandardMaterial({ map: ring, roughness: 0.8 }),
-    new THREE.MeshStandardMaterial({ color: 0xd8cfbd }),
-  ]);
-  board.position.y = 1.45;
-  const foot = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.5), stand.material);
-  foot.position.y = 0.03;
-  for (const m of [stand, board, foot]) { m.castShadow = true; g.add(m); }
-  g.position.set(x, 0, z);
-  scene.add(g);
-  targets.push(g.position);
-  circles.push({ x, z, r: 0.3 });
+// Range figures: the fixture's three generic set contacts, as plain stand-in figures (no character
+// art). Whether one is hit, hurt or down is CCJ's call; the figure only shows it.
+const NAMES: Record<RangeOpponent, string> = { "contact-blips": "Blips contact", "contact-muds": "Muds contact", "contact-angels": "Angels contact" };
+const TINT: Record<RangeOpponent, number> = { "contact-blips": 0x3d63b8, "contact-muds": 0x7a5530, "contact-angels": 0x9a9aa6 };
+function tag(text: string) {
+  const c = document.createElement("canvas"); c.width = 256; c.height = 64;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#120e0ccc"; g.beginPath(); g.roundRect(4, 8, 248, 48, 22); g.fill();
+  g.fillStyle = "#f4ede2"; g.font = "600 24px system-ui, sans-serif"; g.textAlign = "center"; g.fillText(text, 128, 41);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false }));
+  sp.scale.set(1.3, 0.33, 1); sp.position.y = 2.15; sp.renderOrder = 2;
+  return sp;
 }
-// The targets turn to face the player, so the rings read from wherever you stand.
-const targetGroups = scene.children.filter((o) => o instanceof THREE.Group) as THREE.Group[];
-
+interface Figure { id: RangeOpponent; group: THREE.Group; pose: THREE.Group; meshes: THREE.Mesh[]; ring: THREE.Mesh; mat: THREE.MeshStandardMaterial; fall: number }
+const figures: Figure[] = [];
+const circles: { x: number; z: number; r: number }[] = [];
+RANGE_OPPONENTS.forEach((id, i) => {
+  const [x, z] = [[-4, -9], [2.5, -10], [8, -4]][i];
+  const mat = new THREE.MeshStandardMaterial({ color: TINT[id], roughness: 0.7 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0x8a6a55, roughness: 0.6 });
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.9, 4, 12), mat);
+  body.position.y = 0.88;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), skin);
+  head.position.y = 1.62;
+  const pose = new THREE.Group(); // tips over about the feet when CCJ reports the figure down
+  for (const m of [body, head]) { m.castShadow = true; m.userData.characterId = id; pose.add(m); }
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 32), new THREE.MeshBasicMaterial({ color: 0xff3b2a, transparent: true, opacity: 0.85 }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; ring.visible = false;
+  const group = new THREE.Group();
+  group.add(pose, ring, tag(`${NAMES[id]} · fixture`));
+  group.position.set(x, 0, z);
+  scene.add(group);
+  figures.push({ id, group, pose, meshes: [body, head], ring, mat, fall: 0 });
+  circles.push({ x, z, r: 0.3 });
+});
 // ---------------------------------------------------------------- player
 const player = new PlayerController({
-  x: 0, z: 4, heading: Math.PI, // facing north, towards the targets
+  x: 0, z: 4, heading: Math.PI, // facing north, towards the range figures
   solids: { rects: solids, segments: [], circles, bounds: { x0: -W, x1: W, z0: -W, z1: W } },
   arrivalKinds: [],
 });
@@ -180,28 +192,193 @@ addEventListener("keydown", (e) => keys.add(e.key.toLowerCase()));
 addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
 addEventListener("blur", () => keys.clear());
 
-// ---------------------------------------------------------------- actions
-type Act = "drawOneHand" | "drawTwoHand" | "holster" | "holsterTwoHand";
-const LABEL: Record<Act, string> = {
-  drawOneHand: "Drawing · one hand", drawTwoHand: "Drawing · two hands", holster: "Holstering", holsterTwoHand: "Holstering",
-};
-let lastDraw: Act = "drawOneHand"; // the holster mirrors the draw: two hands come back together
-let aimAt: THREE.Vector3 | null = null; // the target held while aiming
+// ---------------------------------------------------------------- CCJ range
+let range = new CombatRange();
+const feed = $("#feed"), startBtn = $<HTMLButtonElement>("#start"), cross = $("#cross"), log = $("#log");
+const ammo = $("#ammo"), carryBtn = $<HTMLButtonElement>("#carry"), reloadBtn = $<HTMLButtonElement>("#reload");
+const aimBtn = $<HTMLButtonElement>("#aim"), fireBtn = $<HTMLButtonElement>("#fire");
+const weaponBtns = [...document.querySelectorAll<HTMLButtonElement>(".weapons button")];
 let speed = 1;
-const nearestTarget = () => targets.reduce((a, b) =>
-  Math.hypot(b.x - player.x, b.z - player.z) < Math.hypot(a.x - player.x, a.z - player.z) ? b : a);
-function act(name: Act) {
-  if (!avatar.loaded) return;
-  if (name === "holster") { aimAt = null; if (lastDraw === "drawTwoHand") name = "holsterTwoHand"; }
-  else { aimAt = nearestTarget(); lastDraw = name; }
-  avatar.perform(name, name.startsWith("draw"));
+let aiming = false;
+let lastDraw: "drawOneHand" | "drawTwoHand" = "drawOneHand";
+const drawClip = (id: EquipmentId | null) => (id === "law-19" ? "drawOneHand" : "drawTwoHand");
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** Show the latest CCJ answer: its own wording for a denial. */
+function say(text: string, ok = true) {
+  feed.textContent = text;
+  feed.classList.toggle("no", !ok);
 }
-const buttons: Partial<Record<Act, HTMLButtonElement>> = { drawOneHand: $<HTMLButtonElement>("#draw1"), drawTwoHand: $<HTMLButtonElement>("#draw2"), holster: $<HTMLButtonElement>("#holster") };
-for (const [n, b] of Object.entries(buttons)) b.addEventListener("click", () => act(n as Act));
+function report(r: { ok: boolean; reason?: string }) {
+  say(range.log[0]?.text ?? (r.ok ? "" : r.reason ?? ""), r.ok);
+  refresh();
+}
+
+/** Equip through CCJ. Its rule: equipping another weapon puts the drawn one away (play the holster). */
+function selectWeapon(id: EquipmentId) {
+  const wasDrawn = range.firearm.drawn;
+  const r = range.equip(id);
+  if (r.ok && wasDrawn && !range.firearm.drawn) holsterAnim();
+  report(r);
+}
+function holsterAnim() {
+  setAim(false);
+  avatar.perform(lastDraw === "drawTwoHand" ? "holsterTwoHand" : "holster");
+}
+function toggleCarry() {
+  if (!avatar.loaded) return;
+  if (range.firearm.drawn) {
+    const r = range.holster();
+    if (r.ok) holsterAnim();
+    report(r);
+  } else {
+    const r = range.draw();
+    if (r.ok) { lastDraw = drawClip(range.firearm.equipped); avatar.perform(lastDraw); }
+    report(r);
+  }
+}
+/** Aim stance: the held end pose of the draw, an over-the-shoulder camera and a crosshair. */
+let restoreView: { distance: number; pitch: number } | null = null;
+function setAim(on: boolean) {
+  if (on === aiming) return;
+  if (on && !range.firearm.drawn) return say("Draw first.", false);
+  aiming = on;
+  aimBtn.setAttribute("aria-pressed", String(on));
+  cross.classList.toggle("show", on);
+  if (on) {
+    restoreView = { distance: cam.distance, pitch: cam.pitch };
+    cam.yaw = player.heading;
+    const tall = innerHeight > innerWidth; // portrait is narrow: stand back so the MC doesn't fill the side
+    Object.assign(cam, { distance: tall ? 3.6 : 2.4, pitch: 0.16, shoulder: tall ? 0.45 : 0.55, aimAhead: 10 });
+    lastDraw = drawClip(range.firearm.equipped);
+    if (!avatar.oneShot?.startsWith("act:draw")) avatar.perform(lastDraw, true, { fromEnd: 0.2 });
+  } else {
+    Object.assign(cam, { shoulder: 0, aimAhead: 0, ...restoreView });
+    if (avatar.oneShot?.startsWith("act:draw")) avatar.release();
+  }
+}
+
+/**
+ * The host's aim observation: the first thing the crosshair ray strikes. A standing figure is the
+ * target unless something blocks the line from the MC's gun to it (then an environmental miss).
+ */
+const ray = new THREE.Raycaster();
+function aimQuery() {
+  ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+  ray.far = 80;
+  const live = figures.filter((f) => range.status(f.id) === "active").flatMap((f) => f.meshes);
+  const hit = ray.intersectObjects([...live, ...obstacles, ground], false)[0];
+  const point = hit?.point ?? ray.ray.at(60, new THREE.Vector3());
+  let targetId: string | null = hit?.object.userData.characterId ?? null;
+  if (targetId) {
+    const from = new THREE.Vector3(player.x, 1.4, player.z), to = point.clone().sub(from);
+    ray.set(from, to.clone().normalize());
+    ray.far = to.length() - 0.05;
+    if (ray.intersectObjects(obstacles, false).length) targetId = null;
+  }
+  return { targetId, point };
+}
+
+// Shot effects (presentation): muzzle flash, tracer, impact.
+const flash = new THREE.PointLight(0xffc066, 0, 6, 2);
+const tracer = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+  new THREE.LineBasicMaterial({ color: 0xffe2a0, transparent: true }));
+const puff = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff1c0, transparent: true }));
+tracer.visible = puff.visible = false;
+scene.add(flash, tracer, puff);
+let fxT = 1;
+function muzzle() {
+  const gun = avatar.root.getObjectByName("Law19");
+  const hand = gun?.visible ? gun : avatar.root.getObjectByName("RightHand");
+  return hand ? hand.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(player.x, 1.3, player.z);
+}
+function shotFx(point: THREE.Vector3) {
+  const from = muzzle();
+  from.add(point.clone().sub(from).normalize().multiplyScalar(0.18));
+  (tracer.geometry as THREE.BufferGeometry).setFromPoints([from, point]);
+  flash.position.copy(from);
+  puff.position.copy(point);
+  fxT = 0;
+}
+
+function fire() {
+  if (!avatar.loaded) return;
+  if (!range.firearm.drawn) return say("Draw first.", false);
+  if (player.speed < 0.4) { setAim(true); player.heading = cam.yaw; }
+  const q = aimQuery();
+  const r = range.fire(q.targetId);
+  if (r.ok) shotFx(q.point);
+  report(r);
+}
+function reload() { report(range.reload()); }
+/** Open a drill against the standing figure nearest the line of sight (CCJ authorizes it). */
+function startDrill() {
+  const standing = figures.filter((f) => range.status(f.id) === "active");
+  if (!standing.length) return say("Every figure is down. Reset the range (⚙).", false);
+  const off = (f: Figure) => Math.abs(wrap(Math.atan2(f.group.position.x - player.x, f.group.position.z - player.z) - cam.yaw));
+  report(range.startDrill(standing.reduce((a, b) => (off(b) < off(a) ? b : a)).id));
+}
+function resetRange() {
+  setAim(false);
+  range = new CombatRange();
+  avatar.setArmed(false);
+  for (const f of figures) f.fall = 0;
+  say("Range reset: a fresh test fixture.");
+  refresh();
+}
+
+/** Mirror CCJ's projections into the HUD. */
+function refresh() {
+  const fa = range.firearm, c = range.combat, opp = range.opponent;
+  for (const b of weaponBtns) {
+    b.setAttribute("aria-pressed", String(b.dataset.weapon === fa.equipped));
+    b.disabled = !avatar.loaded;
+  }
+  ammo.innerHTML = fa.equipped
+    ? `<b>${fa.loaded}</b><span>/ ${fa.capacity}</span><small>reserve ${fa.reserve}</small>`
+    : `<small>Pick a weapon · reserve ${fa.reserve}</small>`;
+  ammo.classList.toggle("empty", !!fa.equipped && fa.loaded === 0);
+  carryBtn.textContent = fa.drawn ? "Holster" : "Draw";
+  carryBtn.classList.toggle("out", fa.drawn);
+  carryBtn.disabled = !avatar.loaded || !fa.equipped;
+  reloadBtn.disabled = aimBtn.disabled = fireBtn.disabled = !avatar.loaded || !fa.drawn;
+  avatar.setPropShown(fa.equipped !== "arp"); // the ARP has no model yet; the Law-19 model serves both handguns
+  if (!avatar.loaded) return;
+  if (c?.active && opp) {
+    status.textContent = `Drill · ${NAMES[opp]} · ${(c.remainingMs / 1000).toFixed(1)} s`;
+  } else if (c) {
+    const o = c.encounter.outcome;
+    status.textContent = o?.achieved ? "Drill over · target down" : `Drill over · ${o?.reason ?? "closed"}`;
+  } else status.textContent = fa.drawn ? "No drill · Fire needs one" : fa.equipped ? "Draw your weapon" : "Pick a weapon";
+  status.classList.toggle("live", !!c?.active);
+  startBtn.hidden = !!c?.active;
+  log.innerHTML = range.log.map((l) => `<li class="${l.ok ? "" : "no"}">${l.text.replace(/</g, "&lt;")}</li>`).join("");
+}
+
+for (const b of weaponBtns) b.addEventListener("click", () => selectWeapon(b.dataset.weapon as EquipmentId));
+carryBtn.addEventListener("click", toggleCarry);
+reloadBtn.addEventListener("click", reload);
+aimBtn.addEventListener("click", () => setAim(!aiming));
+fireBtn.addEventListener("click", fire);
+startBtn.addEventListener("click", startDrill);
+$("#reset").addEventListener("click", resetRange);
 addEventListener("keydown", (e) => {
   if (e.repeat) return;
-  const n = ({ "1": "drawOneHand", "2": "drawTwoHand", "3": "holster" } as Record<string, Act>)[e.key];
-  if (n) act(n);
+  const k = e.key.toLowerCase();
+  const w = ({ "1": "law-19", "2": "law-19-switch", "3": "arp" } as Record<string, EquipmentId>)[k];
+  if (w) selectWeapon(w);
+  else if (k === "q") toggleCarry();
+  else if (k === "e") setAim(!aiming);
+  else if (k === "f" || k === " ") fire();
+  else if (k === "r") reload();
+  else if (k === "g") startDrill();
+});
+
+// Debug panel: animation speed, light, camera view, reset.
+const debugBtn = $<HTMLButtonElement>("#debug"), panel = $("#panel");
+debugBtn.addEventListener("click", () => {
+  panel.hidden = !panel.hidden;
+  debugBtn.setAttribute("aria-expanded", String(!panel.hidden));
 });
 const speedBtn = $<HTMLButtonElement>("#speed");
 speedBtn.addEventListener("click", () => {
@@ -223,28 +400,24 @@ function applyLight() {
   lightBtn.textContent = night ? "Dusk" : "Night";
 }
 lightBtn.addEventListener("click", () => { night = !night; applyLight(); });
-// View: put the camera behind, beside or in front of the MC, to judge a pose from every side.
+// View: put the camera beside, in front of or behind the MC, to judge a pose from every side.
 const VIEWS = [["side", Math.PI / 2], ["front", Math.PI], ["behind", 0]] as const;
 let view = 0;
 const viewBtn = $<HTMLButtonElement>("#view");
 viewBtn.addEventListener("click", () => {
-  const [, off] = VIEWS[view];
-  cam.yaw = player.heading + off;
+  setAim(false);
+  cam.yaw = player.heading + VIEWS[view][1];
   view = (view + 1) % VIEWS.length;
   viewBtn.textContent = `View: ${VIEWS[view][0]}`;
 });
-// The hint goes once you've started playing.
 const hint = $(".hint");
 const hideHint = () => hint.classList.add("gone");
 pad.addEventListener("pointerdown", hideHint, { once: true });
-for (const b of document.querySelectorAll(".acts button")) b.addEventListener("click", hideHint, { once: true });
+for (const b of document.querySelectorAll(".hud button, .weapons button")) b.addEventListener("click", hideHint, { once: true });
 applyLight();
 
-const idleText = () => (avatar.armed ? "Law-19 out. Holster to put it away." : "Ready. Try Draw.");
-avatar.ready.then(() => {
-  for (const b of Object.values(buttons)) b!.disabled = false;
-  status.textContent = idleText();
-}).catch((e) => { status.textContent = `Couldn't load the MC: ${e?.message ?? e}`; });
+avatar.ready.then(() => { say(""); refresh(); })
+  .catch((e) => { status.textContent = `Couldn't load the MC: ${e?.message ?? e}`; });
 
 // ---------------------------------------------------------------- loop
 function resize() {
@@ -257,43 +430,62 @@ function resize() {
 addEventListener("resize", resize);
 resize();
 const clock = new THREE.Clock();
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-let lastShot: string | null = null;
+let hudT = 0;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(0.1, clock.getDelta()) * speed;
+  range.advance(dt * 1000); // the fixture's campaign clock: CCJ times actions and expiry on it
   const kx = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
   const ky = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
   const kl = Math.hypot(kx, ky) || 1;
   const x = kx ? (kx / kl) * 0.7 : stick.x, y = ky ? (ky / kl) * 0.7 : stick.y;
   player.update(dt, { x, y, cameraYaw: cam.groundYaw, run: keys.has("shift") });
-  // Aiming: stand square to the held target (presentation only; there is no shot or hit).
-  if (aimAt && player.speed < 0.3) {
-    const want = Math.atan2(aimAt.x - player.x, aimAt.z - player.z);
-    player.heading = wrap(player.heading + wrap(want - player.heading) * Math.min(1, dt * 10));
-  }
+  if (aiming && player.speed > 0.4) setAim(false); // moving off drops the aim (armed walk/run)
+  if (aiming) player.heading = wrap(player.heading + wrap(cam.yaw - player.heading) * Math.min(1, dt * 14));
+  // CCJ's drawn flag is the truth for the gun in hand once no draw or holster is carrying it.
+  if (avatar.loaded && !avatar.oneShot) avatar.setArmed(range.firearm.drawn);
   avatar.update(dt, player);
   cam.update(dt, player);
-  for (const g of targetGroups) g.rotation.y = Math.atan2(player.x - g.position.x, player.z - g.position.z);
+  const opp = range.opponent;
+  for (const f of figures) {
+    f.group.rotation.y = Math.atan2(player.x - f.group.position.x, player.z - f.group.position.z);
+    const down = range.status(f.id) !== "active";
+    f.fall += ((down ? 1 : 0) - f.fall) * Math.min(1, dt * 5);
+    f.pose.rotation.x = -f.fall * (Math.PI / 2 - 0.08);
+    f.mat.color.set(down ? 0x555555 : TINT[f.id]);
+    f.ring.visible = f.id === opp;
+  }
+  if (aiming) cross.classList.toggle("on", !!aimQuery().targetId);
+  fxT += dt;
+  const fx = Math.max(0, 1 - fxT / 0.09);
+  flash.intensity = 12 * fx;
+  tracer.visible = fx > 0;
+  (tracer.material as THREE.LineBasicMaterial).opacity = fx;
+  puff.visible = fxT < 0.2;
+  (puff.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - fxT / 0.2);
   sun.position.set(player.x - 30, 12, player.z - 20);
   sun.target.position.set(player.x, 0, player.z);
-
-  const shot = avatar.oneShot;
-  if (shot !== lastShot) {
-    lastShot = shot;
-    if (shot?.startsWith("act:")) status.textContent = LABEL[shot.slice(4) as Act];
-    else if (avatar.loaded) { aimAt = null; status.textContent = idleText(); }
-  }
-  if (shot?.startsWith("act:draw") && aimAt && player.speed < 0.3) {
-    const held = status.textContent!.startsWith("Aiming");
-    if (!held && avatar.actionDone) status.textContent = shot === "act:drawTwoHand" ? "Aiming · two hands" : "Aiming · one hand";
-  }
+  if ((hudT += dt) > 0.1) { hudT = 0; refresh(); }
   renderer.render(scene, camera);
 });
-// Read-only hooks for the browser test.
+
+// Read-only hooks for the browser test, plus one test helper that turns the view to a figure.
 (window as unknown as { __combat: unknown }).__combat = {
   loaded: () => avatar.loaded,
   oneShot: () => avatar.oneShot,
   armed: () => avatar.armed,
   status: () => status.textContent,
+  feed: () => feed.textContent,
   player: () => player.view(),
+  range: () => ({
+    firearm: range.firearm, live: range.live, opponent: range.opponent, ap: range.state.ap,
+    log: range.log.map((l) => l.text), standing: range.standing(),
+  }),
+  aiming: () => aiming,
+  aimTarget: () => aimQuery().targetId,
+  faceFigure: (id: string) => {
+    const f = figures.find((g) => g.id === id)!;
+    const yaw = Math.atan2(f.group.position.x - player.x, f.group.position.z - player.z);
+    cam.yaw = player.heading = yaw;
+  },
 };
+export { RANGE_WEAPONS };

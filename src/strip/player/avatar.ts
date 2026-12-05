@@ -166,6 +166,8 @@ export class Avatar {
   private prop: THREE.Object3D | null = null;
   private armedActions: Partial<Record<Loco, THREE.AnimationAction>> = {};
   private armedW = 0;
+  private armedFlag = false;
+  private propShown = true;
   private shot: { name: ShotName; t: number; rate: number; w: number; out: boolean; hold: boolean } | null = null;
   private yaw: number | null = null;
   private lean = 0;
@@ -310,7 +312,7 @@ export class Avatar {
     }
     if (s.prop) {
       this.prop = model.getObjectByName(s.prop.node) ?? null;
-      if (this.prop) this.prop.visible = false;
+      this.syncProp();
     }
     this.loaded = true;
     this.setState("idle");
@@ -334,10 +336,22 @@ export class Avatar {
    * last pose stays (an aim) until `release()`, another action, or the player moving off. Moving
    * always ends an action. Returns false if this avatar has no such action.
    */
-  perform(name: string, hold = false) {
+  perform(name: string, hold = false, opts: { fromEnd?: number } = {}) {
     const a = this.actions[`act:${name}`];
-    return a ? this.startShot(`act:${name}`, a.getClip().duration, hold) : false;
+    if (!a || !this.startShot(`act:${name}`, a.getClip().duration, hold)) return false;
+    // fromEnd: start this many seconds before the clip's end (e.g. straight into a draw's aim pose).
+    if (opts.fromEnd !== undefined) this.shot!.t = Math.max(0, a.getClip().duration - opts.fromEnd);
+    return true;
   }
+
+  /**
+   * Host reconciliation: show or hide the prop to match authoritative state (e.g. CCJ's drawn
+   * flag) when no action is carrying it there. Also switches the armed loops.
+   */
+  setArmed(on: boolean) { this.armedFlag = on; this.syncProp(); }
+  /** Whether the prop model fits the current item (false for an item with no model yet). */
+  setPropShown(on: boolean) { this.propShown = on; this.syncProp(); }
+  private syncProp() { if (this.prop) this.prop.visible = this.armedFlag && this.propShown; }
 
   /** Let a held action go (it fades back to standing). */
   release() { if (this.shot?.name.startsWith("act:")) this.shot.out = true; }
@@ -380,8 +394,8 @@ export class Avatar {
       sh.t += dt * sh.rate;
       if (this.prop && sh.name.startsWith("act:") && !sh.out) {
         const n = sh.name.slice(4), show = this.spec.prop!.show[n], hide = this.spec.prop!.hide[n];
-        if (show !== undefined && t0 < show && sh.t >= show) this.prop.visible = true;
-        if (hide !== undefined && t0 < hide && sh.t >= hide) this.prop.visible = false;
+        if (show !== undefined && t0 < show && sh.t >= show) this.setArmed(true);
+        if (hide !== undefined && t0 < hide && sh.t >= hide) this.setArmed(false);
       }
       // A stop gives way as soon as he moves again; a turn hands over to walking in its last 40%.
       // An action gives way to moving off, and at its end unless held.
@@ -443,5 +457,5 @@ export class Avatar {
   /** The current action has reached its last frame (a held aim is in place). */
   get actionDone() { const sh = this.shot; return !!sh && sh.name.startsWith("act:") && sh.t >= this.actions[sh.name]!.getClip().duration; }
   /** The hand prop (spec.prop) is out. */
-  get armed() { return this.prop?.visible ?? false; }
+  get armed() { return !!this.prop && this.armedFlag; }
 }

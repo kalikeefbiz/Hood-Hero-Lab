@@ -10,22 +10,46 @@
   <body>
     <canvas id="range"></canvas>
     <header class="top">
-      <h1>Combat test</h1>
-      <p>Animation preview of the MC. Nothing here is saved or counts in the game.</p>
+      <h1>Combat range</h1>
+      <p>Test fixture · real combat rules · nothing saved</p>
     </header>
-    <div id="status" aria-live="polite">Loading the MC…</div>
+    <button id="debug" class="round" type="button" aria-label="Debug options" aria-expanded="false">⚙</button>
+    <section id="panel" hidden aria-label="Debug options">
+      <div class="row">
+        <button id="speed" type="button" aria-label="Animation speed">Speed 1×</button>
+        <button id="light" type="button">Night</button>
+        <button id="view" type="button">View: side</button>
+        <button id="reset" type="button">Reset range</button>
+      </div>
+      <ol id="log" aria-label="Combat results"></ol>
+    </section>
+
+    <div class="drill">
+      <div id="status" aria-live="polite">Loading the MC…</div>
+      <button id="start" type="button" hidden>Start drill</button>
+      <div id="feed" aria-live="polite"></div>
+    </div>
+
+    <div id="cross" aria-hidden="true"></div>
+
+    <nav class="weapons" aria-label="Weapon">
+      <button type="button" data-weapon="law-19">Law-19</button>
+      <button type="button" data-weapon="law-19-switch">Switch</button>
+      <button type="button" data-weapon="arp">ARP</button>
+    </nav>
+
     <div id="pad" aria-label="Move"><div class="knob"></div></div>
-    <div class="acts">
-      <button id="draw1" type="button" disabled>Draw<small>one hand</small></button>
-      <button id="draw2" type="button" disabled>Draw<small>two hands</small></button>
-      <button id="holster" type="button" disabled>Holster</button>
+
+    <div class="hud">
+      <div id="ammo" aria-label="Ammunition"><b>–</b><span>/ –</span><small>reserve –</small></div>
+      <div class="buttons">
+        <button id="carry" type="button" disabled>Draw</button>
+        <button id="reload" type="button" disabled>Reload</button>
+        <button id="aim" type="button" disabled aria-pressed="false">Aim</button>
+        <button id="fire" type="button" disabled>Fire</button>
+      </div>
     </div>
-    <div class="opts">
-      <button id="speed" type="button" aria-label="Playback speed">Speed 1×</button>
-      <button id="light" type="button">Night</button>
-      <button id="view" type="button">View: side</button>
-    </div>
-    <p class="hint">Stick to walk, push to the edge to run. Draw turns you to the nearest target and holds the aim. Holster or walking off ends it. Drag to look, pinch to zoom.</p>
+    <p class="hint">Pick a weapon, Draw, then Reload to load it. Start a drill to open a 12 s combat window. Aim, drag to look, Fire.</p>
     <script type="module" src="/src/strip/combatPreview.ts"></script>
   </body>
 </html>

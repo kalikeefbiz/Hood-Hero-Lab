@@ -14,6 +14,14 @@ export class FollowCamera {
   pitch = 0.34;
   distance = 5.2;
   readonly minDist = 2.2;
+  /** Sideways offset to the player's right, metres (an over-the-shoulder aim view); eased. */
+  shoulder = 0;
+  /**
+   * Aim view: look at a point this far ahead of the player along the camera's yaw (0 = look at the
+   * player). The screen centre then lines up with the player's line of fire despite the shoulder.
+   */
+  aimAhead = 0;
+  private shoulderShown = 0;
   readonly maxDist = 11;
   shown = 5.2;
   private lastManual = -Infinity;
@@ -100,10 +108,15 @@ export class FollowCamera {
     // Pull in at once (never see through a wall), ease back out.
     this.shown = target < this.shown ? target : this.shown + (target - this.shown) * Math.min(1, dt * 3);
     const d = this.shown;
+    // Over the shoulder: shift camera and look point together along the camera's right.
+    this.shoulderShown += (this.shoulder - this.shoulderShown) * Math.min(1, dt * 8);
+    const rx = -Math.cos(this.yaw) * this.shoulderShown, rz = Math.sin(this.yaw) * this.shoulderShown;
+    if (this.aimAhead > 0) this.look.set(p.x + Math.sin(this.yaw) * this.aimAhead, headY, p.z + Math.cos(this.yaw) * this.aimAhead);
+    else { this.look.x += rx; this.look.z += rz; }
     this.camera.position.set(
-      p.x - Math.sin(this.yaw) * horiz * d,
+      p.x - Math.sin(this.yaw) * horiz * d + rx,
       Math.max(0.5, headY + lift * d),
-      p.z - Math.cos(this.yaw) * horiz * d,
+      p.z - Math.cos(this.yaw) * horiz * d + rz,
     );
     this.camera.lookAt(this.look);
   }
