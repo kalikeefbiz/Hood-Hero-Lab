@@ -2,7 +2,20 @@
 #   build_mc.py config.json
 # config: { "rigged", "textured", "out", "texSize", "skinWarm",
 #           "clips": { Name: { "file", "kind": "loop"|"oneshot", "root": "keep"|"strip"|"trend"|"anchor",
-#                              "yaw": bool, "cycle": bool, "start": s, "end": s, "phase": "left" } } }
+#                              "yaw": bool, "cycle": bool, "start": s, "end": s, "phase": "left",
+#                              "reverse": bool, "speed": x,        (play backwards / retime)
+#                              "exaggerate": {bone-name-part: factor}, "lean": {bone: [axis, deg]},
+#                              "bounce": factor } },               (loosen a stiff loop)
+#           "grip": ["Right", "Left"],
+#           "prop": { "file", "name", "bone", "fit": clip name, "palm": m, "depth": m } }
+# reverse: a draw played backwards is its holster: same waistband, same path, no new motion.
+# exaggerate: each bone's rotation is pushed away from its mean pose over the clip by the factor
+#   (1 = unchanged), which widens arm swing and counter-rotation without moving the feet's rhythm.
+# grip: once the hand is out in front, line the named hands up with their forearms, thumb up (a
+#   pistol grip), twist mostly on the forearm.
+# prop: a rigid mesh parented to a bone, placed in the palm (barrel along the hand, top toward the
+#   thumb); fit names the clip whose last frame is posed while parenting. Clips report "waistband": when the right hand passes
+#   the front-right waistband, i.e. when a drawn weapon appears or a holstered one goes away.
 # Paths may be relative to the config file. Prints a JSON report: per clip duration, measured ground speed, root removed, loop error.
 import bpy, sys, json, math
 import numpy as np
@@ -15,6 +28,7 @@ _here = os.path.dirname(os.path.abspath(sys.argv[1]))
 _abs = lambda p: p if os.path.isabs(p) else os.path.normpath(os.path.join(_here, p))
 for k in ("rigged", "textured", "out", "blend", "report"):
     if cfg.get(k): cfg[k] = _abs(cfg[k])
+if cfg.get("prop"): cfg["prop"]["file"] = _abs(cfg["prop"]["file"])
 for c in cfg["clips"].values(): c["file"] = _abs(c["file"])
 report = {}
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -73,7 +87,7 @@ def sample(path):
     f0, f1 = act.frame_range
     dur = (f1 - f0) / sc.render.fps
     n = int(round(dur * FPS)) + 1
-    rots = np.zeros((n, len(bones), 4)); loc = np.zeros((n, 3)); feet = np.zeros((n, 2, 3))
+    rots = np.zeros((n, len(bones), 4)); loc = np.zeros((n, 3)); feet = np.zeros((n, 2, 3)); waist = np.zeros((n, 2, 3))
     for i in range(n):
         sc.frame_set(int(f0), subframe=0.0)
         fr = f0 + i * (f1 - f0) / max(1, n - 1)
@@ -85,9 +99,13 @@ def sample(path):
         loc[i] = tuple(src.pose.bones["Hips"].location)
         for k, f in enumerate(("LeftFoot", "RightFoot")):
             feet[i, k] = tuple(src.matrix_world @ src.pose.bones[f].head)
+        # Distance from the right hand to the front-right waistband (forward is -Y, up +Z).
+        hand = src.matrix_world @ src.pose.bones["RightHand"].head
+        hip = src.matrix_world @ src.pose.bones["RightUpLeg"].head
+        waist[i] = (tuple(hand), tuple(hip))
     for o in set(bpy.data.objects) - objs: bpy.data.objects.remove(o)
     bpy.data.actions.remove(act)
-    return rots, loc, feet, dur
+    return rots, loc, feet, dur, waist
 
 def world_loc(loc):  # hips local location -> world-space offset (metres)
     return np.array([tuple(Bm @ Vector(l)) for l in loc])
@@ -107,14 +125,28 @@ def pose_err(rots, i, j):
 
 clips_out = {}
 for name, c in cfg["clips"].items():
-    rots, loc, feet, dur = sample(c["file"])
+    rots, loc, feet, dur, waist = sample(c["file"])
     n = len(rots)
     t = np.arange(n) / FPS
     wl = world_loc(loc)
     info = {"source": c["file"].split("/")[-1], "sourceSeconds": round(dur, 3)}
     # Optional window.
     a = int(round(c.get("start", 0) * FPS)); e = int(round(c.get("end", dur) * FPS)) + 1
-    rots, wl, feet, t = rots[a:e], wl[a:e], feet[a:e], t[a:e] - t[a]
+    rots, wl, feet, t, waist = rots[a:e], wl[a:e], feet[a:e], t[a:e] - t[a], waist[a:e]
+    if c.get("reverse"):
+        rots, wl, feet, waist = rots[::-1].copy(), wl[::-1].copy(), feet[::-1].copy(), waist[::-1].copy()
+        info["reversed"] = True
+    if c.get("speed", 1) != 1:
+        # Resample at the new rate: nlerp between neighbouring frames (sign-matched), lerp the rest.
+        n0 = len(rots); src_t = np.linspace(0, n0 - 1, int(round((n0 - 1) / c["speed"])) + 1)
+        i0 = np.floor(src_t).astype(int).clip(0, n0 - 1); i1 = (i0 + 1).clip(0, n0 - 1); f = (src_t - i0)[:, None]
+        q1 = rots[i1] * np.sign(np.sum(rots[i0] * rots[i1], axis=2, keepdims=True) + 1e-9)
+        rots = rots[i0] * (1 - f[:, :, None]) + q1 * f[:, :, None]
+        rots /= np.linalg.norm(rots, axis=2, keepdims=True)
+        wl = wl[i0] * (1 - f) + wl[i1] * f
+        feet = feet[i0] * (1 - f[:, :, None]) + feet[i1] * f[:, :, None]
+        waist = waist[i0] * (1 - f[:, :, None]) + waist[i1] * f[:, :, None]
+        info["speed"] = c["speed"]
     travel = wl[-1, :2] - wl[0, :2]
     if c.get("cycle"):
         # Find the period: the frame offset (0.4-1.4 s) where the pose best repeats, from the middle.
@@ -149,6 +181,23 @@ for name, c in cfg["clips"].items():
             Rz = Quaternion((0, 0, 1), -dy)
             rots[i, hi] = tuple(B.inverted() @ Rz @ B @ Quaternion(rots[i, hi]))
         info["yawRemovedDeg"] = round(math.degrees(dy), 1)
+    if c.get("exaggerate") or c.get("lean"):
+        for j, bn in enumerate(bones):
+            fct = max([v for k, v in (c.get("exaggerate") or {}).items() if k in bn] or [1.0])
+            lean = (c.get("lean") or {}).get(bn)
+            if fct == 1.0 and not lean: continue
+            q = rots[:, j] * np.sign(rots[:, j] @ rots[0, j] + 1e-9)[:, None]
+            mean = Quaternion(q.mean(axis=0)).normalized()
+            for i in range(len(rots)):
+                d = mean.inverted() @ Quaternion(rots[i, j])
+                ax, ang = d.to_axis_angle()
+                if ang > math.pi: ang -= 2 * math.pi
+                out = mean @ Quaternion(ax, ang * fct)
+                if lean: out = out @ Quaternion(Vector(lean[0]), math.radians(lean[1]))
+                rots[i, j] = tuple(out)
+        info["exaggerated"] = c.get("exaggerate")
+    if c.get("bounce"):
+        z = wl[:, 2]; wl[:, 2] = z.mean() + (z - z.mean()) * c["bounce"]
     # Loops: start on the left foot's forward-most frame, so walk and run blend in phase.
     if c.get("kind") == "loop":
         if c.get("phase") == "left":
@@ -178,6 +227,20 @@ for name, c in cfg["clips"].items():
             if pl.any(): v.append(float(np.median(d[pl])))
         info["footSpeed"] = round(abs(np.mean(v)), 3) if v else None
     info["seconds"] = round((len(rots) - 1) / FPS, 3)
+    if c.get("kind") == "oneshot" and name.startswith(("Draw", "Holster")):
+        # The grab: where the hand pauses at the waistband just before it moves out in front of the
+        # body (more than 30 cm forward of the hip; forward is -Y). A holster is searched on its
+        # time-reversed frames, so its moment is the hand's arrival back at the waistband.
+        hand, hip = waist[:, 0], waist[:, 1]
+        hold = name.startswith("Holster")
+        out = hip[:, 1] - hand[:, 1]
+        out = out[::-1] if hold else out
+        hv = np.linalg.norm(np.diff(hand[::-1] if hold else hand, axis=0), axis=1) * FPS
+        rise = int(np.argmax(out > 0.3)) if (out > 0.3).any() else len(out) - 1
+        lo = max(0, rise - int(0.8 * FPS))
+        k = lo + int(np.argmin(hv[lo:max(lo + 1, rise)]))
+        if hold: k = len(out) - 1 - k
+        info["waistband"] = round(k / FPS, 3)
     # Write the action.
     act = bpy.data.actions.new(name); act.use_fake_user = True
     arm.animation_data_create(); arm.animation_data.action = act
@@ -194,6 +257,74 @@ for name, c in cfg["clips"].items():
     clips_out[name] = act
     report[name] = info
 
+def smooth(a, b, x):
+    x = min(1.0, max(0.0, (x - a) / (b - a))); return x * x * (3 - 2 * x)
+
+def grip_pass(name, act, sides):
+    # Pistol grip: the source motion had no weapon, so its wrists end flat or bent up. Once the
+    # hand is out in front of the body (blended in from 15 to 35 cm forward of the hip, so a
+    # reversed draw blends out the same way), the hand lines up with the forearm, thumb up, palm
+    # facing in. Most of the twist goes on the forearm, under the sleeve, not the bare wrist.
+    arm.animation_data.action = act
+    # Bone matrices are in armature space (the armature object carries a scale), so solve there.
+    W = arm.matrix_world
+    up = (W.inverted().to_3x3() @ Vector((0, 0, 1))).normalized()
+    for i in range(int(act.frame_range[0]), int(act.frame_range[1]) + 1):
+        sc.frame_set(i); bpy.context.view_layer.update()
+        hip = W @ arm.pose.bones["RightUpLeg"].head
+        for side in sides:
+            fa, hd = arm.pose.bones[side + "ForeArm"], arm.pose.bones[side + "Hand"]
+            w = smooth(0.15, 0.35, hip.y - (W @ hd.head).y)
+            if w <= 0: continue
+            Rf = fa.matrix.to_quaternion(); Rh = hd.matrix.to_quaternion()
+            aim = (Rf @ Vector((0, 1, 0))).normalized()
+            thumb = (up - aim * up.dot(aim)).normalized()
+            # Meshy hands: Y along the hand, Z the thumb side, X the back of the hand.
+            Z = thumb; X = aim.cross(Z)
+            want = Matrix((X, aim, Z)).transposed().to_quaternion()
+            if want.dot(Rh) < 0: want.negate()
+            target = Rh.slerp(want, w)
+            # Move 60% of the hand's twist (about the forearm's axis) onto the forearm.
+            rest = (fa.bone.matrix_local.to_quaternion().inverted() @ hd.bone.matrix_local.to_quaternion())
+            d = rest.inverted() @ (Rf.inverted() @ target)
+            tw = Quaternion((d.w, 0, d.y, 0)).normalized()
+            ax, ang = tw.to_axis_angle()
+            if ang > math.pi: ang -= 2 * math.pi
+            Mf = (Rf @ Quaternion(ax, ang * 0.6)).to_matrix().to_4x4(); Mf.translation = fa.matrix.translation
+            fa.matrix = Mf; bpy.context.view_layer.update()
+            Mh = target.to_matrix().to_4x4(); Mh.translation = hd.matrix.translation
+            hd.matrix = Mh; bpy.context.view_layer.update()
+            fa.keyframe_insert("rotation_quaternion", frame=i); hd.keyframe_insert("rotation_quaternion", frame=i)
+    report[name]["grip"] = sides
+
+for name, c in cfg["clips"].items():
+    if c.get("grip"): grip_pass(name, clips_out[name], c["grip"])
+
+prop = cfg.get("prop")
+if prop:
+    # Pose the fit clip's last frame, put the prop in the palm (barrel along the hand, top up),
+    # then parent it to the bone keeping that placement.
+    act = clips_out[prop["fit"]]
+    arm.animation_data.action = act
+    sc.frame_set(int(act.frame_range[1]))
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=prop["file"])
+    gun = [o for o in set(bpy.data.objects) - before if o.type == "MESH"][0]
+    for o in set(bpy.data.objects) - before:
+        if o is not gun: bpy.data.objects.remove(o)
+    gun.name = prop.get("name", gun.name)
+    # In the hand's frame (Y along the hand, Z the thumb side, -X the palm): barrel along the
+    # hand, top toward the thumb, grip centre just off the palm.
+    pb = arm.pose.bones[prop["bone"]]
+    Mh = arm.matrix_world @ pb.matrix
+    Xh, Yh, Zh = (Mh.col[k].to_3d().normalized() for k in range(3))
+    fwd, up = Yh, Zh; side = fwd.cross(up)
+    M = Matrix((side, fwd, up)).transposed().to_4x4()      # gun +X side, +Y barrel, +Z up
+    M.translation = Mh.translation + Yh * prop.get("palm", 0.07) - Xh * prop.get("depth", 0.025)
+    gun.parent = arm; gun.parent_type = "BONE"; gun.parent_bone = prop["bone"]
+    bpy.context.view_layer.update()
+    gun.matrix_world = M
+    report["prop"] = {"name": gun.name, "bone": prop["bone"], "fit": prop["fit"]}
 arm.animation_data.action = None
 for name, act in clips_out.items():
     tr = arm.animation_data.nla_tracks.new(); tr.name = name

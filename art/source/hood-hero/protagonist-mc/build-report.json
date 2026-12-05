@@ -25,6 +25,16 @@
       -0.16,
       -6.32
     ],
+    "exaggerated": {
+      "LeftArm": 1.5,
+      "RightArm": 1.7,
+      "ForeArm": 1.25,
+      "Shoulder": 1.15,
+      "Spine": 1.4,
+      "neck": 1.2,
+      "Hips": 1.3,
+      "UpLeg": 1.1
+    },
     "phaseShiftFrames": 22,
     "loopSeam": 0.0,
     "seconds": 0.767
@@ -62,10 +72,14 @@
     "source": "draw_snap_rt.glb",
     "sourceSeconds": 2.467,
     "rootTravel": [
-      -0.04,
-      -0.01
+      -0.01,
+      0.03
     ],
-    "seconds": 2.467
+    "seconds": 1.933,
+    "waistband": 1.033,
+    "grip": [
+      "Right"
+    ]
   },
   "DrawTwoHand": {
     "source": "draw_two_hand_rt.glb",
@@ -74,15 +88,47 @@
       -0.02,
       0.01
     ],
-    "seconds": 2.967
+    "seconds": 2.967,
+    "waistband": 0.467,
+    "grip": [
+      "Right",
+      "Left"
+    ]
   },
   "Holster": {
-    "source": "holster2_rt.glb",
-    "sourceSeconds": 2.967,
+    "source": "draw_snap_rt.glb",
+    "sourceSeconds": 2.467,
+    "reversed": true,
+    "speed": 0.85,
     "rootTravel": [
-      -0.03,
+      0.01,
       -0.03
     ],
-    "seconds": 2.167
+    "seconds": 2.267,
+    "waistband": 1.067,
+    "grip": [
+      "Right"
+    ]
+  },
+  "HolsterTwoHand": {
+    "source": "draw_two_hand_rt.glb",
+    "sourceSeconds": 2.967,
+    "reversed": true,
+    "speed": 0.85,
+    "rootTravel": [
+      0.02,
+      -0.01
+    ],
+    "seconds": 3.5,
+    "waistband": 2.867,
+    "grip": [
+      "Right",
+      "Left"
+    ]
+  },
+  "prop": {
+    "name": "Law19",
+    "bone": "RightHand",
+    "fit": "DrawOneHand"
   }
 }

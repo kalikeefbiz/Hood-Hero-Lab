@@ -16,12 +16,23 @@ describe("playable protagonist (MC) asset", () => {
   it("has every clip the avatar spec asks for", () => {
     const names = gltf.animations.map((a: { name: string }) => a.name);
     for (const ref of Object.values(spec.clips)) expect(names).toContain(String(ref).split("#")[1]);
+    for (const ref of Object.values(spec.actions ?? {})) expect(names).toContain(ref.split("#")[1]);
+  });
+
+  it("carries the Law-19 prop in the right hand, timed by every action that shows or hides it", () => {
+    const nodes: { name?: string; mesh?: number; skin?: number; children?: number[] }[] = gltf.nodes;
+    const i = nodes.findIndex((n) => n.name === spec.prop!.node);
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(nodes[i].mesh).toBeDefined();
+    expect(nodes[i].skin).toBeUndefined();
+    expect(nodes.find((n) => n.children?.includes(i))?.name).toBe("RightHand");
+    for (const n of [...Object.keys(spec.prop!.show), ...Object.keys(spec.prop!.hide)]) expect(spec.actions).toHaveProperty(n);
   });
 
   it("is one skinned character within budget", () => {
     expect(gltf.skins).toHaveLength(1);
     expect(gltf.skins[0].joints.length).toBe(24);
-    expect(gltf.materials).toHaveLength(1);
+    expect(gltf.materials).toHaveLength(2); // the MC and the Law-19
     expect(readFileSync(`public/${spec.model}`).byteLength).toBeLessThan(8 * 1024 * 1024);
   });
 });

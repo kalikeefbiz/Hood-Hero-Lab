@@ -12,18 +12,19 @@ He's a young adult, tall and slim, with a light-brown complexion and a long curl
 | --- | --- |
 | Runtime asset | `public/assets/models/characters/protagonist-mc/protagonist-mc.glb` |
 | Approved reference | `art/source/hood-hero/protagonist-mc/ref/mc-a-pose.png` |
-| Blender source (textures packed, all six actions on NLA tracks) | `art/source/hood-hero/protagonist-mc/source/protagonist-mc_source.blend` |
-| Build report (clip timing, speeds, loop seams) | `art/source/hood-hero/protagonist-mc/build-report.json` |
+| Blender source (textures packed, every clip on NLA tracks, Law-19 parented to the hand) | `art/source/hood-hero/protagonist-mc/source/protagonist-mc_source.blend` |
+| Build report (clip timing, speeds, loop seams, waistband moments) | `art/source/hood-hero/protagonist-mc/build-report.json` |
 | Pipeline scripts | `art/source/hood-hero/protagonist-mc/pipeline/` |
 | Visual evidence | `art/source/hood-hero/protagonist-mc/previews/` |
+| Law-19 prop (Meshy, prepared) | `art/source/hood-hero/protagonist-mc/props/law19.glb` |
 | Avatar spec | `protagonistMC()` in `src/strip/player/avatar.ts` |
 
 ## Budgets
 
 | | Value |
 | --- | --- |
-| Triangles | 60,000 (one mesh, one material, one skin) |
-| File size | 6.3 MB (KTX2 textures, meshopt geometry and animation) |
+| Triangles | 60,000 body (one skinned mesh, one material) plus the Law-19, 4,092 (rigid, on `RightHand`, own 512² material) |
+| File size | 6.8 MB (KTX2 textures, meshopt geometry and animation) |
 | Textures | base colour 2048², normal 2048², metallic-roughness 1024² |
 | Bones | 24 |
 | Height | 1.83 m, feet on the ground at the origin, faces +Z |
@@ -45,12 +46,13 @@ The rest pose is the A-pose, and the hands have no finger bones.
 | --- | --- | --- | --- |
 | `Idle` | 13.97 s loop | Standing: breathing, weight shifts, small looks | Meshy animation library (idle variant C) |
 | `Walk` | 1.03 s loop | Walking, authored at 1.45 m/s | Meshy rig's walk |
-| `Run` | 0.77 s loop | Running, authored at 4.18 m/s, slight forward lean, right arm lower with reduced swing | Meshy text-to-motion (prompt below), retargeted |
+| `Run` | 0.77 s loop | Running, authored at 4.18 m/s, forward lean, full arm swing, bounce | Meshy text-to-motion (prompt below), retargeted, then loosened in Blender (see Run below) |
 | `Stop` | 1.87 s one-shot | Run-out: stride shortens, weight settles back, feet plant | Meshy text-to-motion, retargeted |
 | `TurnL` / `TurnR` | 0.93 s / 1.10 s one-shot | Setting off from standing in a direction well behind you | Meshy library idle turns, yaw removed (the controller turns the body) |
-| `DrawOneHand` | 2.47 s action | Fast draw from the front-right waistband to a one-handed aim | Meshy text-to-motion (owner prompt 5), retargeted |
-| `DrawTwoHand` | 2.97 s action | Draw to a steady two-handed aim, feet set apart | Meshy text-to-motion (owner prompt 3), retargeted |
-| `Holster` | 2.17 s action | From a lowered aim, right hand to the front-right waistband, then relaxed | Meshy text-to-motion (owner prompt 4, rewritten), retargeted, first 0.8 s trimmed |
+| `DrawOneHand` | 1.93 s action | Fast draw from the front-right waistband to a level one-handed aim | Meshy text-to-motion (owner prompt 5), retargeted, ends at the level aim (the source then sank), pistol grip in Blender |
+| `DrawTwoHand` | 2.97 s action | Draw to a steady two-handed aim, feet set apart | Meshy text-to-motion (owner prompt 3), retargeted, pistol grip in Blender |
+| `Holster` | 2.27 s action | From the one-hand aim straight back to the front-right waistband | `DrawOneHand` reversed at 0.85× speed |
+| `HolsterTwoHand` | 3.50 s action | From the two-hand aim back to the waistband | `DrawTwoHand` reversed at 0.85× speed |
 
 ### Blending and transitions
 
@@ -63,6 +65,9 @@ All blending happens in `Avatar.update`:
 - **Shared stride phase.** Walk and Run both start on the left foot forward (`phase: "left"` at build time). They share one normalised phase (`phaseSync`), so the feet never cross mid-blend going walk → run → walk. Playback rate follows the player's actual speed, clamped (walk 0.6–1.5×, run 0.75–1.3×), so feet don't slide.
 - **Stop.** Releasing the stick from a run plays `Stop` over the controller's run-out. The controller now carries about 0.4 s of momentum out of a run instead of 0.2 s. Pushing the stick again cancels it.
 - **Turns.** Setting off from standing more than about 95° away from your facing plays `TurnL`/`TurnR` over 0.45 s. While moving, turning is procedural: the body yaw eases (rate 16), and the body leans into the turn by up to about 8.5°.
+- **Run.** The retargeted jog read stiff. `build_mc.py` now pushes each bone's rotation away from its mean pose over the cycle (`exaggerate`: arms 1.5 left / 1.7 right, forearms 1.25, spine 1.4, hips 1.3, neck 1.2, shoulders 1.15, thighs 1.1), adds a 6° forward lean at `Spine02` and scales the vertical bounce by 1.25. Shoulders above 1.15 flared the arms sideways, so they stay low.
+- **Holsters are reversed draws.** The Meshy holster take bent the arm badly. Playing each draw backwards gives the same waistband and path, and it starts exactly from the held aim. The Meshy holster take (prompt 4, take 2) is retired.
+- **Pistol grip.** The source motion has no weapon, so the wrists ended flat (one hand) or bent up into a "push" (two hands). A Blender pass (`grip`) lines each named hand up with its forearm, thumb up, palm in, blending in from 15 to 35 cm in front of the hip (so a reversed draw blends out the same way). 60% of the twist goes on the forearm, under the sleeve.
 - **Loops.** Loop seams are exact (seam error 0 in the build report). Root motion is removed from every clip, and the controller moves the character.
 
 ### Actions (draw, aim, holster)
@@ -71,13 +76,14 @@ The actions are named standing clips in `AvatarSpec.actions`, and `avatar.perfor
 
 - **Play:** `perform` plays an action at its authored speed. It crossfades in over about 0.15 s and fades out over its last 0.3 s.
 - **Hold:** with `hold`, the final pose stays (an aim) until `release()`, another action, or the player moving off. Moving always ends an action.
-- **Hooks:** the walk API exposes `avatarPerform(name, hold)` and `avatarRelease()`. `avatarOneShot()` reports `act:<name>`.
-- **Dev preview:** with `strip.html?dev`, press 1 for a one-hand draw (held), 2 for a two-hand draw (held), 3 for the holster.
-- **Combat test page:** `combat.html` is a small dusk lot with three practice targets, the touch stick, and Draw / Draw 2H / Holster buttons. Draw turns him to the nearest target and holds the aim.
+- **Law-19:** `AvatarSpec.prop` names the gun node and the moment each action shows or hides it (from the build report's `waistband`): out at 1.033 s into `DrawOneHand` and 0.467 s into `DrawTwoHand`, away at 1.067 s into `Holster` and 2.867 s into `HolsterTwoHand`. It is hidden on load. Releasing an aim or walking off does not put it away; only a holster does. Whether the player owns or carries a Law-19 is gameplay's call (Codex), made before anything calls `perform`.
+- **Hooks:** the walk API exposes `avatarPerform(name, hold)`, `avatarRelease()` and `avatarArmed()`. `avatarOneShot()` reports `act:<name>`.
+- **Dev preview:** with `strip.html?dev`, press 1 for a one-hand draw (held), 2 for a two-hand draw (held), 3 for the holster (two-handed after 2).
+- **Combat test page:** `combat.html` is a small dusk lot with three practice targets, the touch stick, and Draw / Draw 2H / Holster buttons. Draw turns him to the nearest target and holds the aim with the Law-19 out; Holster puts it away, two-handed after a two-hand draw.
   - It has playback speed (1×, ½×, ¼×), a night toggle, and a View button (side, front, behind).
   - It uses the real controller, avatar and camera, with no game state.
   - `node scripts/build-combat-preview.mjs [outDir] [--model <url>]` builds it on its own (about 1.3 MB plus the model) for hosting outside the Lab site.
-- **No weapon prop:** there is no weapon model or hand socket yet, and the MC has no finger bones, so the grip doesn't show. A prop would attach to the `RightHand` bone.
+- **The Law-19 model:** Meshy image-to-3d (smart topology, 4k triangles, textured) from the approved item icon `public/assets/items/law-19.webp`, task `01a244c0-dcd6-73ba-b5fc-e61a02eaa246`. `pipeline/prep_prop.py model.glb props/law19.glb` orients it (barrel +Y, top +Z), scales it to 19 cm, puts the origin in the middle of the grip and cuts its textures to 512². `build_mc.py` parents it to `RightHand` in the palm, top toward the thumb.
 
 The owner supplied five prompts. Meshy caps a prompt at 400 characters, so each was condensed, keeping every beat.
 
@@ -86,8 +92,8 @@ The owner supplied five prompts. Meshy caps a prompt at 400 characters, so each 
 | 1, one-hand draw | rejected | It ended in a hunched, boxing-style guard with the hands at the face. Prompt 5 describes the same draw and came out right. |
 | 2, cross-body draw | rejected | It played backwards: arm extended at the start, hand at the chest at the end. |
 | 3, two-hand draw to aim | `DrawTwoHand` | ✅ |
-| 4, holster | `Holster` | The first take put the hand at the back waistband. A second take, with "front of the right hip, never behind the back", is used. |
-| 5, fast one-hand draw | `DrawOneHand` | ✅ The aim arm sinks slightly in the last few frames. |
+| 4, holster | retired | The first take put the hand at the back waistband. The second (front of the hip) bent the arm badly in play, so `Holster` and `HolsterTwoHand` are now the draws reversed. |
+| 5, fast one-hand draw | `DrawOneHand` | ✅ The source's aim arm sank at the end; the clip now ends at the level aim. |
 
 Condensed prompts as sent:
 
@@ -122,6 +128,7 @@ They remain an option if playtesting asks for them.
    - samples every clip at 30 fps;
    - optionally windows it and extracts the cleanest cycle;
    - removes root motion and the yaw of the turns;
+   - reverses and retimes clips (holsters), loosens the run (`exaggerate`, `lean`, `bounce`), reports the waistband moment of draws and holsters, applies the pistol `grip` and parents the Law-19;
    - phase-aligns the loops and makes their seams exact;
    - reports speeds;
    - writes the NLA tracks, the raw GLB and the source `.blend`.
@@ -140,7 +147,7 @@ Blender is Blender 5.3 as the pip `bpy` module. `pipeline/blender` is a minimal 
 
 ## Credits (Meshy)
 
-The owner approved 159 credits; 158 were spent: 98 on the character and locomotion, then 60 on the actions.
+The owner approved 159 credits. 173 have been spent: 98 on the character and locomotion, 60 on the actions, then 15 on the Law-19. The Law-19 took the total 14 over the approval: the owner asked for it to be made with Meshy after the playtest.
 
 | Task | Credits |
 | --- | --- |
@@ -148,6 +155,7 @@ The owner approved 159 credits; 158 were spent: 98 on the character and locomoti
 | rigging `01a2445e-b480-768f-9804-dbb4f750ead8` | 5 |
 | 11 × animate (3 each). Idle A, B, C; run-to-walk; sprint stop; idle turn L/R; walk turn L/R; run turn L/R (`01a24463-2b3b…`, `-2f6f…`, `-33ad…`, `-3734…`, `-3b1a…`, `-3eca…`, `-4295…`, `-467b…`, `-4a64…`, `-4e3e…`, `-51ed…`) | 33 |
 | 3 × text-to-motion prime (10 each). Jog v1 `01a24468-3ed0…` came out jogging in place and was rejected; Stop `01a24468-493c…`; Jog v2 `01a2446b-7c6b…` | 30 |
+| image-to-3d, Law-19 `01a244c0-dcd6-73ba-b5fc-e61a02eaa246` | 15 |
 | 6 × text-to-motion prime (10 each). Actions:<br>• draw one `01a24496-e3ef…` (rejected)<br>• draw cross `01a24496-eb2d…` (rejected)<br>• draw two-hand `01a24496-f149…`<br>• holster take 1 `01a24496-f779…` (rejected)<br>• draw snap `01a24496-ff20…`<br>• holster take 2 `01a24499-885c…` | 60 |
 
 Six of the paid library clips are not used:
@@ -176,7 +184,8 @@ Six of the paid library clips are not used:
 - **Stop timing.** The stop plays over a fixed 1.5 s. A very short run (released within 0.35 s of reaching run speed) still triggers it.
 - **Wardrobe.** Gameplay's wardrobe state is not drawn on this model.
 - **Actions.**
-  - No weapon prop, and no fingers to grip one.
-  - `DrawOneHand`'s aim arm sinks slightly at the end.
-  - `Holster` assumes a lowered aim just before it, so playing it from idle crossfades from the arms-forward start.
+  - No finger bones: the hand stays open around the Law-19's grip rather than closing on it. At phone distance it reads as held.
+  - In the two-hand aim the support (left) hand sits beside the gun, not wrapped around the grip; that needs an IK pass.
+  - The one-hand draw dips to the waistband and back (prompt 5's beat), so its gun shows from about 1 s.
+  - A holster played without a draw before it crossfades from the aim pose.
   - The cross-body draw (prompt 2) is not in the set.

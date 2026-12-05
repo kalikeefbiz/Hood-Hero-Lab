@@ -241,12 +241,20 @@ test("the MC plays a held draw, lets it go on release, and walking off ends an a
   await ready(page, "?sandbox");
   const w = (fn: string, ...a: unknown[]) => page.evaluate(([f, args]) => (window as any).__strip.walk[f as string](...(args as unknown[])), [fn, a] as const);
   expect(await w("avatarPerform", "noSuchAction")).toBe(false);
+  expect(await w("avatarArmed")).toBe(false);
   expect(await w("avatarPerform", "drawTwoHand", true)).toBe(true);
-  // Held: still playing well past the clip's 3 s.
+  // Held: still playing well past the clip's 3 s, the Law-19 out.
   await page.waitForTimeout(4500);
   expect(await w("avatarOneShot")).toBe("act:drawTwoHand");
+  expect(await w("avatarArmed")).toBe(true);
   await w("avatarRelease");
   await page.waitForFunction(() => (window as any).__strip.walk.avatarOneShot() === null, null, { timeout: 15_000 });
+  // Releasing an aim is not holstering: the gun stays out until a holster puts it away.
+  expect(await w("avatarArmed")).toBe(true);
+  expect(await w("avatarPerform", "holsterTwoHand")).toBe(true);
+  // A 3.5 s clip; the city renders slowly in software, so give it room.
+  await page.waitForFunction(() => (window as any).__strip.walk.avatarOneShot() === null, null, { timeout: 60_000 });
+  expect(await w("avatarArmed")).toBe(false);
   expect(await w("avatarPerform", "drawOneHand", true)).toBe(true);
   await page.keyboard.down("w");
   await page.waitForFunction(() => (window as any).__strip.walk.player().motion === "walk", null, { timeout: 30_000 });

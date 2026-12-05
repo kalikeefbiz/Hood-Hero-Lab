@@ -25,6 +25,13 @@ export interface AvatarSpec {
    * only: whoever decides that the action happens (combat, an encounter result) calls perform.
    */
   actions?: Record<string, string>;
+  /**
+   * A hand prop inside the model (a node name), hidden until an action reaches the moment it comes
+   * out (`show`: action name -> seconds into that clip) and hidden again when one puts it away
+   * (`hide`). Moving off mid-action keeps whatever state the hand had reached. Presentation only:
+   * whether the player owns or carries the item is gameplay's call, made before perform.
+   */
+  prop?: { node: string; show: Record<string, number>; hide: Record<string, number> };
   /** Replace every material with this colour: marks a stand-in so nobody mistakes it for final art. */
   mannequin?: number;
   /** Extra yaw if the model's forward isn't +Z. */
@@ -93,7 +100,15 @@ export function protagonistMC(): AvatarSpec {
     clipSpeed: { walk: 1.45, run: 4.18 },
     phaseSync: true,
     actions: {
-      drawOneHand: `${model}#DrawOneHand`, drawTwoHand: `${model}#DrawTwoHand`, holster: `${model}#Holster`,
+      drawOneHand: `${model}#DrawOneHand`, drawTwoHand: `${model}#DrawTwoHand`,
+      holster: `${model}#Holster`, holsterTwoHand: `${model}#HolsterTwoHand`,
+    },
+    // The Law-19 (Meshy) in the right hand: out when the hand leaves the waistband, away when it
+    // gets back there (build-report.json "waistband").
+    prop: {
+      node: "Law19",
+      show: { drawOneHand: 1.033, drawTwoHand: 0.467 },
+      hide: { holster: 1.067, holsterTwoHand: 2.867 },
     },
   };
 }
@@ -131,6 +146,7 @@ export class Avatar {
   private weights: Record<Loco, number> = { idle: 1, walk: 0, run: 0 };
   private phase = 0;
   private idleTime = 0;
+  private prop: THREE.Object3D | null = null;
   private shot: { name: ShotName; t: number; rate: number; w: number; out: boolean; hold: boolean } | null = null;
   private yaw: number | null = null;
   private lean = 0;
@@ -265,6 +281,10 @@ export class Avatar {
     add("turnL", clip(turnL));
     add("turnR", clip(turnR));
     for (const [n, gl] of acts) add(`act:${n}`, clip(gl));
+    if (s.prop) {
+      this.prop = model.getObjectByName(s.prop.node) ?? null;
+      if (this.prop) this.prop.visible = false;
+    }
     this.loaded = true;
     this.setState("idle");
     this.actions.idle?.setEffectiveWeight(1);
@@ -328,7 +348,13 @@ export class Avatar {
     let shotW = 0;
     if (this.shot) {
       const sh = this.shot, a = A[sh.name]!, d = a.getClip().duration;
+      const t0 = sh.t;
       sh.t += dt * sh.rate;
+      if (this.prop && sh.name.startsWith("act:") && !sh.out) {
+        const n = sh.name.slice(4), show = this.spec.prop!.show[n], hide = this.spec.prop!.hide[n];
+        if (show !== undefined && t0 < show && sh.t >= show) this.prop.visible = true;
+        if (hide !== undefined && t0 < hide && sh.t >= hide) this.prop.visible = false;
+      }
       // A stop gives way as soon as he moves again; a turn hands over to walking in its last 40%.
       // An action gives way to moving off, and at its end unless held.
       const act = sh.name.startsWith("act:");
@@ -375,4 +401,8 @@ export class Avatar {
   get state() { return this.current; }
   /** The one-shot playing over locomotion (stop, turnL, turnR, or act:<name>), if any. */
   get oneShot() { return this.shot?.name ?? null; }
+  /** The current action has reached its last frame (a held aim is in place). */
+  get actionDone() { const sh = this.shot; return !!sh && sh.name.startsWith("act:") && sh.t >= this.actions[sh.name]!.getClip().duration; }
+  /** The hand prop (spec.prop) is out. */
+  get armed() { return this.prop?.visible ?? false; }
 }

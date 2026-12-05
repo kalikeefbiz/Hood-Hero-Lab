@@ -187,19 +187,22 @@ addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
 addEventListener("blur", () => keys.clear());
 
 // ---------------------------------------------------------------- actions
-type Act = "drawOneHand" | "drawTwoHand" | "holster";
-const LABEL: Record<Act, string> = { drawOneHand: "Drawing · one hand", drawTwoHand: "Drawing · two hands", holster: "Holstering" };
+type Act = "drawOneHand" | "drawTwoHand" | "holster" | "holsterTwoHand";
+const LABEL: Record<Act, string> = {
+  drawOneHand: "Drawing · one hand", drawTwoHand: "Drawing · two hands", holster: "Holstering", holsterTwoHand: "Holstering",
+};
+let lastDraw: Act = "drawOneHand"; // the holster mirrors the draw: two hands come back together
 let aimAt: THREE.Vector3 | null = null; // the target held while aiming
 let speed = 1;
 const nearestTarget = () => targets.reduce((a, b) =>
   Math.hypot(b.x - player.x, b.z - player.z) < Math.hypot(a.x - player.x, a.z - player.z) ? b : a);
 function act(name: Act) {
   if (!avatar.loaded) return;
-  if (name === "holster") aimAt = null;
-  else aimAt = nearestTarget();
-  avatar.perform(name, name !== "holster");
+  if (name === "holster") { aimAt = null; if (lastDraw === "drawTwoHand") name = "holsterTwoHand"; }
+  else { aimAt = nearestTarget(); lastDraw = name; }
+  avatar.perform(name, name.startsWith("draw"));
 }
-const buttons: Record<Act, HTMLButtonElement> = { drawOneHand: $("#draw1"), drawTwoHand: $("#draw2"), holster: $("#holster") };
+const buttons: Partial<Record<Act, HTMLButtonElement>> = { drawOneHand: $<HTMLButtonElement>("#draw1"), drawTwoHand: $<HTMLButtonElement>("#draw2"), holster: $<HTMLButtonElement>("#holster") };
 for (const [n, b] of Object.entries(buttons)) b.addEventListener("click", () => act(n as Act));
 addEventListener("keydown", (e) => {
   if (e.repeat) return;
@@ -244,7 +247,7 @@ for (const b of document.querySelectorAll(".acts button")) b.addEventListener("c
 applyLight();
 
 avatar.ready.then(() => {
-  for (const b of Object.values(buttons)) b.disabled = false;
+  for (const b of Object.values(buttons)) b!.disabled = false;
   status.textContent = "Ready. Try Draw.";
 }).catch((e) => { status.textContent = `Couldn't load the MC: ${e?.message ?? e}`; });
 
@@ -287,22 +290,15 @@ renderer.setAnimationLoop(() => {
   }
   if (shot?.startsWith("act:draw") && aimAt && player.speed < 0.3) {
     const held = status.textContent!.startsWith("Aiming");
-    if (!held && avatarActionDone()) status.textContent = shot === "act:drawTwoHand" ? "Aiming · two hands" : "Aiming · one hand";
+    if (!held && avatar.actionDone) status.textContent = shot === "act:drawTwoHand" ? "Aiming · two hands" : "Aiming · one hand";
   }
   renderer.render(scene, camera);
 });
-// Rough "draw finished" check for the status line: the draw clips are 2.5 to 3 s long.
-let actStart = 0;
-let actName: string | null = null;
-function avatarActionDone() {
-  if (avatar.oneShot !== actName) { actName = avatar.oneShot; actStart = performance.now(); }
-  return (performance.now() - actStart) / 1000 > 2.6 / speed;
-}
-
 // Read-only hooks for the browser test.
 (window as unknown as { __combat: unknown }).__combat = {
   loaded: () => avatar.loaded,
   oneShot: () => avatar.oneShot,
+  armed: () => avatar.armed,
   status: () => status.textContent,
   player: () => player.view(),
 };
