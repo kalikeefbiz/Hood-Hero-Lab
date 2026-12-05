@@ -1,0 +1,106 @@
+<!doctype html>
+<!--
+  Animation strips and frames for a rigged character, rendered by three.js with the city's lighting
+  (same colours and intensities as src/strip/main.ts and scripts/review-character.html).
+  Driven by scripts/render-clips.mjs; not part of the build.
+  Query: model=<glb> clip=<name> frames=<n> cols=<n> yaw=<deg> cell=<px> mode=day|night
+         t=<seconds> (one frame at that time instead of a strip) dist=<×height>
+-->
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; background: #222; font: 600 13px/1.2 system-ui, sans-serif; }
+  #labels div { position: absolute; color: #fff; background: rgba(0,0,0,.55); padding: 3px 6px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas><div id="labels"></div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+
+const q = new URLSearchParams(location.search);
+const fail = (msg) => { window.renderError = String(msg); throw new Error(msg); };
+window.addEventListener("error", (e) => { window.renderError ??= e.message; });
+window.addEventListener("unhandledrejection", (e) => { window.renderError ??= String(e.reason?.message ?? e.reason); });
+
+const clipName = q.get("clip"), single = q.has("t");
+const frames = single ? 1 : +(q.get("frames") ?? 8), cols = single ? 1 : +(q.get("cols") ?? Math.min(frames, 8));
+const rows = Math.ceil(frames / cols), cell = +(q.get("cell") ?? 300), cellH = single ? cell : Math.round(cell * 1.5);
+const night = q.get("mode") === "night";
+
+const canvas = document.getElementById("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(cell * cols, cellH * rows);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = night ? 1.35 : 1.0;
+renderer.shadowMap.enabled = true;
+renderer.setScissorTest(true);
+
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = night ? 0.07 : 0.7;
+const hemi = new THREE.HemisphereLight(night ? 0x2a3555 : 0x9fb6e0, night ? 0x0c0b10 : 0x4a3428, night ? 0.12 : 0.9);
+const sun = new THREE.DirectionalLight(night ? 0x8fa6ff : 0xffb27a, night ? 0.22 : 2.6);
+sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.5, far: 30 });
+scene.add(hemi, sun, sun.target);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: night ? 0x22252e : 0x7d7a74, roughness: 0.95 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+// Stride marks every 0.5 m along the walking line, to judge foot slide by eye.
+for (let z = -6; z <= 6; z += 0.5) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.015), new THREE.MeshBasicMaterial({ color: 0x55524c }));
+  m.rotation.x = -Math.PI / 2; m.position.set(0, 0.002, z); scene.add(m);
+}
+
+const ktx2 = new KTX2Loader().setTranscoderPath("/basis/").detectSupport(renderer);
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
+const gltf = await loader.loadAsync(q.get("model"));
+const root = gltf.scene;
+root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+scene.add(root);
+const box = new THREE.Box3().setFromObject(root);
+const H = box.max.y - box.min.y;
+root.position.y -= box.min.y;
+const mixer = new THREE.AnimationMixer(root);
+let clip = null;
+if (clipName) {
+  clip = gltf.animations.find((a) => a.name === clipName);
+  if (!clip) fail(`no clip ${clipName}; have ${gltf.animations.map((a) => a.name).join(", ")}`);
+  mixer.clipAction(clip).play();
+}
+
+const yaw = (+(q.get("yaw") ?? 90)) * Math.PI / 180, dist = H * +(q.get("dist") ?? 2.4);
+const cam = new THREE.PerspectiveCamera(30, cell / cellH, 0.05, 100);
+const labels = document.getElementById("labels");
+const a = yaw - 0.6;
+sun.position.set(Math.sin(a) * 10, night ? 14 : 6, Math.cos(a) * 10);
+for (let i = 0; i < frames; i++) {
+  const t = single ? +q.get("t") : clip ? (clip.duration * i) / frames : 0;
+  if (clip) { mixer.setTime(t); }
+  root.updateMatrixWorld(true);
+  const x = (i % cols) * cell, y = Math.floor(i / cols) * cellH;
+  cam.position.set(Math.sin(yaw) * dist, H * 0.55, Math.cos(yaw) * dist);
+  cam.lookAt(0, H * 0.5, 0);
+  scene.background = new THREE.Color(night ? 0x1b1f33 : 0x8a95a6);
+  renderer.setViewport(x, cellH * (rows - 1) - y, cell, cellH);
+  renderer.setScissor(x, cellH * (rows - 1) - y, cell, cellH);
+  renderer.render(scene, cam);
+  if (!single) {
+    const div = document.createElement("div");
+    div.style.left = `${x + 5}px`; div.style.top = `${y + 5}px`;
+    div.textContent = `${clipName ?? "rest"} ${t.toFixed(2)}s`;
+    labels.append(div);
+  }
+}
+window.renderSize = [cell * cols, cellH * rows];
+window.renderDone = true;
+</script>
+</body>
+</html>
