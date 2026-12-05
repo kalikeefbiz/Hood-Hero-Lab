@@ -1,0 +1,61 @@
+{
+  "skinShare": 0.078,
+  "Idle": {
+    "source": "idle_c.glb",
+    "sourceSeconds": 13.967,
+    "loopSeam": 0.0,
+    "footSpeed": 0.0,
+    "seconds": 13.967
+  },
+  "Walk": {
+    "source": "walking.glb",
+    "sourceSeconds": 1.033,
+    "phaseShiftFrames": 6,
+    "loopSeam": 0.0,
+    "footSpeed": 1.45,
+    "seconds": 1.033
+  },
+  "Run": {
+    "source": "jog2_rt.glb",
+    "sourceSeconds": 3.967,
+    "cycleFrames": 23,
+    "cycleError": 0.0402,
+    "travelSpeed": 4.178,
+    "rootRemoved": [
+      -0.16,
+      -6.32
+    ],
+    "phaseShiftFrames": 22,
+    "loopSeam": 0.0,
+    "seconds": 0.767
+  },
+  "Stop": {
+    "source": "stop_rt.glb",
+    "sourceSeconds": 2.967,
+    "rootRemoved": [
+      -0.23,
+      -2.38
+    ],
+    "seconds": 1.867
+  },
+  "TurnL": {
+    "source": "idle_turn_l.glb",
+    "sourceSeconds": 0.933,
+    "rootRemoved": [
+      0.05,
+      0.04
+    ],
+    "yawRemovedDeg": 119.3,
+    "seconds": 0.933
+  },
+  "TurnR": {
+    "source": "idle_turn_r.glb",
+    "sourceSeconds": 1.1,
+    "rootRemoved": [
+      0.01,
+      -0.02
+    ],
+    "yawRemovedDeg": -104.1,
+    "seconds": 1.1
+  }
+}

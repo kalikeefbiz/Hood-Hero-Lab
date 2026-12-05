@@ -3,7 +3,7 @@
 // the city's lighting, for reviewing motion: foot slide, stiffness, snapping, clipping.
 //
 //   node scripts/render-clips.mjs <model.glb> --clip Walk [--frames 8] [--cols 8] [--yaw 90]
-//        [--mode day|night] [--cell 300] [--out file.png]
+//        [--mode day|night] [--cell 300] [--start s] [--span s] [--out file.png]
 //   node scripts/render-clips.mjs <model.glb> --clip Walk --video 2 --fps 30 --out dir/   frames → dir/0000.png …
 //
 // Same requirements as scripts/review-character.mjs (npm ci, a Chromium for Playwright).
@@ -18,7 +18,7 @@ const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : d; };
 const clip = opt("--clip"), frames = opt("--frames", "8"), cols = opt("--cols"), yaw = opt("--yaw", "90");
 const mode = opt("--mode", "day"), cell = opt("--cell", "300"), video = opt("--video"), fps = +opt("--fps", "30");
-const dist = opt("--dist", "2.4");
+const dist = opt("--dist", "2.4"), start = opt("--start", "0"), span = opt("--span", "0");
 const model = args[0] && resolve(args[0]);
 if (!model) { console.error("usage: node scripts/render-clips.mjs <model.glb> --clip <name> [options]"); process.exit(2); }
 const out = resolve(opt("--out", join(dirname(model), `${basename(model, ".glb")}_${clip ?? "rest"}${video ? "" : ".png"}`)));
@@ -34,7 +34,7 @@ try {
   if (!existsSync("/opt/pw-browsers/chromium")) throw e;
   browser = await chromium.launch({ args: launchArgs, executablePath: "/opt/pw-browsers/chromium" });
 }
-const base = `model=${encodeURIComponent(`/@fs${model}`)}${clip ? `&clip=${encodeURIComponent(clip)}` : ""}&yaw=${yaw}&mode=${mode}&cell=${cell}&dist=${dist}`;
+const base = `model=${encodeURIComponent(`/@fs${model}`)}${clip ? `&clip=${encodeURIComponent(clip)}` : ""}&yaw=${yaw}&mode=${mode}&cell=${cell}&dist=${dist}&start=${start}&span=${span}`;
 let failed = 0;
 try {
   const page = await browser.newPage({ viewport: { width: 2400, height: 1800 } });

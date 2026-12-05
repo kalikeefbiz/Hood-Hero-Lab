@@ -59,11 +59,8 @@ test("walk and run with the touch stick, collide with a wall, camera follows and
   const start = await player(page);
   expect(start.motion).toBe("idle");
   expect(start.anim).toBe("idle");
-  // The protagonist wears what gameplay's wardrobe has equipped (the starter outfit).
-  await page.waitForFunction(() => Object.keys((window as any).__strip.walk.avatarOutfit()).length === 3, null, { timeout: 60_000 });
-  expect(await page.evaluate(() => (window as any).__strip.walk.avatarOutfit())).toEqual({
-    top: "tee-white", bottom: "jeans-denim-standard", footwear: "court-sneakers-white",
-  });
+  // The player is the MC, one complete model in his approved outfit.
+  expect(await page.evaluate(() => (window as any).__strip.walk.avatarModel())).toContain("protagonist-mc/protagonist-mc.glb");
 
   const stick = await makeStick(page);
 
@@ -76,6 +73,13 @@ test("walk and run with the touch stick, collide with a wall, camera follows and
   await stick.hold(0, 1);
   await page.waitForFunction(() => (window as any).__strip.walk.player().motion === "run", null, { timeout: 60_000 });
   expect((await player(page)).anim).toBe("run");
+
+  // Let go mid-run: the run-out (Stop) plays over the deceleration, then he stands.
+  await stick.release();
+  await page.waitForFunction(() => (window as any).__strip.walk.avatarOneShot() === "stop", null, { timeout: 30_000 });
+  await page.waitForFunction(() => (window as any).__strip.walk.player().motion === "idle", null, { timeout: 30_000 });
+  await stick.hold(0, 1);
+  await page.waitForFunction(() => (window as any).__strip.walk.player().motion === "run", null, { timeout: 60_000 });
 
   // Keep going until we're in front of Lil Jay's door; the prompt offers it.
   await stick.hold(0, 0.6);
@@ -220,4 +224,14 @@ test("the Lab campaign saves the world with the game and restores it on reload",
   expect(back.day).toBe(saved.day);
   expect(back.ids).toEqual(saved.ids);
   expect(back.ids).not.toContain("bam");
+});
+
+test("?avatar=round5 brings back the Round 5 modular prototype, dressed from gameplay's wardrobe", async ({ page }) => {
+  test.setTimeout(240_000);
+  await ready(page, "?sandbox&avatar=round5");
+  expect(await page.evaluate(() => (window as any).__strip.walk.avatarModel())).toContain("protagonist-male/protagonist-male.glb");
+  await page.waitForFunction(() => Object.keys((window as any).__strip.walk.avatarOutfit()).length === 3, null, { timeout: 60_000 });
+  expect(await page.evaluate(() => (window as any).__strip.walk.avatarOutfit())).toEqual({
+    top: "tee-white", bottom: "jeans-denim-standard", footwear: "court-sneakers-white",
+  });
 });

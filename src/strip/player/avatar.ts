@@ -10,11 +10,16 @@ export interface AvatarSpec {
   /** Rigged model (GLB). */
   model: string;
   /** In-place clips on the same skeleton. `idle` may be the model's own first clip. */
-  clips: { idle?: string; walk: string; run: string };
+  clips: { idle?: string; walk: string; run: string; stop?: string; turnL?: string; turnR?: string };
   /** Standing height in metres; the model is scaled to it. */
   height: number;
   /** Ground speed (m/s) each clip was authored at, to match feet to movement. */
   clipSpeed: { walk: number; run: number };
+  /**
+   * Walk and run loops start on the same foot (left foot forward at t = 0), so they share one phase
+   * and blend by speed without the feet popping. Leave off for clips without that guarantee.
+   */
+  phaseSync?: boolean;
   /** Replace every material with this colour: marks a stand-in so nobody mistakes it for final art. */
   mannequin?: number;
   /** Extra yaw if the model's forward isn't +Z. */
@@ -59,6 +64,32 @@ export function protagonistMale(
   };
 }
 
+const MC_DIR = "assets/models/characters/protagonist-mc";
+
+/**
+ * The playable MC (owner brief 2026-12-05; replaces the Round 5 prototype as the player avatar):
+ * one complete character in the approved outfit (black zip hoodie, white tee, chain, dark denim,
+ * white sneakers), built from the approved A-pose (art/source/hood-hero/protagonist-mc/). Meshy
+ * humanoid rig. Clips, all in place: Idle, Walk and Run (both loops start on the left foot), Stop
+ * (run-out to a planted stance) and TurnL / TurnR (step turns with the yaw removed; the controller
+ * turns him). Speeds come from the build's measurements (build-report.json). The outfit is part of
+ * the model: gameplay's wardrobe state is unchanged but not drawn on him yet
+ * (docs/questions/MC_OUTFIT_SYSTEM.md).
+ */
+export function protagonistMC(): AvatarSpec {
+  const model = `${MC_DIR}/protagonist-mc.glb`;
+  return {
+    model,
+    clips: {
+      idle: `${model}#Idle`, walk: `${model}#Walk`, run: `${model}#Run`,
+      stop: `${model}#Stop`, turnL: `${model}#TurnL`, turnR: `${model}#TurnR`,
+    },
+    height: 1.83,
+    clipSpeed: { walk: 1.45, run: 4.18 },
+    phaseSync: true,
+  };
+}
+
 /**
  * Former stand-in player avatar, kept for comparisons: the approved Mega rig and its walk/run
  * clips, recoloured as a plain mannequin so it doesn't read as Mega.
@@ -71,11 +102,31 @@ export const TEMP_AVATAR: AvatarSpec = {
   mannequin: 0x8a8f9c,
 };
 
+type Loco = "idle" | "walk" | "run";
+type Shot = "stop" | "turnL" | "turnR";
+const smooth = (a: number, b: number, x: number) => {
+  const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
 export class Avatar {
   readonly root = new THREE.Group();
+  /** Inside root: carries the lean into turns, so root's yaw stays the plain heading. */
+  private readonly tilt = new THREE.Group();
   private mixer: THREE.AnimationMixer | null = null;
-  private actions: Partial<Record<"idle" | "walk" | "run", THREE.AnimationAction>> = {};
-  private current: "idle" | "walk" | "run" | null = null;
+  private actions: Partial<Record<Loco | Shot, THREE.AnimationAction>> = {};
+  private current: Loco | null = null;
+  // Animation controller state (presentation only; the PlayerController owns position and heading).
+  private weights: Record<Loco, number> = { idle: 1, walk: 0, run: 0 };
+  private phase = 0;
+  private idleTime = 0;
+  private shot: { name: Shot; t: number; rate: number; w: number; out: boolean } | null = null;
+  private yaw: number | null = null;
+  private lean = 0;
+  private lastSpeed = 0;
+  private sinceRun = Infinity;
+  private standingFor = 0;
   ready: Promise<void>;
   loaded = false;
   private wardrobe: Wardrobe | null = null;
@@ -145,8 +196,9 @@ export class Avatar {
       return { animations: name ? gl.animations.filter((a) => a.name === name) : gl.animations.slice(0, 1) };
     };
     const ktx2 = (loader as GLTFLoader & { ktx2Loader?: { loadAsync(u: string): Promise<THREE.Texture> } }).ktx2Loader;
-    const [g, walk, run, idle, headFile, skinTex, masks] = await Promise.all([
+    const [g, walk, run, idle, stop, turnL, turnR, headFile, skinTex, masks] = await Promise.all([
       file(s.model), pick(s.clips.walk), pick(s.clips.run), pick(s.clips.idle),
+      pick(s.clips.stop), pick(s.clips.turnL), pick(s.clips.turnR),
       s.head ? file(s.head) : null,
       s.skin && ktx2 ? ktx2.loadAsync(url(s.skin)).catch(() => null) : null,
       s.wardrobe ? fetch(url(s.wardrobe.masks)).then((r) => r.json() as Promise<BodyMasks>).catch(() => null) : null,
@@ -180,14 +232,17 @@ export class Avatar {
     this.units = s.height / Math.max(0.01, box.max.y - box.min.y);
     model.scale.multiplyScalar(this.units);
     model.rotation.y = s.yawOffset ?? 0;
-    this.root.add(model);
+    this.tilt.add(model);
+    this.root.add(this.tilt);
 
     this.mixer = new THREE.AnimationMixer(model);
     const clip = (gl: { animations: THREE.AnimationClip[] } | null) => gl?.animations[0];
-    const add = (name: "idle" | "walk" | "run", c: THREE.AnimationClip | undefined) => {
+    const add = (name: Loco | Shot, c: THREE.AnimationClip | undefined) => {
       if (!c) return;
       const a = this.mixer!.clipAction(c);
       a.enabled = true;
+      // The controller below sets every clip's time and weight itself each frame.
+      a.timeScale = 0;
       a.setEffectiveWeight(0);
       a.play();
       this.actions[name] = a;
@@ -195,42 +250,100 @@ export class Avatar {
     add("idle", clip(idle) ?? clip(g));
     add("walk", clip(walk));
     add("run", clip(run));
+    add("stop", clip(stop));
+    add("turnL", clip(turnL));
+    add("turnR", clip(turnR));
     this.loaded = true;
     this.setState("idle");
     this.actions.idle?.setEffectiveWeight(1);
   }
 
-  private setState(next: "idle" | "walk" | "run") {
+  private setState(next: Loco) {
     if (!this.actions[next]) next = "walk";
     this.current = next;
   }
 
-  /** Blend every clip's weight toward the current state (about 0.15 s), so changes never pop. */
-  private blend(dt: number) {
-    const k = Math.min(1, dt * 7);
-    for (const [name, a] of Object.entries(this.actions) as ["idle" | "walk" | "run", THREE.AnimationAction][]) {
-      const want = name === this.current ? 1 : 0;
-      const w = a.getEffectiveWeight();
-      a.setEffectiveWeight(Math.abs(want - w) < 0.01 ? want : w + (want - w) * k);
-    }
+  private startShot(name: Shot, seconds: number) {
+    const a = this.actions[name];
+    if (!a) return;
+    this.shot = { name, t: 0, rate: a.getClip().duration / seconds, w: this.shot?.w ?? 0, out: false };
   }
 
   /** Follow the controller. Call every frame. */
   update(dt: number, p: PlayerView) {
     this.root.position.set(p.x, this.lift, p.z);
-    this.root.rotation.y = p.heading;
+    // Facing: a little smoothing on top of the controller's, slower while a step turn plays, so the
+    // feet have time to step round instead of the body spinning on the spot.
+    if (this.yaw === null) this.yaw = p.heading;
+    const turning = this.shot && this.shot.name !== "stop" && !this.shot.out;
+    const dy = wrap(p.heading - this.yaw) * Math.min(1, dt * (turning ? 7 : 16));
+    this.yaw = wrap(this.yaw + dy);
+    this.root.rotation.y = this.yaw;
     if (!this.mixer) return;
     this.setState(p.motion);
-    const s = this.spec.clipSpeed;
-    const walk = this.actions.walk, run = this.actions.run;
-    // Feet match the ground: scale the clip's playback to the speed actually travelled. The Round 5
-    // clips were authored at 1.08 / 3.3 m/s; the player walks up to 1.6 and runs at 4.2.
-    if (walk) walk.timeScale = p.motion === "walk" ? THREE.MathUtils.clamp(p.speed / s.walk, 0.5, 1.6) : 1;
-    if (run) run.timeScale = p.motion === "run" ? THREE.MathUtils.clamp(p.speed / s.run, 0.7, 1.4) : 1;
-    this.blend(dt);
+    const s = this.spec.clipSpeed, A = this.actions, v = p.speed;
+
+    // Lean into turns: bank with turn rate times speed (left turn = heading increasing = bank left).
+    const turnRate = dt > 0 ? dy / dt : 0;
+    const leanTarget = THREE.MathUtils.clamp(-turnRate * v * 0.02, -0.15, 0.15);
+    this.lean += (leanTarget - this.lean) * Math.min(1, dt * 6);
+    this.tilt.rotation.z = this.lean;
+
+    // One-shots. Stop: speed collapsing right after a run. Step turn: setting off from standing in
+    // a direction more than ~95 degrees away from where he faced.
+    this.sinceRun = v > 3.0 ? 0 : this.sinceRun + dt;
+    if (v < 0.1) this.standingFor += dt; else if (v > 0.4) this.standingFor = 0;
+    if (!this.shot && A.stop && v < 1.2 && v < this.lastSpeed && this.sinceRun < 0.35) this.startShot("stop", 1.5);
+    if ((!this.shot || this.shot.name === "stop") && v > 0.05 && this.lastSpeed <= 0.05 && this.standingFor > 0.25) {
+      const off = wrap(p.heading - this.yaw);
+      if (Math.abs(off) > 1.65) this.startShot(off > 0 ? "turnL" : "turnR", 0.45);
+    }
+    this.lastSpeed = v;
+    let shotW = 0;
+    if (this.shot) {
+      const sh = this.shot, a = A[sh.name]!, d = a.getClip().duration;
+      sh.t += dt * sh.rate;
+      // A stop gives way as soon as he moves again; a turn hands over to walking in its last 40%.
+      if ((sh.name === "stop" && v > 1.0) || sh.t >= d) sh.out = true;
+      const fadeOut = sh.name === "stop" ? Math.max(0, (d - sh.t) / (0.35 * sh.rate)) : Math.max(0, (d - sh.t) / (0.4 * d));
+      const want = sh.out ? 0 : Math.min(1, fadeOut);
+      sh.w += (want - sh.w) * Math.min(1, dt * (sh.out ? 10 : 12));
+      a.time = Math.min(sh.t, d - 1e-3);
+      shotW = sh.w;
+      if (sh.out && sh.w < 0.01) { a.setEffectiveWeight(0); this.shot = null; shotW = 0; }
+      else a.setEffectiveWeight(shotW);
+    }
+
+    // Locomotion: idle, walk and run blend by actual ground speed.
+    const run = A.run ? smooth(2.4, 3.8, v) : 0;
+    const idle = 1 - smooth(0.08, 0.45, v);
+    const target: Record<Loco, number> = { idle, run, walk: Math.max(0, 1 - idle - run) };
+    const k = Math.min(1, dt * 10);
+    for (const n of ["idle", "walk", "run"] as Loco[]) this.weights[n] += (target[n] - this.weights[n]) * k;
+    const W = this.weights;
+    // Feet match the ground: each loop plays at the speed actually travelled over its authored speed.
+    const rw = THREE.MathUtils.clamp(v / s.walk, 0.6, 1.5), rr = THREE.MathUtils.clamp(v / s.run, 0.75, 1.3);
+    const walkD = A.walk?.getClip().duration ?? 1, runD = A.run?.getClip().duration ?? 1;
+    if (this.spec.phaseSync && A.walk && A.run) {
+      // One shared phase, so walk and run blend with the feet in step.
+      const moving = W.walk + W.run;
+      const rate = moving > 1e-3 ? (W.walk * rw / walkD + W.run * rr / runD) / moving : rw / walkD;
+      this.phase = (this.phase + dt * rate) % 1;
+      A.walk.time = this.phase * walkD;
+      A.run.time = this.phase * runD;
+      if (W.idle > 0.98) this.phase = 0; // set off on the left foot
+    } else {
+      if (A.walk) A.walk.time = (A.walk.time + dt * rw) % walkD;
+      if (A.run) A.run.time = (A.run.time + dt * rr) % runD;
+    }
+    if (A.idle) { this.idleTime += dt; A.idle.time = this.idleTime % A.idle.getClip().duration; }
+    const base = 1 - shotW;
+    for (const n of ["idle", "walk", "run"] as Loco[]) A[n]?.setEffectiveWeight(W[n] * base);
     this.mixer.update(dt);
   }
 
-  /** Which clip is playing (for tests and the debug readout). */
+  /** Locomotion state (idle / walk / run), for tests and the debug readout. */
   get state() { return this.current; }
+  /** The one-shot playing over locomotion (stop, turnL, turnR), if any. */
+  get oneShot() { return this.shot?.name ?? null; }
 }

@@ -5,6 +5,7 @@
   Driven by scripts/render-clips.mjs; not part of the build.
   Query: model=<glb> clip=<name> frames=<n> cols=<n> yaw=<deg> cell=<px> mode=day|night
          t=<seconds> (one frame at that time instead of a strip) dist=<×height>
+         start=<s> span=<s> (strip covers start..start+span; default the whole clip)
 -->
 <html>
 <head>
@@ -82,7 +83,8 @@ const labels = document.getElementById("labels");
 const a = yaw - 0.6;
 sun.position.set(Math.sin(a) * 10, night ? 14 : 6, Math.cos(a) * 10);
 for (let i = 0; i < frames; i++) {
-  const t = single ? +q.get("t") : clip ? (clip.duration * i) / frames : 0;
+  const t0 = +(q.get("start") ?? 0), span = +(q.get("span") ?? 0) || (clip ? clip.duration - t0 : 0);
+  const t = single ? +q.get("t") : clip ? t0 + (span * i) / frames : 0;
   if (clip) { mixer.setTime(t); }
   root.updateMatrixWorld(true);
   const x = (i % cols) * cell, y = Math.floor(i / cols) * cellH;

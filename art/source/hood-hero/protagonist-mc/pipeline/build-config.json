@@ -1,0 +1,11 @@
+{ "rigged": "../work/meshy/rigged.glb", "textured": "../work/mc_step2.glb",
+  "out": "../work/protagonist-mc_raw.glb", "blend": "../source/protagonist-mc_source.blend", "report": "../build-report.json",
+  "texSize": 2048, "mrSize": 1024,
+  "clips": {
+    "Idle":  { "file": "../work/meshy/anims/idle_c.glb", "kind": "loop", "root": "keep" },
+    "Walk":  { "file": "../work/meshy/walking.glb", "kind": "loop", "root": "keep", "phase": "left" },
+    "Run":   { "file": "../work/jog2_rt.glb", "kind": "loop", "cycle": true, "start": 0.6, "end": 2.2, "cycleFrom": 0.0, "root": "trend", "phase": "left" },
+    "Stop":  { "file": "../work/stop_rt.glb", "kind": "oneshot", "root": "strip", "start": 0.75, "end": 2.6 },
+    "TurnL": { "file": "../work/meshy/anims/idle_turn_l.glb", "kind": "oneshot", "root": "strip", "yaw": true },
+    "TurnR": { "file": "../work/meshy/anims/idle_turn_r.glb", "kind": "oneshot", "root": "strip", "yaw": true }
+  } }

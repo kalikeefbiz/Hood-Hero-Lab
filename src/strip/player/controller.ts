@@ -80,8 +80,9 @@ export class PlayerController implements PlayerView {
     const running = input.run || mag >= this.runAt;
     const target = mag < 0.12 ? 0 : running ? this.runSpeed : this.walkSpeed * Math.min(1, mag / 0.6);
 
-    // Ease speed: quick to start, a short slide to stop.
-    const rate = target > this.speed ? 10 : 14;
+    // Ease speed: quick to start, a short slide to stop. Coming out of a run carries a little more
+    // momentum (about 0.4 s instead of 0.2 s), which the avatar's run-out steps play over.
+    const rate = target > this.speed ? 10 : this.speed > this.walkSpeed + 0.5 ? 7 : 14;
     this.speed += (target - this.speed) * Math.min(1, dt * rate);
     if (this.speed < 0.02 && target === 0) this.speed = 0;
 

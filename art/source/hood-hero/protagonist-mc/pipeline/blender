@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+# Run with a Python that has the pip `bpy` 5.3 module (e.g. a venv: pip install bpy==5.3.*), and put
+# this folder first on PATH so blender-skills scripts that call `blender` find it.
+# Minimal "blender" CLI on top of the pip bpy module: -b, --factory-startup, <file.blend>,
+# --python-exit-code, --python-expr, -P/--python, --version, and "--" script args.
+import sys, runpy, traceback
+argv = sys.argv[1:]
+if "--version" in argv or "-v" in argv:
+    import bpy; print("Blender", bpy.app.version_string); sys.exit(0)
+blend = expr = script = None; code = 0; i = 0
+while i < len(argv):
+    a = argv[i]
+    if a == "--": break
+    if a in ("-b", "--background", "--factory-startup", "-noaudio"): pass
+    elif a == "--python-exit-code": code = int(argv[i + 1]); i += 1
+    elif a == "--python-expr": expr = argv[i + 1]; i += 1
+    elif a in ("-P", "--python"): script = argv[i + 1]; i += 1
+    elif a.endswith(".blend"): blend = a
+    i += 1
+import bpy
+if blend: bpy.ops.wm.open_mainfile(filepath=blend)
+sys.argv = ["blender"] + argv
+try:
+    if expr: exec(compile(expr, "<expr>", "exec"), {"__name__": "__main__"})
+    if script:
+        sys.path.insert(0, __import__("os").path.dirname(script))
+        runpy.run_path(script, run_name="__main__")
+except SystemExit as e:
+    sys.exit(e.code)
+except Exception:
+    traceback.print_exc(); sys.exit(code or 1)
