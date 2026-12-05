@@ -12,11 +12,54 @@
       "kind": "loop",
       "root": "keep"
     },
+    "IdleArmed": {
+      "file": "../work/meshy/anims/idle_c.glb",
+      "kind": "loop",
+      "root": "keep",
+      "carry": {
+        "dirs": {
+          "RightArm": [
+            -0.16,
+            0.08,
+            -1
+          ],
+          "RightForeArm": [
+            -0.08,
+            -0.32,
+            -1
+          ]
+        },
+        "sway": 0.0,
+        "tip": 0.45
+      }
+    },
     "Walk": {
       "file": "../work/meshy/walking.glb",
       "kind": "loop",
       "root": "keep",
       "phase": "left"
+    },
+    "WalkArmed": {
+      "file": "../work/meshy/walking.glb",
+      "kind": "loop",
+      "root": "keep",
+      "phase": "left",
+      "carry": {
+        "dirs": {
+          "RightArm": [
+            -0.16,
+            0.08,
+            -1
+          ],
+          "RightForeArm": [
+            -0.08,
+            -0.32,
+            -1
+          ]
+        },
+        "sway": 0.1,
+        "tip": 0.45
+      }
     },
     "Run": {
       "file": "../work/jog2_rt.glb",
@@ -48,6 +91,53 @@
         ]
       },
       "bounce": 1.25
+    },
+    "RunArmed": {
+      "file": "../work/jog2_rt.glb",
+      "kind": "loop",
+      "cycle": true,
+      "start": 0.6,
+      "end": 2.2,
+      "cycleFrom": 0.0,
+      "root": "trend",
+      "phase": "left",
+      "exaggerate": {
+        "LeftArm": 1.5,
+        "RightArm": 1.7,
+        "ForeArm": 1.25,
+        "Shoulder": 1.15,
+        "Spine": 1.4,
+        "neck": 1.2,
+        "Hips": 1.3,
+        "UpLeg": 1.1
+      },
+      "lean": {
+        "Spine02": [
+          [
+            1,
+            0,
+            0
+          ],
+          6
+        ]
+      },
+      "bounce": 1.25,
+      "carry": {
+        "dirs": {
+          "RightArm": [
+            -0.16,
+            0.08,
+            -1
+          ],
+          "RightForeArm": [
+            -0.08,
+            -0.32,
+            -1
+          ]
+        },
+        "sway": 0.12,
+        "tip": 0.45
+      }
     },
     "Stop": {
       "file": "../work/stop_rt.glb",

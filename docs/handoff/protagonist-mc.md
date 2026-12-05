@@ -51,6 +51,7 @@ The rest pose is the A-pose, and the hands have no finger bones.
 | `TurnL` / `TurnR` | 0.93 s / 1.10 s one-shot | Setting off from standing in a direction well behind you | Meshy library idle turns, yaw removed (the controller turns the body) |
 | `DrawOneHand` | 1.93 s action | Fast draw from the front-right waistband to a level one-handed aim | Meshy text-to-motion (owner prompt 5), retargeted, ends at the level aim (the source then sank), pistol grip in Blender |
 | `DrawTwoHand` | 2.97 s action | Draw to a steady two-handed aim, feet set apart | Meshy text-to-motion (owner prompt 3), retargeted, pistol grip in Blender |
+| `IdleArmed` / `WalkArmed` / `RunArmed` | as Idle / Walk / Run | Locomotion with the Law-19 out: gun carried low at the right side, muzzle down and tipped forward, a small arm sway; the left arm keeps its swing | Idle / Walk / Run with the Blender `carry` pass |
 | `Holster` | 2.27 s action | From the one-hand aim straight back to the front-right waistband | `DrawOneHand` reversed at 0.85× speed |
 | `HolsterTwoHand` | 3.50 s action | From the two-hand aim back to the waistband | `DrawTwoHand` reversed at 0.85× speed |
 
@@ -68,6 +69,7 @@ All blending happens in `Avatar.update`:
 - **Run.** The retargeted jog read stiff. `build_mc.py` now pushes each bone's rotation away from its mean pose over the cycle (`exaggerate`: arms 1.5 left / 1.7 right, forearms 1.25, spine 1.4, hips 1.3, neck 1.2, shoulders 1.15, thighs 1.1), adds a 6° forward lean at `Spine02` and scales the vertical bounce by 1.25. Shoulders above 1.15 flared the arms sideways, so they stay low.
 - **Holsters are reversed draws.** The Meshy holster take bent the arm badly. Playing each draw backwards gives the same waistband and path, and it starts exactly from the held aim. The Meshy holster take (prompt 4, take 2) is retired.
 - **Pistol grip.** The source motion has no weapon, so the wrists ended flat (one hand) or bent up into a "push" (two hands). A Blender pass (`grip`) lines each named hand up with its forearm, thumb up, palm in, blending in from 15 to 35 cm in front of the hip (so a reversed draw blends out the same way). 60% of the twist goes on the forearm, under the sleeve.
+- **Armed carry.** From the owner's reference (a gun-in-hand run): `carry` swings the right upper arm and forearm to fixed carry directions at the side, keeping 10–12% of the clip's own arm swing (none on idle). The hand then lines up with the forearm, thumb forward, and the wrist tips the muzzle forward. The armed loops keep the plain loops' lengths and phase, so `Avatar` crossfades between them (`AvatarSpec.armedClips`) whenever the Law-19 is out. The stop and turn one-shots are skipped while armed, because they swing the gun arm.
 - **Loops.** Loop seams are exact (seam error 0 in the build report). Root motion is removed from every clip, and the controller moves the character.
 
 ### Actions (draw, aim, holster)
@@ -76,10 +78,10 @@ The actions are named standing clips in `AvatarSpec.actions`, and `avatar.perfor
 
 - **Play:** `perform` plays an action at its authored speed. It crossfades in over about 0.15 s and fades out over its last 0.3 s.
 - **Hold:** with `hold`, the final pose stays (an aim) until `release()`, another action, or the player moving off. Moving always ends an action.
-- **Law-19:** `AvatarSpec.prop` names the gun node and the moment each action shows or hides it (from the build report's `waistband`): out at 1.033 s into `DrawOneHand` and 0.467 s into `DrawTwoHand`, away at 1.067 s into `Holster` and 2.867 s into `HolsterTwoHand`. It is hidden on load. Releasing an aim or walking off does not put it away; only a holster does. Whether the player owns or carries a Law-19 is gameplay's call (Codex), made before anything calls `perform`.
+- **Law-19:** `AvatarSpec.prop` names the gun node and the moment each action shows or hides it (from the build report's `waistband`): out at 1.033 s into `DrawOneHand` and 0.467 s into `DrawTwoHand`, away at 1.067 s into `Holster` and 2.867 s into `HolsterTwoHand`. It is hidden on load. Releasing an aim or walking off does not put it away; only a holster does. While it is out, idle, walk and run use the armed loops. Whether the player owns or carries a Law-19 is gameplay's call (Codex), made before anything calls `perform`.
 - **Hooks:** the walk API exposes `avatarPerform(name, hold)`, `avatarRelease()` and `avatarArmed()`. `avatarOneShot()` reports `act:<name>`.
 - **Dev preview:** with `strip.html?dev`, press 1 for a one-hand draw (held), 2 for a two-hand draw (held), 3 for the holster (two-handed after 2).
-- **Combat test page:** `combat.html` is a small dusk lot with three practice targets, the touch stick, and Draw / Draw 2H / Holster buttons. Draw turns him to the nearest target and holds the aim with the Law-19 out; Holster puts it away, two-handed after a two-hand draw.
+- **Combat test page:** `combat.html` is a small dusk lot with three practice targets, the touch stick, and Draw / Draw 2H / Holster buttons. Moving off with the gun out plays the armed walk and run. Draw turns him to the nearest target and holds the aim with the Law-19 out; Holster puts it away, two-handed after a two-hand draw.
   - It has playback speed (1×, ½×, ¼×), a night toggle, and a View button (side, front, behind).
   - It uses the real controller, avatar and camera, with no game state.
   - `node scripts/build-combat-preview.mjs [outDir] [--model <url>]` builds it on its own (about 1.3 MB plus the model) for hosting outside the Lab site.

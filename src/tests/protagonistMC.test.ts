@@ -17,6 +17,7 @@ describe("playable protagonist (MC) asset", () => {
     const names = gltf.animations.map((a: { name: string }) => a.name);
     for (const ref of Object.values(spec.clips)) expect(names).toContain(String(ref).split("#")[1]);
     for (const ref of Object.values(spec.actions ?? {})) expect(names).toContain(ref.split("#")[1]);
+    for (const ref of Object.values(spec.armedClips ?? {})) expect(names).toContain(String(ref).split("#")[1]);
   });
 
   it("carries the Law-19 prop in the right hand, timed by every action that shows or hides it", () => {

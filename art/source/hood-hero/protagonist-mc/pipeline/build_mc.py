@@ -6,13 +6,15 @@
 #                              "reverse": bool, "speed": x,        (play backwards / retime)
 #                              "exaggerate": {bone-name-part: factor}, "lean": {bone: [axis, deg]},
 #                              "bounce": factor } },               (loosen a stiff loop)
-#           "grip": ["Right", "Left"],
+#           "grip": ["Right", "Left"], "carry": {"dirs": {bone: world dir}, "sway": k},
 #           "prop": { "file", "name", "bone", "fit": clip name, "palm": m, "depth": m } }
 # reverse: a draw played backwards is its holster: same waistband, same path, no new motion.
 # exaggerate: each bone's rotation is pushed away from its mean pose over the clip by the factor
 #   (1 = unchanged), which widens arm swing and counter-rotation without moving the feet's rhythm.
 # grip: once the hand is out in front, line the named hands up with their forearms, thumb up (a
 #   pistol grip), twist mostly on the forearm.
+# carry: armed locomotion; the right arm holds the gun low, muzzle down, with a share of the
+#   clip's own arm swing (see carry_pass).
 # prop: a rigid mesh parented to a bone, placed in the palm (barrel along the hand, top toward the
 #   thumb); fit names the clip whose last frame is posed while parenting. Clips report "waistband": when the right hand passes
 #   the front-right waistband, i.e. when a drawn weapon appears or a holstered one goes away.
@@ -297,8 +299,44 @@ def grip_pass(name, act, sides):
             fa.keyframe_insert("rotation_quaternion", frame=i); hd.keyframe_insert("rotation_quaternion", frame=i)
     report[name]["grip"] = sides
 
+def carry_pass(name, act, cc):
+    # Armed locomotion: the right arm carries the gun low at the side, muzzle down. Upper arm and
+    # forearm are swung to fixed carry directions (world, the character faces -Y, his right is
+    # -X) keeping a share ("sway") of the clip's own swing so the arm still moves with the stride;
+    # then the hand lines up with the forearm, thumb forward, so the barrel points down the arm.
+    arm.animation_data.action = act
+    W = arm.matrix_world; Wi3 = W.inverted().to_3x3()
+    dirs = {b: (Wi3 @ Vector(v)).normalized() for b, v in cc["dirs"].items()}
+    fwd = (Wi3 @ Vector((0, -1, 0))).normalized()
+    sway = cc.get("sway", 0.3)
+    f0, f1 = int(act.frame_range[0]), int(act.frame_range[1])
+    orig = {b: [] for b in dirs}
+    for i in range(f0, f1 + 1):
+        sc.frame_set(i); bpy.context.view_layer.update()
+        for b in dirs: orig[b].append(arm.pose.bones[b].matrix.col[1].to_3d().normalized())
+    mean = {b: sum(v, Vector()).normalized() for b, v in orig.items()}
+    for k, i in enumerate(range(f0, f1 + 1)):
+        sc.frame_set(i); bpy.context.view_layer.update()
+        for b in dirs:                                   # parent first (config order)
+            pb = arm.pose.bones[b]
+            want = (dirs[b] + (orig[b][k] - mean[b]) * sway).normalized()
+            M = pb.matrix.copy(); cur = M.col[1].to_3d().normalized()
+            R = cur.rotation_difference(want).to_matrix().to_4x4()
+            N = R @ M.to_3x3().to_4x4(); N.translation = M.translation
+            pb.matrix = N; bpy.context.view_layer.update()
+            pb.keyframe_insert("rotation_quaternion", frame=i)
+        fa, hd = arm.pose.bones["RightForeArm"], arm.pose.bones["RightHand"]
+        aim = fa.matrix.col[1].to_3d().normalized()
+        aim = (aim + fwd * cc.get("tip", 0.0)).normalized()           # wrist tips the muzzle forward
+        Z = (fwd - aim * fwd.dot(aim)).normalized(); X = aim.cross(Z)   # thumb forward
+        Mh = Matrix((X, aim, Z)).transposed().to_4x4(); Mh.translation = hd.matrix.translation
+        hd.matrix = Mh; bpy.context.view_layer.update()
+        hd.keyframe_insert("rotation_quaternion", frame=i)
+    report[name]["carry"] = True
+
 for name, c in cfg["clips"].items():
     if c.get("grip"): grip_pass(name, clips_out[name], c["grip"])
+    if c.get("carry"): carry_pass(name, clips_out[name], c["carry"])
 
 prop = cfg.get("prop")
 if prop:

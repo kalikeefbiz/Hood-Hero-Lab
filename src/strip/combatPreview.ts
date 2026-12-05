@@ -246,9 +246,10 @@ pad.addEventListener("pointerdown", hideHint, { once: true });
 for (const b of document.querySelectorAll(".acts button")) b.addEventListener("click", hideHint, { once: true });
 applyLight();
 
+const idleText = () => (avatar.armed ? "Law-19 out. Holster to put it away." : "Ready. Try Draw.");
 avatar.ready.then(() => {
   for (const b of Object.values(buttons)) b!.disabled = false;
-  status.textContent = "Ready. Try Draw.";
+  status.textContent = idleText();
 }).catch((e) => { status.textContent = `Couldn't load the MC: ${e?.message ?? e}`; });
 
 // ---------------------------------------------------------------- loop
@@ -286,7 +287,7 @@ renderer.setAnimationLoop(() => {
   if (shot !== lastShot) {
     lastShot = shot;
     if (shot?.startsWith("act:")) status.textContent = LABEL[shot.slice(4) as Act];
-    else if (avatar.loaded) { aimAt = null; status.textContent = "Ready. Try Draw."; }
+    else if (avatar.loaded) { aimAt = null; status.textContent = idleText(); }
   }
   if (shot?.startsWith("act:draw") && aimAt && player.speed < 0.3) {
     const held = status.textContent!.startsWith("Aiming");

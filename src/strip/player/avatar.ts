@@ -32,6 +32,12 @@ export interface AvatarSpec {
    * whether the player owns or carries the item is gameplay's call, made before perform.
    */
   prop?: { node: string; show: Record<string, number>; hide: Record<string, number> };
+  /**
+   * Locomotion while the prop is out (same lengths and phase as `clips`): the gun carried low at
+   * the side. Idle, walk and run crossfade to these while armed; the stop and turn one-shots,
+   * which swing the gun arm, are skipped.
+   */
+  armedClips?: { idle?: string; walk?: string; run?: string };
   /** Replace every material with this colour: marks a stand-in so nobody mistakes it for final art. */
   mannequin?: number;
   /** Extra yaw if the model's forward isn't +Z. */
@@ -105,6 +111,7 @@ export function protagonistMC(): AvatarSpec {
     },
     // The Law-19 (Meshy) in the right hand: out when the hand leaves the waistband, away when it
     // gets back there (build-report.json "waistband").
+    armedClips: { idle: `${model}#IdleArmed`, walk: `${model}#WalkArmed`, run: `${model}#RunArmed` },
     prop: {
       node: "Law19",
       show: { drawOneHand: 1.033, drawTwoHand: 0.467 },
@@ -147,6 +154,8 @@ export class Avatar {
   private phase = 0;
   private idleTime = 0;
   private prop: THREE.Object3D | null = null;
+  private armedActions: Partial<Record<Loco, THREE.AnimationAction>> = {};
+  private armedW = 0;
   private shot: { name: ShotName; t: number; rate: number; w: number; out: boolean; hold: boolean } | null = null;
   private yaw: number | null = null;
   private lean = 0;
@@ -229,6 +238,7 @@ export class Avatar {
       s.skin && ktx2 ? ktx2.loadAsync(url(s.skin)).catch(() => null) : null,
       s.wardrobe ? fetch(url(s.wardrobe.masks)).then((r) => r.json() as Promise<BodyMasks>).catch(() => null) : null,
     ]);
+    const armed = await Promise.all((["idle", "walk", "run"] as Loco[]).map(async (n) => [n, await pick(s.armedClips?.[n])] as const));
     const acts = await Promise.all(Object.entries(s.actions ?? {}).map(async ([n, ref]) => [n, await pick(ref)] as const));
     const model = g.scene;
     const body = firstSkinned(model);
@@ -281,6 +291,13 @@ export class Avatar {
     add("turnL", clip(turnL));
     add("turnR", clip(turnR));
     for (const [n, gl] of acts) add(`act:${n}`, clip(gl));
+    for (const [n, gl] of armed) {
+      const c = clip(gl);
+      if (!c) continue;
+      const a = this.mixer.clipAction(c);
+      a.enabled = true; a.timeScale = 0; a.setEffectiveWeight(0); a.play();
+      this.armedActions[n] = a;
+    }
     if (s.prop) {
       this.prop = model.getObjectByName(s.prop.node) ?? null;
       if (this.prop) this.prop.visible = false;
@@ -339,8 +356,9 @@ export class Avatar {
     // a direction more than ~95 degrees away from where he faced.
     this.sinceRun = v > 3.0 ? 0 : this.sinceRun + dt;
     if (v < 0.1) this.standingFor += dt; else if (v > 0.4) this.standingFor = 0;
-    if (!this.shot && A.stop && v < 1.2 && v < this.lastSpeed && this.sinceRun < 0.35) this.startShot("stop", 1.5);
-    if ((!this.shot || this.shot.name === "stop") && v > 0.05 && this.lastSpeed <= 0.05 && this.standingFor > 0.25) {
+    const armed = this.armed;
+    if (!this.shot && !armed && A.stop && v < 1.2 && v < this.lastSpeed && this.sinceRun < 0.35) this.startShot("stop", 1.5);
+    if (!armed && (!this.shot || this.shot.name === "stop") && v > 0.05 && this.lastSpeed <= 0.05 && this.standingFor > 0.25) {
       const off = wrap(p.heading - this.yaw);
       if (Math.abs(off) > 1.65) this.startShot(off > 0 ? "turnL" : "turnR", 0.45);
     }
@@ -392,8 +410,19 @@ export class Avatar {
       if (A.run) A.run.time = (A.run.time + dt * rr) % runD;
     }
     if (A.idle) { this.idleTime += dt; A.idle.time = this.idleTime % A.idle.getClip().duration; }
+    // Armed: the same loops with the gun carried, crossfaded in while the prop is out.
+    const B = this.armedActions;
+    this.armedW += ((armed && B.walk ? 1 : 0) - this.armedW) * Math.min(1, dt * 8);
+    for (const n of ["idle", "walk", "run"] as Loco[]) {
+      const b = B[n], a = A[n];
+      if (b && a) b.time = a.time % b.getClip().duration;
+    }
     const base = 1 - shotW;
-    for (const n of ["idle", "walk", "run"] as Loco[]) A[n]?.setEffectiveWeight(W[n] * base);
+    for (const n of ["idle", "walk", "run"] as Loco[]) {
+      const share = B[n] ? this.armedW : 0;
+      A[n]?.setEffectiveWeight(W[n] * base * (1 - share));
+      B[n]?.setEffectiveWeight(W[n] * base * share);
+    }
     this.mixer.update(dt);
   }
 

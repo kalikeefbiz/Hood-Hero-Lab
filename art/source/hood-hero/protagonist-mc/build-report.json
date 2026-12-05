@@ -7,6 +7,14 @@
     "footSpeed": 0.0,
     "seconds": 13.967
   },
+  "IdleArmed": {
+    "source": "idle_c.glb",
+    "sourceSeconds": 13.967,
+    "loopSeam": 0.0,
+    "footSpeed": 0.0,
+    "seconds": 13.967,
+    "carry": true
+  },
   "Walk": {
     "source": "walking.glb",
     "sourceSeconds": 1.033,
@@ -14,6 +22,15 @@
     "loopSeam": 0.0,
     "footSpeed": 1.45,
     "seconds": 1.033
+  },
+  "WalkArmed": {
+    "source": "walking.glb",
+    "sourceSeconds": 1.033,
+    "phaseShiftFrames": 6,
+    "loopSeam": 0.0,
+    "footSpeed": 1.45,
+    "seconds": 1.033,
+    "carry": true
   },
   "Run": {
     "source": "jog2_rt.glb",
@@ -38,6 +55,31 @@
     "phaseShiftFrames": 22,
     "loopSeam": 0.0,
     "seconds": 0.767
+  },
+  "RunArmed": {
+    "source": "jog2_rt.glb",
+    "sourceSeconds": 3.967,
+    "cycleFrames": 23,
+    "cycleError": 0.0402,
+    "travelSpeed": 4.178,
+    "rootRemoved": [
+      -0.16,
+      -6.32
+    ],
+    "exaggerated": {
+      "LeftArm": 1.5,
+      "RightArm": 1.7,
+      "ForeArm": 1.25,
+      "Shoulder": 1.15,
+      "Spine": 1.4,
+      "neck": 1.2,
+      "Hips": 1.3,
+      "UpLeg": 1.1
+    },
+    "phaseShiftFrames": 22,
+    "loopSeam": 0.0,
+    "seconds": 0.767,
+    "carry": true
   },
   "Stop": {
     "source": "stop_rt.glb",
