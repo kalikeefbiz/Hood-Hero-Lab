@@ -1,0 +1,32 @@
+/* combat.html: test lot for the MC's combat animations. Same stick as strip.html. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #14100f; color: #f4ede2;
+  font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-tap-highlight-color: transparent; }
+#range { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.top { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 14px; right: 120px; pointer-events: none;
+  text-shadow: 0 1px 6px #000a; }
+.top h1 { margin: 0; font-size: 22px; letter-spacing: 0.01em; }
+.top p { margin: 2px 0 0; font-size: 13px; color: #f4ede2cc; max-width: 34ch; }
+#status { position: fixed; left: 50%; transform: translateX(-50%); top: calc(170px + env(safe-area-inset-top));
+  padding: 8px 14px; border-radius: 999px; background: #120e0ccc; border: 1px solid #f0c24b55; color: #f0c24b;
+  font-weight: 600; font-size: 14px; white-space: nowrap; pointer-events: none; }
+.opts { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 12px; display: grid; gap: 8px; }
+.opts button { min-height: 44px; min-width: 96px; padding: 0 12px; border-radius: 12px; border: 1px solid #ffffff33;
+  background: #120e0cb3; color: #f4ede2; font: 600 14px system-ui, sans-serif; }
+.acts { position: fixed; right: 12px; bottom: calc(18px + env(safe-area-inset-bottom)); display: grid; gap: 10px; }
+.acts button { width: 116px; min-height: 58px; border-radius: 14px; border: 0; background: #f0c24b; color: #1b1410;
+  font: 700 17px system-ui, sans-serif; display: grid; place-content: center; line-height: 1.1; box-shadow: 0 3px 12px #0008; }
+.acts button small { font-weight: 600; font-size: 12px; opacity: 0.75; }
+.acts #holster { background: #2a2320; color: #f4ede2; border: 1px solid #f0c24b88; }
+.acts button:active { transform: translateY(1px); filter: brightness(0.92); }
+.acts button:disabled { opacity: 0.45; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#pad { position: fixed; left: 18px; bottom: calc(22px + env(safe-area-inset-bottom)); width: 112px; height: 112px;
+  border-radius: 50%; background: #10121588; border: 1px solid #ffffff30; touch-action: none; z-index: 3; }
+#pad .knob { position: absolute; left: 35px; top: 35px; width: 42px; height: 42px; border-radius: 50%; background: #f0c24b;
+  opacity: 0.9; box-shadow: 0 2px 10px #0008; pointer-events: none; }
+#pad.run .knob { background: #ff8a3d; }
+.hint.gone { display: none; }
+.hint { position: fixed; left: 14px; right: 140px; bottom: calc(146px + env(safe-area-inset-bottom)); margin: 0;
+  font-size: 12px; color: #f4ede2bb; text-shadow: 0 1px 4px #000c; pointer-events: none; max-width: 44ch; }
+@media (min-width: 700px) { .hint { right: auto; } }

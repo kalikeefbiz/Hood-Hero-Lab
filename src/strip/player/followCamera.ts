@@ -22,7 +22,8 @@ export class FollowCamera {
   private dist0 = 0;
   private look = new THREE.Vector3();
 
-  constructor(private camera: THREE.PerspectiveCamera, private el: HTMLElement, startYaw: number) {
+  /** `occluders`: footprints that can hide the player (the city's by default; a test scene passes its own). */
+  constructor(private camera: THREE.PerspectiveCamera, private el: HTMLElement, startYaw: number, private occluders: readonly Rect[] = WALLS) {
     this.yaw = startYaw;
     el.addEventListener("pointerdown", this.down);
     el.addEventListener("pointermove", this.move);
@@ -89,7 +90,7 @@ export class FollowCamera {
     const ez = p.z - Math.cos(this.yaw) * horiz * want;
     // Occlusion: find the first footprint between player and camera that is taller than the line there.
     let t = 1;
-    for (const w of WALLS) {
+    for (const w of this.occluders) {
       const hit = firstWallHit(p.x, p.z, ex, ez, [w]);
       if (hit >= t) continue;
       const yAtHit = headY + lift * want * hit;

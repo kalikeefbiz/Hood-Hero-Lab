@@ -73,6 +73,10 @@ The actions are named standing clips in `AvatarSpec.actions`, and `avatar.perfor
 - **Hold:** with `hold`, the final pose stays (an aim) until `release()`, another action, or the player moving off. Moving always ends an action.
 - **Hooks:** the walk API exposes `avatarPerform(name, hold)` and `avatarRelease()`. `avatarOneShot()` reports `act:<name>`.
 - **Dev preview:** with `strip.html?dev`, press 1 for a one-hand draw (held), 2 for a two-hand draw (held), 3 for the holster.
+- **Combat test page:** `combat.html` is a small dusk lot with three practice targets, the touch stick, and Draw / Draw 2H / Holster buttons. Draw turns him to the nearest target and holds the aim.
+  - It has playback speed (1×, ½×, ¼×), a night toggle, and a View button (side, front, behind).
+  - It uses the real controller, avatar and camera, with no game state.
+  - `node scripts/build-combat-preview.mjs [outDir] [--model <url>]` builds it on its own (about 1.3 MB plus the model) for hosting outside the Lab site.
 - **No weapon prop:** there is no weapon model or hand socket yet, and the MC has no finger bones, so the grip doesn't show. A prop would attach to the `RightHand` bone.
 
 The owner supplied five prompts. Meshy caps a prompt at 400 characters, so each was condensed, keeping every beat.
