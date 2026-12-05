@@ -23,7 +23,7 @@ He's a young adult, tall and slim, with a light-brown complexion and a long curl
 | | Value |
 | --- | --- |
 | Triangles | 60,000 (one mesh, one material, one skin) |
-| File size | 6.1 MB (KTX2 textures, meshopt geometry and animation) |
+| File size | 6.3 MB (KTX2 textures, meshopt geometry and animation) |
 | Textures | base colour 2048², normal 2048², metallic-roughness 1024² |
 | Bones | 24 |
 | Height | 1.83 m, feet on the ground at the origin, faces +Z |
@@ -48,6 +48,9 @@ The rest pose is the A-pose, and the hands have no finger bones.
 | `Run` | 0.77 s loop | Running, authored at 4.18 m/s, slight forward lean, right arm lower with reduced swing | Meshy text-to-motion (prompt below), retargeted |
 | `Stop` | 1.87 s one-shot | Run-out: stride shortens, weight settles back, feet plant | Meshy text-to-motion, retargeted |
 | `TurnL` / `TurnR` | 0.93 s / 1.10 s one-shot | Setting off from standing in a direction well behind you | Meshy library idle turns, yaw removed (the controller turns the body) |
+| `DrawOneHand` | 2.47 s action | Fast draw from the front-right waistband to a one-handed aim | Meshy text-to-motion (owner prompt 5), retargeted |
+| `DrawTwoHand` | 2.97 s action | Draw to a steady two-handed aim, feet set apart | Meshy text-to-motion (owner prompt 3), retargeted |
+| `Holster` | 2.17 s action | From a lowered aim, right hand to the front-right waistband, then relaxed | Meshy text-to-motion (owner prompt 4, rewritten), retargeted, first 0.8 s trimmed |
 
 ### Blending and transitions
 
@@ -61,6 +64,32 @@ All blending happens in `Avatar.update`:
 - **Stop.** Releasing the stick from a run plays `Stop` over the controller's run-out. The controller now carries about 0.4 s of momentum out of a run instead of 0.2 s. Pushing the stick again cancels it.
 - **Turns.** Setting off from standing more than about 95° away from your facing plays `TurnL`/`TurnR` over 0.45 s. While moving, turning is procedural: the body yaw eases (rate 16), and the body leans into the turn by up to about 8.5°.
 - **Loops.** Loop seams are exact (seam error 0 in the build report). Root motion is removed from every clip, and the controller moves the character.
+
+### Actions (draw, aim, holster)
+
+The actions are named standing clips in `AvatarSpec.actions`, and `avatar.perform(name, hold)` plays them. They are presentation only: nothing in the game triggers them yet. Combat and encounters are Codex's, and whoever decides that a draw happens calls `perform`.
+
+- **Play:** `perform` plays an action at its authored speed. It crossfades in over about 0.15 s and fades out over its last 0.3 s.
+- **Hold:** with `hold`, the final pose stays (an aim) until `release()`, another action, or the player moving off. Moving always ends an action.
+- **Hooks:** the walk API exposes `avatarPerform(name, hold)` and `avatarRelease()`. `avatarOneShot()` reports `act:<name>`.
+- **Dev preview:** with `strip.html?dev`, press 1 for a one-hand draw (held), 2 for a two-hand draw (held), 3 for the holster.
+- **No weapon prop:** there is no weapon model or hand socket yet, and the MC has no finger bones, so the grip doesn't show. A prop would attach to the `RightHand` bone.
+
+The owner supplied five prompts. Meshy caps a prompt at 400 characters, so each was condensed, keeping every beat.
+
+| Prompt | Clip | Result |
+| --- | --- | --- |
+| 1, one-hand draw | rejected | It ended in a hunched, boxing-style guard with the hands at the face. Prompt 5 describes the same draw and came out right. |
+| 2, cross-body draw | rejected | It played backwards: arm extended at the start, hand at the chest at the end. |
+| 3, two-hand draw to aim | `DrawTwoHand` | ✅ |
+| 4, holster | `Holster` | The first take put the hand at the back waistband. A second take, with "front of the right hip, never behind the back", is used. |
+| 5, fast one-hand draw | `DrawOneHand` | ✅ The aim arm sinks slightly in the last few frames. |
+
+Condensed prompts as sent:
+
+- **Prompt 3:** "Arms relaxed at sides. Right hand moves fast to the front-right waist, elbow bent, then rises to chest height as the left hand moves to the torso centerline. Hands meet in front of the chest, then both arms extend forward together, elbows softly bent. Head aligns with the hands. Knees bend slightly, feet step apart into a stable stance, minimal lean. Ends in a steady two-handed aiming pose."
+- **Prompt 4, take 2:** "Start in a two-handed aiming stance, both arms extended forward. Elbows bend, both hands come back to the chest. Left hand drops to the side. Right hand lowers to the front of the right hip, in front of the body, never behind the back, and tucks into the front waistband. Right hand opens and drops. Torso straightens, shoulders relax, arms rest at the sides. Feet planted. Smooth, ends relaxed."
+- **Prompt 5:** "Casual stance, arms lowered. Right shoulder rolls in, elbow bends sharply, hand to the front-right waistband; small forward dip, knees flex. Right arm then pulls up to chest height and extends forward in one explosive motion. Left arm bent close to the torso. Pelvis shifts back, shoulders counter-rotate, weight even on both feet. Ends right arm extended, head aligned with the hand, body stable."
 
 ### Prompts used (Meshy text-to-motion, prime)
 
@@ -107,7 +136,7 @@ Blender is Blender 5.3 as the pip `bpy` module. `pipeline/blender` is a minimal 
 
 ## Credits (Meshy)
 
-The owner approved 159 credits; 98 were spent.
+The owner approved 159 credits; 158 were spent: 98 on the character and locomotion, then 60 on the actions.
 
 | Task | Credits |
 | --- | --- |
@@ -115,6 +144,7 @@ The owner approved 159 credits; 98 were spent.
 | rigging `01a2445e-b480-768f-9804-dbb4f750ead8` | 5 |
 | 11 × animate (3 each). Idle A, B, C; run-to-walk; sprint stop; idle turn L/R; walk turn L/R; run turn L/R (`01a24463-2b3b…`, `-2f6f…`, `-33ad…`, `-3734…`, `-3b1a…`, `-3eca…`, `-4295…`, `-467b…`, `-4a64…`, `-4e3e…`, `-51ed…`) | 33 |
 | 3 × text-to-motion prime (10 each). Jog v1 `01a24468-3ed0…` came out jogging in place and was rejected; Stop `01a24468-493c…`; Jog v2 `01a2446b-7c6b…` | 30 |
+| 6 × text-to-motion prime (10 each). Actions:<br>• draw one `01a24496-e3ef…` (rejected)<br>• draw cross `01a24496-eb2d…` (rejected)<br>• draw two-hand `01a24496-f149…`<br>• holster take 1 `01a24496-f779…` (rejected)<br>• draw snap `01a24496-ff20…`<br>• holster take 2 `01a24499-885c…` | 60 |
 
 Six of the paid library clips are not used:
 
@@ -141,3 +171,8 @@ Six of the paid library clips are not used:
 - **Turns.** The turn one-shots play only when setting off from standing. Sharp turns while moving use the lean.
 - **Stop timing.** The stop plays over a fixed 1.5 s. A very short run (released within 0.35 s of reaching run speed) still triggers it.
 - **Wardrobe.** Gameplay's wardrobe state is not drawn on this model.
+- **Actions.**
+  - No weapon prop, and no fingers to grip one.
+  - `DrawOneHand`'s aim arm sinks slightly at the end.
+  - `Holster` assumes a lowered aim just before it, so playing it from idle crossfades from the arms-forward start.
+  - The cross-body draw (prompt 2) is not in the set.

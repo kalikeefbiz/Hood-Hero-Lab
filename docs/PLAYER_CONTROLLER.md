@@ -34,13 +34,14 @@ controller.onLeave(anchor => …)
 ## Player avatar: the MC (default)
 
 The player is the playable protagonist (`protagonistMC()` in `src/strip/player/avatar.ts`): one complete character built from the owner-approved A-pose. It's one mesh, one material and 24 bones. Full notes are in `docs/handoff/protagonist-mc.md`.
-- **File:** `public/assets/models/characters/protagonist-mc/protagonist-mc.glb`, with clips `Idle`, `Walk`, `Run`, `Stop`, `TurnL` and `TurnR`.
+- **File:** `public/assets/models/characters/protagonist-mc/protagonist-mc.glb`, with clips `Idle`, `Walk`, `Run`, `Stop`, `TurnL` and `TurnR`, plus the actions `DrawOneHand`, `DrawTwoHand` and `Holster`.
 - **Blending:** idle, walk and run blend by ground speed. Walk and run share one stride phase (`phaseSync`), so the feet never cross mid-blend. Playback follows the real speed: walk is authored at 1.45 m/s and run at 4.18 m/s.
 - **One-shots:**
   - `Stop` plays when you release from a run.
   - `TurnL`/`TurnR` play when you set off from standing in a direction well behind you.
   - While moving, the body leans into turns instead.
-- **Read-only hooks:** `avatar.state` (locomotion) and `avatar.oneShot` (`"stop"`, `"turnL"`, `"turnR"` or null). The walk API exposes `avatarModel()` and `avatarOneShot()` for tests.
+- **Actions:** `avatar.perform(name, hold)` plays a named standing action (`drawOneHand`, `drawTwoHand`, `holster`). With `hold` the final pose stays until `release()`; moving off always ends it. This is presentation only: combat or an encounter result decides when to call it. `strip.html?dev` previews them on keys 1, 2 and 3.
+- **Read-only hooks:** `avatar.state` (locomotion) and `avatar.oneShot` (`"stop"`, `"turnL"`, `"turnR"` `act:<name>` or null). The walk API exposes `avatarModel()` and `avatarOneShot()` for tests.
 - **Wardrobe:** gameplay's wardrobe state is still read, but it is not drawn on this model (`docs/questions/MC_OUTFIT_SYSTEM.md`).
 
 ### Round 5 modular prototype (`strip.html?avatar=round5`)

@@ -1,7 +1,7 @@
 # Build the playable MC runtime GLB from the Meshy rig, our step-2 textures and the chosen clips.
 #   build_mc.py config.json
 # config: { "rigged", "textured", "out", "texSize", "skinWarm",
-#           "clips": { Name: { "file", "kind": "loop"|"oneshot", "root": "keep"|"strip"|"trend",
+#           "clips": { Name: { "file", "kind": "loop"|"oneshot", "root": "keep"|"strip"|"trend"|"anchor",
 #                              "yaw": bool, "cycle": bool, "start": s, "end": s, "phase": "left" } } }
 # Paths may be relative to the config file. Prints a JSON report: per clip duration, measured ground speed, root removed, loop error.
 import bpy, sys, json, math
@@ -129,6 +129,9 @@ for name, c in cfg["clips"].items():
         info.update(cycleFrames=p, cycleError=round(err, 4), travelSpeed=round(speed, 3))
     # Root motion.
     root = c.get("root", "keep")
+    if root == "anchor":      # standing actions: keep the pelvis shift, start at the rest position
+        info["rootTravel"] = [round(float(v), 2) for v in travel]
+        wl[:, :2] -= wl[0, :2]
     if root in ("strip", "trend"):
         n = len(wl)
         if root == "trend":   # remove steady travel only, keep bounce and sway

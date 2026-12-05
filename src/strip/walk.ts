@@ -93,6 +93,16 @@ export function startWalk(host: WalkHost) {
   pad.addEventListener("pointercancel", padEnd);
   const keys = new Set<string>();
   addEventListener("keydown", (e) => keys.add(e.key.toLowerCase()));
+  if (q.has("dev")) {
+    // Developer preview of the avatar's actions (presentation only; nothing happens in the game):
+    // 1 one-hand draw, 2 two-hand draw (both hold the aim), 3 holster.
+    addEventListener("keydown", (e) => {
+      if (e.repeat) return;
+      if (e.key === "1") avatar.perform("drawOneHand", true);
+      else if (e.key === "2") avatar.perform("drawTwoHand", true);
+      else if (e.key === "3") avatar.perform("holster");
+    });
+  }
   addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
   addEventListener("blur", () => keys.clear());
 
@@ -245,6 +255,9 @@ export function startWalk(host: WalkHost) {
       avatarOutfit: () => avatar.outfit,
       avatarModel: () => spec.model,
       avatarOneShot: () => avatar.oneShot,
+      /** Presentation only: play a named avatar action (e.g. "drawOneHand"), for previews and tests. */
+      avatarPerform: (name: string, hold = false) => avatar.perform(name, hold),
+      avatarRelease: () => avatar.release(),
       offered: () => offered?.id ?? null,
       offeredPerson: () => offeredPerson,
       people,

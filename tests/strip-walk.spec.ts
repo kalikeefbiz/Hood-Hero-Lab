@@ -235,3 +235,21 @@ test("?avatar=round5 brings back the Round 5 modular prototype, dressed from gam
     top: "tee-white", bottom: "jeans-denim-standard", footwear: "court-sneakers-white",
   });
 });
+
+test("the MC plays a held draw, lets it go on release, and walking off ends an action", async ({ page }) => {
+  test.setTimeout(240_000);
+  await ready(page, "?sandbox");
+  const w = (fn: string, ...a: unknown[]) => page.evaluate(([f, args]) => (window as any).__strip.walk[f as string](...(args as unknown[])), [fn, a] as const);
+  expect(await w("avatarPerform", "noSuchAction")).toBe(false);
+  expect(await w("avatarPerform", "drawTwoHand", true)).toBe(true);
+  // Held: still playing well past the clip's 3 s.
+  await page.waitForTimeout(4500);
+  expect(await w("avatarOneShot")).toBe("act:drawTwoHand");
+  await w("avatarRelease");
+  await page.waitForFunction(() => (window as any).__strip.walk.avatarOneShot() === null, null, { timeout: 15_000 });
+  expect(await w("avatarPerform", "drawOneHand", true)).toBe(true);
+  await page.keyboard.down("w");
+  await page.waitForFunction(() => (window as any).__strip.walk.player().motion === "walk", null, { timeout: 30_000 });
+  await page.waitForFunction(() => !String((window as any).__strip.walk.avatarOneShot() ?? "").startsWith("act:"), null, { timeout: 15_000 });
+  await page.keyboard.up("w");
+});

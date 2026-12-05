@@ -7,5 +7,8 @@
     "Run":   { "file": "../work/jog2_rt.glb", "kind": "loop", "cycle": true, "start": 0.6, "end": 2.2, "cycleFrom": 0.0, "root": "trend", "phase": "left" },
     "Stop":  { "file": "../work/stop_rt.glb", "kind": "oneshot", "root": "strip", "start": 0.75, "end": 2.6 },
     "TurnL": { "file": "../work/meshy/anims/idle_turn_l.glb", "kind": "oneshot", "root": "strip", "yaw": true },
-    "TurnR": { "file": "../work/meshy/anims/idle_turn_r.glb", "kind": "oneshot", "root": "strip", "yaw": true }
+    "TurnR": { "file": "../work/meshy/anims/idle_turn_r.glb", "kind": "oneshot", "root": "strip", "yaw": true },
+    "DrawOneHand": { "file": "../work/draw_snap_rt.glb", "kind": "oneshot", "root": "anchor" },
+    "DrawTwoHand": { "file": "../work/draw_two_hand_rt.glb", "kind": "oneshot", "root": "anchor" },
+    "Holster":     { "file": "../work/holster2_rt.glb", "kind": "oneshot", "root": "anchor", "start": 0.8 }
   } }

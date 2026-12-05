@@ -20,6 +20,11 @@ export interface AvatarSpec {
    * and blend by speed without the feet popping. Leave off for clips without that guarantee.
    */
   phaseSync?: boolean;
+  /**
+   * Named standing actions ("x.glb#Clip"), played on request with `Avatar.perform`. Presentation
+   * only: whoever decides that the action happens (combat, an encounter result) calls perform.
+   */
+  actions?: Record<string, string>;
   /** Replace every material with this colour: marks a stand-in so nobody mistakes it for final art. */
   mannequin?: number;
   /** Extra yaw if the model's forward isn't +Z. */
@@ -87,6 +92,9 @@ export function protagonistMC(): AvatarSpec {
     height: 1.83,
     clipSpeed: { walk: 1.45, run: 4.18 },
     phaseSync: true,
+    actions: {
+      drawOneHand: `${model}#DrawOneHand`, drawTwoHand: `${model}#DrawTwoHand`, holster: `${model}#Holster`,
+    },
   };
 }
 
@@ -104,6 +112,8 @@ export const TEMP_AVATAR: AvatarSpec = {
 
 type Loco = "idle" | "walk" | "run";
 type Shot = "stop" | "turnL" | "turnR";
+/** One-shot name: a locomotion one-shot or a named action from `AvatarSpec.actions`. */
+type ShotName = Shot | `act:${string}`;
 const smooth = (a: number, b: number, x: number) => {
   const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
@@ -115,13 +125,13 @@ export class Avatar {
   /** Inside root: carries the lean into turns, so root's yaw stays the plain heading. */
   private readonly tilt = new THREE.Group();
   private mixer: THREE.AnimationMixer | null = null;
-  private actions: Partial<Record<Loco | Shot, THREE.AnimationAction>> = {};
+  private actions: Partial<Record<Loco | ShotName, THREE.AnimationAction>> = {};
   private current: Loco | null = null;
   // Animation controller state (presentation only; the PlayerController owns position and heading).
   private weights: Record<Loco, number> = { idle: 1, walk: 0, run: 0 };
   private phase = 0;
   private idleTime = 0;
-  private shot: { name: Shot; t: number; rate: number; w: number; out: boolean } | null = null;
+  private shot: { name: ShotName; t: number; rate: number; w: number; out: boolean; hold: boolean } | null = null;
   private yaw: number | null = null;
   private lean = 0;
   private lastSpeed = 0;
@@ -203,6 +213,7 @@ export class Avatar {
       s.skin && ktx2 ? ktx2.loadAsync(url(s.skin)).catch(() => null) : null,
       s.wardrobe ? fetch(url(s.wardrobe.masks)).then((r) => r.json() as Promise<BodyMasks>).catch(() => null) : null,
     ]);
+    const acts = await Promise.all(Object.entries(s.actions ?? {}).map(async ([n, ref]) => [n, await pick(ref)] as const));
     const model = g.scene;
     const body = firstSkinned(model);
     if (body && headFile) {
@@ -237,7 +248,7 @@ export class Avatar {
 
     this.mixer = new THREE.AnimationMixer(model);
     const clip = (gl: { animations: THREE.AnimationClip[] } | null) => gl?.animations[0];
-    const add = (name: Loco | Shot, c: THREE.AnimationClip | undefined) => {
+    const add = (name: Loco | ShotName, c: THREE.AnimationClip | undefined) => {
       if (!c) return;
       const a = this.mixer!.clipAction(c);
       a.enabled = true;
@@ -253,6 +264,7 @@ export class Avatar {
     add("stop", clip(stop));
     add("turnL", clip(turnL));
     add("turnR", clip(turnR));
+    for (const [n, gl] of acts) add(`act:${n}`, clip(gl));
     this.loaded = true;
     this.setState("idle");
     this.actions.idle?.setEffectiveWeight(1);
@@ -263,11 +275,25 @@ export class Avatar {
     this.current = next;
   }
 
-  private startShot(name: Shot, seconds: number) {
+  private startShot(name: ShotName, seconds: number, hold = false) {
     const a = this.actions[name];
-    if (!a) return;
-    this.shot = { name, t: 0, rate: a.getClip().duration / seconds, w: this.shot?.w ?? 0, out: false };
+    if (!a) return false;
+    this.shot = { name, t: 0, rate: a.getClip().duration / seconds, w: this.shot?.w ?? 0, out: false, hold };
+    return true;
   }
+
+  /**
+   * Play a named standing action from `AvatarSpec.actions` at its authored speed. With `hold`, the
+   * last pose stays (an aim) until `release()`, another action, or the player moving off. Moving
+   * always ends an action. Returns false if this avatar has no such action.
+   */
+  perform(name: string, hold = false) {
+    const a = this.actions[`act:${name}`];
+    return a ? this.startShot(`act:${name}`, a.getClip().duration, hold) : false;
+  }
+
+  /** Let a held action go (it fades back to standing). */
+  release() { if (this.shot?.name.startsWith("act:")) this.shot.out = true; }
 
   /** Follow the controller. Call every frame. */
   update(dt: number, p: PlayerView) {
@@ -275,7 +301,7 @@ export class Avatar {
     // Facing: a little smoothing on top of the controller's, slower while a step turn plays, so the
     // feet have time to step round instead of the body spinning on the spot.
     if (this.yaw === null) this.yaw = p.heading;
-    const turning = this.shot && this.shot.name !== "stop" && !this.shot.out;
+    const turning = (this.shot?.name === "turnL" || this.shot?.name === "turnR") && !this.shot.out;
     const dy = wrap(p.heading - this.yaw) * Math.min(1, dt * (turning ? 7 : 16));
     this.yaw = wrap(this.yaw + dy);
     this.root.rotation.y = this.yaw;
@@ -304,8 +330,11 @@ export class Avatar {
       const sh = this.shot, a = A[sh.name]!, d = a.getClip().duration;
       sh.t += dt * sh.rate;
       // A stop gives way as soon as he moves again; a turn hands over to walking in its last 40%.
-      if ((sh.name === "stop" && v > 1.0) || sh.t >= d) sh.out = true;
-      const fadeOut = sh.name === "stop" ? Math.max(0, (d - sh.t) / (0.35 * sh.rate)) : Math.max(0, (d - sh.t) / (0.4 * d));
+      // An action gives way to moving off, and at its end unless held.
+      const act = sh.name.startsWith("act:");
+      if ((sh.name === "stop" && v > 1.0) || (act && v > 0.4) || (sh.t >= d && !(act && sh.hold))) sh.out = true;
+      const fadeOut = act ? (sh.hold ? 1 : Math.max(0, (d - sh.t) / 0.3))
+        : sh.name === "stop" ? Math.max(0, (d - sh.t) / (0.35 * sh.rate)) : Math.max(0, (d - sh.t) / (0.4 * d));
       const want = sh.out ? 0 : Math.min(1, fadeOut);
       sh.w += (want - sh.w) * Math.min(1, dt * (sh.out ? 10 : 12));
       a.time = Math.min(sh.t, d - 1e-3);
@@ -344,6 +373,6 @@ export class Avatar {
 
   /** Locomotion state (idle / walk / run), for tests and the debug readout. */
   get state() { return this.current; }
-  /** The one-shot playing over locomotion (stop, turnL, turnR), if any. */
+  /** The one-shot playing over locomotion (stop, turnL, turnR, or act:<name>), if any. */
   get oneShot() { return this.shot?.name ?? null; }
 }

@@ -57,5 +57,32 @@
     ],
     "yawRemovedDeg": -104.1,
     "seconds": 1.1
+  },
+  "DrawOneHand": {
+    "source": "draw_snap_rt.glb",
+    "sourceSeconds": 2.467,
+    "rootTravel": [
+      -0.04,
+      -0.01
+    ],
+    "seconds": 2.467
+  },
+  "DrawTwoHand": {
+    "source": "draw_two_hand_rt.glb",
+    "sourceSeconds": 2.967,
+    "rootTravel": [
+      -0.02,
+      0.01
+    ],
+    "seconds": 2.967
+  },
+  "Holster": {
+    "source": "holster2_rt.glb",
+    "sourceSeconds": 2.967,
+    "rootTravel": [
+      -0.03,
+      -0.03
+    ],
+    "seconds": 2.167
   }
 }
