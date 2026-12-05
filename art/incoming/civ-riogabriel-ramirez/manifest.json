@@ -1,0 +1,38 @@
+{
+  "id": "civ-riogabriel-ramirez",
+  "displayName": "Ramirez (Rio Gabriel Auto Repair)",
+  "neighborhood": "Rio Gabriel",
+  "classification": "standard",
+  "profile": "standard",
+  "heightM": 1.78,
+  "bindPose": "A",
+  "facing": "+Z",
+  "triangles": 31564,
+  "texture": 1024,
+  "rig": "rigify-game",
+  "clips": {
+    "Idle": {
+      "seconds": 6.033,
+      "frames": 180,
+      "speedMps": 0
+    },
+    "Walk": {
+      "seconds": 1.033,
+      "frames": 30,
+      "speedMps": 1.35
+    },
+    "Run": {
+      "seconds": 0.7,
+      "frames": 20,
+      "speedMps": 3.5
+    }
+  },
+  "animatedFrom": "Independent A-pose-adaptive civilian animations authored in Blender 5.3 (male_mechanic)",
+  "sourceArt": [
+    "art/incoming/civ-riogabriel-ramirez/ref/front.png"
+  ],
+  "meshyTaskId": "01a2478b-b727-7089-ad07-6cfd175141e0",
+  "blender": "5.3",
+  "skillsCommit": "1a1cc6c49312f9f370aae86f52b7b907f29c94f6",
+  "approvedBy": "owner"
+}
