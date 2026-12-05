@@ -1,7 +1,7 @@
 // The playable MC asset carries every clip its avatar spec names, one skin and the 24-bone rig.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { protagonistMC } from "../strip/player/avatar";
+import { protagonistMC, withModelUrl } from "../strip/player/avatar";
 
 const glbJson = (p: string) => {
   const b = readFileSync(p);
@@ -35,5 +35,13 @@ describe("playable protagonist (MC) asset", () => {
     expect(gltf.skins[0].joints.length).toBe(24);
     expect(gltf.materials).toHaveLength(2); // the MC and the Law-19
     expect(readFileSync(`public/${spec.model}`).byteLength).toBeLessThan(8 * 1024 * 1024);
+  });
+
+  it("moves every clip reference with a hosted model URL (the combat preview artifact)", () => {
+    const hosted = withModelUrl(spec, "/_blob/abc");
+    const refs = [...Object.values(hosted.clips), ...Object.values(hosted.actions ?? {}), ...Object.values(hosted.armedClips ?? {})];
+    expect(hosted.model).toBe("/_blob/abc");
+    expect(refs.length).toBeGreaterThan(10);
+    for (const ref of refs) expect(String(ref)).toMatch(/^\/_blob\/abc#/);
   });
 });

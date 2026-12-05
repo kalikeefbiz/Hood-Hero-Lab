@@ -30,3 +30,17 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .hint { position: fixed; left: 14px; right: 140px; bottom: calc(146px + env(safe-area-inset-bottom)); margin: 0;
   font-size: 12px; color: #f4ede2bb; text-shadow: 0 1px 4px #000c; pointer-events: none; max-width: 44ch; }
 @media (min-width: 700px) { .hint { right: auto; } }
+/* Phone on its side (short and wide): settings in one row along the top, the action buttons
+   smaller down the right, the title without its blurb, status under the title. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .top { right: auto; left: calc(14px + env(safe-area-inset-left)); }
+  .top h1 { font-size: 18px; }
+  .top p { display: none; }
+  .opts { grid-auto-flow: column; right: calc(12px + env(safe-area-inset-right)); }
+  .opts button { min-width: 84px; }
+  #status { top: calc(62px + env(safe-area-inset-top)); }
+  .acts { right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); gap: 8px; }
+  .acts button { min-height: 48px; width: 108px; font-size: 15px; }
+  #pad { left: calc(18px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .hint { display: none; }
+}

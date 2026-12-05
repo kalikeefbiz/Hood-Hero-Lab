@@ -121,6 +121,16 @@ export function protagonistMC(): AvatarSpec {
 }
 
 /**
+ * The same spec loading its model from another URL (a hosted copy of the GLB): every clip, action
+ * and armed-clip reference that points into the model is moved with it.
+ */
+export function withModelUrl(spec: AvatarSpec, model: string): AvatarSpec {
+  const swap = <T extends Record<string, string | undefined>>(refs: T | undefined) =>
+    refs && (Object.fromEntries(Object.entries(refs).map(([k, v]) => [k, v?.replace(spec.model, model)])) as T);
+  return { ...spec, model, clips: swap(spec.clips)!, actions: swap(spec.actions), armedClips: swap(spec.armedClips) };
+}
+
+/**
  * Former stand-in player avatar, kept for comparisons: the approved Mega rig and its walk/run
  * clips, recoloured as a plain mannequin so it doesn't read as Mega.
  */

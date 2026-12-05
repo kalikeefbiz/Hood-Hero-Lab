@@ -7,7 +7,7 @@ import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { PlayerController } from "./player/controller";
-import { Avatar, protagonistMC } from "./player/avatar";
+import { Avatar, protagonistMC, withModelUrl } from "./player/avatar";
 import { FollowCamera } from "./player/followCamera";
 import type { Rect } from "./cityMap";
 import "./combatPreview.css";
@@ -147,14 +147,8 @@ const player = new PlayerController({
 });
 const ktx2 = new KTX2Loader().setTranscoderPath(url("basis/")).detectSupport(renderer);
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
-const spec = protagonistMC();
 const modelUrl = import.meta.env.VITE_MC_MODEL as string | undefined;
-if (modelUrl) {
-  const swap = (ref: string) => ref.replace(spec.model, modelUrl);
-  spec.clips = Object.fromEntries(Object.entries(spec.clips).map(([k, v]) => [k, v && swap(v)])) as typeof spec.clips;
-  spec.actions = Object.fromEntries(Object.entries(spec.actions ?? {}).map(([k, v]) => [k, swap(v)]));
-  spec.model = modelUrl;
-}
+const spec = modelUrl ? withModelUrl(protagonistMC(), modelUrl) : protagonistMC();
 const avatar = new Avatar(spec, loader, url);
 scene.add(avatar.root);
 const cam = new FollowCamera(camera, canvas, player.heading, solids);
