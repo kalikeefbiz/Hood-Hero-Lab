@@ -9,7 +9,7 @@ import { PLAYER_START } from "./cityMap";
 import { anchorById, isInteractive, type CityAnchor } from "./anchors";
 import { PlayerController } from "./player/controller";
 import { MAP_SOLIDS, type Circle } from "./player/collision";
-import { Avatar, PROTAGONIST_MALE_HEADS, protagonistMale, type AvatarSpec, type ProtagonistHead } from "./player/avatar";
+import { Avatar, PROTAGONIST_MALE_HEADS, protagonistMale, protagonistMC, type AvatarSpec, type ProtagonistHead } from "./player/avatar";
 import { WARDROBE_CATALOG, wardrobeOf } from "../systems/Wardrobe";
 import { FollowCamera } from "./player/followCamera";
 import type { startPreview } from "./preview";
@@ -43,12 +43,16 @@ export function startWalk(host: WalkHost) {
     x: start.x, z: start.z, heading: start.heading, solids,
     arrivalKinds: ["place", "home", "storefront"],
   });
-  // The male protagonist, dressed in whatever gameplay's wardrobe has equipped (re-read after every
-  // committed change). Which head is the player's choice; until character creation exists (a
-  // game/save decision), ?face=face-02 … face-05 previews another head. Nothing is saved.
-  const face = new URLSearchParams(location.search).get("face") ?? "";
+  // The player is the MC (protagonistMC): one complete model in his approved outfit. Gameplay's
+  // wardrobe state is still read and passed on, but this model has no swappable garments, so it
+  // doesn't change his look yet (docs/questions/MC_OUTFIT_SYSTEM.md).
+  // ?avatar=round5 brings back the Round 5 modular prototype for comparison: dressed from the
+  // wardrobe, with ?face=face-02 … face-05 for its other heads. Nothing is saved either way.
+  const q = new URLSearchParams(location.search);
+  const face = q.get("face") ?? "";
   const head = (PROTAGONIST_MALE_HEADS as readonly string[]).includes(face) ? (face as ProtagonistHead) : undefined;
-  const avatar = new Avatar(host.avatar ?? protagonistMale(head, WARDROBE_CATALOG), host.loader, host.url);
+  const spec = host.avatar ?? (q.get("avatar") === "round5" ? protagonistMale(head, WARDROBE_CATALOG) : protagonistMC());
+  const avatar = new Avatar(spec, host.loader, host.url);
   let worn = "";
   const dress = () => {
     const outfit = wardrobeOf(preview.session.state).equipped;
@@ -89,6 +93,19 @@ export function startWalk(host: WalkHost) {
   pad.addEventListener("pointercancel", padEnd);
   const keys = new Set<string>();
   addEventListener("keydown", (e) => keys.add(e.key.toLowerCase()));
+  if (q.has("dev")) {
+    // Developer preview of the avatar's actions (presentation only; nothing happens in the game):
+    // 1 one-hand draw, 2 two-hand draw (both hold the aim), 3 holster (two-handed after 2).
+    let lastDraw = "drawOneHand";
+    addEventListener("keydown", (e) => {
+      if (e.repeat) return;
+      if (e.key === "1" || e.key === "2") {
+        lastDraw = e.key === "1" ? "drawOneHand" : "drawTwoHand";
+        avatar.perform(lastDraw, true);
+      }
+      else if (e.key === "3") avatar.perform(lastDraw === "drawTwoHand" ? "holsterTwoHand" : "holster");
+    });
+  }
   addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
   addEventListener("blur", () => keys.clear());
 
@@ -239,6 +256,12 @@ export function startWalk(host: WalkHost) {
       avatarState: () => avatar.state,
       avatarLoaded: () => avatar.loaded,
       avatarOutfit: () => avatar.outfit,
+      avatarModel: () => spec.model,
+      avatarOneShot: () => avatar.oneShot,
+      avatarArmed: () => avatar.armed,
+      /** Presentation only: play a named avatar action (e.g. "drawOneHand"), for previews and tests. */
+      avatarPerform: (name: string, hold = false) => avatar.perform(name, hold),
+      avatarRelease: () => avatar.release(),
       offered: () => offered?.id ?? null,
       offeredPerson: () => offeredPerson,
       people,

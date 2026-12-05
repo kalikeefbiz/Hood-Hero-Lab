@@ -1,0 +1,176 @@
+{
+  "skinShare": 0.078,
+  "Idle": {
+    "source": "idle_c.glb",
+    "sourceSeconds": 13.967,
+    "loopSeam": 0.0,
+    "footSpeed": 0.0,
+    "seconds": 13.967
+  },
+  "IdleArmed": {
+    "source": "idle_c.glb",
+    "sourceSeconds": 13.967,
+    "loopSeam": 0.0,
+    "footSpeed": 0.0,
+    "seconds": 13.967,
+    "carry": true
+  },
+  "Walk": {
+    "source": "walking.glb",
+    "sourceSeconds": 1.033,
+    "phaseShiftFrames": 6,
+    "loopSeam": 0.0,
+    "footSpeed": 1.45,
+    "seconds": 1.033
+  },
+  "WalkArmed": {
+    "source": "walking.glb",
+    "sourceSeconds": 1.033,
+    "phaseShiftFrames": 6,
+    "loopSeam": 0.0,
+    "footSpeed": 1.45,
+    "seconds": 1.033,
+    "carry": true
+  },
+  "Run": {
+    "source": "jog2_rt.glb",
+    "sourceSeconds": 3.967,
+    "cycleFrames": 23,
+    "cycleError": 0.0402,
+    "travelSpeed": 4.178,
+    "rootRemoved": [
+      -0.16,
+      -6.32
+    ],
+    "exaggerated": {
+      "LeftArm": 1.5,
+      "RightArm": 1.7,
+      "ForeArm": 1.25,
+      "Shoulder": 1.15,
+      "Spine": 1.4,
+      "neck": 1.2,
+      "Hips": 1.3,
+      "UpLeg": 1.1
+    },
+    "phaseShiftFrames": 22,
+    "loopSeam": 0.0,
+    "seconds": 0.767
+  },
+  "RunArmed": {
+    "source": "jog2_rt.glb",
+    "sourceSeconds": 3.967,
+    "cycleFrames": 23,
+    "cycleError": 0.0402,
+    "travelSpeed": 4.178,
+    "rootRemoved": [
+      -0.16,
+      -6.32
+    ],
+    "exaggerated": {
+      "LeftArm": 1.5,
+      "RightArm": 1.7,
+      "ForeArm": 1.25,
+      "Shoulder": 1.15,
+      "Spine": 1.4,
+      "neck": 1.2,
+      "Hips": 1.3,
+      "UpLeg": 1.1
+    },
+    "phaseShiftFrames": 22,
+    "loopSeam": 0.0,
+    "seconds": 0.767,
+    "carry": true
+  },
+  "Stop": {
+    "source": "stop_rt.glb",
+    "sourceSeconds": 2.967,
+    "rootRemoved": [
+      -0.23,
+      -2.38
+    ],
+    "seconds": 1.867
+  },
+  "TurnL": {
+    "source": "idle_turn_l.glb",
+    "sourceSeconds": 0.933,
+    "rootRemoved": [
+      0.05,
+      0.04
+    ],
+    "yawRemovedDeg": 119.3,
+    "seconds": 0.933
+  },
+  "TurnR": {
+    "source": "idle_turn_r.glb",
+    "sourceSeconds": 1.1,
+    "rootRemoved": [
+      0.01,
+      -0.02
+    ],
+    "yawRemovedDeg": -104.1,
+    "seconds": 1.1
+  },
+  "DrawOneHand": {
+    "source": "draw_snap_rt.glb",
+    "sourceSeconds": 2.467,
+    "rootTravel": [
+      -0.01,
+      0.03
+    ],
+    "seconds": 1.933,
+    "waistband": 1.033,
+    "grip": [
+      "Right"
+    ]
+  },
+  "DrawTwoHand": {
+    "source": "draw_two_hand_rt.glb",
+    "sourceSeconds": 2.967,
+    "rootTravel": [
+      -0.02,
+      0.01
+    ],
+    "seconds": 2.967,
+    "waistband": 0.467,
+    "grip": [
+      "Right",
+      "Left"
+    ]
+  },
+  "Holster": {
+    "source": "draw_snap_rt.glb",
+    "sourceSeconds": 2.467,
+    "reversed": true,
+    "speed": 0.85,
+    "rootTravel": [
+      0.01,
+      -0.03
+    ],
+    "seconds": 2.267,
+    "waistband": 1.067,
+    "grip": [
+      "Right"
+    ]
+  },
+  "HolsterTwoHand": {
+    "source": "draw_two_hand_rt.glb",
+    "sourceSeconds": 2.967,
+    "reversed": true,
+    "speed": 0.85,
+    "rootTravel": [
+      0.02,
+      -0.01
+    ],
+    "seconds": 3.5,
+    "waistband": 2.867,
+    "grip": [
+      "Right",
+      "Left"
+    ]
+  },
+  "prop": {
+    "name": "Law19",
+    "bone": "RightHand",
+    "fit": "DrawOneHand"
+  }
+}

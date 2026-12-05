@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#14100f" />
+    <link rel="icon" href="data:," />
+    <title>MC combat test</title>
+  </head>
+  <body>
+    <canvas id="range"></canvas>
+    <header class="top">
+      <h1>Combat test</h1>
+      <p>Animation preview of the MC. Nothing here is saved or counts in the game.</p>
+    </header>
+    <div id="status" aria-live="polite">Loading the MC…</div>
+    <div id="pad" aria-label="Move"><div class="knob"></div></div>
+    <div class="acts">
+      <button id="draw1" type="button" disabled>Draw<small>one hand</small></button>
+      <button id="draw2" type="button" disabled>Draw<small>two hands</small></button>
+      <button id="holster" type="button" disabled>Holster</button>
+    </div>
+    <div class="opts">
+      <button id="speed" type="button" aria-label="Playback speed">Speed 1×</button>
+      <button id="light" type="button">Night</button>
+      <button id="view" type="button">View: side</button>
+    </div>
+    <p class="hint">Stick to walk, push to the edge to run. Draw turns you to the nearest target and holds the aim. Holster or walking off ends it. Drag to look, pinch to zoom.</p>
+    <script type="module" src="/src/strip/combatPreview.ts"></script>
+  </body>
+</html>
