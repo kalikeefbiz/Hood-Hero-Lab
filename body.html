@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#14100f" />
+    <link rel="icon" href="data:," />
+    <title>Body foundation test</title>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <header class="top">
+      <h1>Male body v1 · movement test</h1>
+      <p>Untextured base body on the game skeleton. Floor dots mark where a foot is down: a dot is planted, a streak slides.</p>
+    </header>
+    <div id="readout" aria-live="polite">Loading…</div>
+    <nav class="bar" aria-label="Test">
+      <div class="group" role="group" aria-label="Clip" id="clips"></div>
+      <div class="group" role="group" aria-label="Layers and view">
+        <button type="button" id="look" aria-pressed="false">Head look</button>
+        <button type="button" id="aim" aria-pressed="false">Arms aim</button>
+        <button type="button" id="slow">Speed 1×</button>
+        <button type="button" id="cam">View: side</button>
+      </div>
+    </nav>
+    <script type="module" src="/src/strip/bodyPreview.ts"></script>
+  </body>
+</html>
