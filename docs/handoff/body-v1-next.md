@@ -46,6 +46,17 @@
   - `node scripts/measure-body.mjs`.
   - `render_views.py ... --gun` for weapon clips.
 
+## Approved 2026-12-06: proposed order of work
+
+The owner approved the body. The plan below was proposed to the owner and is waiting on the references marked (needs owner).
+
+1. **A confident urban walk** to replace the slouched 100STYLE neutral walk (needs owner: reference clips). Also match the city's 1.6 m/s walk speed.
+2. **The MC's head** (needs owner: approved face reference). Prototype both routes and let the owner pick from renders:
+   - (a) the MPFB head, shaped with its face targets and sculpted;
+   - (b) a Meshy head joined at the neck.
+   In both, the detail is baked to normal maps on a clean, game-weight head.
+3. **One benchmark outfit end to end** (tee, jeans, sneakers), to prove the wardrobe pipeline before building a whole wardrobe. Then make Body V1 the player avatar.
+
 ## Standard (owner decision 2026-12-06)
 
 - **Body V1's skeleton is the canonical skeleton for every human character:** `docs/character-foundation/HUMANOID_SKELETON_STANDARD.md` and `AGENTS.md` §00C.

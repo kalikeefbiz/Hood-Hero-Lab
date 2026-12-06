@@ -2,7 +2,7 @@
 
 **Its skeleton is the canonical skeleton for every human character (owner decision 2026-12-06):** `HUMANOID_SKELETON_STANDARD.md`.
 
-Status of the body itself: **waiting for the owner's visual approval.** This is a body and skeleton foundation, not a finished character. Its likeness, clothing, hair and textures have not been started, and won't be until the body is approved.
+Status of the body itself: **approved by the owner on 2026-12-06.** Likeness, clothing and the player-avatar wiring may start (`docs/handoff/body-v1-next.md`). This is a body and skeleton foundation, not a finished character. Its likeness, clothing, hair and textures have not been started, and won't be until the body is approved.
 
 - Test page (iPhone-sized): `body.html` (Lab, after merge: `/Hood-Hero-Lab/body.html`).
 - Game GLB: `public/assets/models/characters/body-male-v1/body_male_v1.glb`.
