@@ -173,8 +173,12 @@ function main(dir) {
       .filter((ch) => /^root$/i.test(cj.nodes[ch.target.node]?.name ?? "") && ch.target.path === "translation")
       .map((ch) => cj.accessors[a.samplers[ch.sampler].output].count));
     ok(rootKeys <= 2, `${label}: root translation is constant (${rootKeys} keys; in place, no root motion)`);
-    ok(!a.channels.some((ch) => ch.target.path === "scale" && cj.accessors[a.samplers[ch.sampler].output].count > 2),
-      `${label}: no animated bone scale`);
+    // The canonical humanoid skeleton's volume helpers deform by scaling (docs/character-foundation/
+    // HUMANOID_SKELETON_STANDARD.md); every other bone keeps its scale.
+    const HELPER = /helper|^pelvis_side_/;
+    ok(!a.channels.some((ch) => ch.target.path === "scale" && cj.accessors[a.samplers[ch.sampler].output].count > 2 &&
+      !HELPER.test(cj.nodes[ch.target.node]?.name ?? "")),
+      `${label}: no animated bone scale (canonical volume helpers excepted)`);
     const dur = Math.max(...a.samplers.map((s) => cj.accessors[s.input].max?.[0] ?? 0));
     const m = manifest.clips?.[name];
     if (ok(!!m, `manifest.clips.${name} present`)) {

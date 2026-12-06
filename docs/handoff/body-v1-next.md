@@ -46,6 +46,18 @@
   - `node scripts/measure-body.mjs`.
   - `render_views.py ... --gun` for weapon clips.
 
+## Standard (owner decision 2026-12-06)
+
+- **Body V1's skeleton is the canonical skeleton for every human character:** `docs/character-foundation/HUMANOID_SKELETON_STANDARD.md` and `AGENTS.md` §00C.
+  - **Spec:** `src/strip/skeleton/humanoid_v1.json`. Regenerate it with `scripts/check-skeleton.ts --write-spec` **only for an owner-approved version change**.
+  - **Checker:** `scripts/check-skeleton.ts`. **Retarget:** `src/strip/skeleton/humanoidRetarget.ts`. **Tests:** `src/tests/humanoidSkeleton.test.ts`.
+- **Every agent is to improve on the standard in its own lane** (`AGENTS.md` §00I): more organic motion, a growing shared library, tighter checks.
+- **Aimed movement speed: 80%** (decided).
+- **Next standard work** (not started):
+  - aim and carry as upper-body layers, with strafe and backpedal clips;
+  - `retargetClip()` wired in where a second canonical body first appears in the city;
+  - migrating the legacy characters (standard §7), in the order the owner chooses.
+
 ## Known and open items
 
 - **Done 2026-12-06 (owner approved):** closed hands, hand placement and the toe dip are fixed in every reviewed clip (`BODY_MALE_V1.md` §13). The fast clips are baked denser. `tests/body-preview.spec.ts` sweeps every clip deterministically and passes every run. The TurnLeft cross-fade check depends on the test's timing: it dips about 4 cm if TurnLeft starts while Squat is deep. Keep the per-clip wait in that loop.

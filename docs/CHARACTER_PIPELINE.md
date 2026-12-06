@@ -2,6 +2,8 @@
 
 **Why this exists:** Hood Hero needs 100+ rigged, animated characters. Claude should not build them one by one. This is the route Codex and Gemini follow to produce a character Claude can drop into the city after a short review. It's also a test of whether that works, so follow it exactly and report every place it didn't.
 
+> **2026-12-06: every human character uses the canonical Hood Hero humanoid skeleton** (`docs/character-foundation/HUMANOID_SKELETON_STANDARD.md`, AGENTS.md §00C). Steps 3 and 4 below were rewritten for it, and a delivery must also pass `scripts/check-skeleton.ts`. The old route, a new Rigify game skeleton per character, is retired. Meshy and the Blender skills are still used for the mesh, the clean-up, the weights and the export.
+
 Owner decision 2026-11-23. You deliver **only** into `art/incoming/<id>/` (AGENTS.md 00C). The male protagonist is modular (body, swappable heads and complexions) and has its own contract on top of this one: `docs/handoff/protagonist-male.md`. Claude reviews, places the file in `public/assets/models/characters/` and wires it up.
 
 ## Tools
@@ -82,7 +84,7 @@ Gate: Blender 5.2 or newer is reported. Read `blender-core/SKILL.md`, in particu
 
 ### 1. Base mesh (Meshy, then import)
 
-- Meshy image-to-3D from the approved front view: `meshy-t2.5`, **T-pose** (arms straight out, palms down), 2k texture, **PBR on for the `hero` profile** (it generates normal, roughness and metallic maps; `standard` may keep it off). T-pose matters: step 5 reuses Quanny's clips, and retargeting needs matching rest poses.
+- Meshy image-to-3D from the approved front view: `meshy-t2.5`, **A-pose** if Meshy offers it (arms about 45° down), otherwise T-pose, 2k texture, **PBR on for the `hero` profile** (it generates normal, roughness and metallic maps; `standard` may keep it off). The pose matters: step 3 binds the mesh in the canonical A-pose, so a T-posed mesh needs an extra re-pose step.
 - Check it against the art: face, clothes, colours, accessories. If it's wrong, regenerate; don't fix likeness in Blender.
 - **Before shot:** `node scripts/review-character.mjs --raw <meshy model.glb> --out <scratch>/review` (add `--bust` for a head-only model and `--yaw 180` if it faces away). Open `*_raw_face.png`. If the raw face is torn, blotchy or smeared, Meshy made it: regenerate. Keep these sheets; they go in the PR.
 - **Credits:** Meshy gives each task **4 free retries**. Use them whenever the output is wrong, without asking. A **new** task (different input images or mode) costs credits: quote the exact cost and get the owner's approval first.
@@ -104,41 +106,49 @@ Gate: no errors; `ob.dimensions.z` equals the height.
 
 Gate: QA `"pass": true`; one or two materials; the face and hands read at phone size; seams intact; **the step-2 face sheet is no worse than the raw one.**
 
-### 3. Rig and skin (`blender-character-rigging`)
+### 3. Rig and skin: fit the canonical skeleton (`blender-character-rigging` for weights and checks)
 
-1. `rigify_build.py -- --add basic_human --no-face --fit Body` creates `META_Body`.
-2. **Place the joints.** The fit only scales the metarig. Move each joint to its pivot of rotation, inside the volume: hip sockets, knees, ankles, ball of foot, clavicle roots, shoulder sockets, elbows, wrists, neck base, head. Give elbows and knees a slight bend in their natural direction. Symmetrize. Check with `review_shots.py` in `wire` and `solid` modes, or MCP `look` with `xray` if you work live. **This is the step most likely to go wrong. Save a contact sheet of the placed joints for the PR.**
-3. `rigify_build.py -- --metarig META_Body --generate` creates `RIG_Body`, the control rig with IK/FK.
-4. `bind_mesh.py -- --armature RIG_Body --meshes Body`: heat weights with an automatic voxel-proxy fallback (the same method Quanny was skinned with). **On the proxy fallback it can leave up to 9 influences** despite its docs. Check `max_influences` in its output. If it's over 4: lock hair/head vertices above the jaw to the head deform bone, remove weights under 0.01, limit to 4 (`vertex_group_limit_total`), then normalize.
-5. Follow the skill's **weight painting rules**:
-   - hair, hats and headwraps 100% `head`
-   - rigid props (chains, phones) 100% on one bone
-   - hanging cloth smoothly blended
-6. `stress_poses.py -- --armature RIG_Body`, then render the stress frames (`render_batch.py -- --preset preview --frames 1,10,20,30,40,50 --out //stress_####`). Fix collapsing elbows, candy-wrapped forearms, sunken shoulders and hip creases with the skill's fixes.
-7. `rigify_build.py -- --rig RIG_Body --game-skeleton` creates `GAME_RIG_Body`: `root` plus deform bones, `DEF-` stripped (`spine`, `thigh.L`, `upper_arm.L`…). This is what ships.
-8. `rig_check.py -- --armature GAME_RIG_Body --profile game --fix`.
+You don't build a skeleton. You fit the canonical one to your body.
 
-Gate: `rig_check` is clean, every vertex is weighted, there are at most 4 influences, and no stress frame tears.
+1. **Get the canonical skeleton.** Append the object `GameRig` (and `BodyGame`, the reference body, used for weight transfer) from `art/source/hood-hero/body-male-v1/source/body_male_v1_game.blend`.
+2. **Match the rest pose.** Your mesh must stand in the canonical A-pose before you bind it:
+   - arms about 45° down, elbows bent about 46° forward;
+   - feet on the floor;
+   - facing −Y in Blender.
 
-### 4. Animate (`blender-animation`)
+   Ask for source art in that pose. If the mesh comes in a T-pose, bind it to a temporary rig, pose it into the A-pose and apply that as the new rest (the skill's pose-as-rest step). Then delete the temporary rig.
+3. **Fit the joints, in Edit Mode.** Move each `GameRig` joint into your body's pivot of rotation: hip sockets, knees, ankles, ball of foot, clavicles, shoulders, elbows, wrists, neck, head.
+   - **Never** rename, re-parent, add between, delete or re-roll a bone. Don't use "recalculate roll".
+   - Move heads and tails along their own axes and keep left/right symmetric.
+   - **Save a contact sheet of the fitted joints for the PR.**
+4. **Bind.** Start the weights from the reference body: use a Data Transfer of vertex groups from `BodyGame` (nearest face, interpolated), so the volume helpers and twist bones get sensible weights. For clothing, hair and props, follow the skill's **weight painting rules**:
+   - hair, hats and headwraps 100% `head`, or an `hair_` auxiliary bone;
+   - rigid props 100% on one bone;
+   - hanging cloth smoothly blended.
 
-Reuse Quanny's clips as the starting point. They're hand-made street animations; retargeting puts them on your rig with the right proportions.
+   Then remove weights under 0.01, limit to 4 influences (`vertex_group_limit_total`) and normalise.
+5. **Auxiliary bones** (hair, cloth, props), only if needed:
+   - under a core bone, named `hair_`, `cloth_`, `prop_`, `acc_` or `aux_`;
+   - give the reason in the manifest `notes`;
+   - never between core bones (standard §2).
+6. `stress_poses.py -- --armature GameRig`, then render the stress frames. Fix collapsing elbows, candy-wrapped forearms, sunken shoulders and hip creases with the skill's fixes.
+7. **Skeleton gate.** Export a test GLB and run `node --experimental-strip-types scripts/check-skeleton.ts <test.glb>` until it prints `PASS`.
 
-1. Append Quanny's rig and actions from `art/source/hood-hero/quanny/quanny_source.blend`: object `QuannyRig`, actions `Idle`, `Walk`, `Run`. Use `bpy.data.libraries.load` (`blender-core/references/bpy-patterns.md`, append/link).
-2. **Don't use `--map auto` onto the Rigify control rig.** It maps onto `ORG-`/`DEF-` bones that Rigify's constraints drive, so the result is overwritten. Instead:
-   - switch `RIG_Body`'s four limbs to FK (`IK_FK = 1.0` on each limb's parent control)
-   - pass an explicit JSON map from Quanny's bones to the FK controls (22 bones: `torso`, `spine_fk.001`–`003`, `neck`, `head`, `shoulder.L/R`, `*_fk.L/R`). Gemini wrote this map for Flacco (#61). Once it's merged it lives at `art/source/hood-hero/quanny/pipeline/quanny_to_rigify_fk.json`; reuse it, don't rewrite it.
-   
-   Check with `--show-map`.
-3. For each clip, set `QuannyRig`'s active action, then run `retarget.py -- --source QuannyRig --target RIG_Body --map <that json> --in-place --name Walk`, and the same for `Run` and `Idle`. Gate: `max_error_deg` under 1.
-4. **Make it this character's motion**, on `RIG_Body`, following the skill's studio workflow (blocking, breakdowns, spline, polish):
+Gate: `check-skeleton` passes, every vertex is weighted, there are at most 4 influences, and no stress frame tears.
+
+### 4. Animate: start from the shared library
+
+The canonical clip library is in `body_male_v1_game.blend`: Idle, Walk, Jog, Run, Sprint, turns, aims and the weapon-low run (list: `BODY_MALE_V1.md` §4). Library clips play on your fitted `GameRig` directly, because Blender stores pose keys relative to each bone's rest, so your bone lengths are kept.
+
+1. Append the actions you need (at least `Idle`, `Walk`, `Run`) from `body_male_v1_game.blend` and assign each to your `GameRig`. No retargeting map is needed.
+2. Scale the `pelvis` location keys by your pelvis height ÷ 0.902 m, so the bob and crouch fit your body. The clip's ground speed scales by the same factor.
+3. **Make it this character's motion**, following the skill's studio workflow (blocking, breakdowns, spline, polish):
    - Mr. Lewis, for example: shorter stride, upright, less hip swing, slower idle with a glance at the store.
    - Read the character's canon in `docs/RESERVOIR_CANON.md` §D.
-   - Keep feet planted (IK) and the clip in place.
-   - Optional: if the retargeted clip is wrong for the character, author it from scratch on `RIG_Body` instead.
-5. `bake_action.py -- --source RIG_Body --target GAME_RIG_Body --actions Idle Walk Run`. Don't pass `--root-motion`: the city needs **in-place** clips.
-6. `loop_check.py -- --object GAME_RIG_Body --action <baked action> --fix` for each clip. Gate: no pops or hitches reported.
-7. Rename the three baked actions to exactly **`Idle`**, **`Walk`**, **`Run`**, with a fake user on each.
+   - Keep the feet planted and the clip in place.
+   - A new motion that other characters could use (a limp, a stance, a gesture) belongs in the shared library: say so in the PR, and Claude adds it there.
+4. `loop_check.py -- --object GameRig --action <action> --fix` for each clip. Gate: no pops or hitches reported.
+5. Name the actions exactly as in the library (**`Idle`**, **`Walk`**, **`Run`**), with a fake user on each.
 
 Clip rules (the checker enforces these):
 
@@ -150,7 +160,7 @@ Clip rules (the checker enforces these):
 
 All clips: 30 fps, first frame equals last, root not moving, no animated scale.
 
-**Ground speed** (manifest `speedMps`) is how fast the character travels when the clip plays at 1×. **Measure it; don't scale it from Quanny.** Take the distance the planted foot moves backwards over one cycle, divided by the cycle length. Claude re-measures it on review, and anything more than 5% off is sent back. Quanny's walk is 0.92 m/s and his run 2.73 m/s. Retargeted clips start near `0.92 × (your hips height ÷ 0.97 m)`. The city plays the clip at the character's real speed, so a wrong value makes the feet slide.
+**Ground speed** (manifest `speedMps`) is how fast the character travels when the clip plays at 1×. **Measure it; don't scale it from Quanny.** Take the distance the planted foot moves backwards over one cycle, divided by the cycle length. Claude re-measures it on review, and anything more than 5% off is sent back. The library clips start at the speed in `BODY_MALE_V1.md` §6 (Walk 0.83 m/s, Run 4.2 m/s) times your pelvis height ÷ 0.902 m, and your rework changes that, so measure. The city plays the clip at the character's real speed, so a wrong value makes the feet slide.
 
 ### 5. Export and compress (`blender-export-pipelines`)
 
@@ -187,6 +197,7 @@ With no GPU (`env_report` shows `gpu.backend: NONE`), headless EEVEE won't rende
 
 2. Run `node scripts/review-character.mjs art/incoming/<id>`. It writes `previews/threejs/*_face.png` and `*_body.png`. **Open every sheet.** Fix what you see before going on: tears, flecks, seams, gaps, geometry poking out.
 3. Run `node scripts/check-character.mjs art/incoming/<id>` until it prints `PASS`. It requires the three.js sheets.
+   Then run `node --experimental-strip-types scripts/check-skeleton.ts art/incoming/<id>/<id>.glb` until it prints `PASS`, and paste both outputs into the PR.
 4. Open a PR from `codex/<id>-model` or `gemini/<id>-model` that changes **only** `art/incoming/<id>/`. In the body:
    - the checker output
    - the three.js sheets, with the step 1 and step 2 face sheets beside them
@@ -205,17 +216,17 @@ With no GPU (`env_report` shows `gpu.backend: NONE`), headless EEVEE won't rende
   "id": "mr-lewis",
   "displayName": "Mr. Lewis",
   "heightM": 1.78,
-  "bindPose": "T",
+  "bindPose": "A",
   "facing": "+Z",
   "triangles": 32000,
   "texture": 1024,
-  "rig": "rigify-game",
+  "rig": "hood-hero-humanoid-v1",
   "clips": {
     "Idle": { "seconds": 8.0, "frames": 240, "speedMps": 0 },
     "Walk": { "seconds": 1.333, "frames": 40, "speedMps": 0.80 },
     "Run":  { "seconds": 0.733, "frames": 22, "speedMps": 2.50 }
   },
-  "animatedFrom": "retargeted from Quanny, then reworked",
+  "animatedFrom": "shared library (Body V1) Idle/Walk/Run, then reworked",
   "sourceArt": ["art/incoming/mr-lewis/ref/front.png"],
   "meshyTaskId": "…",
   "blender": "5.3",
@@ -237,6 +248,7 @@ All of these must hold.
   - meshopt, `KHR_mesh_quantization` and KTX2 textures ≤ 1024 px
   - one skin with 20–100 joints and every body part present (root, hips, chest, neck, head; each side's upper arm, forearm, hand, thigh, shin and foot)
   - no Rigify control or helper bones (`MCH-`/`ORG-`/`DEF-`)
+- **Skeleton (`scripts/check-skeleton.ts`):** the canonical humanoid skeleton, or a documented variant (standard §3).
 - Clips: exactly `Idle`, `Walk` and `Run`.
   - every channel targets a skin bone; root translation is constant; no animated scale
   - lengths match the manifest and the table above; speeds are in range
@@ -264,4 +276,4 @@ It then registers the id in `src/render/AvatarAdapter.ts`, with clips referenced
 
 ## Reference: how Quanny was built
 
-Quanny predates the skills. He was rigged by hand with a custom 32-bone, Mixamo-style skeleton, and his clips come from a procedural IK gait script. See `art/source/hood-hero/quanny/README.md` and `pipeline/`. His shipped files pass the checker in the four-file layout, and his clips are the starting point for step 4. Don't copy his rig scripts for new characters; the skills route above replaces them.
+Quanny predates the skills and the canonical skeleton; he's a legacy character (standard §7). He was rigged by hand with a custom 32-bone, Mixamo-style skeleton, and his clips come from a procedural IK gait script. See `art/source/hood-hero/quanny/README.md` and `pipeline/`. His shipped files pass `check-character` in the four-file layout, but not the skeleton standard. Don't copy his rig or clips for new characters; the canonical skeleton and the shared library replace them.

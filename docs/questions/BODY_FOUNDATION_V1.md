@@ -4,6 +4,8 @@
 
 ## 1. Approve the body as the foundation?
 
+- **Decided 2026-12-06:** the body's **skeleton** is the canonical skeleton for every human character (`docs/character-foundation/HUMANOID_SKELETON_STANDARD.md`). The body's look (height, build, proportions) is still waiting for your visual approval below.
+
 - **Options:** approve as is / approve with changes (say which: height, build, proportions) / reject.
 - **Default:** none. This needs your eyes. Until approved, nothing is built on it (no likeness, no clothes, no game wiring).
 - Changing build or height is cheap: it is one line of MPFB sliders and a re-run of the scripts.
@@ -48,5 +50,5 @@ The validation clips were keyed by hand, because this environment cannot reach m
 Your direction: an aiming player or NPC still moves freely in every direction, slightly slower; the lowered one-arm weapon carry is full speed.
 - **Decision needed:** the speed while aimed, as a share of normal speed.
 - **Options:** 90% (barely slower) / 80% / 70% (clearly slower) / a different value for sideways and backwards than for forwards.
-- **Recommended default:** 80% in every direction while aimed, 100% with the weapon lowered. Claude uses this in the player controller when aiming is wired in. It is one number and easy to change.
+- **Decided 2026-12-06: 80%** in every direction while aimed, 100% with the weapon lowered.
 - Whether moving also makes a shot less accurate is a combat rule. That is Codex's call, or yours, and is not decided here.

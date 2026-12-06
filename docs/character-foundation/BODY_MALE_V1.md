@@ -1,6 +1,8 @@
 # Hood Hero character foundation v1: male base body
 
-Status: **waiting for the owner's visual approval.** This is a body and skeleton foundation, not a finished character. Its likeness, clothing, hair and textures have not been started, and won't be until the body is approved.
+**Its skeleton is the canonical skeleton for every human character (owner decision 2026-12-06):** `HUMANOID_SKELETON_STANDARD.md`.
+
+Status of the body itself: **waiting for the owner's visual approval.** This is a body and skeleton foundation, not a finished character. Its likeness, clothing, hair and textures have not been started, and won't be until the body is approved.
 
 - Test page (iPhone-sized): `body.html` (Lab, after merge: `/Hood-Hero-Lab/body.html`).
 - Game GLB: `public/assets/models/characters/body-male-v1/body_male_v1.glb`.
@@ -232,7 +234,7 @@ Every rule here applies to the player and to NPCs.
 
 - **Two separate aim stances, kept apart on purpose.** `AimRaised` (two hands, square-on) and `AimOneHand` (one hand, side-on street stance) vary how characters shoot, so that not everyone uses the same two-hand aim. Neither replaces the other. More variants can join them (for example a canted grip).
   - Who uses which stance is character data or canon (Codex's records, or the owner and Vesper), not a renderer choice.
-- **Movement stays free while aiming.** An aiming character can still move in any direction (forward, back and sideways) with a **slight reduction in speed**. The exact factor is open: `docs/questions/BODY_FOUNDATION_V1.md` §6.
+- **Movement stays free while aiming.** An aiming character can still move in any direction (forward, back and sideways) with a **slight reduction in speed: 80%** of normal speed in every direction (owner decision 2026-12-06).
 - **Lowered weapon means full mobility.** Dropping into the one-arm weapon-low carry (`RunWeaponLow`'s arm) returns the character to full walk, jog and run speed.
 - **What this means for animation:**
   - **The aim is a layer, not a whole-body clip.** The legs come from the locomotion clip and the arms and chest from the aim pose. `body.html`'s "Arms aim" toggle is a first sketch of that layer.
