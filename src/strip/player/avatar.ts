@@ -10,11 +10,34 @@ export interface AvatarSpec {
   /** Rigged model (GLB). */
   model: string;
   /** In-place clips on the same skeleton. `idle` may be the model's own first clip. */
-  clips: { idle?: string; walk: string; run: string };
+  clips: { idle?: string; walk: string; run: string; stop?: string; turnL?: string; turnR?: string };
   /** Standing height in metres; the model is scaled to it. */
   height: number;
   /** Ground speed (m/s) each clip was authored at, to match feet to movement. */
   clipSpeed: { walk: number; run: number };
+  /**
+   * Walk and run loops start on the same foot (left foot forward at t = 0), so they share one phase
+   * and blend by speed without the feet popping. Leave off for clips without that guarantee.
+   */
+  phaseSync?: boolean;
+  /**
+   * Named standing actions ("x.glb#Clip"), played on request with `Avatar.perform`. Presentation
+   * only: whoever decides that the action happens (combat, an encounter result) calls perform.
+   */
+  actions?: Record<string, string>;
+  /**
+   * A hand prop inside the model (a node name), hidden until an action reaches the moment it comes
+   * out (`show`: action name -> seconds into that clip) and hidden again when one puts it away
+   * (`hide`). Moving off mid-action keeps whatever state the hand had reached. Presentation only:
+   * whether the player owns or carries the item is gameplay's call, made before perform.
+   */
+  prop?: { node: string; show: Record<string, number>; hide: Record<string, number> };
+  /**
+   * Locomotion while the prop is out (same lengths and phase as `clips`): the gun carried low at
+   * the side. Idle, walk and run crossfade to these while armed; the stop and turn one-shots,
+   * which swing the gun arm, are skipped.
+   */
+  armedClips?: { idle?: string; walk?: string; run?: string };
   /** Replace every material with this colour: marks a stand-in so nobody mistakes it for final art. */
   mannequin?: number;
   /** Extra yaw if the model's forward isn't +Z. */
@@ -59,6 +82,72 @@ export function protagonistMale(
   };
 }
 
+const MC_DIR = "assets/models/characters/protagonist-mc";
+
+/**
+ * The playable MC (owner brief 2026-12-05; replaces the Round 5 prototype as the player avatar):
+ * one complete character in the approved outfit (black zip hoodie, white tee, chain, dark denim,
+ * white sneakers), built from the approved A-pose (art/source/hood-hero/protagonist-mc/). Meshy
+ * humanoid rig. Clips, all in place: Idle, Walk and Run (both loops start on the left foot), Stop
+ * (run-out to a planted stance) and TurnL / TurnR (step turns with the yaw removed; the controller
+ * turns him). Speeds come from the build's measurements (build-report.json). The outfit is part of
+ * the model: gameplay's wardrobe state is unchanged but not drawn on him yet
+ * (docs/questions/MC_OUTFIT_SYSTEM.md).
+ */
+export function protagonistMC(): AvatarSpec {
+  const model = `${MC_DIR}/protagonist-mc.glb`;
+  return {
+    model,
+    clips: {
+      idle: `${model}#Idle`, walk: `${model}#Walk`, run: `${model}#Run`,
+      stop: `${model}#Stop`, turnL: `${model}#TurnL`, turnR: `${model}#TurnR`,
+    },
+    height: 1.83,
+    clipSpeed: { walk: 1.45, run: 4.18 },
+    phaseSync: true,
+    actions: {
+      drawOneHand: `${model}#DrawOneHand`, drawTwoHand: `${model}#DrawTwoHand`,
+      holster: `${model}#Holster`, holsterTwoHand: `${model}#HolsterTwoHand`,
+    },
+    // The Law-19 (Meshy) in the right hand: out when the hand leaves the waistband, away when it
+    // gets back there (build-report.json "waistband").
+    armedClips: { idle: `${model}#IdleArmed`, walk: `${model}#WalkArmed`, run: `${model}#RunArmed` },
+    prop: {
+      node: "Law19",
+      show: { drawOneHand: 1.033, drawTwoHand: 0.467 },
+      hide: { holster: 1.067, holsterTwoHand: 2.867 },
+    },
+  };
+}
+
+/**
+ * The male foundation body v1 (docs/character-foundation/BODY_MALE_V1.md): untextured base body on
+ * the 82-bone game skeleton, for checking scale and movement in the real city. Developer
+ * comparison only (strip.html?avatar=body-v1); not an approved player avatar. Walk is 100STYLE
+ * motion capture (CC BY 4.0, captured at 0.83 m/s, so a full-tilt walk plays it about 1.9x fast);
+ * Run is hand-keyed. Both start on the same foot contact. Height is its own (1.85 m at rest).
+ */
+export function bodyMaleV1(): AvatarSpec {
+  const model = "assets/models/characters/body-male-v1/body_male_v1.glb";
+  return {
+    model,
+    clips: { idle: `${model}#Idle`, walk: `${model}#Walk`, run: `${model}#Run`, turnL: `${model}#TurnLeft`, turnR: `${model}#TurnRight` },
+    height: 1.852,
+    clipSpeed: { walk: 0.83, run: 4.2 },
+    phaseSync: true,
+  };
+}
+
+/**
+ * The same spec loading its model from another URL (a hosted copy of the GLB): every clip, action
+ * and armed-clip reference that points into the model is moved with it.
+ */
+export function withModelUrl(spec: AvatarSpec, model: string): AvatarSpec {
+  const swap = <T extends Record<string, string | undefined>>(refs: T | undefined) =>
+    refs && (Object.fromEntries(Object.entries(refs).map(([k, v]) => [k, v?.replace(spec.model, model)])) as T);
+  return { ...spec, model, clips: swap(spec.clips)!, actions: swap(spec.actions), armedClips: swap(spec.armedClips) };
+}
+
 /**
  * Former stand-in player avatar, kept for comparisons: the approved Mega rig and its walk/run
  * clips, recoloured as a plain mannequin so it doesn't read as Mega.
@@ -71,11 +160,38 @@ export const TEMP_AVATAR: AvatarSpec = {
   mannequin: 0x8a8f9c,
 };
 
+type Loco = "idle" | "walk" | "run";
+type Shot = "stop" | "turnL" | "turnR";
+/** One-shot name: a locomotion one-shot or a named action from `AvatarSpec.actions`. */
+type ShotName = Shot | `act:${string}`;
+const smooth = (a: number, b: number, x: number) => {
+  const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
 export class Avatar {
   readonly root = new THREE.Group();
+  /** Inside root: carries the lean into turns, so root's yaw stays the plain heading. */
+  private readonly tilt = new THREE.Group();
   private mixer: THREE.AnimationMixer | null = null;
-  private actions: Partial<Record<"idle" | "walk" | "run", THREE.AnimationAction>> = {};
-  private current: "idle" | "walk" | "run" | null = null;
+  private actions: Partial<Record<Loco | ShotName, THREE.AnimationAction>> = {};
+  private current: Loco | null = null;
+  // Animation controller state (presentation only; the PlayerController owns position and heading).
+  private weights: Record<Loco, number> = { idle: 1, walk: 0, run: 0 };
+  private phase = 0;
+  private idleTime = 0;
+  private prop: THREE.Object3D | null = null;
+  private armedActions: Partial<Record<Loco, THREE.AnimationAction>> = {};
+  private armedW = 0;
+  private armedFlag = false;
+  private propShown = true;
+  private shot: { name: ShotName; t: number; rate: number; w: number; out: boolean; hold: boolean } | null = null;
+  private yaw: number | null = null;
+  private lean = 0;
+  private lastSpeed = 0;
+  private sinceRun = Infinity;
+  private standingFor = 0;
   ready: Promise<void>;
   loaded = false;
   private wardrobe: Wardrobe | null = null;
@@ -145,12 +261,15 @@ export class Avatar {
       return { animations: name ? gl.animations.filter((a) => a.name === name) : gl.animations.slice(0, 1) };
     };
     const ktx2 = (loader as GLTFLoader & { ktx2Loader?: { loadAsync(u: string): Promise<THREE.Texture> } }).ktx2Loader;
-    const [g, walk, run, idle, headFile, skinTex, masks] = await Promise.all([
+    const [g, walk, run, idle, stop, turnL, turnR, headFile, skinTex, masks] = await Promise.all([
       file(s.model), pick(s.clips.walk), pick(s.clips.run), pick(s.clips.idle),
+      pick(s.clips.stop), pick(s.clips.turnL), pick(s.clips.turnR),
       s.head ? file(s.head) : null,
       s.skin && ktx2 ? ktx2.loadAsync(url(s.skin)).catch(() => null) : null,
       s.wardrobe ? fetch(url(s.wardrobe.masks)).then((r) => r.json() as Promise<BodyMasks>).catch(() => null) : null,
     ]);
+    const armed = await Promise.all((["idle", "walk", "run"] as Loco[]).map(async (n) => [n, await pick(s.armedClips?.[n])] as const));
+    const acts = await Promise.all(Object.entries(s.actions ?? {}).map(async ([n, ref]) => [n, await pick(ref)] as const));
     const model = g.scene;
     const body = firstSkinned(model);
     if (body && headFile) {
@@ -180,14 +299,17 @@ export class Avatar {
     this.units = s.height / Math.max(0.01, box.max.y - box.min.y);
     model.scale.multiplyScalar(this.units);
     model.rotation.y = s.yawOffset ?? 0;
-    this.root.add(model);
+    this.tilt.add(model);
+    this.root.add(this.tilt);
 
     this.mixer = new THREE.AnimationMixer(model);
     const clip = (gl: { animations: THREE.AnimationClip[] } | null) => gl?.animations[0];
-    const add = (name: "idle" | "walk" | "run", c: THREE.AnimationClip | undefined) => {
+    const add = (name: Loco | ShotName, c: THREE.AnimationClip | undefined) => {
       if (!c) return;
       const a = this.mixer!.clipAction(c);
       a.enabled = true;
+      // The controller below sets every clip's time and weight itself each frame.
+      a.timeScale = 0;
       a.setEffectiveWeight(0);
       a.play();
       this.actions[name] = a;
@@ -195,42 +317,166 @@ export class Avatar {
     add("idle", clip(idle) ?? clip(g));
     add("walk", clip(walk));
     add("run", clip(run));
+    add("stop", clip(stop));
+    add("turnL", clip(turnL));
+    add("turnR", clip(turnR));
+    for (const [n, gl] of acts) add(`act:${n}`, clip(gl));
+    for (const [n, gl] of armed) {
+      const c = clip(gl);
+      if (!c) continue;
+      const a = this.mixer.clipAction(c);
+      a.enabled = true; a.timeScale = 0; a.setEffectiveWeight(0); a.play();
+      this.armedActions[n] = a;
+    }
+    if (s.prop) {
+      this.prop = model.getObjectByName(s.prop.node) ?? null;
+      this.syncProp();
+    }
     this.loaded = true;
     this.setState("idle");
     this.actions.idle?.setEffectiveWeight(1);
   }
 
-  private setState(next: "idle" | "walk" | "run") {
+  private setState(next: Loco) {
     if (!this.actions[next]) next = "walk";
     this.current = next;
   }
 
-  /** Blend every clip's weight toward the current state (about 0.15 s), so changes never pop. */
-  private blend(dt: number) {
-    const k = Math.min(1, dt * 7);
-    for (const [name, a] of Object.entries(this.actions) as ["idle" | "walk" | "run", THREE.AnimationAction][]) {
-      const want = name === this.current ? 1 : 0;
-      const w = a.getEffectiveWeight();
-      a.setEffectiveWeight(Math.abs(want - w) < 0.01 ? want : w + (want - w) * k);
-    }
+  private startShot(name: ShotName, seconds: number, hold = false) {
+    const a = this.actions[name];
+    if (!a) return false;
+    this.shot = { name, t: 0, rate: a.getClip().duration / seconds, w: this.shot?.w ?? 0, out: false, hold };
+    return true;
   }
+
+  /**
+   * Play a named standing action from `AvatarSpec.actions` at its authored speed. With `hold`, the
+   * last pose stays (an aim) until `release()`, another action, or the player moving off. Moving
+   * always ends an action. Returns false if this avatar has no such action.
+   */
+  perform(name: string, hold = false, opts: { fromEnd?: number } = {}) {
+    const a = this.actions[`act:${name}`];
+    if (!a || !this.startShot(`act:${name}`, a.getClip().duration, hold)) return false;
+    // fromEnd: start this many seconds before the clip's end (e.g. straight into a draw's aim pose).
+    if (opts.fromEnd !== undefined) this.shot!.t = Math.max(0, a.getClip().duration - opts.fromEnd);
+    return true;
+  }
+
+  /**
+   * Host reconciliation: show or hide the prop to match authoritative state (e.g. CCJ's drawn
+   * flag) when no action is carrying it there. Also switches the armed loops.
+   */
+  setArmed(on: boolean) { this.armedFlag = on; this.syncProp(); }
+  /** Whether the prop model fits the current item (false for an item with no model yet). */
+  setPropShown(on: boolean) { this.propShown = on; this.syncProp(); }
+  private syncProp() { if (this.prop) this.prop.visible = this.armedFlag && this.propShown; }
+
+  /** Let a held action go (it fades back to standing). */
+  release() { if (this.shot?.name.startsWith("act:")) this.shot.out = true; }
 
   /** Follow the controller. Call every frame. */
   update(dt: number, p: PlayerView) {
     this.root.position.set(p.x, this.lift, p.z);
-    this.root.rotation.y = p.heading;
+    // Facing: a little smoothing on top of the controller's, slower while a step turn plays, so the
+    // feet have time to step round instead of the body spinning on the spot.
+    if (this.yaw === null) this.yaw = p.heading;
+    const turning = (this.shot?.name === "turnL" || this.shot?.name === "turnR") && !this.shot.out;
+    const dy = wrap(p.heading - this.yaw) * Math.min(1, dt * (turning ? 7 : 16));
+    this.yaw = wrap(this.yaw + dy);
+    this.root.rotation.y = this.yaw;
     if (!this.mixer) return;
     this.setState(p.motion);
-    const s = this.spec.clipSpeed;
-    const walk = this.actions.walk, run = this.actions.run;
-    // Feet match the ground: scale the clip's playback to the speed actually travelled. The Round 5
-    // clips were authored at 1.08 / 3.3 m/s; the player walks up to 1.6 and runs at 4.2.
-    if (walk) walk.timeScale = p.motion === "walk" ? THREE.MathUtils.clamp(p.speed / s.walk, 0.5, 1.6) : 1;
-    if (run) run.timeScale = p.motion === "run" ? THREE.MathUtils.clamp(p.speed / s.run, 0.7, 1.4) : 1;
-    this.blend(dt);
+    const s = this.spec.clipSpeed, A = this.actions, v = p.speed;
+
+    // Lean into turns: bank with turn rate times speed (left turn = heading increasing = bank left).
+    const turnRate = dt > 0 ? dy / dt : 0;
+    const leanTarget = THREE.MathUtils.clamp(-turnRate * v * 0.02, -0.15, 0.15);
+    this.lean += (leanTarget - this.lean) * Math.min(1, dt * 6);
+    this.tilt.rotation.z = this.lean;
+
+    // One-shots. Stop: speed collapsing right after a run. Step turn: setting off from standing in
+    // a direction more than ~95 degrees away from where he faced.
+    this.sinceRun = v > 3.0 ? 0 : this.sinceRun + dt;
+    if (v < 0.1) this.standingFor += dt; else if (v > 0.4) this.standingFor = 0;
+    const armed = this.armed;
+    if (!this.shot && !armed && A.stop && v < 1.2 && v < this.lastSpeed && this.sinceRun < 0.35) this.startShot("stop", 1.5);
+    if (!armed && (!this.shot || this.shot.name === "stop") && v > 0.05 && this.lastSpeed <= 0.05 && this.standingFor > 0.25) {
+      const off = wrap(p.heading - this.yaw);
+      if (Math.abs(off) > 1.65) this.startShot(off > 0 ? "turnL" : "turnR", 0.45);
+    }
+    this.lastSpeed = v;
+    let shotW = 0;
+    if (this.shot) {
+      const sh = this.shot, a = A[sh.name]!, d = a.getClip().duration;
+      const t0 = sh.t;
+      sh.t += dt * sh.rate;
+      if (this.prop && sh.name.startsWith("act:") && !sh.out) {
+        const n = sh.name.slice(4), show = this.spec.prop!.show[n], hide = this.spec.prop!.hide[n];
+        if (show !== undefined && t0 < show && sh.t >= show) this.setArmed(true);
+        if (hide !== undefined && t0 < hide && sh.t >= hide) this.setArmed(false);
+      }
+      // A stop gives way as soon as he moves again; a turn hands over to walking in its last 40%.
+      // An action gives way to moving off, and at its end unless held.
+      const act = sh.name.startsWith("act:");
+      if ((sh.name === "stop" && v > 1.0) || (act && v > 0.4) || (sh.t >= d && !(act && sh.hold))) sh.out = true;
+      const fadeOut = act ? (sh.hold ? 1 : Math.max(0, (d - sh.t) / 0.3))
+        : sh.name === "stop" ? Math.max(0, (d - sh.t) / (0.35 * sh.rate)) : Math.max(0, (d - sh.t) / (0.4 * d));
+      const want = sh.out ? 0 : Math.min(1, fadeOut);
+      sh.w += (want - sh.w) * Math.min(1, dt * (sh.out ? 10 : 12));
+      a.time = Math.min(sh.t, d - 1e-3);
+      shotW = sh.w;
+      if (sh.out && sh.w < 0.01) { a.setEffectiveWeight(0); this.shot = null; shotW = 0; }
+      else a.setEffectiveWeight(shotW);
+    }
+
+    // Locomotion: idle, walk and run blend by actual ground speed.
+    const run = A.run ? smooth(2.4, 3.8, v) : 0;
+    const idle = 1 - smooth(0.08, 0.45, v);
+    const target: Record<Loco, number> = { idle, run, walk: Math.max(0, 1 - idle - run) };
+    const k = Math.min(1, dt * 10);
+    for (const n of ["idle", "walk", "run"] as Loco[]) this.weights[n] += (target[n] - this.weights[n]) * k;
+    const W = this.weights;
+    // Feet match the ground: each loop plays at the speed actually travelled over its authored speed.
+    const rw = THREE.MathUtils.clamp(v / s.walk, 0.6, 1.5), rr = THREE.MathUtils.clamp(v / s.run, 0.75, 1.3);
+    const walkD = A.walk?.getClip().duration ?? 1, runD = A.run?.getClip().duration ?? 1;
+    if (this.spec.phaseSync && A.walk && A.run) {
+      // One shared phase, so walk and run blend with the feet in step. The phase advances at ground
+      // speed over the blended stride (metres per cycle), so the feet keep pace through the blend
+      // instead of each loop's own clamped rate (which skated between ~2.2 and 3.8 m/s).
+      const moving = W.walk + W.run;
+      const stride = moving > 1e-3 ? (W.walk * s.walk * walkD + W.run * s.run * runD) / moving : s.walk * walkD;
+      const rate = THREE.MathUtils.clamp(v / stride, 0.6 / walkD, 2.0 / Math.min(walkD, runD));
+      this.phase = (this.phase + dt * rate) % 1;
+      A.walk.time = this.phase * walkD;
+      A.run.time = this.phase * runD;
+      if (W.idle > 0.98) this.phase = 0; // set off on the left foot
+    } else {
+      if (A.walk) A.walk.time = (A.walk.time + dt * rw) % walkD;
+      if (A.run) A.run.time = (A.run.time + dt * rr) % runD;
+    }
+    if (A.idle) { this.idleTime += dt; A.idle.time = this.idleTime % A.idle.getClip().duration; }
+    // Armed: the same loops with the gun carried, crossfaded in while the prop is out.
+    const B = this.armedActions;
+    this.armedW += ((armed && B.walk ? 1 : 0) - this.armedW) * Math.min(1, dt * 8);
+    for (const n of ["idle", "walk", "run"] as Loco[]) {
+      const b = B[n], a = A[n];
+      if (b && a) b.time = a.time % b.getClip().duration;
+    }
+    const base = 1 - shotW;
+    for (const n of ["idle", "walk", "run"] as Loco[]) {
+      const share = B[n] ? this.armedW : 0;
+      A[n]?.setEffectiveWeight(W[n] * base * (1 - share));
+      B[n]?.setEffectiveWeight(W[n] * base * share);
+    }
     this.mixer.update(dt);
   }
 
-  /** Which clip is playing (for tests and the debug readout). */
+  /** Locomotion state (idle / walk / run), for tests and the debug readout. */
   get state() { return this.current; }
+  /** The one-shot playing over locomotion (stop, turnL, turnR, or act:<name>), if any. */
+  get oneShot() { return this.shot?.name ?? null; }
+  /** The current action has reached its last frame (a held aim is in place). */
+  get actionDone() { const sh = this.shot; return !!sh && sh.name.startsWith("act:") && sh.t >= this.actions[sh.name]!.getClip().duration; }
+  /** The hand prop (spec.prop) is out. */
+  get armed() { return !!this.prop && this.armedFlag; }
 }
