@@ -305,4 +305,23 @@ renderer.setAnimationLoop(() => {
   skinMin: () => lowestSkin(),
   /** True once any cross-fade has finished and a single clip is playing. */
   settled: () => [...actions.values()].filter((a) => a.enabled && a.isRunning()).length === 1,
+  /** Every clip alone, stepped at `perFrame` samples per 30 fps frame (three.js interpolates between
+   * the baked frames): the lowest foot skin vs the standing body, in metres, and the clip time of it. */
+  sweep: (perFrame = 4) => {
+    if (!mixer) return {};
+    const out: Record<string, { min: number; t: number }> = {};
+    const was = current; mixer.stopAllAction(); current = "";
+    for (const [name, a] of actions) {
+      a.reset().setEffectiveWeight(1).play();
+      const n = Math.round(a.getClip().duration * FPS * perFrame);
+      let lo = Infinity, at = 0;
+      for (let i = 0; i <= n; i++) {
+        mixer.setTime(i / (FPS * perFrame)); holder.updateMatrixWorld(true);
+        const y = lowestSkin(); if (y < lo) { lo = y; at = i / (FPS * perFrame); }
+      }
+      a.stop(); out[name] = { min: +lo.toFixed(4), t: +at.toFixed(3) };
+    }
+    if (was) play(was, 0);
+    return out;
+  },
 };

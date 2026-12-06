@@ -29,6 +29,11 @@ def grip(p, side, base, mid, tip, fingers=("f_index", "f_middle", "f_ring", "f_p
     """Curl fingers: base knuckle (master), middle and end joints, in degrees."""
     for f_ in fingers:
         p[f"{f_}.01_master.{side}"] = {"eul": (base, 0, 0)}; p[f"{f_}.02.{side}"] = {"eul": (mid, 0, 0)}; p[f"{f_}.03.{side}"] = {"eul": (tip, 0, 0)}
+def gun_hand(p):
+    """Right hand on a pistol: three fingers round the grip, index along the frame, thumb down the side."""
+    grip(p, "R", 75, 80, 50, fingers=("f_middle", "f_ring", "f_pinky"))
+    grip(p, "R", 8, 15, 10, fingers=("f_index",))
+    grip(p, "R", 0, 20, 15, fingers=("thumb",))
 for c in CTRL + FINGERS:
     P[c].rotation_mode = "XYZ" if c.split(".")[0] in ("forearm_fk", "hand_fk") or c in FINGERS else "QUATERNION"
 REST = {c: P[c].bone.matrix_local.to_3x3() for c in CTRL}
@@ -136,7 +141,9 @@ def fcurves(act):
     try: return act.layers[0].strips[0].channelbags[0].fcurves
     except Exception: return act.fcurves
 
-def begin(name, frames):
+def begin(name, frames, dense=1):
+    """dense: samples per frame in step 4 (1 = once a frame). Fast clips also take in-between samples: three.js interpolates joint angles
+    linearly between samples, and a knee turning 40+ degrees a frame lets a planted foot sink."""
     SKIP[0] = ONLY is not None and name not in ONLY
     if SKIP[0]: return None
     if bpy.data.actions.get(name): bpy.data.actions.remove(bpy.data.actions[name])
@@ -144,6 +151,7 @@ def begin(name, frames):
     act = bpy.data.actions.new(name); act.use_fake_user = True
     rig.animation_data_create(); rig.animation_data.action = act
     act["frame_end"] = frames
+    if dense > 1: act["dense"] = dense
     return act
 
 # ------------------------------------------------------------ standing helpers
@@ -171,7 +179,7 @@ bottom = merge(stand(), {"torso": {"loc": (0, 0.16, -0.52)}, "chest": {"rot": [(
 key(34, bottom); key(46, bottom); key(70, stand()); key(80, stand())
 clips["Squat"] = 80
 # ------------------------------------------------------------ jump
-begin("Jump", 76)
+begin("Jump", 76, dense=2)
 key(1, stand())
 key(10, merge(stand(), {"torso": {"loc": (0, 0.06, -0.24)}, "chest": {"rot": [("X", 24)]}, "upper_arm_fk.S": {"dir": swing(-45)}, "forearm_fk.S": {"eul": (18, 0, 0)}}))
 key(16, merge(stand(), {"torso": {"loc": (0, -0.02, 0.06)}, "chest": {"rot": [("X", -4)]}, "foot_heel_ik.S": {"rot": [("X", 38)]},
@@ -191,7 +199,7 @@ clips["Jump"] = 76
 def gait(name, v, cycle, stance, lift, bob, lean, arm, elbow, heel_up, knee_drive, carry=False, width=0.085, frames_per_s=30,
          heel_kick=0.0, crouch=0.06, arm_fwd=0.0, fist=0.0):
     """In-place loop. v m/s, cycle s (two steps), stance fraction of the cycle on the ground."""
-    n = int(round(cycle * frames_per_s)); begin(name, n + 1)
+    n = int(round(cycle * frames_per_s)); begin(name, n + 1, dense=4 if v >= 4 else 1)
     sweep = v * cycle * stance                       # how far the foot travels back while down
     pose_at = {}
     def foot(ph):
@@ -238,12 +246,11 @@ def gait(name, v, cycle, stance, lift, bob, lean, arm, elbow, heel_up, knee_driv
             p[f"forearm_fk.{s}"] = {"eul": (elbow + max(0, a) * 0.6, 0, 0)}
             p[f"hand_fk.{s}"] = {"eul": (0, 0, 0)}
             if fist:                                     # loose running fist
-                for f_ in ("f_index", "f_middle", "f_ring", "f_pinky"): p[f"{f_}.01_master.{s}"] = {"eul": (fist, 0, 0)}
+                grip(p, s, fist, fist * 1.3, fist * 0.8); grip(p, s, 0, 25, 20, fingers=("thumb",))
         if carry:  # right hand holds a pistol low at the side: arm nearly straight, muzzle down, little swing
             p["upper_arm_fk.R"] = {"reach": {"rel": True, "wrist": (-0.05, -0.07 - 0.025 * sw, -0.53), "pole": (-0.3, 1, -0.2),
                                              "hand_y": (0.03, -0.20, -1), "hand_x": (-1, 0, 0)}}
-            for f_ in ("f_index.01_master.R", "f_middle.01_master.R", "f_ring.01_master.R", "f_pinky.01_master.R"):
-                p[f_] = {"eul": (70, 0, 0)}
+            gun_hand(p)
         key(f + 1, p, "BEZIER")
     # stance segments are linear in y by construction (keys every 2 frames); close the loop exactly
     clips[name] = n + 1
@@ -330,18 +337,17 @@ clips["HipKnee"] = 180
 begin("AimRaised", 60)
 # Two-hand aim after the owner's reference still: gun at eye level just right of centre, arms long with
 # soft elbows, support hand cupped under the gun hand, torso upright and square, head level behind it.
-EYE = LANDMARK["eye_z"]; GR = Vector((-0.05, -0.46, EYE - 0.12))
+# EYE is the eye height at rest; in this stance the body stands about 5 cm lower, so the wrist sits about
+# 14 cm under the eyes and the sights at eye level (the pose the owner reviewed on 2026-12-06).
+EYE = LANDMARK["eye_z"]; GR = Vector((-0.05, -0.51, EYE - 0.192))
 aim = stand(**{"chest": {"rot": [("X", 4)]}, "head": {"rot": [("X", -3)]},
                "foot_ik__L": {"loc": (-0.07, -0.10, 0), "rot": [("Z", -12)]}, "foot_ik__R": {"loc": (0.09, 0.08, 0), "rot": [("Z", 18)]},
                "torso": {"loc": (0, -0.02, -0.05)}})
-aim["upper_arm_fk.R"] = {"reach": {"wrist": tuple(GR), "pole": (-1, 0.3, -1), "hand_y": (0, -1, 0.05), "hand_x": (-1, 0, 0)}}
+aim["upper_arm_fk.R"] = {"reach": {"wrist": tuple(GR), "pole": (-1, 0.3, -1), "hand_y": (0, -1, -0.02), "hand_x": (-1, 0, 0)}}
 aim["upper_arm_fk.L"] = {"reach": {"wrist": tuple(GR + Vector((0.035, 0.035, -0.075))), "pole": (1, 0.3, -1),
                                    "hand_y": (-0.55, -0.83, 0.05), "hand_x": (0, 0, 1)}}
-aim["f_index.01_master.R"] = {"eul": (8, 0, 0)}
-for f_ in ("f_middle.01_master.R", "f_ring.01_master.R", "f_pinky.01_master.R"):
-    aim[f_] = {"eul": (75, 0, 0)}
-for f_ in ("f_index.01_master.L", "f_middle.01_master.L", "f_ring.01_master.L", "f_pinky.01_master.L"):
-    aim[f_] = {"eul": (62, 0, 0)}                       # support hand cupped round the gun hand
+gun_hand(aim)
+grip(aim, "L", 62, 55, 35)                              # support hand cupped round the gun hand
 breath = lambda dz: merge(aim, {"torso": {"loc": (0, -0.02, -0.05 + dz)}})
 key(1, stand()); key(18, breath(0)); key(40, breath(0.006)); key(60, breath(0))
 clips["AimRaised"] = 60
@@ -364,15 +370,12 @@ def aim_one_hand(t):
     d = Vector(t["aim"]).normalized(); reach = (ARM["R"]["L1"] + ARM["R"]["L2"]) * t["reach"]
     p["upper_arm_fk.R"] = {"reach": {"rel": True, "wrist": tuple(d * reach), "pole": (-0.4, 0.3, -1),
                                      "hand_y": tuple(d), "hand_x": tuple(d.cross(Vector((0, 0, 1))))}}   # slide up
-    grip(p, "R", *t["grip"], fingers=("f_middle", "f_ring", "f_pinky"))      # wrapped round the grip
-    grip(p, "R", *t["trigger"], fingers=("f_index",))                         # index along the frame
-    grip(p, "R", *t["gun_thumb"], fingers=("thumb",))
+    gun_hand(p)
     grip(p, "L", *t["fist"]); grip(p, "L", *t["thumb"], fingers=("thumb",))   # closed fist
     return p
 ONE_HAND = {"yaw": 48, "hip_yaw": 6, "chest_yaw": 20, "lean_side": 11, "lean_back": 7, "neck_yaw": 30, "head_yaw": 34,
             "head_tilt": 5, "foot_r": (-0.02, -0.17, 0), "foot_r_yaw": 35, "foot_l": (0.06, 0.17, 0), "foot_l_yaw": 45,
-            "aim": (0, -1, -0.06), "reach": 0.95, "drop": -0.07, "shrug": 6, "grip": (75, 80, 50), "trigger": (8, 15, 10), "gun_thumb": (0, 20, 15),
-            "fist": (80, 95, 60), "thumb": (0, 30, 30),
+            "aim": (0, -1, -0.06), "reach": 0.95, "drop": -0.07, "shrug": 6, "fist": (80, 95, 60), "thumb": (0, 30, 30),
             "free_fwd": 0.15, "free_down": 0.10, "free_in": 0.05}
 if begin("AimOneHand", 60) is not None:
     t = ONE_HAND; one = aim_one_hand(t)

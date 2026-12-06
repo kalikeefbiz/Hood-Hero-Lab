@@ -19,6 +19,13 @@ test("body foundation: skeleton binds, every clip plays with feet on the floor, 
   expect(info.clipNames.sort()).toEqual(["AimOneHand", "AimRaised", "Arms", "HeadNeck", "HipKnee", "Idle", "Jog", "Jump", "Run", "RunWeaponLow",
     "Sprint", "Squat", "TurnLeft", "TurnRight", "Walk"]);
 
+  // Every clip alone, stepped at 120 samples a second: three.js interpolates between the baked samples,
+  // and a fast clip's in-between poses are where a planted foot sinks. The feet's skin stays at or above
+  // the floor (the lowest point of the standing body). The sampling below only sees the frames drawn.
+  const sweep = await page.evaluate(() => (window as any).__body.sweep(4)) as Record<string, { min: number; t: number }>;
+  expect(Object.keys(sweep).sort()).toEqual([...info.clipNames].sort());
+  for (const [name, r] of Object.entries(sweep)) expect(r.min, `${name}: lowest foot skin at ${r.t} s`).toBeGreaterThan(-0.005);
+
   // Every clip button is a 44 px tap target; each clip plays and never pushes the skin into the floor.
   for (const name of info.clipNames as string[]) {
     const btn = page.locator(`[data-clip="${name}"]`);

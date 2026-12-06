@@ -2,6 +2,8 @@
 
 Usage: python step4_bake_export.py step3.blend game.blend out.glb
 
+Clips marked dense in step 3 (the fast ones) are sampled 2 or 4 times a frame; the rest once a frame, at 30 fps.
+
 For each action on BodyRig the GameRig's constrained pose is sampled frame by frame and written
 as plain local keys (an action per clip, slot on GameRig). Then everything authoring-only is
 deleted (Rigify rig, control widgets, MPFB body and metarig, Rigify actions, constraints) and the
@@ -25,8 +27,11 @@ for act in rig_actions:
     for s_ in "LR": src.pose.bones[f"thigh_parent.{s_}"]["IK_FK"] = float(act.get("leg_fk", 0))
     src.animation_data.action = act
     n = int(act["frame_end"]); frames = []
-    for f in range(1, n + 1):
-        sc.frame_set(f)
+    # Dense clips also take in-between samples (see step 3's begin()); keys stay on scene frame numbers.
+    k = int(act.get("dense", 1))
+    times = [f + h / k for f in range(1, n + 1) for h in (range(k) if f < n else (0,))]
+    for tf in times:
+        sc.frame_set(int(tf), subframe=tf - int(tf))
         dg = bpy.context.evaluated_depsgraph_get(); ge = game.evaluated_get(dg)
         # Scale is dropped from the game skeleton (Rigify's stretch bones carry a little), so it is
         # stripped from every world matrix first: each child keeps its exact world position.
@@ -46,7 +51,7 @@ for act in rig_actions:
                 local[pb.name] = rest.inverted() @ pm.inverted() @ m
             else:
                 local[pb.name] = pb.bone.matrix_local.inverted() @ m
-        frames.append(local)
+        frames.append((tf, local))
     baked[act.name] = frames
 
 # strip constraints, drop the authoring world
@@ -72,7 +77,7 @@ first = None
 for name, frames in baked.items():
     act = bpy.data.actions.new(name); act.use_fake_user = True
     game.animation_data.action = act
-    for f, local in enumerate(frames, 1):
+    for f, local in frames:
         for pb in GP:
             loc, rot, scl = local[pb.name].decompose()
             if f > 1:   # keep quaternion hemisphere continuous
@@ -82,7 +87,9 @@ for name, frames in baked.items():
             pb.keyframe_insert("location", frame=f); pb.keyframe_insert("rotation_quaternion", frame=f)
             if not pb.children:
                 pb.scale = scl; pb.keyframe_insert("scale", frame=f)
-    act.frame_range = (1, len(frames))
+    for fc in act.layers[0].strips[0].channelbags[0].fcurves if act.layers else act.fcurves:
+        for kp in fc.keyframe_points: kp.interpolation = "LINEAR"   # what three.js does between samples
+    act.frame_range = (1, frames[-1][0])
     first = first or act
 game.animation_data.action = None
 for pb in GP: pb.location = (0, 0, 0); pb.rotation_quaternion = (1, 0, 0, 0); pb.scale = (1, 1, 1)
@@ -93,9 +100,9 @@ bpy.ops.wm.save_as_mainfile(filepath=out_blend, compress=True)
 bpy.ops.object.select_all(action="DESELECT")
 game.select_set(True); body.select_set(True); bpy.context.view_layer.objects.active = game
 bpy.ops.export_scene.gltf(filepath=out_glb, export_format="GLB", use_selection=True,
-    export_animation_mode="ACTIONS", export_force_sampling=True, export_frame_step=1,
+    export_animation_mode="ACTIONS", export_force_sampling=False,
     export_def_bones=True, export_skins=True, export_all_influences=False, export_morph=False,
     export_yup=True, export_apply=False, export_texcoords=True, export_normals=True,
     export_materials="EXPORT", export_image_format="NONE", export_optimize_animation_size=False)
-print("STEP4", json.dumps({"clips": {k: len(v) for k, v in baked.items()}, "bones": len(GP), "max_scale_dev": round(maxdev[0], 4),
+print("STEP4", json.dumps({"clips": {k: frames[-1][0] for k, frames in baked.items()}, "dense": [k for k, v in baked.items() if len(v) > v[-1][0]], "bones": len(GP), "max_scale_dev": round(maxdev[0], 4),
       "verts": len(body.data.vertices)}))

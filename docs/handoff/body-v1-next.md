@@ -48,7 +48,8 @@
 
 ## Known and open items
 
-- **Reviewed clips still carry two defects that were fixed for AimOneHand:** L-shaped closed hands (rebuild with `grip()`) and hand placement solved against the standing body (fixed in `key()`). The runs also dip the toes into the floor by 6 to 20 mm, which makes `tests/body-preview.spec.ts` fail intermittently on `Run`, `RunWeaponLow` or `Sprint` on the old branch head too. The default is to rebuild them in the next body pass (`docs/questions/BODY_FOUNDATION_V1.md` §5).
+- **Done 2026-12-06 (owner approved):** closed hands, hand placement and the toe dip are fixed in every reviewed clip (`BODY_MALE_V1.md` §13). The fast clips are baked denser. `tests/body-preview.spec.ts` sweeps every clip deterministically and passes every run. The TurnLeft cross-fade check depends on the test's timing: it dips about 4 cm if TurnLeft starts while Squat is deep. Keep the per-clip wait in that loop.
+- **Owner direction 2026-12-06: aiming and movement** (`BODY_MALE_V1.md` §14). The 2H and 1H aims stay separate, to vary shooting. Movement stays free while aimed, at reduced speed (default 80%, open in `docs/questions/BODY_FOUNDATION_V1.md` §6). The lowered one-arm carry is full speed. This means aim and carry as upper-body layers over locomotion, plus strafe and backpedal leg clips. Build that only after the owner OKs the held stances.
 - **Playwright in a fresh container:** the repo's pinned Playwright expects a browser build that isn't installed. Use a local config that is not committed, setting `launchOptions.executablePath: "/opt/pw-browsers/chromium"`, and run `npm run build` first, because the web server is `vite preview`.
 - **Incremental clip work:** `step3_anims.py --only <Clip>` on `source/body_male_v1_rig.blend`, then step 4. This needs no MPFB rebuild and no 100STYLE download (`NEW_CHARACTER_PROCESS.md`). Zenodo timed out on 2026-12-06.
 

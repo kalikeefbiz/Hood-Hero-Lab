@@ -35,18 +35,18 @@ The validation clips were keyed by hand, because this environment cannot reach m
 
 `AimOneHand` is built from your security-camera clips, used for posture only. It is on `body.html` ("Aim one hand", with the stand-in pistol) and in `previews/12_reference_aim_1h.png`.
 - **The pose:** body turned side-on and leaning away from the line of fire; gun arm straight out at shoulder height with the slide up; head looking along the arm; free fist tucked up at the gun-side shoulder, elbow down; feet wide.
-- **Options:** approve / adjust (say what: more or less side-on, gun higher or lower, fist placement, a sideways tilt of the gun, the stance) / rebuild.
-- **Next after approval: a moving version** (sidestepping while holding the aim), built on this stance. **Default:** not started until you say so, as the handoff asked.
+- **Decided 2026-12-06:** the two-hand and one-hand aims stay **separate stances**, used to vary how characters shoot (`BODY_MALE_V1.md` §14).
+- **Still open:** approve the pose, or say what to adjust (how side-on, gun height, fist position, a sideways tilt of the gun, the stance).
+- **Next after approval:** moving while aimed (`BODY_MALE_V1.md` §14). **Default:** not started until you OK the held stance.
 
-## 5. Fix the hands, hand placement and toe dip in clips you already reviewed? (added 2026-12-06)
+## 5. Fix the hands, hand placement and toe dip in clips you already reviewed?
 
-Building the one-hand aim turned up three defects in clips you have already seen:
-- **Closed hands are L-shaped.** Only the base knuckle bends; the rest of each finger stays straight. This affects the gun hands in `AimRaised` and `RunWeaponLow`, and the running fists.
-- **Hand placement was solved against the standing body.** The difference is small in these two clips: in `AimRaised` the chest pitch is 4° and the torso drop 4 cm.
-- **The runs dip the toes into the floor.** `Run`, `RunWeaponLow` and `Sprint` dip 6 to 20 mm at some frames. The body-preview test catches it on some runs and not others, depending on which frames it samples, and it fails on the branch before this change too.
+- **Decided and done 2026-12-06:** approved and applied. The 2H aim, the weapon-low run, Run, Sprint and Jump were rebuilt. Their poses stay as you reviewed them; only the hands and feet changed (`BODY_MALE_V1.md` §13).
 
-The first two are fixed in `AimOneHand`; the toe dip does not apply to a standing clip. The old clips were left as you reviewed them.
-- **Options:**
-  - (a) rebuild them with the fixes (the hands close properly; the poses shift slightly);
-  - (b) leave them until the body is approved.
-- **Recommended default:** (a), in the next body pass. It is reversible: the scripts rebuild any version.
+## 6. How much slower is movement while aiming? (added 2026-12-06)
+
+Your direction: an aiming player or NPC still moves freely in every direction, slightly slower; the lowered one-arm weapon carry is full speed.
+- **Decision needed:** the speed while aimed, as a share of normal speed.
+- **Options:** 90% (barely slower) / 80% / 70% (clearly slower) / a different value for sideways and backwards than for forwards.
+- **Recommended default:** 80% in every direction while aimed, 100% with the weapon lowered. Claude uses this in the player controller when aiming is wired in. It is one number and easy to change.
+- Whether moving also makes a shot less accurate is a combat rule. That is Codex's call, or yours, and is not decided here.

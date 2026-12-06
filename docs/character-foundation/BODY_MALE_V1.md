@@ -72,8 +72,8 @@ The full bone table (parent, rest head position, length) is printed by `pipeline
 
 - File: one GLB with `GameRig` (skin, 82 joints) and `BodyGame` (one skinned mesh). Nothing else: no Rigify rig, controls, widgets, cameras or lights.
 - Skinning: linear blend, **at most 4 influences** per vertex, normalised. No B-bones (Rigify's 10-segment B-bones are set to 1 before weights are transferred, so Blender and Three.js deform identically). No preserve-volume, no shape keys.
-- Animation: 15 clips (actions mode). Each samples every frame at 30 fps, with translation, rotation and scale (scale on leaf helpers only). Locomotion clips play **in place**: the game moves the character (§6), and `root` never moves.
-- Compression: meshopt geometry and animation with quantization (`pipeline/compress.mjs`), 2.30 MB (5.4 MB raw). Animation is **not** resampled and keys are **not** dropped: Blender's "optimise animation size" did both and moved the feet by up to 1 cm between samples. Loaders need the Meshopt decoder (as every Lab character already does). No textures, so no KTX2.
+- Animation: 15 clips (actions mode), with translation and rotation on every bone, and scale on the leaf helpers only. Clips are sampled at 30 fps, except the fast ones (Run, RunWeaponLow and Sprint 4 times a frame, Jump twice), as linear keys: three.js interpolates joint angles in a straight line between samples, and at 30 fps a fast knee let the planted foot sink up to 2 cm between frames (§13). Locomotion clips play **in place**: the game moves the character (§6), and `root` never moves.
+- Compression: meshopt geometry and animation with quantization (`pipeline/compress.mjs`), 2.23 MB (5.2 MB raw). Animation is **not** resampled and keys are **not** dropped: Blender's "optimise animation size" did both and moved the feet by up to 1 cm between samples. Loaders need the Meshopt decoder (as every Lab character already does). No textures, so no KTX2.
 
 | Clip | Length | What it validates |
 | --- | --- | --- |
@@ -216,7 +216,31 @@ The owner supplied real security-camera clips of the untrained one-hand street s
 **Defects found and fixed on the way:**
 - **The reach solver read the wrong frame's body.** Before each solve, `key()` updated the depsgraph, which re-applies the action at the scene's frame, and that was never the frame being keyed. So the solver read the standing torso and chest. In this clip the whole gun arm came out turned 67°, with the chest. `key()` now moves to its frame first.
 - **Finger masters bend only the base knuckle.** On Rigify fingers the middle and end joints are curled by the `.02` and `.03` controls, which were never keyed. Every "closed" hand was therefore an L shape with straight fingers. `grip()` now curls all three joints. `AimOneHand` uses it for the gun hand and the fist.
-- **Not yet applied to `AimRaised`, `RunWeaponLow` or the running fists.** Those clips were not rebuilt, so they still have the L-shaped hands. The two hand-placed clips were also solved against the standing torso (a 4° chest pitch and 4 cm of torso drop in `AimRaised`; the small sway and yaw in `RunWeaponLow`). A full rebuild would now change them a little. The owner question is in `docs/questions/BODY_FOUNDATION_V1.md` §5.
+- **Applied to the reviewed clips on 2026-12-06 (owner approved).** `AimRaised`, `RunWeaponLow`, `Run`, `Sprint` and `Jump` were rebuilt with `--only`:
+  - **Closed hands:** the gun hands share `gun_hand()`, the 2H support hand is cupped round the gun hand, and the running fists are closed.
+  - **2H hand placement:** `AimRaised`'s wrist target had been written against the rest-pose eye height. The solver bug made it come out right, so with the bug fixed the target is re-aimed at the reviewed pose (the gun hand is within 1 mm of it, the support hand within 6 mm).
+  - **Weapon-low hand:** `RunWeaponLow`'s gun hand moves by at most 1.3 cm and now keeps its authored angle through the stride (before, it twisted by up to 14°).
+  - **Toe dip:** the toes dipped into the floor between baked frames, by up to 20 mm in Sprint, 6 mm in the runs and 5 mm in Jump. The rig's own motion never dips (checked in Blender at quarter frames). The cause was the 30 fps sampling, so the fast clips are now baked denser (see §4). Every clip, stepped at 120 samples a second in `body.html`, now stays within 1.3 mm of the standing floor level.
+  - **Untouched:** the other clips match the previous GLB to within 1e-6.
+  - **Exporter change:** keys are now exported as written (`export_force_sampling` off), which also drops the constant scale tracks on bones that never scale.
+  - **Test:** `tests/body-preview.spec.ts` now sweeps every clip this way, instead of relying on whichever frames happen to be drawn.
+  - **Captures:** `previews/10_reference_aim_2h.png` and `previews/11_reference_run_weapon_low.png` are re-rendered.
+
+## 14. Aiming, weapon carry and movement (owner direction, 2026-12-06)
+
+Every rule here applies to the player and to NPCs.
+
+- **Two separate aim stances, kept apart on purpose.** `AimRaised` (two hands, square-on) and `AimOneHand` (one hand, side-on street stance) vary how characters shoot, so that not everyone uses the same two-hand aim. Neither replaces the other. More variants can join them (for example a canted grip).
+  - Who uses which stance is character data or canon (Codex's records, or the owner and Vesper), not a renderer choice.
+- **Movement stays free while aiming.** An aiming character can still move in any direction (forward, back and sideways) with a **slight reduction in speed**. The exact factor is open: `docs/questions/BODY_FOUNDATION_V1.md` §6.
+- **Lowered weapon means full mobility.** Dropping into the one-arm weapon-low carry (`RunWeaponLow`'s arm) returns the character to full walk, jog and run speed.
+- **What this means for animation:**
+  - **The aim is a layer, not a whole-body clip.** The legs come from the locomotion clip and the arms and chest from the aim pose. `body.html`'s "Arms aim" toggle is a first sketch of that layer.
+  - **Weapon-low is a layer too:** the carry arm over Idle, Walk, Jog and Run.
+  - **Moving while aimed needs leg clips for every direction:** strafe left and right, and a backpedal, so the feet don't slide when the character moves sideways or backwards.
+  - **The one-hand stance turns the chest side-on.** While moving, the hips follow the direction of travel and the chest stays on the target.
+- **Ownership:** speed is movement, not a combat rule (`docs/CCJ_01_INTEGRATION.md` leaves movement to the host). Claude applies it in the player controller. Gemini applies it in NPC locomotion. Whether moving lowers aim quality is a combat question for Codex, and is not decided here.
+- **Not built yet:** the layers, the strafe and backpedal clips and the moving one-hand aim are planned, waiting for the owner's OK on the held stances.
 
 ## 10. Rebuilding
 
