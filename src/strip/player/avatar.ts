@@ -422,9 +422,12 @@ export class Avatar {
     const rw = THREE.MathUtils.clamp(v / s.walk, 0.6, 1.5), rr = THREE.MathUtils.clamp(v / s.run, 0.75, 1.3);
     const walkD = A.walk?.getClip().duration ?? 1, runD = A.run?.getClip().duration ?? 1;
     if (this.spec.phaseSync && A.walk && A.run) {
-      // One shared phase, so walk and run blend with the feet in step.
+      // One shared phase, so walk and run blend with the feet in step. The phase advances at ground
+      // speed over the blended stride (metres per cycle), so the feet keep pace through the blend
+      // instead of each loop's own clamped rate (which skated between ~2.2 and 3.8 m/s).
       const moving = W.walk + W.run;
-      const rate = moving > 1e-3 ? (W.walk * rw / walkD + W.run * rr / runD) / moving : rw / walkD;
+      const stride = moving > 1e-3 ? (W.walk * s.walk * walkD + W.run * s.run * runD) / moving : s.walk * walkD;
+      const rate = THREE.MathUtils.clamp(v / stride, 0.6 / walkD, 1.6 / Math.min(walkD, runD));
       this.phase = (this.phase + dt * rate) % 1;
       A.walk.time = this.phase * walkD;
       A.run.time = this.phase * runD;

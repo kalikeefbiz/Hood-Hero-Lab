@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#14100f" />
+    <link rel="icon" href="data:," />
+    <title>MC locomotion test</title>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <header class="top">
+      <h1>Locomotion test</h1>
+      <p>Same MC, same runtime, same speed. Floor marks show where a foot touches: a dot is planted, a streak slides, none means it never reaches the floor.</p>
+    </header>
+    <div class="labels"><span id="labA">A · current clips</span><span id="labB">B · planted in Blender</span></div>
+    <div id="readout" aria-live="polite"></div>
+    <nav class="bar" aria-label="Test">
+      <div class="group" role="group" aria-label="Speed">
+        <button type="button" data-speed="0">Idle</button>
+        <button type="button" data-speed="1.6" aria-pressed="true">Walk 1.6</button>
+        <button type="button" data-speed="2.6">Blend 2.6</button>
+        <button type="button" data-speed="4.2">Run 4.2</button>
+        <button type="button" data-speed="cycle">Cycle</button>
+      </div>
+      <div class="group" role="group" aria-label="View">
+        <button type="button" id="slow">Speed 1×</button>
+        <button type="button" id="cam">View: side</button>
+        <button type="button" id="clear">Clear prints</button>
+      </div>
+    </nav>
+    <script type="module" src="/src/strip/gaitPreview.ts"></script>
+  </body>
+</html>

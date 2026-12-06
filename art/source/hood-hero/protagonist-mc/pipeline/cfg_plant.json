@@ -1,0 +1,222 @@
+{
+ "rigged": "../work/meshy/rigged.glb",
+ "textured": "../work/mc_step2.glb",
+ "out": "../work/mc_plant_raw.glb",
+ "blend": null,
+ "report": "../work/plant-report.json",
+ "texSize": 2048,
+ "mrSize": 1024,
+ "clips": {
+  "Idle": {
+   "file": "../work/meshy/anims/idle_c.glb",
+   "kind": "loop",
+   "root": "keep"
+  },
+  "IdleArmed": {
+   "file": "../work/meshy/anims/idle_c.glb",
+   "kind": "loop",
+   "root": "keep",
+   "carry": {
+    "dirs": {
+     "RightArm": [
+      -0.16,
+      0.08,
+      -1
+     ],
+     "RightForeArm": [
+      -0.08,
+      -0.32,
+      -1
+     ]
+    },
+    "sway": 0.0,
+    "tip": 0.45
+   }
+  },
+  "Walk": {
+   "file": "../work/meshy/walking.glb",
+   "kind": "loop",
+   "root": "keep",
+   "phase": "left",
+   "plant": {}
+  },
+  "WalkArmed": {
+   "file": "../work/meshy/walking.glb",
+   "kind": "loop",
+   "root": "keep",
+   "phase": "left",
+   "carry": {
+    "dirs": {
+     "RightArm": [
+      -0.16,
+      0.08,
+      -1
+     ],
+     "RightForeArm": [
+      -0.08,
+      -0.32,
+      -1
+     ]
+    },
+    "sway": 0.1,
+    "tip": 0.45
+   },
+   "plant": {}
+  },
+  "Run": {
+   "file": "../work/jog2_rt.glb",
+   "kind": "loop",
+   "cycle": true,
+   "start": 0.6,
+   "end": 2.2,
+   "cycleFrom": 0.0,
+   "root": "trend",
+   "phase": "left",
+   "exaggerate": {
+    "LeftArm": 1.5,
+    "RightArm": 1.7,
+    "ForeArm": 1.25,
+    "Shoulder": 1.15,
+    "Spine": 1.4,
+    "neck": 1.2,
+    "Hips": 1.3,
+    "UpLeg": 1.1
+   },
+   "lean": {
+    "Spine02": [
+     [
+      1,
+      0,
+      0
+     ],
+     6
+    ]
+   },
+   "bounce": 1.0,
+   "plant": {
+    "threshold": 0.07,
+    "press": 0.7,
+    "flatten": 0.8
+   }
+  },
+  "RunArmed": {
+   "file": "../work/jog2_rt.glb",
+   "kind": "loop",
+   "cycle": true,
+   "start": 0.6,
+   "end": 2.2,
+   "cycleFrom": 0.0,
+   "root": "trend",
+   "phase": "left",
+   "exaggerate": {
+    "LeftArm": 1.5,
+    "RightArm": 1.7,
+    "ForeArm": 1.25,
+    "Shoulder": 1.15,
+    "Spine": 1.4,
+    "neck": 1.2,
+    "Hips": 1.3,
+    "UpLeg": 1.1
+   },
+   "lean": {
+    "Spine02": [
+     [
+      1,
+      0,
+      0
+     ],
+     6
+    ]
+   },
+   "bounce": 1.0,
+   "carry": {
+    "dirs": {
+     "RightArm": [
+      -0.16,
+      0.08,
+      -1
+     ],
+     "RightForeArm": [
+      -0.08,
+      -0.32,
+      -1
+     ]
+    },
+    "sway": 0.12,
+    "tip": 0.45
+   },
+   "plant": {
+    "threshold": 0.07,
+    "press": 0.7,
+    "flatten": 0.8
+   }
+  },
+  "Stop": {
+   "file": "../work/stop_rt.glb",
+   "kind": "oneshot",
+   "root": "strip",
+   "start": 0.75,
+   "end": 2.6
+  },
+  "TurnL": {
+   "file": "../work/meshy/anims/idle_turn_l.glb",
+   "kind": "oneshot",
+   "root": "strip",
+   "yaw": true
+  },
+  "TurnR": {
+   "file": "../work/meshy/anims/idle_turn_r.glb",
+   "kind": "oneshot",
+   "root": "strip",
+   "yaw": true
+  },
+  "DrawOneHand": {
+   "file": "../work/draw_snap_rt.glb",
+   "kind": "oneshot",
+   "root": "anchor",
+   "grip": [
+    "Right"
+   ],
+   "end": 1.93
+  },
+  "DrawTwoHand": {
+   "file": "../work/draw_two_hand_rt.glb",
+   "kind": "oneshot",
+   "root": "anchor",
+   "grip": [
+    "Right",
+    "Left"
+   ]
+  },
+  "Holster": {
+   "file": "../work/draw_snap_rt.glb",
+   "kind": "oneshot",
+   "root": "anchor",
+   "reverse": true,
+   "speed": 0.85,
+   "grip": [
+    "Right"
+   ],
+   "end": 1.93
+  },
+  "HolsterTwoHand": {
+   "file": "../work/draw_two_hand_rt.glb",
+   "kind": "oneshot",
+   "root": "anchor",
+   "reverse": true,
+   "speed": 0.85,
+   "grip": [
+    "Right",
+    "Left"
+   ]
+  }
+ },
+ "prop": {
+  "file": "../props/law19.glb",
+  "name": "Law19",
+  "bone": "RightHand",
+  "fit": "DrawOneHand",
+  "palm": 0.07,
+  "depth": 0.025
+ }
+}

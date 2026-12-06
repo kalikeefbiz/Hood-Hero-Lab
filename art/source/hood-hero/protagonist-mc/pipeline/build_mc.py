@@ -6,11 +6,17 @@
 #                              "reverse": bool, "speed": x,        (play backwards / retime)
 #                              "exaggerate": {bone-name-part: factor}, "lean": {bone: [axis, deg]},
 #                              "bounce": factor } },               (loosen a stiff loop)
+#           "plant": {"contact": [ankle_z, toe_z], "speed": m/s|null, "threshold": m},  (ground + foot lock)
 #           "grip": ["Right", "Left"], "carry": {"dirs": {bone: world dir}, "sway": k},
 #           "prop": { "file", "name", "bone", "fit": clip name, "palm": m, "depth": m } }
 # reverse: a draw played backwards is its holster: same waistband, same path, no new motion.
 # exaggerate: each bone's rotation is pushed away from its mean pose over the clip by the factor
 #   (1 = unchanged), which widens arm swing and counter-rotation without moving the feet's rhythm.
+# plant: in-place loops. Lower the hips until the lowest foot reaches the standing contact heights
+#   (ankle and toe joint heights in the idle), then pin each stance foot to a straight backward sweep
+#   at one speed (the measured mean of both feet, or `speed`), by a two-bone IK on the leg baked to
+#   keys. Removes floating feet, foot wobble and left/right stride mismatch, so one playback rate
+#   plants both feet. Reports the ground drop and the speed the feet now sweep at.
 # grip: once the hand is out in front, line the named hands up with their forearms, thumb up (a
 #   pistol grip), twist mostly on the forearm.
 # carry: armed locomotion; the right arm holds the gun low, muzzle down, with a share of the
@@ -259,6 +265,118 @@ for name, c in cfg["clips"].items():
     clips_out[name] = act
     report[name] = info
 
+
+def plant_pass(name, act, pc):
+    """Ground an in-place loop and lock its stance feet (see header)."""
+    arm.animation_data.action = act
+    f0, f1 = (int(v) for v in act.frame_range)
+    frames = list(range(f0, f1 + 1)); n = len(frames)
+    ca, ct = pc.get("contact", [0.138, 0.008])
+    thr = pc.get("threshold", 0.025)
+    def feet():
+        A, T = {"Left": [], "Right": []}, {"Left": [], "Right": []}
+        for f in frames:
+            sc.frame_set(f)
+            for sd in A:
+                A[sd].append((arm.matrix_world @ arm.pose.bones[sd + "Foot"].head).copy())
+                T[sd].append((arm.matrix_world @ arm.pose.bones[sd + "ToeBase"].head).copy())
+        return A, T
+    A, T = feet()
+    drop = min(min(a.z - ca, t.z - ct) for sd in A for a, t in zip(A[sd], T[sd]))
+    dl = Bm.inverted() @ Vector((0, 0, -drop))
+    for f in frames:
+        sc.frame_set(f)
+        hips.location = hips.location + dl
+        hips.keyframe_insert("location", frame=f)
+    A, T = feet()
+    # Contact windows per foot (cyclic: the last frame repeats the first).
+    m = n - 1
+    win = {}
+    for sd in A:
+        low = [min(A[sd][i].z - ca, T[sd][i].z - ct) < thr for i in range(m)]
+        if all(low) or not any(low): win[sd] = []; continue
+        k = low.index(False); runs, cur = [], []
+        for j in range(m):
+            i = (k + j) % m
+            if low[i]: cur.append(k + j)
+            elif cur: runs.append(cur); cur = []
+        if cur: runs.append(cur)
+        win[sd] = [r for r in runs if len(r) >= 3]
+    sweep = []
+    for sd in A:
+        for r in win[sd]:
+            ys = [A[sd][i % m].y for i in r]
+            sweep.append((ys[-1] - ys[0]) / ((len(r) - 1) / FPS))  # +Y is backward
+    v = pc.get("speed") or float(np.mean(sweep))
+    # IK targets: ankle on a straight backward line through its mid-stance spot; original height.
+    tgt = {sd: [None] * n for sd in A}; wt = {sd: [0.0] * n for sd in A}
+    ease = 3
+    for sd in A:
+        for r in win[sd]:
+            mid = r[len(r) // 2]; am = A[sd][mid % m]
+            xs = float(np.mean([A[sd][i % m].x for i in r]))
+            for j in range(r[0] - ease, r[-1] + ease + 1):
+                i = j % m
+                w = 1.0 if r[0] <= j <= r[-1] else 1 - (min(abs(j - r[0]), abs(j - r[-1])) / (ease + 1))
+                z = A[sd][i].z
+                if pc.get("press"): z = ca + max(0.0, z - ca) * (1 - pc["press"])  # stance ankle onto the ground
+                p = Vector((xs, am.y + v * (j - mid) / FPS, z))
+                if w > wt[sd][i]: wt[sd][i], tgt[sd][i] = w, p
+        wt[sd][m], tgt[sd][m] = wt[sd][0], tgt[sd][0]
+    # Analytic two-bone IK in armature space (the object carries a 0.01 scale, so never world):
+    # keep the knee's bend plane, then restore the foot's own orientation so it lands as it did.
+    Wi = arm.matrix_world.inverted()
+    for i, f in enumerate(frames):
+        sc.frame_set(f)
+        for sd in A:
+            w = wt[sd][i]
+            if w <= 0 or tgt[sd][i] is None: continue
+            ct = pc.get("contact", [0.138, 0.008])[1]
+            up, lg, ft = (arm.pose.bones[sd + k] for k in ("UpLeg", "Leg", "Foot"))
+            Mfoot = ft.matrix.copy()
+            H, K, An = up.head.copy(), lg.head.copy(), ft.head.copy()
+            T = An.lerp(Wi @ tgt[sd][i], w)
+            l1, l2 = (K - H).length, (An - K).length
+            d = min(max((T - H).length, abs(l1 - l2) + 1e-4), l1 + l2 - 1e-4)
+            u = (T - H).normalized()
+            pole = (K - H) - u * (K - H).dot(u)
+            if pole.length < 1e-6: continue
+            pole.normalize()
+            ka = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
+            K2 = H + u * ka + pole * math.sqrt(max(0.0, l1 * l1 - ka * ka))
+            def turn(pb, pivot, v0, v1):
+                R = v0.rotation_difference(v1).to_matrix().to_4x4()
+                pb.matrix = Matrix.Translation(pivot) @ R @ Matrix.Translation(-pivot) @ pb.matrix
+                bpy.context.view_layer.update()
+            turn(up, H, K - H, K2 - H)
+            turn(lg, K2, ft.head - K2, (H + u * d) - K2)
+            Mf = Mfoot.copy(); Mf.translation = ft.head
+            ft.matrix = Mf
+            bpy.context.view_layer.update()
+            if pc.get("flatten"):
+                # Bring the toe joint down toward its standing height: pitch the foot about the ankle.
+                W3 = arm.matrix_world.to_3x3(); toe = arm.pose.bones[sd + "ToeBase"]
+                vw = W3 @ (toe.head - ft.head); tz = (arm.matrix_world @ toe.head).z
+                dz = w * pc["flatten"] * max(0.0, tz - ct)
+                r = math.hypot(vw.y, vw.z)
+                if dz > 0 and r > 1e-6:
+                    vz = max(-r * 0.98, vw.z - dz)
+                    th = math.atan2(vz, math.copysign(math.sqrt(r * r - vz * vz), vw.y)) - math.atan2(vw.z, vw.y)
+                    Rw = Matrix.Rotation(th, 3, "X")
+                    Ra = (W3.inverted() @ Rw @ W3).to_4x4()
+                    ft.matrix = Matrix.Translation(ft.head) @ Ra @ Matrix.Translation(-ft.head) @ ft.matrix
+                    bpy.context.view_layer.update()
+            for pb in (up, lg, ft):
+                pb.keyframe_insert("rotation_quaternion", frame=f)
+    A, T = feet()
+    res = []
+    for sd in A:
+        for r in win[sd]:
+            ys = [A[sd][i % m].y for i in r]
+            res.append(float(np.std(np.diff(ys) * FPS - v)))
+    report[name]["plant"] = {"drop": round(drop, 3), "speed": round(v, 3), "sweepBefore": [round(x, 2) for x in sweep],
+                             "contacts": {sd: len(win[sd]) for sd in win}, "residual": round(float(np.mean(res or [0])), 3)}
+
 def smooth(a, b, x):
     x = min(1.0, max(0.0, (x - a) / (b - a))); return x * x * (3 - 2 * x)
 
@@ -335,6 +453,7 @@ def carry_pass(name, act, cc):
     report[name]["carry"] = True
 
 for name, c in cfg["clips"].items():
+    if c.get("plant") is not None: plant_pass(name, clips_out[name], c["plant"])
     if c.get("grip"): grip_pass(name, clips_out[name], c["grip"])
     if c.get("carry"): carry_pass(name, clips_out[name], c["carry"])
 
