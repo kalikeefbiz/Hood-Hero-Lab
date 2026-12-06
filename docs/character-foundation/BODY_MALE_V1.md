@@ -23,11 +23,11 @@ No paid tools and no subscriptions. MPFB's manifest asks for Blender 4.2 or newe
 
 ## 2. The body
 
-MPFB macros: male 1.0, age 0.5 (about 25 years), muscle 0.65, weight 0.5, height 0.45, proportions 1.0 (ideal), African 1.0.
+MPFB macros: male 1.0, age 0.5 (about 25 years), muscle 0.55, weight 0.42, height 0.545, proportions 0.5 (regular), African 1.0. These were revised on 2026-12-06 after a scale check in the city (§9). The first build (height 0.45, muscle 0.65, proportions 1.0) was 6 cm shorter than the MC and broader in the shoulders than the clothed cast.
 
 | | |
 | --- | --- |
-| Height | 1.785 m (crown), feet on Z = 0 (lowest vertex −0.2 cm) |
+| Height | 1.852 m at rest (crown), **1.84 m standing in Idle**; feet on Z = 0 (lowest vertex −0.2 cm). Canon: the protagonist is "tall and slim", 1.83 m. |
 | Mesh | one body mesh, 13,380 vertices (14,517 after UV seams in the GLB), 26,756 triangles |
 | Separate parts | none attached. No hair, eyebrows, eyes, teeth, clothes or accessories; the MPFB helper geometry is masked out and deleted. |
 | Material | one untextured clay material (`BodyClay`); no images in the GLB |
@@ -60,7 +60,7 @@ root
 | Legs (each side) | thigh, thigh_twist, calf, calf_twist, foot, ball | toes merged into `ball` |
 | Volume helpers | shoulder_helper, elbow_helper, knee_helper, hip_helper, hip_helper_front, pelvis_side | MPFB corrective bones. Their motion is baked into every clip and the leaf helpers keep their **scale** keys; an engine that drops bone scale loses some knee/hip volume |
 
-Units: metres. Blender axes: up +Z, forward −Y, character's left +X. In glTF/Three.js: **up +Y, the character faces +Z, left is +X.** The `pelvis` sits 0.874 m up at rest; head joint 1.634 m.
+Units: metres. Blender axes: up +Z, forward −Y, character's left +X. In glTF/Three.js: **up +Y, the character faces +Z, left is +X.** The `pelvis` sits 0.902 m up at rest; head joint 1.698 m.
 
 The full bone table (parent, rest head position, length) is printed by `pipeline/step2_gamerig.py` as JSON on its `STEP2` line.
 
@@ -68,11 +68,12 @@ The full bone table (parent, rest head position, length) is printed by `pipeline
 
 - File: one GLB with `GameRig` (skin, 82 joints) and `BodyGame` (one skinned mesh). Nothing else: no Rigify rig, controls, widgets, cameras or lights.
 - Skinning: linear blend, **at most 4 influences** per vertex, normalised. No B-bones (Rigify's 10-segment B-bones are set to 1 before weights are transferred, so Blender and Three.js deform identically). No preserve-volume, no shape keys.
-- Animation: 12 clips (actions mode). Each samples every frame at 30 fps, with translation, rotation and scale (scale on leaf helpers only). Locomotion clips play **in place**: the game moves the character (§6), and `root` never moves.
-- Compression: meshopt geometry and animation with quantization (`pipeline/compress.mjs`), 1.8 MB (4.6 MB raw). Animation is **not** resampled and keys are **not** dropped: Blender's "optimise animation size" did both and moved the feet by up to 1 cm between samples. Loaders need the Meshopt decoder (as every Lab character already does). No textures, so no KTX2.
+- Animation: 13 clips (actions mode). Each samples every frame at 30 fps, with translation, rotation and scale (scale on leaf helpers only). Locomotion clips play **in place**: the game moves the character (§6), and `root` never moves.
+- Compression: meshopt geometry and animation with quantization (`pipeline/compress.mjs`), 1.95 MB (5.0 MB raw). Animation is **not** resampled and keys are **not** dropped: Blender's "optimise animation size" did both and moved the feet by up to 1 cm between samples. Loaders need the Meshopt decoder (as every Lab character already does). No textures, so no KTX2.
 
 | Clip | Length | What it validates |
 | --- | --- | --- |
+| Idle | 4.00 s loop | standing with a slow breath; the city's player idle |
 | Walk | 1.10 s loop, authored at 1.4 m/s | walking, foot contact |
 | Run | 0.73 s loop, 4.2 m/s | running, flight phase |
 | Sprint | 0.67 s loop, 6.2 m/s | sprinting |
@@ -89,8 +90,8 @@ The full bone table (parent, rest head position, length) is printed by `pipeline
 
 | Check | Result | How |
 | --- | --- | --- |
-| Skeleton integrity | 82 joints, 12 clips, every track binds | Three.js `PropertyBinding.findNode` on every channel (`tests/body-preview.spec.ts`) |
-| Scale | 1.78 m tall in Three.js | bounding box after load |
+| Skeleton integrity | 82 joints, 13 clips, every track binds | Three.js `PropertyBinding.findNode` on every channel (`tests/body-preview.spec.ts`) |
+| Scale | 1.85 m tall in Three.js (1.84 m standing) | bounding box after load; cast comparison in §9 |
 | Orientation | faces +Z, up +Y | test page plus captures |
 | Feet on the floor | lowest vertex −0.2 to −0.1 cm in every standing frame of every clip; foot joints never below rest once a cross-fade has finished (during one: within 3 cm, see §7) | Blender: lowest skinned vertex every 2nd frame. Three.js: lowest foot joint vs rest, checked per clip by the e2e |
 | Bake fidelity | baked GameRig matches the Rigify-driven GameRig frame for frame | side-by-side renders |
@@ -132,6 +133,24 @@ The full bone table (parent, rest head position, length) is printed by `pipeline
 
 **Not claimed:** this is not a production-ready character. It is a foundation that passed the checks above and needs the owner's eyes on `body.html` and the captures.
 
-## 8. Rebuilding
+## 9. Scale check against the city and the cast (2026-12-06)
+
+The owner asked for a check that the body is not too short or wide next to the world and the game characters. `scripts/measure-body.mjs` measures each GLB at the height the city scales it to, in its own standing clip. The comparison is with the arms hanging, so A-pose and T-pose rest poses don't distort widths. A lineup was also rendered on the sidewalk outside Lil Jay's Market in the live Reservoir (`previews/00_city_lineup.png`, `previews/00_city_old_vs_new.png`).
+
+| Model | Standing height | Shoulders (across the deltoids) | Shoulders ÷ height | Notes |
+| --- | --- | --- | --- | --- |
+| **Body v1, revised** | **1.84 m** | **0.51 m nude** | **0.28** | about 0.54 m once clothed |
+| Body v1, first build | 1.76 m | 0.57 m nude | 0.32 | too short for the MC, and broader than the clothed cast |
+| MC (protagonist, clothed) | 1.82 m | 0.54 m | 0.30 | canon 1.83 m, "tall and slim" |
+| Quanny (clothed) | 1.87 m | 0.53 m | 0.28 | |
+| Mega (clothed) | 1.85 m | 0.65 m | 0.35 | heavy build |
+| Mr. Lewis (clothed) | 1.76 m | 0.58 m | 0.33 | |
+| Flacco (clothed) | 1.75 m | 0.55 m | 0.31 | |
+
+Result: the revised body stands at the MC's height, level with Mega and just under Quanny, and taller than Mr. Lewis and Flacco. His shoulders sit within the cast's range once clothes are allowed for: slimmer than Mega and Mr. Lewis, close to the MC and Quanny. The change came from MPFB's own sliders (height, and proportions 0.5 instead of the idealised 1.0), with no shape targets. The skeleton naming, the bone count and the clips are unchanged. The idle stance now sinks 1 cm instead of 2.5 cm.
+
+To walk him through the city as the player (developer comparison only, nothing saved): `strip.html?sandbox&avatar=body-v1`.
+
+## 10. Rebuilding
 
 See `docs/character-foundation/NEW_CHARACTER_PROCESS.md`.

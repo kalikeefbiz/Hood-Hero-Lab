@@ -121,6 +121,23 @@ export function protagonistMC(): AvatarSpec {
 }
 
 /**
+ * The male foundation body v1 (docs/character-foundation/BODY_MALE_V1.md): untextured base body on
+ * the 82-bone game skeleton, for checking scale and movement in the real city. Developer
+ * comparison only (strip.html?avatar=body-v1); not an approved player avatar. Its hand-keyed Walk
+ * and Run both start on the same foot contact. Height is its own (1.85 m at rest).
+ */
+export function bodyMaleV1(): AvatarSpec {
+  const model = "assets/models/characters/body-male-v1/body_male_v1.glb";
+  return {
+    model,
+    clips: { idle: `${model}#Idle`, walk: `${model}#Walk`, run: `${model}#Run`, turnL: `${model}#TurnLeft`, turnR: `${model}#TurnRight` },
+    height: 1.852,
+    clipSpeed: { walk: 1.4, run: 4.2 },
+    phaseSync: true,
+  };
+}
+
+/**
  * The same spec loading its model from another URL (a hosted copy of the GLB): every clip, action
  * and armed-clip reference that points into the model is moved with it.
  */

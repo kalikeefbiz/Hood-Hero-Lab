@@ -6,7 +6,10 @@
 import os, sys, json
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "mpfb_boot.py")).read())
 out = sys.argv[-1]
-MACROS = {"gender": 1.0, "age": 0.5, "muscle": 0.65, "weight": 0.5, "height": 0.45, "proportions": 1.0,
+# Canon: the protagonist is "tall and slim", 1.83 m (docs/handoff/protagonist-mc.md). Height 0.545 gives
+# 1.85 m at rest (about 1.84 m in the idle stance); proportions 0.5 (MPFB "regular") instead of 1.0
+# ("idealised", a V-taper) brings the shoulders in line with the cast (docs/character-foundation, s.9).
+MACROS = {"gender": 1.0, "age": 0.5, "muscle": 0.55, "weight": 0.42, "height": 0.545, "proportions": 0.5,
           "african": 1.0, "asian": 0.0, "caucasian": 0.0}
 
 for o in list(bpy.data.objects): bpy.data.objects.remove(o)  # (factory reset would disable the add-ons)

@@ -89,7 +89,7 @@ def begin(name, frames):
 
 # ------------------------------------------------------------ standing helpers
 FEET_IN = 0.10      # A-pose feet stand 43 cm apart; a natural stance is ~25 cm
-STAND = {"foot_ik.S": {"loc": (-FEET_IN, 0, 0), "rot": [("Z", -8)]}, "torso": {"loc": (0, 0, -0.025)},
+STAND = {"foot_ik.S": {"loc": (-FEET_IN, 0, 0), "rot": [("Z", -8)]}, "torso": {"loc": (0, 0, -0.01)},
          "upper_arm_fk.S": {"dir": swing(0)}, "forearm_fk.S": {"eul": (12, 0, 0)}}  # arms hanging at the sides
 def stand(**over):
     p = {k: dict(v) for k, v in STAND.items()}
@@ -209,6 +209,12 @@ for name, sgn in (("TurnLeft", 1), ("TurnRight", -1)):
     key(28, turned(sgn * 80, sgn * 80, sgn * 45, trail_up=0.08)); key(36, turned(sgn * 90, sgn * 90, sgn * 90))
     key(50, turned(sgn * 90, sgn * 90, sgn * 90))
     clips[name] = 50
+
+# ------------------------------------------------------------ idle: standing, slow breath (city player idle)
+begin("Idle", 121)
+for f, b in ((1, 0), (61, 1), (121, 0)):
+    key(f, stand(chest={"rot": [("X", -1.2 * b)]}, torso={"loc": (0, 0, -0.01 + 0.004 * b)}))
+clips["Idle"] = 121
 
 # ------------------------------------------------------------ head and neck, independent
 begin("HeadNeck", 150)

@@ -1,6 +1,6 @@
 # Body foundation v1: decisions for the owner (paste to Vesper)
 
-**Context.** Claude built a new male base body and game skeleton for Hood Hero from free tools: MPFB (MakeHuman) plus Blender's Rigify. The body is 1.785 m tall and untextured, with no clothes or likeness yet, on an 82-bone game skeleton. You can see it on `body.html` (iPhone-sized movement test) and in the contact sheets in `art/source/hood-hero/body-male-v1/previews/`. The full report is `docs/character-foundation/BODY_MALE_V1.md`. Work has stopped here for your visual approval, as the brief asked.
+**Context.** Claude built a new male base body and game skeleton for Hood Hero from free tools: MPFB (MakeHuman) plus Blender's Rigify. The body is 1.85 m tall (1.84 m standing, the MC's height) and slim, untextured, with no clothes or likeness yet, on an 82-bone game skeleton. You can see it on `body.html` (iPhone-sized movement test) and in the contact sheets in `art/source/hood-hero/body-male-v1/previews/`. The full report is `docs/character-foundation/BODY_MALE_V1.md`. Work has stopped here for your visual approval, as the brief asked.
 
 ## 1. Approve the body as the foundation?
 
@@ -16,7 +16,7 @@ The validation clips were keyed by hand, because this environment cannot reach m
   - (a) allow network access to one free mocap source, such as the CC BY 100STYLE dataset on Zenodo, or CMU mocap;
   - (b) the owner supplies clips (Mixamo or Moveset exports), which Claude retargets to this skeleton;
   - (c) keep improving the hand-keyed clips.
-- **Recommended default:** (a), adding only `zenodo.org` to the environment's allowed hosts. Until then Claude keeps the hand-keyed clips, which is safe and reversible.
+- **Decided 2026-12-06:** (a). `zenodo.org` is allowed. The next step is retargeting 100STYLE locomotion (CC BY 4.0, credit required) onto this skeleton.
 
 ## 3. Skeleton scope
 

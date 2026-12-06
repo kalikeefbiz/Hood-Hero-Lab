@@ -31,7 +31,7 @@ Single views: `$BL render_views.py -- in.blend outprefix --action Walk --frames 
 
 ## Making a different body
 
-- Change `MACROS` in `step1_body.py` (MPFB's 0–1 sliders: gender, age, muscle, weight, height, proportions, ethnic mix). Height 0.45 gives 1.785 m for this male. Re-check the height in the `STEP1` line.
+- Change `MACROS` in `step1_body.py` (MPFB's 0–1 sliders: gender, age, muscle, weight, height, proportions, ethnic mix). Height 0.545 gives 1.852 m for this male (0.45 gave 1.785 m; the slider is not linear). Proportions 1.0 is MPFB's idealised V-taper and reads broad next to the cast; use 0.5. Check every new body with `node scripts/measure-body.mjs` against the cast at their city heights (`BODY_MALE_V1.md` §9). Re-check the height in the `STEP1` line.
 - Keep the rig template (`rigify.human_toes`) and `step2_gamerig.py`'s name table unchanged. Then **every body shares the same 82-bone skeleton**, and clips, clothing rigs and engine code carry over.
 - If the proportions change a lot, re-check the gait foot spacing (`FEET_IN`) and the arm hang in step 3's contact sheets. Clip values are angles and body-frame directions, so they mostly transfer.
 
