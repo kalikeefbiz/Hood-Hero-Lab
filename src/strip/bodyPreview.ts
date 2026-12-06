@@ -13,9 +13,10 @@ const MODEL = new URLSearchParams(location.search).get("m")
   ?? (import.meta.env.VITE_BODY_MODEL as string | undefined)
   ?? `${import.meta.env.BASE_URL}assets/models/characters/body-male-v1/body_male_v1.glb`;
 const FPS = 30;
-/** Ground speed each locomotion clip was authored at (m/s); everything else plays in place. */
-const SPEED: Record<string, number> = { Walk: 1.4, Run: 4.2, Sprint: 6.2, RunWeaponLow: 4.2 };
-const ORDER = ["Idle", "Walk", "Run", "Sprint", "RunWeaponLow", "TurnLeft", "TurnRight", "Squat", "Jump",
+/** Ground speed of each locomotion clip (m/s); everything else plays in place. Walk and Jog are
+ * 100STYLE motion capture (CC BY 4.0) and move at the captured speed; the rest are hand-keyed. */
+const SPEED: Record<string, number> = { Walk: 0.83, Jog: 1.9, Run: 4.2, Sprint: 6.2, RunWeaponLow: 4.2 };
+const ORDER = ["Idle", "Walk", "Jog", "Run", "Sprint", "RunWeaponLow", "TurnLeft", "TurnRight", "Squat", "Jump",
   "HeadNeck", "Arms", "HipKnee", "AimRaised"];
 const LABEL: Record<string, string> = { RunWeaponLow: "Run · weapon low", AimRaised: "Aim raised",
   TurnLeft: "Turn L", TurnRight: "Turn R", HeadNeck: "Head/neck", HipKnee: "Hip/knee" };

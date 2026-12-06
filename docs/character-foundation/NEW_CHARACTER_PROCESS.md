@@ -22,6 +22,7 @@ Run from `art/source/hood-hero/<id>/pipeline/` (copy `body-male-v1/pipeline` for
 | 1. Body and Rigify rig | `$BL step1_body.py step1.blend` | MPFB human plus the generated `BodyRig` (Rigify `human_toes`) | `STEP1` JSON: height, lowest Z ≈ 0, vertex count |
 | 2. Game skeleton | `$BL step2_gamerig.py step1.blend step2.blend` | `GameRig` (clean deform skeleton, constrained to the Rigify DEF bones) and `BodyGame` (shape keys and mask applied, weights merged to game bones, 4 influences, B-bones off) | `STEP2` JSON: 82 bones, 0 unweighted vertices, bone table |
 | 3. Validation clips | `$BL step3_anims.py step2.blend step3.blend` | 12 actions keyed on the Rigify controls. This is the **editable rig file** (`source/<id>_rig.blend`) | render the contact sheets (step 5) |
+| 3m. Motion capture | `$BL step3m_mocap.py step3.blend Neutral_FW.bvh Neutral_FR.bvh step3m.blend` (100STYLE BVHs from Zenodo record 8127870, CC BY 4.0) | Walk replaced and Jog added, retargeted from the capture; step 4 then reads `step3m.blend` | `STEP3M` JSON: chosen frames, speed; then look at the Walk/Jog captures |
 | 4. Bake and export | `$BL step4_bake_export.py step3.blend game.blend <id>.glb` | baked clips on `GameRig`; authoring objects deleted; `source/<id>_game.blend` plus the GLB | `STEP4` JSON: clips, 82 bones, scale dropped from non-leaf bones ≤ about 5% |
 | 4b. Compress | `node compress.mjs <id>.glb <id>.min.glb` (run from a scratch folder holding `@gltf-transform/{core,extensions,functions}` and `meshoptimizer`, as in `docs/CHARACTER_PIPELINE.md`) | meshopt GLB, about 40% of the raw size | `COMPRESS` line |
 | 5. Captures | `BL=$BL ./captures.sh game.blend ../previews` | 8 contact sheets of the **game** mesh and skeleton (Cycles, CPU) | look at every sheet (list below) |
@@ -54,5 +55,5 @@ Write what you found, fixed and left in the character's doc, with the captures. 
 
 1. Likeness: transfer the approved protagonist appearance onto this body (head shape, skin), without touching the skeleton.
 2. Clothing fitted to this body's surface and weights (`AGENTS.md` §00C rules).
-3. Production locomotion from motion capture retargeted to `GameRig`.
+3. Production locomotion from motion capture. Walk and Jog are done (100STYLE, `BODY_MALE_V1.md` §11); a run at game speed still needs a source.
 4. Female base body on the same skeleton naming.

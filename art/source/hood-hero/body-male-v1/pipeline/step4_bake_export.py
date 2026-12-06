@@ -19,6 +19,10 @@ for pb in GP: pb.rotation_mode = "QUATERNION"
 baked = {}
 maxdev = [0.0]   # largest scale dropped from a non-leaf bone
 for act in rig_actions:
+    # Start every clip from the rest pose (a channel one clip leaves unkeyed must not inherit the
+    # last clip's value). Motion-capture clips (leg_fk) drive the legs through the FK controls.
+    for pb in src.pose.bones: pb.matrix_basis = Matrix()
+    for s_ in "LR": src.pose.bones[f"thigh_parent.{s_}"]["IK_FK"] = float(act.get("leg_fk", 0))
     src.animation_data.action = act
     n = int(act["frame_end"]); frames = []
     for f in range(1, n + 1):

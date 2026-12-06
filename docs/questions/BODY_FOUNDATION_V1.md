@@ -16,7 +16,14 @@ The validation clips were keyed by hand, because this environment cannot reach m
   - (a) allow network access to one free mocap source, such as the CC BY 100STYLE dataset on Zenodo, or CMU mocap;
   - (b) the owner supplies clips (Mixamo or Moveset exports), which Claude retargets to this skeleton;
   - (c) keep improving the hand-keyed clips.
-- **Decided 2026-12-06:** (a). `zenodo.org` is allowed. The next step is retargeting 100STYLE locomotion (CC BY 4.0, credit required) onto this skeleton.
+- **Decided 2026-12-06:** (a). `zenodo.org` is allowed.
+- **Done 2026-12-06:** Walk and a new Jog are 100STYLE motion capture fitted to this body (CC BY 4.0, credited in `BODY_MALE_V1.md` §1 and on `body.html`). See them on `body.html`.
+- **Still open: a run at game speed.** 100STYLE's neutral takes are slow: the walk is about 0.8 m/s, and the "run" is a compact jog peaking at 1.9 m/s. The game walks at 1.6 m/s and runs at 4.2 m/s. Run, Sprint and the weapon run stay hand-keyed for now.
+  - **Options:**
+    - (a) allow one more free source with real runs, such as the CMU motion capture database (free to use, though not under one of our listed licences, so the owner must accept that) or a CC BY or CC0 run pack;
+    - (b) the owner supplies run clips (Mixamo or Moveset), which Claude retargets with the same script;
+    - (c) keep the hand-keyed runs.
+  - **Recommended default:** (c) until the body is approved, then (a) or (b). Claude carries on with (c); it is reversible.
 
 ## 3. Skeleton scope
 

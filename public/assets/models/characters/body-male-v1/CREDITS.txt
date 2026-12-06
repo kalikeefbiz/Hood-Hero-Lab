@@ -1,0 +1,9 @@
+body_male_v1.glb
+
+Body: MPFB / MakeHuman assets, CC0 1.0. Skeleton and hand-keyed clips: Hood Hero Lab.
+
+Walk and Jog animation: motion capture from the 100STYLE dataset by Ian Mason,
+Sebastian Starke and Taku Komura, "Real-Time Style Modelling of Human Locomotion via
+Feature-Wise Transformations and Local Motion Phases" (2022), https://doi.org/10.1145/3522618.
+Data: https://doi.org/10.5281/zenodo.8127870. Licensed CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Retargeted to this skeleton and trimmed to loops.

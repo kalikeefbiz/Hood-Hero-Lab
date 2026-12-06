@@ -123,8 +123,9 @@ export function protagonistMC(): AvatarSpec {
 /**
  * The male foundation body v1 (docs/character-foundation/BODY_MALE_V1.md): untextured base body on
  * the 82-bone game skeleton, for checking scale and movement in the real city. Developer
- * comparison only (strip.html?avatar=body-v1); not an approved player avatar. Its hand-keyed Walk
- * and Run both start on the same foot contact. Height is its own (1.85 m at rest).
+ * comparison only (strip.html?avatar=body-v1); not an approved player avatar. Walk is 100STYLE
+ * motion capture (CC BY 4.0, captured at 0.83 m/s, so a full-tilt walk plays it about 1.9x fast);
+ * Run is hand-keyed. Both start on the same foot contact. Height is its own (1.85 m at rest).
  */
 export function bodyMaleV1(): AvatarSpec {
   const model = "assets/models/characters/body-male-v1/body_male_v1.glb";
@@ -132,7 +133,7 @@ export function bodyMaleV1(): AvatarSpec {
     model,
     clips: { idle: `${model}#Idle`, walk: `${model}#Walk`, run: `${model}#Run`, turnL: `${model}#TurnLeft`, turnR: `${model}#TurnRight` },
     height: 1.852,
-    clipSpeed: { walk: 1.4, run: 4.2 },
+    clipSpeed: { walk: 0.83, run: 4.2 },
     phaseSync: true,
   };
 }
@@ -444,7 +445,7 @@ export class Avatar {
       // instead of each loop's own clamped rate (which skated between ~2.2 and 3.8 m/s).
       const moving = W.walk + W.run;
       const stride = moving > 1e-3 ? (W.walk * s.walk * walkD + W.run * s.run * runD) / moving : s.walk * walkD;
-      const rate = THREE.MathUtils.clamp(v / stride, 0.6 / walkD, 1.6 / Math.min(walkD, runD));
+      const rate = THREE.MathUtils.clamp(v / stride, 0.6 / walkD, 2.0 / Math.min(walkD, runD));
       this.phase = (this.phase + dt * rate) % 1;
       A.walk.time = this.phase * walkD;
       A.run.time = this.phase * runD;

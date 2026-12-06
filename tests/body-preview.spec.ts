@@ -12,7 +12,7 @@ test("body foundation: skeleton binds, every clip plays with feet on the floor, 
   expect(info.unbound).toBe(0);
   expect(info.height).toBeGreaterThan(1.83);
   expect(info.height).toBeLessThan(1.87);
-  expect(info.clipNames.sort()).toEqual(["AimRaised", "Arms", "HeadNeck", "HipKnee", "Idle", "Jump", "Run", "RunWeaponLow",
+  expect(info.clipNames.sort()).toEqual(["AimRaised", "Arms", "HeadNeck", "HipKnee", "Idle", "Jog", "Jump", "Run", "RunWeaponLow",
     "Sprint", "Squat", "TurnLeft", "TurnRight", "Walk"]);
 
   // Every clip button is a 44 px tap target; each clip plays and never pushes a foot into the floor.

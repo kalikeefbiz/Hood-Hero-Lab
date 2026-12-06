@@ -19,7 +19,11 @@ Status: **waiting for the owner's visual approval.** This is a body and skeleton
 
 No paid tools and no subscriptions. MPFB's manifest asks for Blender 4.2 or newer. It installs and runs headless on Blender 5.3 as a user extension (`pipeline/mpfb_boot.py`), with no patches needed.
 
-**Network note:** this container reaches GitHub only. extensions.blender.org, Zenodo, Hugging Face, CMU mocap and Quaternius are all blocked. No motion capture or third-party animation was available, so every validation clip was keyed by hand on the Rigify controls (see §5).
+| 100STYLE motion capture dataset | Zenodo record 8127870 (`Neutral_FW.bvh`, `Neutral_FR.bvh`, `Frame_Cuts.csv`) | **CC BY 4.0** (credit required) | the Walk and Jog clips, retargeted (§11) |
+
+**Network note:** at first this container reached GitHub only, so every validation clip was keyed by hand on the Rigify controls (see §5). On 2026-12-06 the owner allowed `zenodo.org`, and Walk and Jog now come from 100STYLE motion capture (§11).
+
+**Credit (required wherever these clips ship):** motion capture from the 100STYLE dataset, Ian Mason, Sebastian Starke and Taku Komura, "Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and Local Motion Phases" (2022), https://doi.org/10.1145/3522618, data https://doi.org/10.5281/zenodo.8127870, licensed CC BY 4.0. Retargeted and trimmed to loops for this body. `body.html` shows the credit.
 
 ## 2. The body
 
@@ -68,14 +72,15 @@ The full bone table (parent, rest head position, length) is printed by `pipeline
 
 - File: one GLB with `GameRig` (skin, 82 joints) and `BodyGame` (one skinned mesh). Nothing else: no Rigify rig, controls, widgets, cameras or lights.
 - Skinning: linear blend, **at most 4 influences** per vertex, normalised. No B-bones (Rigify's 10-segment B-bones are set to 1 before weights are transferred, so Blender and Three.js deform identically). No preserve-volume, no shape keys.
-- Animation: 13 clips (actions mode). Each samples every frame at 30 fps, with translation, rotation and scale (scale on leaf helpers only). Locomotion clips play **in place**: the game moves the character (§6), and `root` never moves.
+- Animation: 14 clips (actions mode). Each samples every frame at 30 fps, with translation, rotation and scale (scale on leaf helpers only). Locomotion clips play **in place**: the game moves the character (§6), and `root` never moves.
 - Compression: meshopt geometry and animation with quantization (`pipeline/compress.mjs`), 1.95 MB (5.0 MB raw). Animation is **not** resampled and keys are **not** dropped: Blender's "optimise animation size" did both and moved the feet by up to 1 cm between samples. Loaders need the Meshopt decoder (as every Lab character already does). No textures, so no KTX2.
 
 | Clip | Length | What it validates |
 | --- | --- | --- |
 | Idle | 4.00 s loop | standing with a slow breath; the city's player idle |
-| Walk | 1.10 s loop, authored at 1.4 m/s | walking, foot contact |
-| Run | 0.73 s loop, 4.2 m/s | running, flight phase |
+| Walk | 1.40 s loop, 0.83 m/s, **motion capture** (100STYLE) | walking, foot contact |
+| Jog | 0.80 s loop, 1.90 m/s, **motion capture** (100STYLE) | jogging, flight phase |
+| Run | 0.73 s loop, 4.2 m/s, hand-keyed | running at game speed |
 | Sprint | 0.67 s loop, 6.2 m/s | sprinting |
 | RunWeaponLow | 0.73 s loop, 4.2 m/s | run with the right arm carrying low and the fingers closed |
 | TurnLeft / TurnRight | 1.67 s | stepping round 90° on the spot |
@@ -90,7 +95,7 @@ The full bone table (parent, rest head position, length) is printed by `pipeline
 
 | Check | Result | How |
 | --- | --- | --- |
-| Skeleton integrity | 82 joints, 13 clips, every track binds | Three.js `PropertyBinding.findNode` on every channel (`tests/body-preview.spec.ts`) |
+| Skeleton integrity | 82 joints, 14 clips, every track binds | Three.js `PropertyBinding.findNode` on every channel (`tests/body-preview.spec.ts`) |
 | Scale | 1.85 m tall in Three.js (1.84 m standing) | bounding box after load; cast comparison in §9 |
 | Orientation | faces +Z, up +Y | test page plus captures |
 | Feet on the floor | lowest vertex −0.2 to −0.1 cm in every standing frame of every clip; foot joints never below rest once a cross-fade has finished (during one: within 3 cm, see §7) | Blender: lowest skinned vertex every 2nd frame. Three.js: lowest foot joint vs rest, checked per clip by the e2e |
@@ -123,7 +128,7 @@ The full bone table (parent, rest head position, length) is printed by `pipeline
 
 **Known limitations (honest list)**
 
-- **The locomotion is hand-keyed, not motion capture.** It proves the rig and the skinning, but it is stiffer than the target: small arm swing in the walk, legs fairly straight, and the run's knee drive still on the high side. It is good enough to judge deformation, not as production motion. Production clips should come from mocap retargeted to this skeleton (see `docs/questions/BODY_FOUNDATION_V1.md`).
+- **Run, Sprint and RunWeaponLow are still hand-keyed.** Walk and Jog are motion capture (§11), but 100STYLE has no run at game speed. The hand-keyed runs are stiffer than the target, with the knee drive on the high side.
 - **Neck crease at the full head turn** (35° neck plus 35° head, about 70° in total): a small fold under the jaw on the turning side. Fine up to about 50°.
 - **Cross-fades between unlike poses dip a foot briefly.** For example, Jump to Run over 0.3 s puts a foot joint up to about 1.5 cm low for a moment, because the blend is joint rotations with no foot IK. The clips themselves are clean. In the game, use foot IK or a shorter fade for such pairs.
 - **Linear skinning only.** Shoulders raised overhead and elbows bent past 120° lose a little volume, as any 4-influence linear-skinned body does. The MPFB helpers keep it within reason; no candy-wrapper twist was seen in the forearm or upper arm.
@@ -150,6 +155,22 @@ The owner asked for a check that the body is not too short or wide next to the w
 Result: the revised body stands at the MC's height, level with Mega and just under Quanny, and taller than Mr. Lewis and Flacco. His shoulders sit within the cast's range once clothes are allowed for: slimmer than Mega and Mr. Lewis, close to the MC and Quanny. The change came from MPFB's own sliders (height, and proportions 0.5 instead of the idealised 1.0), with no shape targets. The skeleton naming, the bone count and the clips are unchanged. The idle stance now sinks 1 cm instead of 2.5 cm.
 
 To walk him through the city as the player (developer comparison only, nothing saved): `strip.html?sandbox&avatar=body-v1`.
+
+## 11. Motion capture: Walk and Jog from 100STYLE (2026-12-06)
+
+`pipeline/step3m_mocap.py` runs between steps 3 and 4. It replaces the hand-keyed Walk and adds Jog.
+
+1. **Pick the stride.** The takes wander around a small capture area. The script cuts each take (inside its `Frame_Cuts.csv` range) at every left heel-strike. It scores each stride on straightness, loop closure (end pose against start pose) and closeness to the game's speed, then takes the best. Walk: frames 3012–3095 of `Neutral_FW` (77 candidates). Jog: frames 499–546 of `Neutral_FR` (70 candidates).
+2. **Retarget onto the Rigify FK controls.** Spine, neck, head, clavicles, hands and feet take the source bone's world rotation, after each target bone is swung to point where its source bone points at rest. (The source rests in a T-pose, this body in an A-pose.) Arms and legs are set from joint positions instead: each upper and lower bone points along the source's joint-to-joint line, and is rolled so its elbow or knee hinge lies on the source's bend plane. The legs bake on FK (the action's `leg_fk` flag; step 4 sets Rigify's IK/FK switch per clip). Step 4 also starts every clip from the rest pose, so no clip inherits another's unkeyed channels.
+3. **Root.** Turned to travel along −Y, the forward travel removed (in place), hip motion scaled by hip height (×1.013). Then one constant height shift so the lowest point of the body over the loop sits on the floor.
+4. **Loop.** The leftover end-to-start difference is spread over the cycle, then resampled to 30 fps.
+
+**Checks.** Lowest vertex over the loop is 0.0 to 3.1 cm for Walk and 0.1 to 6.2 cm for Jog (flight phase). The body never goes under the floor. `tests/body-preview.spec.ts` passes with the foot-height checks. Captures: `previews/09_mocap_walk_jog.png`. The source skeleton for the same jog stride: `previews/09b_100style_source_jog.png`. (`03_walk_run_sprint.png` still shows the old hand-keyed walk.)
+
+**What the captures can't give us:**
+- **Speeds.** 100STYLE's neutral walk is a stroll at about 0.8 m/s (the whole take). Its "forward run" is a jog that peaks at 1.9 m/s. The game walks at up to 1.6 m/s and runs at 4.2 m/s. So the mocap run became **Jog**, and Run stays hand-keyed. In the city (`strip.html?avatar=body-v1`) the walk is authored at 0.83 m/s, so a full-tilt walk plays it about 1.9× fast. The feet stay planted, but the step rate is hurried.
+- **The jog's style.** The actor jogs compactly: elbows tight, hands crossing in front of the chest, head forward. The fit is faithful to the capture (compare `09b`), but it is not an athletic run.
+- Production running needs a capture at game speed. Options are in `docs/questions/BODY_FOUNDATION_V1.md` §2.
 
 ## 10. Rebuilding
 
