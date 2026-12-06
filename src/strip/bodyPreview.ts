@@ -10,6 +10,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import "./bodyPreview.css";
 
 const MODEL = new URLSearchParams(location.search).get("m")
+  ?? (import.meta.env.VITE_BODY_MODEL as string | undefined)
   ?? `${import.meta.env.BASE_URL}assets/models/characters/body-male-v1/body_male_v1.glb`;
 const FPS = 30;
 /** Ground speed each locomotion clip was authored at (m/s); everything else plays in place. */
