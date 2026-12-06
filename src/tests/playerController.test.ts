@@ -1,4 +1,6 @@
+import { PerspectiveCamera } from "three";
 import { describe, expect, it } from "vitest";
+import { FollowCamera } from "../strip/player/followCamera";
 import { PlayerController } from "../strip/player/controller";
 import { blocked, firstWallHit, moveCircle, MAP_SOLIDS } from "../strip/player/collision";
 import { PLAYER_START, WALLS, NPC_SPOTS, DOORS } from "../strip/cityMap";
@@ -53,6 +55,34 @@ describe("collision", () => {
     expect(t).toBeGreaterThan(0);
     expect(t).toBeLessThan(0.1);
     expect(firstWallHit(0, 2, 0, 6)).toBe(1);
+  });
+});
+
+describe("follow camera", () => {
+  it("pulls in before Lil Jay's obstructing wall and eases back on a clear ray", () => {
+    const player = new PlayerController({ x: 1, z: lilJays.z1 + 0.7, heading: WEST }).view();
+    const camera = new PerspectiveCamera();
+    const follow = new FollowCamera(camera, new EventTarget() as HTMLElement, Math.PI);
+    for (let i = 0; i < 120; i++) follow.update(1 / 60, player);
+    expect(camera.position.z).toBeGreaterThan(player.z);
+    expect(follow.shown).toBeCloseTo(follow.distance - 0.35, 2);
+
+    follow.yaw = 0;
+    const desiredZ = player.z - Math.cos(follow.pitch) * follow.distance;
+    const hit = firstWallHit(player.x, player.z, player.x, desiredZ, [lilJays]);
+    expect(hit).toBeGreaterThan(0);
+    expect(hit * follow.distance).toBeLessThan(1);
+
+    follow.update(1 / 60, player);
+    expect(camera.position.z).toBeGreaterThan(lilJays.z1);
+    expect(follow.shown).toBeLessThan(hit * follow.distance);
+    expect(follow.distance).toBe(5.2);
+
+    follow.yaw = Math.PI;
+    const pulledIn = follow.shown;
+    follow.update(1 / 60, player);
+    expect(follow.shown).toBeGreaterThan(pulledIn);
+    expect(follow.shown).toBeLessThan(follow.distance - 0.35);
   });
 });
 

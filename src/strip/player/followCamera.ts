@@ -95,7 +95,9 @@ export class FollowCamera {
       const yAtHit = headY + lift * want * hit;
       if (yAtHit < roofOf(w)) t = hit;
     }
-    const target = Math.max(this.minDist * 0.6, t * want - 0.35);
+    const wallDistance = t * want;
+    // The zoom limits apply to the requested distance. Leave room to aim even at a very close wall.
+    const target = wallDistance - Math.min(0.35, wallDistance / 2);
     // Pull in at once (never see through a wall), ease back out.
     this.shown = target < this.shown ? target : this.shown + (target - this.shown) * Math.min(1, dt * 3);
     const d = this.shown;
