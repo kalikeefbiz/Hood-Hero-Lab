@@ -144,8 +144,8 @@ def retarget(arm, cyc, floor, name):
     act = bpy.data.actions.new(name); act.use_fake_user = True; act["frame_end"] = n30 + 1; act["leg_fk"] = 1
     act["source"] = "100STYLE Neutral (CC BY 4.0)"; act["speed"] = round(trav.length * k / dur, 3)
     rig.animation_data_create(); rig.animation_data.action = act
-    for c in CONTROLS + FINGERS:
-        P[c].rotation_mode = "QUATERNION" if c not in FINGERS else "XYZ"
+    # Keep every control's rotation mode as step 3 set it (forearm, hand and fingers are Euler there):
+    # one bone has one mode for all clips, so changing it here would void the hand-keyed clips' keys.
     frames = []; hinge_prev = {}
     for i in range(n30 + 1):
         t = i / n30
@@ -200,11 +200,17 @@ def retarget(arm, cyc, floor, name):
                     pb.matrix = Matrix.Translation(pb.matrix.translation.copy()) @ rot.to_4x4()
                 bpy.context.view_layer.update()
             for c in CONTROLS:
-                q = P[c].rotation_quaternion.copy()
-                if c in prev and q.dot(prev[c]) < 0: q.negate(); P[c].rotation_quaternion = q
-                prev[c] = q
-                P[c].keyframe_insert("rotation_quaternion", frame=i + 1)
-                P[c].keyframe_insert("location", frame=i + 1)
+                pb = P[c]
+                if pb.rotation_mode == "QUATERNION":
+                    q = pb.rotation_quaternion.copy()
+                    if c in prev and q.dot(prev[c]) < 0: q.negate(); pb.rotation_quaternion = q
+                    prev[c] = q
+                    pb.keyframe_insert("rotation_quaternion", frame=i + 1)
+                else:                                              # Euler: stay continuous with the last key
+                    e = pb.matrix_basis.to_euler(pb.rotation_mode, prev[c]) if c in prev else pb.rotation_euler.copy()
+                    pb.rotation_euler = e; prev[c] = e.copy()
+                    pb.keyframe_insert("rotation_euler", frame=i + 1)
+                pb.keyframe_insert("location", frame=i + 1)
             for fgr in FINGERS:
                 curl = 15
                 P[fgr].rotation_euler = (math.radians(curl), 0, 0); P[fgr].keyframe_insert("rotation_euler", frame=i + 1)

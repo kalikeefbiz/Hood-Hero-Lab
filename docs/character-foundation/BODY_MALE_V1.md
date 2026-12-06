@@ -80,16 +80,16 @@ The full bone table (parent, rest head position, length) is printed by `pipeline
 | Idle | 4.00 s loop | standing with a slow breath; the city's player idle |
 | Walk | 1.40 s loop, 0.83 m/s, **motion capture** (100STYLE) | walking, foot contact |
 | Jog | 0.80 s loop, 1.90 m/s, **motion capture** (100STYLE) | jogging, flight phase |
-| Run | 0.73 s loop, 4.2 m/s, hand-keyed | running at game speed |
+| Run | 0.67 s loop, 4.2 m/s, hand-keyed after the owner's reference (§12) | running at game speed |
 | Sprint | 0.67 s loop, 6.2 m/s | sprinting |
-| RunWeaponLow | 0.73 s loop, 4.2 m/s | run with the right arm carrying low and the fingers closed |
+| RunWeaponLow | 0.67 s loop, 4.2 m/s, after the owner's reference (§12) | run with a pistol carried low, muzzle down |
 | TurnLeft / TurnRight | 1.67 s | stepping round 90° on the spot |
 | Squat | 2.67 s | full squat and recovery |
 | Jump | 2.53 s | preparation, extension, flight, landing |
 | HeadNeck | 5.00 s | head and neck turn, nod and tilt on their own |
 | Arms | 6.67 s | each arm on its own: forward, back, overhead, deep elbow bend, upper-arm twist, shrug, raised high |
 | HipKnee | 6.00 s | high knee, heel to seat, hip extension, abduction |
-| AimRaised | 2.00 s | two-hand raised aim |
+| AimRaised | 2.00 s, after the owner's reference (§12) | two-hand aim at eye level, support hand cupped |
 
 ## 5. Verification (what was checked and how)
 
@@ -171,6 +171,29 @@ To walk him through the city as the player (developer comparison only, nothing s
 - **Speeds.** 100STYLE's neutral walk is a stroll at about 0.8 m/s (the whole take). Its "forward run" is a jog that peaks at 1.9 m/s. The game walks at up to 1.6 m/s and runs at 4.2 m/s. So the mocap run became **Jog**, and Run stays hand-keyed. In the city (`strip.html?avatar=body-v1`) the walk is authored at 0.83 m/s, so a full-tilt walk plays it about 1.9× fast. The feet stay planted, but the step rate is hurried.
 - **The jog's style.** The actor jogs compactly: elbows tight, hands crossing in front of the chest, head forward. The fit is faithful to the capture (compare `09b`), but it is not an athletic run.
 - Production running needs a capture at game speed. Options are in `docs/questions/BODY_FOUNDATION_V1.md` §2.
+
+## 12. Reference pass: run, weapon-low run and two-hand aim (2026-12-06)
+
+The owner supplied two references. One is a short clip of a third-person run with a pistol held low. The other is a film still of a two-hand aim. Both were used **for posture only**. Neither is stored in the repository, nothing was traced frame by frame, and no likeness was taken. What was read from them, and how it was built:
+
+- **Run (all running clips share it):**
+  - torso upright (5° lean, down from 9°) and head up;
+  - pelvis higher through stance;
+  - arm pump with the elbow near 85° and the hands in loose fists at chest height;
+  - heels kicked up behind (`heel_kick`) before the knee comes through.
+- **Run, weapon low:** the gun arm hangs almost straight beside the thigh, with the muzzle down along the forearm and the thumb side forward. It barely swings; the free arm pumps.
+- **Aim raised (two hands):**
+  - gun at eye level just right of centre, arms long with soft elbows;
+  - slide up, support hand cupped under the gun hand;
+  - torso upright and square, head level behind the gun.
+
+The hands are placed with a two-bone **reach** solver in `step3_anims.py`. A pose gives the wrist position, the elbow direction, where the hand points and its roll; the solver sets the FK controls. On this rig, +Z on either hand is the thumb side, the right palm is −X and the left palm is +X. Review renders and `body.html` show a **stand-in pistol** (two boxes) for these clips. It is not a game prop. Captures: `previews/10_reference_aim_2h.png` and `previews/11_reference_run_weapon_low.png`.
+
+**Defects found and fixed on the way:**
+- **The mocap step had voided every hand-keyed elbow and wrist.** `step3m_mocap.py` switched the forearm and hand controls to quaternions, and a bone has one rotation mode for all clips. So the hand-keyed clips' Euler keys were ignored: arms stayed straight at the elbow in Arms, Squat, the runs and the aim. This shipped in d7d8b6f. The step now keys each control in its own mode.
+- **`body.html` measured the floor wrong since it was first written.** It took the rest pose from `skeleton.pose()`, which leaves out the model root's transform, so foot heights came out about 99 cm high, and the test's foot check could never fail. The page now uses the bones' own rest transforms. The test checks the **skin** (the lowest foot and shin vertex) against the standing body's lowest point, and asserts that the rest reference is sane. The real check then found a 6 mm toe dip at toe-off in the runs: the foot now lifts a few millimetres as the heel rolls.
+
+**Next (asked for, not built yet):** a one-hand aim with the free hand held up across the chest.
 
 ## 10. Rebuilding
 

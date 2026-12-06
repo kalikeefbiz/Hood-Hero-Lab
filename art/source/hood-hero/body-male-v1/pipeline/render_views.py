@@ -1,5 +1,6 @@
 # Deformation captures: Cycles (CPU) clay renders of BodyGame, as one contact sheet.
-#   python render_views.py -- in.blend out.png [--action Name --frames 1,10,20] [--views front,side,back,3q] [--size 360] [--focus x,y,z,dist]
+#   python render_views.py -- in.blend out.png [--action Name --frames 1,10,20] [--views front,side,back,3q] [--size 360] [--focus x,y,z,dist] [--gun]
+# --gun: a stand-in pistol in the right hand (review only: barrel along the hand, grip in the palm).
 # Renders what the GameRig drives (linear skinning, no B-bones), i.e. what three.js shows.
 import bpy, sys, math
 from mathutils import Vector
@@ -19,6 +20,21 @@ if opt("--action") and driver:
 bg = bpy.data.objects["BodyGame"]
 for o in sc.objects:
     o.hide_render = o is not bg
+if "--gun" in argv and bpy.data.objects.get("GameRig"):
+    import bmesh
+    me = bpy.data.meshes.new("gun"); bm = bmesh.new()
+    def box(c, s):
+        r = bmesh.ops.create_cube(bm, size=1.0)
+        for v in r["verts"]: v.co = Vector((c[0] + v.co.x * s[0], c[1] + v.co.y * s[1], c[2] + v.co.z * s[2]))
+    # hand_r local axes: +Y along the hand to the knuckles, +Z toward the index/thumb side, -X out of the palm.
+    box((-0.03, 0.075, 0.0), (0.03, 0.035, 0.11))        # grip across the palm, along the knuckle line
+    box((-0.03, 0.085, 0.07), (0.03, 0.20, 0.035))       # slide and barrel over the thumb web, along the hand
+    bm.to_mesh(me); gun = bpy.data.objects.new("gun", me); sc.collection.objects.link(gun)
+    gr = bpy.data.objects["GameRig"]; gun.parent = gr; gun.parent_type = "BONE"; gun.parent_bone = "hand_r"
+    gun.location = (0, -gr.data.bones["hand_r"].length, 0)                  # bone parenting starts at the tail
+    dark = bpy.data.materials.new("gunmat"); dark.use_nodes = True
+    dark.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.03, 0.03, 0.03, 1); me.materials.append(dark)
+    gun.hide_render = False
 clay = bpy.data.materials.new("clay"); clay.use_nodes = True
 p = clay.node_tree.nodes["Principled BSDF"]; p.inputs["Base Color"].default_value = (0.55, 0.42, 0.34, 1); p.inputs["Roughness"].default_value = 0.6
 bg.data.materials.clear(); bg.data.materials.append(clay)

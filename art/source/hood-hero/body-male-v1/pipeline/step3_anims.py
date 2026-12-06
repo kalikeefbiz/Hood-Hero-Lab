@@ -46,6 +46,37 @@ def _rest_bend(a, b):
     return math.degrees((A.tail_local - A.head_local).angle(B.tail_local - B.head_local))
 ELBOW_REST = _rest_bend("ORG-upper_arm.L", "ORG-forearm.L")   # MPFB rest arms are bent ~46 deg
 
+# ------------------------------------------------------------ reach: place a hand, solve the arm
+# A pose may give "upper_arm_fk.X": {"reach": {"wrist": (x, y, z), "pole": elbow direction,
+#   "hand_y": where the hand points (for a gun hand: the barrel), "hand_x": the hand's local X (for
+#   the right hand -X is out of the palm, the left hand +X; +Z toward the thumb on both)}}, all in body space (armature, metres).
+# The arm is solved as a two-bone chain and set on the FK controls by world rotation.
+def _frame(y, xhint):
+    y = Vector(y).normalized(); x = Vector(xhint); x = (x - y * x.dot(y)).normalized(); z = x.cross(y)
+    return Matrix((x, y, z)).transposed()
+ARM = {}
+for s_ in "LR":
+    U, F, H = (rig.data.bones[f"ORG-{b}.{s_}"] for b in ("upper_arm", "forearm", "hand"))
+    Fu = _frame(U.matrix_local.col[1].to_3d(), U.matrix_local.col[0].to_3d())
+    Ff = _frame(F.matrix_local.col[1].to_3d(), F.matrix_local.col[0].to_3d())
+    Fh = _frame(H.matrix_local.col[1].to_3d(), H.matrix_local.col[0].to_3d())
+    n0 = Fu.col[1].cross(Ff.col[1]).normalized()
+    ARM[s_] = dict(Fu=Fu, Ff=Ff, Fh=Fh, L1=U.length, L2=F.length, su=1 if n0.dot(Fu.col[0]) > 0 else -1,
+                   sf=1 if n0.dot(Ff.col[0]) > 0 else -1)
+LANDMARK = {"eye_z": rig.data.bones["ORG-spine.006"].head_local.z + 0.09,
+            "shoulder_R": rig.data.bones["ORG-upper_arm.R"].head_local.copy(),
+            "shoulder_L": rig.data.bones["ORG-upper_arm.L"].head_local.copy()}
+SOLVED = {}
+def _solve(side, S, r):
+    A = ARM[side]; W = S + Vector(r["wrist"]) if r.get("rel") else Vector(r["wrist"]); d = W - S; L = min(d.length, A["L1"] + A["L2"] - 1e-3)
+    u = d.normalized(); a = (A["L1"] ** 2 - A["L2"] ** 2 + L * L) / (2 * L); h = math.sqrt(max(0.0, A["L1"] ** 2 - a * a))
+    p = Vector(r["pole"]); q = (p - u * p.dot(u)).normalized(); E = S + u * a + q * h
+    d1, d2 = E - S, S + u * L - E
+    n = d1.normalized().cross(d2.normalized()).normalized()
+    SOLVED[f"upper_arm_fk.{side}"] = _frame(d1, n * A["su"]) @ A["Fu"].transposed()
+    SOLVED[f"forearm_fk.{side}"] = _frame(d2, n * A["sf"]) @ A["Ff"].transposed()
+    SOLVED[f"hand_fk.{side}"] = _frame(r["hand_y"], r["hand_x"]) @ A["Fh"].transposed()
+
 def key(f, pose, interp="BEZIER"):
     """pose: {ctrl: {"loc": world (x, y, z) offset, "rot": [(world axis, deg)], "eul": local (x, y, z) deg}}.
     Controls not named go back to rest. Side "s" controls: write "upper_arm_fk.S" for both, mirrored."""
@@ -60,9 +91,18 @@ def key(f, pose, interp="BEZIER"):
                 if "dir" in v: x, y, z = v["dir"]; vv["dir"] = (x * m, y, z); vv["twist"] = v.get("twist", 0) * m
                 full.setdefault(c[:-2] + "." + s, vv)
         else: full[c] = v
+    SOLVED.clear()
     for c in CTRL + FINGERS:
         pb = P[c]; v = full.get(c, {})
         pb.location = REST[c].inverted() @ Vector(v.get("loc", (0, 0, 0))) if c in REST else Vector((0, 0, 0))
+        if "reach" in v:                                   # solve this arm from its shoulder as posed now
+            bpy.context.view_layer.update(); _solve(c[-1], P[c].head.copy(), v["reach"])
+        if c in SOLVED:
+            bpy.context.view_layer.update()
+            pb.matrix = Matrix.Translation(pb.matrix.translation.copy()) @ (SOLVED[c] @ REST[c]).to_4x4()
+            pb.keyframe_insert("rotation_quaternion" if pb.rotation_mode == "QUATERNION" else "rotation_euler", frame=f)
+            pb.keyframe_insert("location", frame=f)
+            continue
         if pb.rotation_mode == "QUATERNION":
             pb.rotation_quaternion = dirq(c, v["dir"], v.get("twist", 0)) if "dir" in v else wq(c, v.get("rot", []))
             pb.keyframe_insert("rotation_quaternion", frame=f)
@@ -129,7 +169,8 @@ key(66, stand()); key(76, stand())
 clips["Jump"] = 76
 
 # ------------------------------------------------------------ locomotion generator
-def gait(name, v, cycle, stance, lift, bob, lean, arm, elbow, heel_up, knee_drive, carry=False, width=0.085, frames_per_s=30):
+def gait(name, v, cycle, stance, lift, bob, lean, arm, elbow, heel_up, knee_drive, carry=False, width=0.085, frames_per_s=30,
+         heel_kick=0.0, crouch=0.06, arm_fwd=0.0, fist=0.0):
     """In-place loop. v m/s, cycle s (two steps), stance fraction of the cycle on the ground."""
     n = int(round(cycle * frames_per_s)); begin(name, n + 1)
     sweep = v * cycle * stance                       # how far the foot travels back while down
@@ -140,11 +181,14 @@ def gait(name, v, cycle, stance, lift, bob, lean, arm, elbow, heel_up, knee_driv
         if ph < stance:
             k = ph / stance
             y = -sweep / 2 + sweep * k
-            roll = -14 * max(0, 1 - k / 0.18) + heel_up * max(0, (k - 0.6) / 0.4) ** 1.5
-            return y, 0.0, roll
+            push = max(0, (k - 0.6) / 0.4) ** 1.5
+            roll = -14 * max(0, 1 - k / 0.18) + heel_up * push
+            # Rolling over the ball sinks the toe pads a few millimetres between keys; lift to match.
+            return y, 0.008 * push * heel_up / 45, roll
         k = (ph - stance) / (1 - stance)            # swing: up behind, through, reach forward
         y = sweep / 2 - sweep * (0.5 - 0.5 * math.cos(math.pi * k)) * 1.0
         y += knee_drive * math.sin(math.pi * k) * -0.25
+        y += heel_kick * math.sin(math.pi * min(1, k * 1.7)) * (1 - k)   # heel comes up behind first
         z = lift * math.sin(math.pi * min(1, k * 1.15)) ** 1.2
         roll = heel_up * (1 - k) ** 2 - 14 * max(0, (k - 0.75) / 0.25)
         return y, z, roll
@@ -163,21 +207,22 @@ def gait(name, v, cycle, stance, lift, bob, lean, arm, elbow, heel_up, knee_driv
         h = -bob * w if stance > 0.5 else bob * -math.cos(4 * math.pi * (ph - stance / 2))
         sway = 0.022 * math.sin(2 * math.pi * ph) * (1 if stance > 0.5 else 0.4)
         yaw = 5 * math.sin(2 * math.pi * ph + math.pi / 2)
-        p["torso"] = {"loc": (sway, 0, -0.04 - (0.06 if stance < 0.5 else 0) + h)}
+        p["torso"] = {"loc": (sway, 0, -0.04 - (crouch if stance < 0.5 else 0) + h)}
         p["hips"] = {"rot": [("Z", yaw), ("Y", 3.5 * math.sin(2 * math.pi * ph))]}
         p["chest"] = {"rot": [("X", lean), ("Z", -yaw * 1.4)]}
         p["head"] = {"rot": [("X", -lean * 0.8), ("Z", yaw * 0.4)]}
         sw = math.sin(2 * math.pi * ph + math.pi / 2)    # left leg forward at 0 -> right arm forward
         for s in "LR":
-            m = MIRROR[s]; a = arm * sw * (-1 if s == "L" else 1)
+            m = MIRROR[s]; a = arm * sw * (-1 if s == "L" else 1) + arm_fwd
             d = list(swing(a, 0.12 if stance > 0.5 else 0.16)); d[0] *= m
             p[f"upper_arm_fk.{s}"] = {"dir": tuple(d), "twist": 0}
             p[f"forearm_fk.{s}"] = {"eul": (elbow + max(0, a) * 0.6, 0, 0)}
             p[f"hand_fk.{s}"] = {"eul": (0, 0, 0)}
-        if carry:  # right hand holds a pistol low at the side, muzzle down and forward
-            p["upper_arm_fk.R"] = {"dir": (-0.10, -0.22 - 0.03 * sw, -1)}
-            p["forearm_fk.R"] = {"eul": (32, 0, 0)}
-            p["hand_fk.R"] = {"eul": (-10, 0, 0)}
+            if fist:                                     # loose running fist
+                for f_ in ("f_index", "f_middle", "f_ring", "f_pinky"): p[f"{f_}.01_master.{s}"] = {"eul": (fist, 0, 0)}
+        if carry:  # right hand holds a pistol low at the side: arm nearly straight, muzzle down, little swing
+            p["upper_arm_fk.R"] = {"reach": {"rel": True, "wrist": (-0.05, -0.07 - 0.025 * sw, -0.53), "pole": (-0.3, 1, -0.2),
+                                             "hand_y": (0.03, -0.20, -1), "hand_x": (-1, 0, 0)}}
             for f_ in ("f_index.01_master.R", "f_middle.01_master.R", "f_ring.01_master.R", "f_pinky.01_master.R"):
                 p[f_] = {"eul": (70, 0, 0)}
         key(f + 1, p, "BEZIER")
@@ -187,9 +232,11 @@ def gait(name, v, cycle, stance, lift, bob, lean, arm, elbow, heel_up, knee_driv
 
 loco = {}
 loco["Walk"] = gait("Walk", 1.4, 1.06, 0.62, 0.13, 0.018, 4, 17, 18, 32, 0.0)
-loco["Run"] = gait("Run", 4.2, 0.70, 0.36, 0.27, 0.035, 9, 34, 78, 45, 0.15)
+# Run and RunWeaponLow follow the owner's reference (2026-12-06): upright torso, head up, big arm pump
+# with the elbow near 90 degrees, heels kicked up behind.
+loco["Run"] = gait("Run", 4.2, 0.68, 0.36, 0.33, 0.03, 5, 36, 85, 50, 0.15, heel_kick=0.22, crouch=0.0, fist=50)
 loco["Sprint"] = gait("Sprint", 6.2, 0.62, 0.29, 0.40, 0.04, 13, 48, 88, 55, 0.3)
-loco["RunWeaponLow"] = gait("RunWeaponLow", 4.2, 0.70, 0.36, 0.27, 0.035, 9, 34, 78, 45, 0.15, carry=True)
+loco["RunWeaponLow"] = gait("RunWeaponLow", 4.2, 0.68, 0.36, 0.33, 0.03, 5, 36, 85, 50, 0.15, carry=True, heel_kick=0.22, crouch=0.0, fist=50)
 
 # ------------------------------------------------------------ turns (in place, step round 90 degrees)
 for name, sgn in (("TurnLeft", 1), ("TurnRight", -1)):
@@ -262,15 +309,21 @@ clips["HipKnee"] = 180
 
 # ------------------------------------------------------------ raised-weapon aim (two hands)
 begin("AimRaised", 60)
-aim = stand(**{"chest": {"rot": [("X", 6), ("Z", 8)]}, "head": {"rot": [("X", -4), ("Z", -8)]},
-               "upper_arm_fk__R": {"dir": (0.25, -1, -0.02)}, "forearm_fk__R": {"eul": (15, 0, 0)}, "hand_fk__R": {"eul": (0, 0, 0)},
-               "upper_arm_fk__L": {"dir": (-0.10, -1, -0.20)}, "forearm_fk__L": {"eul": (38, 0, 0)},
-               "foot_ik__L": {"loc": (-0.08, -0.12, 0), "rot": [("Z", -10)]}, "foot_ik__R": {"loc": (0.10, 0.08, 0), "rot": [("Z", 20)]},
-               "torso": {"loc": (0, -0.02, -0.06)}})
+# Two-hand aim after the owner's reference still: gun at eye level just right of centre, arms long with
+# soft elbows, support hand cupped under the gun hand, torso upright and square, head level behind it.
+EYE = LANDMARK["eye_z"]; GR = Vector((-0.05, -0.46, EYE - 0.12))
+aim = stand(**{"chest": {"rot": [("X", 4)]}, "head": {"rot": [("X", -3)]},
+               "foot_ik__L": {"loc": (-0.07, -0.10, 0), "rot": [("Z", -12)]}, "foot_ik__R": {"loc": (0.09, 0.08, 0), "rot": [("Z", 18)]},
+               "torso": {"loc": (0, -0.02, -0.05)}})
+aim["upper_arm_fk.R"] = {"reach": {"wrist": tuple(GR), "pole": (-1, 0.3, -1), "hand_y": (0, -1, 0.05), "hand_x": (-1, 0, 0)}}
+aim["upper_arm_fk.L"] = {"reach": {"wrist": tuple(GR + Vector((0.035, 0.035, -0.075))), "pole": (1, 0.3, -1),
+                                   "hand_y": (-0.55, -0.83, 0.05), "hand_x": (0, 0, 1)}}
 aim["f_index.01_master.R"] = {"eul": (8, 0, 0)}
-for f_ in ("f_middle.01_master.R", "f_ring.01_master.R", "f_pinky.01_master.R", "f_middle.01_master.L", "f_ring.01_master.L", "f_pinky.01_master.L"):
+for f_ in ("f_middle.01_master.R", "f_ring.01_master.R", "f_pinky.01_master.R"):
     aim[f_] = {"eul": (75, 0, 0)}
-breath = lambda dz: merge(aim, {"torso": {"loc": (0, -0.02, -0.06 + dz)}})
+for f_ in ("f_index.01_master.L", "f_middle.01_master.L", "f_ring.01_master.L", "f_pinky.01_master.L"):
+    aim[f_] = {"eul": (62, 0, 0)}                       # support hand cupped round the gun hand
+breath = lambda dz: merge(aim, {"torso": {"loc": (0, -0.02, -0.05 + dz)}})
 key(1, stand()); key(18, breath(0)); key(40, breath(0.006)); key(60, breath(0))
 clips["AimRaised"] = 60
 

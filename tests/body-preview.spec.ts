@@ -12,10 +12,14 @@ test("body foundation: skeleton binds, every clip plays with feet on the floor, 
   expect(info.unbound).toBe(0);
   expect(info.height).toBeGreaterThan(1.83);
   expect(info.height).toBeLessThan(1.87);
+  // The floor reference is the standing body: ankles about 8 cm up, the soles at the floor.
+  expect(info.rest.foot_l).toBeGreaterThan(0.05);
+  expect(info.rest.foot_l).toBeLessThan(0.11);
+  expect(Math.abs(info.rest.skin)).toBeLessThan(0.01);
   expect(info.clipNames.sort()).toEqual(["AimRaised", "Arms", "HeadNeck", "HipKnee", "Idle", "Jog", "Jump", "Run", "RunWeaponLow",
     "Sprint", "Squat", "TurnLeft", "TurnRight", "Walk"]);
 
-  // Every clip button is a 44 px tap target; each clip plays and never pushes a foot into the floor.
+  // Every clip button is a 44 px tap target; each clip plays and never pushes the skin into the floor.
   for (const name of info.clipNames as string[]) {
     const btn = page.locator(`[data-clip="${name}"]`);
     const box = await btn.boundingBox();
@@ -23,8 +27,9 @@ test("body foundation: skeleton binds, every clip plays with feet on the floor, 
     await btn.click();
     await expect(btn).toHaveAttribute("aria-pressed", "true");
     // During the 0.3 s cross-fade two unlike poses blend, which can dip a foot briefly; after it, the
-    // clip alone must keep every foot joint at or above its rest height.
-    const foot = () => page.evaluate(() => (window as any).__body.footMin() as number);
+    // clip alone must keep the feet's skin at or above the floor (the lowest point of the standing body).
+    // Skin, not joints: at toe-off the ball joint pivots lower while the sole stays on the floor.
+    const foot = () => page.evaluate(() => (window as any).__body.skinMin() as number);
     let fading = Infinity, lowest = Infinity;
     while (!(await page.evaluate(() => (window as any).__body.settled()))) fading = Math.min(fading, await foot());
     for (let i = 0; i < 6; i++) { await page.waitForTimeout(120); lowest = Math.min(lowest, await foot()); }

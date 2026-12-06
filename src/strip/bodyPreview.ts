@@ -76,11 +76,24 @@ let current = "";
 const info = { joints: 0, clips: 0, unbound: 0, height: 0, rest: {} as Record<string, number> };
 let aimPose = new Map<string, THREE.Quaternion>();
 const feet: { bone: THREE.Bone; floor: number }[] = [];
+let skin: THREE.SkinnedMesh | undefined, skinRest = Infinity;
+const footVerts: number[] = [];
+const sv = new THREE.Vector3();
+/** Lowest skinned vertex of the feet and shins relative to its rest height (metres), as drawn now. */
+function lowestSkin() {
+  if (!skin) return NaN;
+  let lo = Infinity;
+  for (const i of footVerts) lo = Math.min(lo, skin.getVertexPosition(i, sv).applyMatrix4(skin.matrixWorld).y);
+  return lo - skinRest;
+}
 
 new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(MODEL).then((gltf) => {
   const root = gltf.scene;
   holder.add(root);
   let skinned: THREE.SkinnedMesh | undefined;
+  // Each bone's own rest transform as loaded, before any clip has played: the floor reference below.
+  const rest = new Map<THREE.Object3D, [THREE.Vector3, THREE.Quaternion, THREE.Vector3]>();
+  root.traverse((o) => { if ((o as THREE.Bone).isBone) rest.set(o, [o.position.clone(), o.quaternion.clone(), o.scale.clone()]); });
   root.traverse((o) => {
     if ((o as THREE.Bone).isBone) bones.set(o.name, o as THREE.Bone);
     if ((o as THREE.SkinnedMesh).isSkinnedMesh) { skinned = o as THREE.SkinnedMesh; o.castShadow = true; }
@@ -104,13 +117,26 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(MODEL).then((gltf) 
     aimPose = new Map([...bones].filter(([n]) => ARM_BONE.test(n)).map(([n, b]) => [n, b.quaternion.clone()]));
     aim.stop();
   }
-  // Floor height of each foot joint with the body standing at rest.
-  mixer.stopAllAction(); skinned?.skeleton.pose(); root.updateMatrixWorld(true);
+  // Floor height of each foot joint with the body standing at rest. (Not skeleton.pose(): that rebuilds
+  // the bones in the skin's bind space and leaves out the model root's own transform.)
+  mixer.stopAllAction();
+  for (const [o, [p, q, sc]] of rest) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(sc); }
+  root.updateMatrixWorld(true);
   const v = new THREE.Vector3();
   for (const n of ["foot_l", "foot_r", "ball_l", "ball_r"]) {
     const b = bones.get(n); if (!b) continue;
     feet.push({ bone: b, floor: b.getWorldPosition(v).y });
     info.rest[n] = +v.y.toFixed(3);
+  }
+  // Skin check: the vertices of the lower legs and feet, and their lowest point at rest.
+  if (skinned) {
+    skin = skinned;
+    for (let i = 0; i < skinned.geometry.attributes.position.count; i++) {
+      skinned.getVertexPosition(i, v).applyMatrix4(skinned.matrixWorld);
+      if (v.y < 0.25) footVerts.push(i);
+      if (v.y < skinRest) skinRest = v.y;
+    }
+    info.rest.skin = +skinRest.toFixed(3);
   }
   buildButtons();
   play("Walk", 0);
@@ -202,6 +228,33 @@ resize();
 const clock = new THREE.Clock();
 const m = new THREE.Matrix4(), v = new THREE.Vector3(), headV = new THREE.Vector3();
 let x = 0, speed = 0, statT = 0, footMin = 0;
+// Stand-in pistol for the weapon clips (review only, not a game prop): a grip across the palm and a
+// slide over the thumb web, placed from the hand's own joints each frame (along the hand to the middle
+// knuckle, thumb side toward the index knuckle), so it needs no per-skeleton calibration.
+const gun = new THREE.Group();
+{
+  const mat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5 });
+  const part = (sx: number, sy: number, sz: number, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat); m.position.set(x, y, z); m.castShadow = true; gun.add(m);
+  };
+  part(0.03, 0.035, 0.11, -0.03, 0.075, 0);      // grip (hand frame: +y to the knuckles, +z thumb side, -x palm)
+  part(0.03, 0.2, 0.035, -0.03, 0.085, 0.07);    // slide and barrel
+  gun.visible = false; scene.add(gun);
+}
+const GUN_CLIPS = new Set(["RunWeaponLow", "AimRaised"]);
+const gh = new THREE.Vector3(), gm = new THREE.Vector3(), gi = new THREE.Vector3(), gp = new THREE.Vector3();
+const gx = new THREE.Vector3(), gy = new THREE.Vector3(), gz = new THREE.Vector3(), gb = new THREE.Matrix4();
+function placeGun() {
+  const hand = bones.get("hand_r"), mid = bones.get("middle_01_r"), idx = bones.get("index_01_r"), pin = bones.get("pinky_01_r");
+  gun.visible = !!(hand && mid && idx && pin) && (GUN_CLIPS.has(current) || aimLayer.w > 0.5);
+  if (!gun.visible) return;
+  hand!.getWorldPosition(gh); mid!.getWorldPosition(gm); idx!.getWorldPosition(gi); pin!.getWorldPosition(gp);
+  gy.subVectors(gm, gh).normalize();
+  gz.subVectors(gi, gp); gz.addScaledVector(gy, -gz.dot(gy)).normalize();
+  gx.crossVectors(gy, gz);
+  gun.matrix.copy(gb.makeBasis(gx, gy, gz).setPosition(gh)); gun.matrixAutoUpdate = false; gun.matrixWorldNeedsUpdate = true;
+}
+
 renderer.setAnimationLoop(() => {
   const dt = Math.min(0.05, clock.getDelta()) * slow;
   t += dt;
@@ -213,6 +266,7 @@ renderer.setAnimationLoop(() => {
   holder.position.x = x;
   if (mixer) { restoreClipPose(); mixer.update(dt); applyLayers(dt); }
   holder.updateMatrixWorld(true);
+  placeGun();
   footMin = Infinity;
   for (const f of feet) {
     f.bone.getWorldPosition(v);
@@ -236,7 +290,7 @@ renderer.setAnimationLoop(() => {
     const a = actions.get(current)!;
     const f = Math.floor((a.time * FPS) % (a.getClip().duration * FPS)) + 1;
     status.textContent = `${LABEL[current] ?? current} · frame ${f} · ${speed.toFixed(1)} m/s\n`
-      + `lowest foot ${(footMin * 100).toFixed(1)} cm off its rest height`;
+      + `lowest foot ${(lowestSkin() * 100).toFixed(1)} cm above the floor`;
   }
   renderer.render(scene, camera);
 });
@@ -247,6 +301,8 @@ renderer.setAnimationLoop(() => {
   play: (n: string) => play(n, 0),
   /** Lowest foot joint relative to its rest height, in metres, at the last frame drawn. */
   footMin: () => footMin,
+  /** Lowest skinned foot or shin vertex relative to the body's lowest point at rest, in metres. */
+  skinMin: () => lowestSkin(),
   /** True once any cross-fade has finished and a single clip is playing. */
   settled: () => [...actions.values()].filter((a) => a.enabled && a.isRunning()).length === 1,
 };
