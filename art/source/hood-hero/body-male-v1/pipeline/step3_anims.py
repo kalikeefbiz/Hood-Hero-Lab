@@ -1,5 +1,8 @@
 # Step 3: rig-validation animations, authored on the Rigify controls (legs IK, arms FK).
 #   python step3_anims.py step2.blend out.blend
+#   python step3_anims.py --only AimOneHand,AimRaised rig.blend out.blend
+# --only rebuilds just the named clips on an existing rig file (e.g. source/body_male_v1_rig.blend,
+# which already holds the motion-capture clips) and keeps every other action as it is.
 # These are rig and deformation tests, not gameplay content. Locomotion loops are in place: each
 # stance foot sweeps back in a straight line at the clip's ground speed, so a host that moves the
 # character at that speed keeps the feet planted. 30 fps.
@@ -7,6 +10,8 @@
 import bpy, sys, math, json
 from mathutils import Matrix, Quaternion, Vector, Euler
 src, out = sys.argv[-2], sys.argv[-1]
+ONLY = set(sys.argv[sys.argv.index("--only") + 1].split(",")) if "--only" in sys.argv else None
+SKIP = [False]
 exec(open(__file__.rsplit("/", 1)[0] + "/mpfb_boot.py").read())
 bpy.ops.wm.open_mainfile(filepath=src)
 sc = bpy.context.scene; sc.render.fps = 30
@@ -18,6 +23,12 @@ P["torso"]["head_follow"] = 1.0; P["torso"]["neck_follow"] = 1.0
 CTRL = ["torso", "hips", "chest", "neck", "head"] + [f"{b}.{s}" for s in "LR" for b in (
     "shoulder", "upper_arm_fk", "forearm_fk", "hand_fk", "foot_ik", "foot_heel_ik", "thigh_ik_target")]
 FINGERS = [f"{f}.{s}" for s in "LR" for f in ("f_index.01_master", "f_middle.01_master", "f_ring.01_master", "f_pinky.01_master", "thumb.01_master")]
+# The masters bend only the base knuckle; the .02 and .03 controls curl the rest (positive X flexes).
+FINGERS += [f"{f}.0{j}.{s}" for s in "LR" for f in ("f_index", "f_middle", "f_ring", "f_pinky", "thumb") for j in (2, 3)]
+def grip(p, side, base, mid, tip, fingers=("f_index", "f_middle", "f_ring", "f_pinky")):
+    """Curl fingers: base knuckle (master), middle and end joints, in degrees."""
+    for f_ in fingers:
+        p[f"{f_}.01_master.{side}"] = {"eul": (base, 0, 0)}; p[f"{f_}.02.{side}"] = {"eul": (mid, 0, 0)}; p[f"{f_}.03.{side}"] = {"eul": (tip, 0, 0)}
 for c in CTRL + FINGERS:
     P[c].rotation_mode = "XYZ" if c.split(".")[0] in ("forearm_fk", "hand_fk") or c in FINGERS else "QUATERNION"
 REST = {c: P[c].bone.matrix_local.to_3x3() for c in CTRL}
@@ -80,6 +91,10 @@ def _solve(side, S, r):
 def key(f, pose, interp="BEZIER"):
     """pose: {ctrl: {"loc": world (x, y, z) offset, "rot": [(world axis, deg)], "eul": local (x, y, z) deg}}.
     Controls not named go back to rest. Side "s" controls: write "upper_arm_fk.S" for both, mirrored."""
+    if SKIP[0]: return
+    # Evaluate at this frame: the reach solver reads the posed parents after a depsgraph update, which
+    # re-applies the action at the scene's frame. At any other frame it read that frame's torso and chest.
+    sc.frame_set(f)
     full = {}
     for c, v in pose.items():
         if c.endswith(".S"):
@@ -122,6 +137,10 @@ def fcurves(act):
     except Exception: return act.fcurves
 
 def begin(name, frames):
+    SKIP[0] = ONLY is not None and name not in ONLY
+    if SKIP[0]: return None
+    if bpy.data.actions.get(name): bpy.data.actions.remove(bpy.data.actions[name])
+    for pb in rig.pose.bones: pb.matrix_basis = Matrix()   # no control left posed by the previous clip
     act = bpy.data.actions.new(name); act.use_fake_user = True
     rig.animation_data_create(); rig.animation_data.action = act
     act["frame_end"] = frames
@@ -327,6 +346,50 @@ breath = lambda dz: merge(aim, {"torso": {"loc": (0, -0.02, -0.05 + dz)}})
 key(1, stand()); key(18, breath(0)); key(40, breath(0.006)); key(60, breath(0))
 clips["AimRaised"] = 60
 
+# ------------------------------------------------------------ one-hand aim (untrained street stance)
+# After the owner's security-camera references (2026-12-06, posture only): gun arm straight out at
+# shoulder height, body turned side-on and leaning back away from the line of fire, head turned to look
+# along the arm, free fist tucked up at the gun-side shoulder, feet wide. The target is straight ahead
+# (-Y), like every other clip, so the game turns the character to face what it aims at.
+def aim_one_hand(t):
+    """Pose t: dict of tunables (degrees and metres)."""
+    p = stand(**{"torso": {"loc": (0.02, 0.01, t["drop"]), "rot": [("Z", t["yaw"])]},
+                 "hips": {"rot": [("Z", t["hip_yaw"])]},
+                 "chest": {"rot": [("Z", t["chest_yaw"]), ("Y", t["lean_side"]), ("X", -t["lean_back"])]},
+                 "neck": {"rot": [("Z", -t["neck_yaw"])]},
+                 "head": {"rot": [("Z", -t["head_yaw"]), ("Y", -t["head_tilt"])]},
+                 "shoulder__R": {"rot": [("Y", t["shrug"])]},   # gun shoulder lifted a little (also clears a skin crease)
+                 "foot_ik__R": {"loc": t["foot_r"], "rot": [("Z", t["foot_r_yaw"])]},
+                 "foot_ik__L": {"loc": t["foot_l"], "rot": [("Z", t["foot_l_yaw"])]}})
+    d = Vector(t["aim"]).normalized(); reach = (ARM["R"]["L1"] + ARM["R"]["L2"]) * t["reach"]
+    p["upper_arm_fk.R"] = {"reach": {"rel": True, "wrist": tuple(d * reach), "pole": (-0.4, 0.3, -1),
+                                     "hand_y": tuple(d), "hand_x": tuple(d.cross(Vector((0, 0, 1))))}}   # slide up
+    grip(p, "R", *t["grip"], fingers=("f_middle", "f_ring", "f_pinky"))      # wrapped round the grip
+    grip(p, "R", *t["trigger"], fingers=("f_index",))                         # index along the frame
+    grip(p, "R", *t["gun_thumb"], fingers=("thumb",))
+    grip(p, "L", *t["fist"]); grip(p, "L", *t["thumb"], fingers=("thumb",))   # closed fist
+    return p
+ONE_HAND = {"yaw": 48, "hip_yaw": 6, "chest_yaw": 20, "lean_side": 11, "lean_back": 7, "neck_yaw": 30, "head_yaw": 34,
+            "head_tilt": 5, "foot_r": (-0.02, -0.17, 0), "foot_r_yaw": 35, "foot_l": (0.06, 0.17, 0), "foot_l_yaw": 45,
+            "aim": (0, -1, -0.06), "reach": 0.95, "drop": -0.07, "shrug": 6, "grip": (75, 80, 50), "trigger": (8, 15, 10), "gun_thumb": (0, 20, 15),
+            "fist": (80, 95, 60), "thumb": (0, 30, 30),
+            "free_fwd": 0.15, "free_down": 0.10, "free_in": 0.05}
+if begin("AimOneHand", 60) is not None:
+    t = ONE_HAND; one = aim_one_hand(t)
+    # Free arm: the wrist sits just below and in front of the gun-side shoulder, placed from the posed
+    # chest, so key the body once to read where the shoulders and chest ended up.
+    key(18, one); bpy.context.view_layer.update()
+    SR = P["upper_arm_fk.R"].head.copy()
+    Rc = P["chest"].matrix.to_3x3() @ REST["chest"].inverted()
+    fwd, up, inward = Rc @ Vector((0, -1, 0)), Rc @ Vector((0, 0, 1)), Rc @ Vector((1, 0, 0))
+    W = SR + fwd * t["free_fwd"] - up * t["free_down"] + inward * t["free_in"]
+    one["upper_arm_fk.L"] = {"reach": {"wrist": tuple(W), "pole": tuple(-up + fwd * 0.2 + inward * 0.4),
+                                       "hand_y": tuple((up * 0.75 - inward * 0.45).normalized()), "hand_x": tuple(-fwd)}}
+    hold = lambda dz: merge(one, {"torso": {"loc": (0.02, 0.01, t["drop"] + dz)}})
+    key(1, stand()); key(18, hold(0)); key(40, hold(0.006)); key(60, hold(0))
+    clips["AimOneHand"] = 60
+
 rig.animation_data.action = None
 bpy.ops.wm.save_as_mainfile(filepath=out, compress=True)
+if ONLY: clips = {k: v for k, v in clips.items() if k in ONLY}; loco = {k: v for k, v in loco.items() if k in ONLY}
 print("STEP3 " + json.dumps({"clips": clips, "locomotion": loco}))

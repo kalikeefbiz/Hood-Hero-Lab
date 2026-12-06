@@ -21,12 +21,14 @@ Run from `art/source/hood-hero/<id>/pipeline/` (copy `body-male-v1/pipeline` for
 | --- | --- | --- | --- |
 | 1. Body and Rigify rig | `$BL step1_body.py step1.blend` | MPFB human plus the generated `BodyRig` (Rigify `human_toes`) | `STEP1` JSON: height, lowest Z ≈ 0, vertex count |
 | 2. Game skeleton | `$BL step2_gamerig.py step1.blend step2.blend` | `GameRig` (clean deform skeleton, constrained to the Rigify DEF bones) and `BodyGame` (shape keys and mask applied, weights merged to game bones, 4 influences, B-bones off) | `STEP2` JSON: 82 bones, 0 unweighted vertices, bone table |
-| 3. Validation clips | `$BL step3_anims.py step2.blend step3.blend` | 12 actions keyed on the Rigify controls. This is the **editable rig file** (`source/<id>_rig.blend`) | render the contact sheets (step 5) |
+| 3. Validation clips | `$BL step3_anims.py step2.blend step3.blend` | the hand-keyed actions on the Rigify controls. This is the **editable rig file** (`source/<id>_rig.blend`) | render the contact sheets (step 5) |
 | 3m. Motion capture | `$BL step3m_mocap.py step3.blend Neutral_FW.bvh Neutral_FR.bvh step3m.blend` (100STYLE BVHs from Zenodo record 8127870, CC BY 4.0) | Walk replaced and Jog added, retargeted from the capture; step 4 then reads `step3m.blend` | `STEP3M` JSON: chosen frames, speed; then look at the Walk/Jog captures |
-| 4. Bake and export | `$BL step4_bake_export.py step3.blend game.blend <id>.glb` | baked clips on `GameRig`; authoring objects deleted; `source/<id>_game.blend` plus the GLB | `STEP4` JSON: clips, 82 bones, scale dropped from non-leaf bones ≤ about 5% |
+| 4. Bake and export | `$BL step4_bake_export.py step3m.blend game.blend <id>.glb` | baked clips on `GameRig`; authoring objects deleted; `source/<id>_game.blend` plus the GLB | `STEP4` JSON: clips, 82 bones, scale dropped from non-leaf bones ≤ about 5% |
 | 4b. Compress | `node compress.mjs <id>.glb <id>.min.glb` (run from a scratch folder holding `@gltf-transform/{core,extensions,functions}` and `meshoptimizer`, as in `docs/CHARACTER_PIPELINE.md`) | meshopt GLB, about 40% of the raw size | `COMPRESS` line |
 | 5. Captures | `BL=$BL ./captures.sh game.blend ../previews` | 8 contact sheets of the **game** mesh and skeleton (Cycles, CPU) | look at every sheet (list below) |
 | 6. Three.js test | copy the GLB to `public/assets/models/characters/<id>/`; open `body.html?m=<url>`; run `npx playwright test tests/body-preview.spec.ts` | | joints, clips bound, height, feet, no console errors |
+
+**Changing or adding one hand-keyed clip** doesn't need the whole chain, or the motion-capture download: `$BL step3_anims.py --only AimOneHand source/<id>_rig.blend step3.blend` rebuilds just the named clips (comma-separated) on the committed rig file and keeps every other action. Then run step 4 on `step3.blend`, compress, and check that the clips you didn't touch are unchanged.
 
 Single views: `$BL render_views.py -- in.blend outprefix --action Walk --frames 1,9 --views side,3q [--focus x,y,z,dist]` makes tiles; `python3 sheet.py out.png <cols> tiles...` puts them on a sheet.
 

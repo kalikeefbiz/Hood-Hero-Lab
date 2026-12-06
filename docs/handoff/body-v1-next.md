@@ -3,16 +3,17 @@
 **State on 2026-12-06** (branch `claude/keen-johnson-nf16zb`, PR #119; body work up to `0a45404`).
 
 - Body v1 (MPFB plus Rigify, 82-bone `GameRig`) is reviewed by the owner: "so close to being ready". It is not yet formally approved, so no likeness or clothing work.
-- Clips: 14 in total.
+- Clips: 15 in total.
   - Walk and Jog are 100STYLE motion capture (CC BY 4.0, credited).
   - Run, RunWeaponLow and AimRaised were reworked from the owner's posture reference.
+  - AimOneHand (held) was built from the owner's security-camera references on 2026-12-06 (`BODY_MALE_V1.md` §13). Waiting for the owner's review: `docs/questions/BODY_FOUNDATION_V1.md` §4.
   - The rest are hand-keyed validation clips.
 - Docs: `docs/character-foundation/BODY_MALE_V1.md` (§11 mocap, §12 reference pass) and `NEW_CHARACTER_PROCESS.md`. Owner questions: `docs/questions/BODY_FOUNDATION_V1.md`.
 - Preview: https://claude.ai/artifact/8m3fL4eXMGcW5AopJA7Sea (slug `3ed65617-c6cd-4c3d-a8d8-5fecc98c88e7`). Republish: upload the GLB with `upload_asset`, build `body.html` with `VITE_BODY_MODEL=/_blob/<id>`, then `publish_files`.
 
 ## Next tasks, in order
 
-1. **One-hand aim (owner request, references reviewed 2026-12-06).** The untrained street stance seen on security cameras. The owner's references are real security-camera clips. Use them for posture only: they are not stored in the repository, nothing is traced, and no likeness is used.
+1. **One-hand aim: held stance DONE 2026-12-06** (branch `claude/one-hand-aim-stance-k9jt52`, `BODY_MALE_V1.md` §13). The spec below is kept for reference. **Still to do: the moving variant, only after the owner OKs the held stance.** Original spec: The untrained street stance seen on security cameras. The owner's references are real security-camera clips. Use them for posture only: they are not stored in the repository, nothing is traced, and no likeness is used.
    - **Pose read from the references:**
      - **Gun arm (right):** fully extended, nearly straight, out to the side at shoulder height. It is not centred in front of the face. The gun is level or a little down, slide up.
      - **Free arm (left):** folded tight. The elbow is down by the ribs, the forearm crosses the chest diagonally, and the fist is up near the right (gun-side) shoulder or collarbone. It braces or guards; it does not support the gun.
@@ -46,6 +47,10 @@
   - `render_views.py ... --gun` for weapon clips.
 
 ## Known and open items
+
+- **Reviewed clips still carry two defects that were fixed for AimOneHand:** L-shaped closed hands (rebuild with `grip()`) and hand placement solved against the standing body (fixed in `key()`). The runs also dip the toes into the floor by 6 to 20 mm, which makes `tests/body-preview.spec.ts` fail intermittently on `Run`, `RunWeaponLow` or `Sprint` on the old branch head too. The default is to rebuild them in the next body pass (`docs/questions/BODY_FOUNDATION_V1.md` §5).
+- **Playwright in a fresh container:** the repo's pinned Playwright expects a browser build that isn't installed. Use a local config that is not committed, setting `launchOptions.executablePath: "/opt/pw-browsers/chromium"`, and run `npm run build` first, because the web server is `vite preview`.
+- **Incremental clip work:** `step3_anims.py --only <Clip>` on `source/body_male_v1_rig.blend`, then step 4. This needs no MPFB rebuild and no 100STYLE download (`NEW_CHARACTER_PROCESS.md`). Zenodo timed out on 2026-12-06.
 
 - Two `tests/strip-walk.spec.ts` cases fail on `main` too. They are handed to Codex in `docs/handoff/codex-audit-strip-walk.md`.
 - The mocap walk was captured at 0.83 m/s, so the city's 1.6 m/s walk plays it about 1.9× fast.

@@ -72,8 +72,8 @@ The full bone table (parent, rest head position, length) is printed by `pipeline
 
 - File: one GLB with `GameRig` (skin, 82 joints) and `BodyGame` (one skinned mesh). Nothing else: no Rigify rig, controls, widgets, cameras or lights.
 - Skinning: linear blend, **at most 4 influences** per vertex, normalised. No B-bones (Rigify's 10-segment B-bones are set to 1 before weights are transferred, so Blender and Three.js deform identically). No preserve-volume, no shape keys.
-- Animation: 14 clips (actions mode). Each samples every frame at 30 fps, with translation, rotation and scale (scale on leaf helpers only). Locomotion clips play **in place**: the game moves the character (§6), and `root` never moves.
-- Compression: meshopt geometry and animation with quantization (`pipeline/compress.mjs`), 1.95 MB (5.0 MB raw). Animation is **not** resampled and keys are **not** dropped: Blender's "optimise animation size" did both and moved the feet by up to 1 cm between samples. Loaders need the Meshopt decoder (as every Lab character already does). No textures, so no KTX2.
+- Animation: 15 clips (actions mode). Each samples every frame at 30 fps, with translation, rotation and scale (scale on leaf helpers only). Locomotion clips play **in place**: the game moves the character (§6), and `root` never moves.
+- Compression: meshopt geometry and animation with quantization (`pipeline/compress.mjs`), 2.30 MB (5.4 MB raw). Animation is **not** resampled and keys are **not** dropped: Blender's "optimise animation size" did both and moved the feet by up to 1 cm between samples. Loaders need the Meshopt decoder (as every Lab character already does). No textures, so no KTX2.
 
 | Clip | Length | What it validates |
 | --- | --- | --- |
@@ -90,12 +90,13 @@ The full bone table (parent, rest head position, length) is printed by `pipeline
 | Arms | 6.67 s | each arm on its own: forward, back, overhead, deep elbow bend, upper-arm twist, shrug, raised high |
 | HipKnee | 6.00 s | high knee, heel to seat, hip extension, abduction |
 | AimRaised | 2.00 s, after the owner's reference (§12) | two-hand aim at eye level, support hand cupped |
+| AimOneHand | 2.00 s, after the owner's references (§13) | one-hand street aim: side-on, gun arm straight out, free fist at the gun-side shoulder |
 
 ## 5. Verification (what was checked and how)
 
 | Check | Result | How |
 | --- | --- | --- |
-| Skeleton integrity | 82 joints, 14 clips, every track binds | Three.js `PropertyBinding.findNode` on every channel (`tests/body-preview.spec.ts`) |
+| Skeleton integrity | 82 joints, 15 clips, every track binds | Three.js `PropertyBinding.findNode` on every channel (`tests/body-preview.spec.ts`) |
 | Scale | 1.85 m tall in Three.js (1.84 m standing) | bounding box after load; cast comparison in §9 |
 | Orientation | faces +Z, up +Y | test page plus captures |
 | Feet on the floor | lowest vertex −0.2 to −0.1 cm in every standing frame of every clip; foot joints never below rest once a cross-fade has finished (during one: within 3 cm, see §7) | Blender: lowest skinned vertex every 2nd frame. Three.js: lowest foot joint vs rest, checked per clip by the e2e |
@@ -193,7 +194,29 @@ The hands are placed with a two-bone **reach** solver in `step3_anims.py`. A pos
 - **The mocap step had voided every hand-keyed elbow and wrist.** `step3m_mocap.py` switched the forearm and hand controls to quaternions, and a bone has one rotation mode for all clips. So the hand-keyed clips' Euler keys were ignored: arms stayed straight at the elbow in Arms, Squat, the runs and the aim. This shipped in d7d8b6f. The step now keys each control in its own mode.
 - **`body.html` measured the floor wrong since it was first written.** It took the rest pose from `skeleton.pose()`, which leaves out the model root's transform, so foot heights came out about 99 cm high, and the test's foot check could never fail. The page now uses the bones' own rest transforms. The test checks the **skin** (the lowest foot and shin vertex) against the standing body's lowest point, and asserts that the rest reference is sane. The real check then found a 6 mm toe dip at toe-off in the runs: the foot now lifts a few millimetres as the heel rolls.
 
-**Next (asked for, not built yet):** a one-hand aim with the free hand held up across the chest.
+**Next:** the one-hand aim, built in §13.
+
+## 13. Reference pass: one-hand aim (2026-12-06)
+
+The owner supplied real security-camera clips of the untrained one-hand street stance. They were used **for posture only**: they are not stored in the repository, nothing was traced, and no likeness was taken. `AimOneHand` is a held clip (60 frames, like `AimRaised`): a raise from standing over 18 frames, then the hold with a slow breath.
+
+- **What was read from the references, and how it was built** (`ONE_HAND` in `step3_anims.py` holds every value):
+  - **Torso side-on:** the shoulder line is turned 67° from square (torso 48°, chest 20° more). The chest leans 11° away from the line of fire and 7° back.
+  - **Gun arm:** the wrist is at 95% of the arm's reach, straight out along the aim line at shoulder height, 3° down. The slide is up and the thumb is on top. The gun shoulder is lifted a little.
+  - **Free arm:** the wrist is 15 cm in front of and 10 cm below the gun-side shoulder, placed from the posed chest. The elbow is down by the ribs, the forearm crosses the chest, and the fist is closed with the palm toward the chest.
+  - **Head:** turned back 64° through the neck and head, so it looks along the gun arm.
+  - **Legs:** wide and loose, 61 cm between the feet, with the gun-side foot ahead and the knees soft (pelvis 7 cm down).
+  - **Aim direction:** straight ahead (−Y), as in every clip. The game turns the character to face what it aims at.
+- **Checks:**
+  - The lowest skin over the clip is −0.19 cm, the same as standing (Blender, every frame).
+  - It binds and plays in `body.html`; `tests/body-preview.spec.ts` covers it.
+  - Captures: `previews/12_reference_aim_1h.png`. Top row: front, side, three-quarter and back. Bottom row: mid-raise, the free fist from two sides, and the gun hand.
+- **Built incrementally:** `step3_anims.py --only AimOneHand` added the clip to the committed rig file, then step 4 re-baked. The other 14 clips and the mesh in the new GLB are bit-identical to the previous GLB (compared channel by channel after compression).
+
+**Defects found and fixed on the way:**
+- **The reach solver read the wrong frame's body.** Before each solve, `key()` updated the depsgraph, which re-applies the action at the scene's frame, and that was never the frame being keyed. So the solver read the standing torso and chest. In this clip the whole gun arm came out turned 67°, with the chest. `key()` now moves to its frame first.
+- **Finger masters bend only the base knuckle.** On Rigify fingers the middle and end joints are curled by the `.02` and `.03` controls, which were never keyed. Every "closed" hand was therefore an L shape with straight fingers. `grip()` now curls all three joints. `AimOneHand` uses it for the gun hand and the fist.
+- **Not yet applied to `AimRaised`, `RunWeaponLow` or the running fists.** Those clips were not rebuilt, so they still have the L-shaped hands. The two hand-placed clips were also solved against the standing torso (a 4° chest pitch and 4 cm of torso drop in `AimRaised`; the small sway and yaw in `RunWeaponLow`). A full rebuild would now change them a little. The owner question is in `docs/questions/BODY_FOUNDATION_V1.md` §5.
 
 ## 10. Rebuilding
 

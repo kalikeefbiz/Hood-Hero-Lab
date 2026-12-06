@@ -30,3 +30,23 @@ The validation clips were keyed by hand, because this environment cannot reach m
 - The skeleton has fingers and corrective helper bones, but no face bones (no facial animation).
 - **Options:** keep / add a face rig now.
 - **Recommended default:** keep. Add a face rig only when dialogue close-ups need one.
+
+## 4. One-hand aim: does it match your references? (added 2026-12-06)
+
+`AimOneHand` is built from your security-camera clips, used for posture only. It is on `body.html` ("Aim one hand", with the stand-in pistol) and in `previews/12_reference_aim_1h.png`.
+- **The pose:** body turned side-on and leaning away from the line of fire; gun arm straight out at shoulder height with the slide up; head looking along the arm; free fist tucked up at the gun-side shoulder, elbow down; feet wide.
+- **Options:** approve / adjust (say what: more or less side-on, gun higher or lower, fist placement, a sideways tilt of the gun, the stance) / rebuild.
+- **Next after approval: a moving version** (sidestepping while holding the aim), built on this stance. **Default:** not started until you say so, as the handoff asked.
+
+## 5. Fix the hands, hand placement and toe dip in clips you already reviewed? (added 2026-12-06)
+
+Building the one-hand aim turned up three defects in clips you have already seen:
+- **Closed hands are L-shaped.** Only the base knuckle bends; the rest of each finger stays straight. This affects the gun hands in `AimRaised` and `RunWeaponLow`, and the running fists.
+- **Hand placement was solved against the standing body.** The difference is small in these two clips: in `AimRaised` the chest pitch is 4° and the torso drop 4 cm.
+- **The runs dip the toes into the floor.** `Run`, `RunWeaponLow` and `Sprint` dip 6 to 20 mm at some frames. The body-preview test catches it on some runs and not others, depending on which frames it samples, and it fails on the branch before this change too.
+
+The first two are fixed in `AimOneHand`; the toe dip does not apply to a standing clip. The old clips were left as you reviewed them.
+- **Options:**
+  - (a) rebuild them with the fixes (the hands close properly; the poses shift slightly);
+  - (b) leave them until the body is approved.
+- **Recommended default:** (a), in the next body pass. It is reversible: the scripts rebuild any version.

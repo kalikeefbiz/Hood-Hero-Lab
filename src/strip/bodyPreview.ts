@@ -17,8 +17,8 @@ const FPS = 30;
  * 100STYLE motion capture (CC BY 4.0) and move at the captured speed; the rest are hand-keyed. */
 const SPEED: Record<string, number> = { Walk: 0.83, Jog: 1.9, Run: 4.2, Sprint: 6.2, RunWeaponLow: 4.2 };
 const ORDER = ["Idle", "Walk", "Jog", "Run", "Sprint", "RunWeaponLow", "TurnLeft", "TurnRight", "Squat", "Jump",
-  "HeadNeck", "Arms", "HipKnee", "AimRaised"];
-const LABEL: Record<string, string> = { RunWeaponLow: "Run · weapon low", AimRaised: "Aim raised",
+  "HeadNeck", "Arms", "HipKnee", "AimRaised", "AimOneHand"];
+const LABEL: Record<string, string> = { RunWeaponLow: "Run · weapon low", AimRaised: "Aim raised", AimOneHand: "Aim one hand",
   TurnLeft: "Turn L", TurnRight: "Turn R", HeadNeck: "Head/neck", HipKnee: "Hip/knee" };
 const ARM_BONE = /^(clavicle|shoulder_helper|upperarm|elbow_helper|lowerarm|hand|metacarpal|thumb|index|middle|ring|pinky)/;
 
@@ -241,7 +241,7 @@ const gun = new THREE.Group();
   part(0.03, 0.2, 0.035, -0.03, 0.085, 0.07);    // slide and barrel
   gun.visible = false; scene.add(gun);
 }
-const GUN_CLIPS = new Set(["RunWeaponLow", "AimRaised"]);
+const GUN_CLIPS = new Set(["RunWeaponLow", "AimRaised", "AimOneHand"]);
 const gh = new THREE.Vector3(), gm = new THREE.Vector3(), gi = new THREE.Vector3(), gp = new THREE.Vector3();
 const gx = new THREE.Vector3(), gy = new THREE.Vector3(), gz = new THREE.Vector3(), gb = new THREE.Matrix4();
 function placeGun() {
