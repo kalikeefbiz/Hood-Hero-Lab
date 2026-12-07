@@ -27,7 +27,7 @@ Read `docs/CITY_PLAN.md`. Summary:
 | **Codex** | Canonical game rules, item/cash/inventory/relationship/faction effects, eligibility, persistent state, jobs/crime/businesses, presentation-free location gameplay API in `src/city/**`, rule tests | Geometry, city map, renderer, NPC world scheduler/pathfinding, player movement/controls/camera |
 | **Gemini** | Independently prototyped NPC movement/navigation, schedules, behavior, NPC-to-NPC interaction decisions, population persistence and runtime presence/co-presence | Game engine truth/economy/relationship resolution/saves, visual renderer and approved assets, player controls; **no repo edits yet** until integration scope/access explicitly approved |
 
-**Player movement and controls (owner decision 2026-11-22): CLAUDE.** Claude owns the reusable player controller, walk/run, iPhone touch input, player collision with authored world geometry, camera follow/occlusion, player locomotion-animation presentation and physical interaction-range detection. Implement within Claude-owned `src/strip/**` and approved assets, with the male protagonist as the player avatar (Round 5 body, live 2026-12-01; modular body, swappable heads and complexions, dressed from gameplay's wardrobe state). Further heads and clothes are reviewed by Claude and wired into the player avatar. Expose a stable read-only interface for player position, movement state and nearby anchors. Codex remains solely responsible for action eligibility, costs, consequences, economy and canonical saves; Claude must call its public API rather than duplicate rules. Gemini owns NPC autonomy, navigation, locomotion decisions and presence; it can consume approved map geometry but does not control the player. No competing movement engine, new board mode or save schema. Historical Codex movement assignments are superseded.
+**Player movement and controls (owner decision 2026-11-22): CLAUDE.** Claude owns the reusable player controller, walk/run, iPhone touch input, player collision with authored world geometry, camera follow/occlusion, player locomotion-animation presentation and physical interaction-range detection. Implement within Claude-owned `src/strip/**` and approved assets, with the playable protagonist (MC) as the player avatar: one complete character built from the owner-approved A-pose under the 2026-12-05 replacement brief (`protagonistMC()`, `docs/handoff/protagonist-mc.md`); the MC is on a legacy skeleton and migrates to the canonical humanoid skeleton (00C) when the owner schedules it. The Round 5 modular body (swappable heads and complexions, dressed from gameplay's wardrobe state) remains available as `strip.html?avatar=round5`; whether the MC gets a wardrobe is open in `docs/questions/MC_OUTFIT_SYSTEM.md`. Expose a stable read-only interface for player position, movement state and nearby anchors. Codex remains solely responsible for action eligibility, costs, consequences, economy and canonical saves; Claude must call its public API rather than duplicate rules. Gemini owns NPC autonomy, navigation, locomotion decisions and presence; it can consume approved map geometry but does not control the player. No competing movement engine, new board mode or save schema. Historical Codex movement assignments are superseded.
 
 **Production NPC presence:** Gemini will determine actual NPC coordinates and co-presence; the host supplies **verified `peopleHere`** to Codex's location API. Neither Claude's static `NPC_SPOTS` nor legacy story-location assumptions are a permanent substitute. Claude may use *explicit isolated preview fixtures* derived from map NPC spots (including a temporary Mr. Lewis market anchor), but must label them fixtures and keep them out of gameplay and saves. Claude **does not implement NPC behavior**. Claude renders a character and its approved animations from authoritative state; Gemini determines the behavioral/locomotion state, not the Three.js scene.
 
@@ -49,11 +49,47 @@ Every save in Hood-Hero-Lab belongs to the owner's own playtesting. None needs p
 - **Production is unchanged.** `kalikeefbiz/Hood-Hero`, its site and its save keys stay frozen and protected (section 1). Lab must keep using its own save keys and never touch production ones.
 - In PRs, "save impact" means: does it wipe Lab saves (fine, just say so), and does the owner still get past the opening.
 
-## 00C. Character models (owner decision 2026-11-23)
+## 00C. Human characters: one canonical skeleton (owner decision 2026-12-06; replaces the 2026-11-23 character-model standard)
 
-Codex and Gemini build character models (mesh, rig, idle/walk/run) by following `docs/CHARACTER_PIPELINE.md` exactly, using Meshy, Blender 5.3 and the pinned `EL4CTEO/blender-skills` agent skills. They write **only** to `art/incoming/<id>/`, which is an exception to Claude's `art/**` ownership for that folder alone. They never edit `public/assets/**`, `src/**` or `characterModels.ts`. A delivery must pass `node scripts/check-character.mjs art/incoming/<id>`. Claude reviews it in the city, moves it into place and wires it up. Only canonical character ids with owner-approved art.
+**Body V1's humanoid deformation skeleton is the canonical foundation for every human character in Hood Hero:** protagonists and NPCs, every gender, every level of gameplay importance.
+- **Standard:** `docs/character-foundation/HUMANOID_SKELETON_STANDARD.md`.
+- **Spec:** `src/strip/skeleton/humanoid_v1.json`.
+- **Checker:** `node --experimental-strip-types scripts/check-skeleton.ts <file.glb>`.
 
-**Protagonist body is a frozen base (owner decision 2026-11-24; adopted version: Round 5, `art/incoming/protagonist-male-rework/`).** Clothes and heads are fitted to the male protagonist's body, rig and animations. Once the owner adopts a body version, nobody edits its mesh, rig or animation timing. Fit your part to it, never the reverse. If the body has to change, get owner approval first and, in the same task, refit every dependent part (heads, wardrobe) and rerun `check-character`. Clothing must be fitted to the body surface (derived from it, weights transferred, no floating shells), not placed over it. Check idle, walk and jog for poke-through and for gaps or shards at the neckline, shoulders, hems and ankles before opening a PR.
+**Every human character keeps** (standard §1):
+- **Core bones:** the 82 core bone names, exactly.
+- **Hierarchy:** exactly as in the spec.
+- **Rest pose:** the A-pose, with the arms about 45° down and the elbows bent about 46°. Feet on the floor, `root` at the origin, metres.
+- **Axes:** in glTF, +Y up, facing +Z, left +X. Bone axes and roll within 25° of the spec.
+- **Skinning:** linear, at most 4 influences.
+- **Clips:** the shared animation contract (in-place clips at a 30 fps base, the volume helpers scale).
+
+**What may differ** (standard §2):
+- **Anatomical proportions:** height, build, sex, age.
+- **Justified auxiliary bones:** hair, cloth, props, accessories and a future face rig. Each one hangs under a core bone, carries a category prefix (`hair_`, `cloth_`, `prop_`, `face_`, `acc_`, `aux_`) and comes with a stated reason.
+
+**Anything else needs documented technical justification and demonstrated compatibility.** That covers a reduced-bone variant or an alternative skeleton (standard §3).
+- **A reduced variant:** drops only the whole subtrees the spec lists as droppable. It is declared in a variant file, with a measured reason, and passes the checker with `--variant`.
+- **An alternative skeleton:** needs an owner-approved case in `docs/questions/`, a converter onto this skeleton, and the shared clip library shown playing on it. The default answer is no.
+
+**One animation library.** Clips are authored once on the canonical skeleton and play on every compliant body:
+- **In Blender:** directly.
+- **In three.js:** through `retargetClip()` in `src/strip/skeleton/humanoidRetarget.ts`.
+
+New motion goes into the shared library, not into one character (standard §4 and §6).
+
+**Who does what:**
+- **Codex and Gemini** build character models by following `docs/CHARACTER_PIPELINE.md`: Meshy for the mesh, Blender 5.3 and the pinned `EL4CTEO/blender-skills` for the clean-up, weights and export. They fit the canonical skeleton rather than generating one.
+  - They write **only** to `art/incoming/<id>/`, which is an exception to Claude's `art/**` ownership for that folder alone. They never edit `public/assets/**`, `src/**` or `characterModels.ts`.
+  - A delivery must pass `node scripts/check-character.mjs art/incoming/<id>` **and** `scripts/check-skeleton.ts` on its GLB.
+- **Claude** owns the reference skeleton, the spec, the checker, the retarget code and the shared library. Claude reviews deliveries in the city, moves them into place and wires them up.
+- **Only** canonical character ids with owner-approved art.
+- **The owner** approves changes to the standard. They are versioned, and every existing clip keeps playing (standard §5).
+
+**Legacy characters.** The MC, the Round 5 protagonist with its heads and wardrobe, Flacco, Mr. Lewis, Mega and Quanny predate the standard and fail the checker (inventory: standard §7).
+- They keep working where they are, but get no new rig work except migration onto the canonical skeleton, in the order the owner chooses.
+- **Frozen bodies stay frozen** (owner decisions 2026-11-24 and 2026-12-05): nobody edits an adopted body's mesh, rig or clip timing without owner approval. Clothing and heads are fitted to their body (derived from its surface, weights transferred, no floating shells), and are checked in idle, walk and jog for poke-through and gaps at the neckline, shoulders, hems and ankles.
+- When a body moves to the canonical skeleton, its dependent heads and wardrobe are refitted in the same task, with the owner's approval.
 
 ## 00D. Character interaction production scope (owner-approved 2026-11-29)
 
@@ -99,6 +135,20 @@ Task brief: `docs/PROPERTY_RESIDENCE_BRIEF.md`. Every house, rowhouse unit and a
 - **Claude:** physical property registration, door prompts and property cards, gameplay contract integration, purchase/rental/entry presentation.
 - **Gemini:** keeps consuming household assignments and per-property presence (`peopleHere(<property id>)`); no new work unless a dependency appears.
 - No unapproved prices, free ownership or arbitrary starting residence: those go to the owner via `docs/questions/HOUSING_FOR_VESPER.md`. No real-estate economy, landlord simulation or customisation in this phase.
+
+## 00I. Meet the standard, then raise it (owner direction 2026-12-06)
+
+Every agent works to the standards in this file and the documents it names. It is also expected to **improve on them, proactively, inside its own lane**, without waiting to be asked.
+- **Characters and animation** (standard §6):
+  - **More organic movement:** licensed motion capture over hand keys where it fits; weight shift, follow-through, overlapping action and breathing; feet that plant without sliding at the game's speed.
+  - **A growing shared animation library on the canonical skeleton:** new clips go into the library, not into one character.
+  - **Quality checks that tighten, never loosen.**
+- **Every lane:** when you find a defect, fix it and add the check that would have caught it. Leave code, assets and docs clearer than you found them. Record what you changed and how you verified it.
+- **Within the rules:**
+  - Raising the bar happens in your own lane (00A) and keeps the safeguards: branches, PRs, mobile-first testing, production isolation, approved art and canon.
+  - An improvement that changes what the owner has reviewed (a pose, a look, a rule) is proposed with evidence and waits for approval. An improvement that only fixes defects follows 00G.
+  - Never weaken a test or a standard to get work through.
+- **Write it down:** a new standard or a raised bar goes into this file or the document it names, in the same PR, so the next agent starts from it.
 
 ## 0. The city comes first (read this before designing anything)
 
@@ -196,7 +246,7 @@ If cross-owner integration is unfinished, label it clearly as a dependency; do n
 - Never commit credentials, tokens, private user details, local workstation data or external personal information to this public repository.
 - Do not modify GitHub repository rules, CI protection or release process without explicit authorization.
 
-**Bottom line:** Codex produces a reviewed gameplay/content PR. Claude integrates board/3D changes and merges after compatibility review. The owner decides scope and when Lab is ready to move into the original Hood-Hero production repository. Gemini owns NPC world simulation, but has no repository write assignment yet; player movement/controls ownership belongs to Claude; the male protagonist model is in production under `docs/handoff/protagonist-male.md`.
+**Bottom line:** Codex produces a reviewed gameplay/content PR. Claude integrates board/3D changes and merges after compatibility review. The owner decides scope and when Lab is ready to move into the original Hood-Hero production repository. Gemini owns NPC world simulation, but has no repository write assignment yet; player movement/controls ownership belongs to Claude; the playable protagonist (MC) is documented in `docs/handoff/protagonist-mc.md` (Round 5 history: `docs/handoff/protagonist-male.md`). Every human character is built on the canonical humanoid skeleton (00C), and every agent raises the bar in its lane (00I).
 
 
 ## 7. Mobile-first

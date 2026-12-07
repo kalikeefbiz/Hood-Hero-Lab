@@ -8,7 +8,7 @@ The reusable walking controller for the city. Code lives in `src/strip/player/**
 | --- | --- | --- |
 | `player/controller.ts` | Walk/run speed, camera-relative steering, facing, collision, arrival/leave at anchors. Pure TypeScript, runs headless. | `anchors.ts`, `player/collision.ts` |
 | `player/collision.ts` | Circle vs `WALLS` rects, `FENCES` segments, people (circles) and `WALK_BOUNDS`. Sliding, sub-stepped so nothing tunnels. Also `firstWallHit` for the camera. | `cityMap.ts` |
-| `player/avatar.ts` | Loads a rigged model plus idle/walk/run clips and blends them by motion, with foot speed matched to ground speed. `AvatarSpec` swaps the character. | three.js |
+| `player/avatar.ts` | Loads a rigged model plus idle/walk/run clips (and optional stop/turn one-shots) and blends them by motion, with foot speed matched to ground speed. `AvatarSpec` swaps the character. | three.js |
 | `player/followCamera.ts` | Third-person follow camera. Drag orbits, pinch zooms, it eases back behind you while you walk, and pulls in when a footprint would hide you. | `collision.ts` |
 | `walk.ts` | Touch stick and WASD (Shift runs), the "Go in / Talk to" prompt, and wiring to the engine-backed place card. | all of the above, `preview.ts` |
 
@@ -31,24 +31,37 @@ controller.onLeave(anchor => …)
 - **Codex:** the engine decides eligibility, costs and outcomes. The controller only says where the player physically is.
 - **Gemini:** the NPC simulation can import `resolveCircle`, `moveCircle`, `blocked` and `MAP_SOLIDS` from `player/collision.ts`, and `anchorsAt` from `anchors.ts`, so NPCs and the player agree on what is solid and what counts as "at a door". The controller never moves NPCs. NPCs at their spots are solid circles for the player.
 
-## Player avatar: the male protagonist
+## Player avatar: the MC (default)
 
-The player is the male protagonist (`protagonistMale()` in `src/strip/player/avatar.ts`), Round 5: the owner-adopted frozen body (AGENTS.md 00C).
-- **Files:** `public/assets/models/characters/protagonist-male/` holds byte-identical copies of the approved deliveries. `art/incoming/protagonist-male-rework/` supplies the body, `heads/` and `complexions/`. `art/incoming/protagonist-male-wardrobe/` supplies `wardrobe/models/**` and `wardrobe/body-masks.json`. The deliveries stay in `art/incoming/`, because gameplay imports the wardrobe manifest from there. `src/tests/protagonistAssets.test.ts` checks that the copies match.
-- **Modular:** one headless body carries the rig and the `Idle`/`Walk`/`Run` clips. A head (`heads/face-0N.glb`) and each garment are rebound to the body's bones by name, so they follow every clip. A matching skin texture (`complexions/complexion-0N.ktx2`) replaces the body's base colour.
-- **Clothes come from gameplay:** the avatar wears `wardrobeOf(state).equipped` (`src/systems/Wardrobe.ts`, Codex), re-read after every committed change. `player/wardrobe.ts` follows the delivery's assembly rules:
-  - the body hides the union of the worn garments' mask ranges;
+The player is the playable protagonist (`protagonistMC()` in `src/strip/player/avatar.ts`): one complete character built from the owner-approved A-pose. It's one mesh, one material and 24 bones. Full notes are in `docs/handoff/protagonist-mc.md`.
+- **File:** `public/assets/models/characters/protagonist-mc/protagonist-mc.glb`, with clips `Idle`, `Walk`, `Run`, `Stop`, `TurnL` and `TurnR`, plus the actions `DrawOneHand`, `DrawTwoHand` and `Holster`.
+- **Blending:** idle, walk and run blend by ground speed. Walk and run share one stride phase (`phaseSync`), so the feet never cross mid-blend. Playback follows the real speed: walk is authored at 1.45 m/s and run at 4.18 m/s.
+- **One-shots:**
+  - `Stop` plays when you release from a run.
+  - `TurnL`/`TurnR` play when you set off from standing in a direction well behind you.
+  - While moving, the body leans into turns instead.
+- **Actions:** `avatar.perform(name, hold)` plays a named standing action (`drawOneHand`, `drawTwoHand`, `holster`). With `hold` the final pose stays until `release()`; moving off always ends it. This is presentation only: combat or an encounter result decides when to call it. `strip.html?dev` previews them on keys 1, 2 and 3.
+- **Read-only hooks:** `avatar.state` (locomotion) and `avatar.oneShot` (`"stop"`, `"turnL"`, `"turnR"` `act:<name>` or null). The walk API exposes `avatarModel()` and `avatarOneShot()` for tests.
+- **Wardrobe:** gameplay's wardrobe state is still read, but it is not drawn on this model (`docs/questions/MC_OUTFIT_SYSTEM.md`).
+
+### Round 5 modular prototype (`strip.html?avatar=round5`)
+
+`protagonistMale()` is the earlier modular prototype, still available for comparison and for the wardrobe work.
+- **Files:** `public/assets/models/characters/protagonist-male/` holds byte-identical copies of the approved deliveries. `art/incoming/protagonist-male-rework/` supplies the body, `heads/` and `complexions/`. `art/incoming/protagonist-male-wardrobe/` supplies `wardrobe/models/**` and `wardrobe/body-masks.json`. `src/tests/protagonistAssets.test.ts` checks that the copies match.
+- **Modular:** one headless body carries the rig and the `Idle`/`Walk`/`Run` clips. A head and each garment are rebound to the body's bones by name.
+- **Clothes come from gameplay:** it wears `wardrobeOf(state).equipped` (`src/systems/Wardrobe.ts`, Codex). `player/wardrobe.ts` follows the delivery's assembly rules:
+  - mask ranges;
   - closed outerwear hides the top;
   - the open windbreaker shows only the tee front;
   - open footwear lifts the body by its sole offset.
-- **Heads:** `face-01` by default. `strip.html?face=face-02` … `face-05` previews another head. Choosing a head for real belongs to character creation and the save (Codex), which isn't built yet.
-- **Speeds:** the clips were authored at 1.08 m/s (walk) and 3.3 m/s (run). Playback scales to the player's speed, so the feet don't slide.
+- **Heads:** `?avatar=round5&face=face-02` … `face-05` previews another head.
+- **Speeds:** clips authored at 1.08 m/s (walk) and 3.3 m/s (run).
 
 `TEMP_AVATAR`, the grey Mega mannequin, is still exported for comparisons. Any `AvatarSpec` can be passed as `WalkHost.avatar`.
 
 ## Speeds and feel
 
-- Walking tops out at 1.6 m/s. Running is 4.2 m/s, past 82% stick tilt; the knob turns orange.
+- Walking tops out at 1.6 m/s. Running is 4.2 m/s, past 82% stick tilt; the knob turns orange. Slowing from a run eases over about 0.4 s (0.2 s from a walk), which the MC's `Stop` plays over.
 - The player radius is 0.3 m.
 - The camera sits 5.2 m back at 0.34 rad pitch, and pinch zooms it between 2.2 and 11 m.
 - The view lifts above the place card when the card is open.
@@ -65,3 +78,4 @@ Both run on the same in-memory test campaign. Nothing is saved.
 - Collision uses the authored footprints, fences and people only. Props such as lamp posts and hydrants are not solid yet.
 - The camera's occlusion test assumes a roof height per footprint (7.5 m for houses, 9 m for the warehouse, 30 m for the tower) instead of reading meshes.
 - Measured only in headless Chromium with software WebGL. It has not run on an iPhone yet, so device frame rate is unknown.
+- The MC has no finger bones and no hair or cloth secondary motion (see `docs/handoff/protagonist-mc.md`).
