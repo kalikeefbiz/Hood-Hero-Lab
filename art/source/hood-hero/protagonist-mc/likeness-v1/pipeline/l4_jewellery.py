@@ -81,7 +81,7 @@ for rnd in range(6):
 seg = np.linalg.norm(np.roll(P, -1, 0) - P, axis=1); L = seg.sum(); cum = np.concatenate([[0], np.cumsum(seg)])
 STEP = 0.0042; n = int(L / STEP)
 def at(s):
-    s %= L; j = np.searchsorted(cum, s) - 1; t = (s - cum[j]) / seg[j]
+    s %= L; j = min(max(int(np.searchsorted(cum, s, side='right')) - 1, 0), len(P) - 1); t = (s - cum[j]) / seg[j]
     return P[j] + (P[(j + 1) % len(P)] - P[j]) * t
 bm = bmesh.new()
 for k in range(n):
