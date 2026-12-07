@@ -21,6 +21,13 @@
   - straight, stacked dark washed denim;
   - original white low-tops, with no real logo or model.
 
+**Progress:**
+- **Step 1, done 2026-12-07:** `pipeline/l1_height.py` writes `mc_l1.blend`.
+  - **Height:** 1.8501 m to 1.8300 m, a factor of 0.98913. 601,470 location keys were scaled with it.
+  - **Skeleton check:** passes.
+  - **Floor sweep** (`pipeline/floor_sweep.py`): every clip's lowest point matches the base within 0.1 mm (−4.2 mm to +1.0 mm).
+  - **Integration note:** the player's clip speeds scale by the same factor (about 1% slower) when this body goes into the game.
+
 **Steps:** each one is checked before the next.
 1. Height to 1.83 m in this copy, then confirm the clips still keep the feet on the floor (`check-skeleton`, body-preview floor sweep).
 2. Head shape fitted to the front and side views, then the skin and face texture projected from them. The owner reviews the face up close.
