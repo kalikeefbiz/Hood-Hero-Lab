@@ -5,6 +5,9 @@ Body: MPFB / MakeHuman assets, CC0 1.0. Skeleton and hand-keyed clips: Hood Hero
 Walk animation: measured from owner-supplied video reference (pose landmarks only; see
 art/reference/motion/README.md), with a Hood Hero style layer.
 
+Idle, IdleLookAround, IdleRubHead, IdlePhone and IdlePockets animation: generated with Meshy
+text-to-motion for the owner (2026-12-07) and retargeted to this skeleton by Hood Hero Lab.
+
 WalkStroll and Jog animation: motion capture from the 100STYLE dataset by Ian Mason,
 Sebastian Starke and Taku Komura, "Real-Time Style Modelling of Human Locomotion via
 Feature-Wise Transformations and Local Motion Phases" (2022), https://doi.org/10.1145/3522618.

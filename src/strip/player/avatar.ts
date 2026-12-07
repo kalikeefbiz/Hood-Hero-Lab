@@ -38,6 +38,11 @@ export interface AvatarSpec {
    * which swing the gun arm, are skipped.
    */
   armedClips?: { idle?: string; walk?: string; run?: string };
+  /**
+   * Standing fidgets: names from `actions`. After the player has stood still for a while, one plays
+   * (never the same twice running) and crossfades back to idle; moving off ends it at once.
+   */
+  fidgets?: string[];
   /** Replace every material with this colour: marks a stand-in so nobody mistakes it for final art. */
   mannequin?: number;
   /** Extra yaw if the model's forward isn't +Z. */
@@ -125,13 +130,17 @@ export function protagonistMC(): AvatarSpec {
  * the 82-bone game skeleton, for checking scale and movement in the real city. Developer
  * comparison only (strip.html?avatar=body-v1); not an approved player avatar. Walk is the confident
  * urban walk from the owner's video reference, authored at 1.58 m/s (the city's walk is 1.6 m/s);
- * Run is hand-keyed. Both start on the left heel strike. Height is its own (1.85 m at rest).
+ * Run is hand-keyed. Both start on the left heel strike. Idle and the standing fidgets are Meshy
+ * text-to-motion retargeted onto this body (step3g_meshy_motion.py). Height is its own (1.85 m at rest).
  */
+const BODY_V1_FIDGETS = ["IdleLookAround", "IdleRubHead", "IdlePhone", "IdlePockets"] as const;
 export function bodyMaleV1(): AvatarSpec {
   const model = "assets/models/characters/body-male-v1/body_male_v1.glb";
   return {
     model,
     clips: { idle: `${model}#Idle`, walk: `${model}#Walk`, run: `${model}#Run`, turnL: `${model}#TurnLeft`, turnR: `${model}#TurnRight` },
+    actions: Object.fromEntries(BODY_V1_FIDGETS.map((n) => [n, `${model}#${n}`])),
+    fidgets: [...BODY_V1_FIDGETS],
     height: 1.852,
     clipSpeed: { walk: 1.58, run: 4.2 },
     phaseSync: true,
@@ -192,6 +201,8 @@ export class Avatar {
   private lastSpeed = 0;
   private sinceRun = Infinity;
   private standingFor = 0;
+  private nextFidget = 8 + Math.random() * 6;
+  private lastFidget = "";
   ready: Promise<void>;
   loaded = false;
   private wardrobe: Wardrobe | null = null;
@@ -405,6 +416,17 @@ export class Avatar {
       if (Math.abs(off) > 1.65) this.startShot(off > 0 ? "turnL" : "turnR", 0.45);
     }
     this.lastSpeed = v;
+    // Fidgets: standing still a while, nothing else playing, not armed.
+    const fid = this.spec.fidgets ?? [];
+    if (v > 0.4) this.nextFidget = 8 + Math.random() * 6;
+    if (fid.length && !this.shot && !armed && this.weights.idle > 0.98 && this.standingFor > this.nextFidget) {
+      const pool = fid.length > 1 ? fid.filter((f) => f !== this.lastFidget) : fid;
+      const name = pool[Math.floor(Math.random() * pool.length)];
+      if (this.perform(name)) {
+        this.lastFidget = name;
+        this.nextFidget = this.standingFor + A[`act:${name}`]!.getClip().duration + 6 + Math.random() * 8;
+      }
+    }
     let shotW = 0;
     if (this.shot) {
       const sh = this.shot, a = A[sh.name]!, d = a.getClip().duration;

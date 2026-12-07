@@ -236,6 +236,19 @@ test("?avatar=round5 brings back the Round 5 modular prototype, dressed from gam
   });
 });
 
+test("body-v1 standing still plays a standing fidget, then settles back to idle", async ({ page }) => {
+  test.setTimeout(420_000);
+  await ready(page, "?sandbox&avatar=body-v1");
+  const w = (fn: string) => page.evaluate((f) => (window as any).__strip.walk[f](), fn);
+  expect(await w("avatarModel")).toContain("body-male-v1/body_male_v1.glb");
+  await page.waitForFunction(() => (window as any).__strip.walk.avatarLoaded(), null, { timeout: 60_000 });
+  // A fidget starts within 8-14 s of game time standing still (presentation only). Headless frames are
+  // slow and each frame's step is capped at 0.05 s, so game time runs well behind the wall clock.
+  await page.waitForFunction(() => /^act:Idle/.test((window as any).__strip.walk.avatarOneShot() ?? ""), null, { timeout: 150_000 });
+  expect(await w("avatarState")).toBe("idle");
+  await page.waitForFunction(() => (window as any).__strip.walk.avatarOneShot() === null, null, { timeout: 180_000 });
+});
+
 test("the MC plays a held draw, lets it go on release, and walking off ends an action", async ({ page }) => {
   test.setTimeout(240_000);
   await ready(page, "?sandbox");
