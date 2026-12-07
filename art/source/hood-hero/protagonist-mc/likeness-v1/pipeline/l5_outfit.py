@@ -64,7 +64,7 @@ regions = {
     "jeans":  (z < 1.02) & (z > 0.07) & ~is_arm & ~foot | (is_leg & (z > 0.07)),
     "hoodie": (~collar) & (z < 1.62) & (z > 0.90) & ~hand & ~(is_arm & (arm_s > 2.93)),
 }
-regions["jeans"] &= ~(is_arm)
+regions["jeans"] &= ~is_arm & ~hand & (np.abs(V[:, 0]) < 0.30)   # fingertips hang at hip height
 EASE = {"tee": 0.004, "jeans": 0.008, "hoodie": 0.016}
 SMOOTH = {"tee": 6, "jeans": 10, "hoodie": 18}
 
@@ -95,7 +95,7 @@ for name, reg in regions.items():
     for it in range(SMOOTH[name]):
         Pn = P.copy()
         for i in range(len(P)):
-            if nbr[i]: Pn[i] = 0.5 * P[i] + 0.5 * P[nbr[i]].mean(0)
+            if nbr[i] and not bnd[i]: Pn[i] = 0.5 * P[i] + 0.5 * P[nbr[i]].mean(0)   # hems stay put (no ruffles)
         P = Pn
         for i in range(len(P)):
             loc, n_, _, _ = bvh.find_nearest(Vector(P[i]))
