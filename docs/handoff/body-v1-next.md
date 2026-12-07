@@ -2,7 +2,7 @@
 
 **State on 2026-12-06** (branch `claude/keen-johnson-nf16zb`, PR #119; body work up to `0a45404`).
 
-- Body v1 (MPFB plus Rigify, 82-bone `GameRig`) is reviewed by the owner: "so close to being ready". It is not yet formally approved, so no likeness or clothing work.
+- Body v1 (MPFB plus Rigify, 82-bone `GameRig`): its skeleton is the approved canonical standard. **The body and animations are not finished** (owner, 2026-12-07), so no likeness or clothing work yet.
 - Clips: 15 in total.
   - Walk and Jog are 100STYLE motion capture (CC BY 4.0, credited).
   - Run, RunWeaponLow and AimRaised were reworked from the owner's posture reference.
@@ -46,9 +46,9 @@
   - `node scripts/measure-body.mjs`.
   - `render_views.py ... --gun` for weapon clips.
 
-## Approved 2026-12-06: proposed order of work
+## Proposed order of work (2026-12-06, corrected 2026-12-07)
 
-The owner approved the body. The plan below was proposed to the owner and is waiting on the references marked (needs owner).
+The skeleton is approved; the body and animations are not finished. The owner is supplying references for frame-by-frame custom animation toward a full Hood Hero movement library. Items marked (needs owner) wait on those references. Steps 2 and 3 start only once the owner calls the body finished.
 
 1. **A confident urban walk** to replace the slouched 100STYLE neutral walk (needs owner: reference clips). Also match the city's 1.6 m/s walk speed.
 2. **The MC's head** (needs owner: approved face reference). Prototype both routes and let the owner pick from renders:

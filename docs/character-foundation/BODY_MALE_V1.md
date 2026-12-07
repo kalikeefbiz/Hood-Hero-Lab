@@ -2,7 +2,7 @@
 
 **Its skeleton is the canonical skeleton for every human character (owner decision 2026-12-06):** `HUMANOID_SKELETON_STANDARD.md`.
 
-Status of the body itself: **approved by the owner on 2026-12-06.** Likeness, clothing and the player-avatar wiring may start (`docs/handoff/body-v1-next.md`). This is a body and skeleton foundation, not a finished character. Its likeness, clothing, hair and textures have not been started, and won't be until the body is approved.
+Status: **the skeleton is the approved canonical standard (2026-12-06). The body and its animations are still in progress (owner, 2026-12-07):** more custom animation from owner references comes first, starting with a confident urban walk (`docs/handoff/body-v1-next.md`). This is a body and skeleton foundation, not a finished character. Its likeness, clothing, hair and textures have not been started, and won't be until the body is finished.
 
 - Test page (iPhone-sized): `body.html` (Lab, after merge: `/Hood-Hero-Lab/body.html`).
 - Game GLB: `public/assets/models/characters/body-male-v1/body_male_v1.glb`.

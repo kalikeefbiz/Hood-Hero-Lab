@@ -5,7 +5,8 @@
 ## 1. Approve the body as the foundation?
 
 - **Decided 2026-12-06:** the body's **skeleton** is the canonical skeleton for every human character (`docs/character-foundation/HUMANOID_SKELETON_STANDARD.md`). The body's look (height, build, proportions) is still waiting for your visual approval below.
-- **Decided 2026-12-06: the body is approved** as the foundation (the owner: telling Claude to standardise the work was the approval). Likeness and clothing may start.
+- **Decided 2026-12-06: the skeleton is approved** as the canonical foundation (the owner: telling Claude to standardise the work was the approval).
+- **Corrected 2026-12-07: the body and its animations are not finished.** The owner is supplying references for more custom, frame-by-frame animation work (a confident urban walk first). Likeness and clothing wait until the body is finished.
 
 - **Options:** approve as is / approve with changes (say which: height, build, proportions) / reject.
 - **Default:** none. This needs your eyes. Until approved, nothing is built on it (no likeness, no clothes, no game wiring).
