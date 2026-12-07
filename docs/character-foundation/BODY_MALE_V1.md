@@ -74,13 +74,14 @@ The full bone table (parent, rest head position, length) is printed by `pipeline
 
 - File: one GLB with `GameRig` (skin, 82 joints) and `BodyGame` (one skinned mesh). Nothing else: no Rigify rig, controls, widgets, cameras or lights.
 - Skinning: linear blend, **at most 4 influences** per vertex, normalised. No B-bones (Rigify's 10-segment B-bones are set to 1 before weights are transferred, so Blender and Three.js deform identically). No preserve-volume, no shape keys.
-- Animation: 15 clips (actions mode), with translation and rotation on every bone, and scale on the leaf helpers only. Clips are sampled at 30 fps, except the fast ones (Run, RunWeaponLow and Sprint 4 times a frame, Jump twice), as linear keys: three.js interpolates joint angles in a straight line between samples, and at 30 fps a fast knee let the planted foot sink up to 2 cm between frames (§13). Locomotion clips play **in place**: the game moves the character (§6), and `root` never moves.
+- Animation: 16 clips (actions mode), with translation and rotation on every bone, and scale on the leaf helpers only. Clips are sampled at 30 fps, except the fast ones (Run, RunWeaponLow, Sprint and the urban Walk 4 times a frame, Jump twice), as linear keys: three.js interpolates joint angles in a straight line between samples, and at 30 fps a fast knee let the planted foot sink up to 2 cm between frames (§13). Locomotion clips play **in place**: the game moves the character (§6), and `root` never moves.
 - Compression: meshopt geometry and animation with quantization (`pipeline/compress.mjs`), 2.23 MB (5.2 MB raw). Animation is **not** resampled and keys are **not** dropped: Blender's "optimise animation size" did both and moved the feet by up to 1 cm between samples. Loaders need the Meshopt decoder (as every Lab character already does). No textures, so no KTX2.
 
 | Clip | Length | What it validates |
 | --- | --- | --- |
 | Idle | 4.00 s loop | standing with a slow breath; the city's player idle |
-| Walk | 1.40 s loop, 0.83 m/s, **motion capture** (100STYLE) | walking, foot contact |
+| Walk | 1.13 s loop, 1.58 m/s, **confident urban walk** from the owner's video reference (§15); waiting for owner review | the city walk |
+| WalkStroll | 1.40 s loop, 0.83 m/s, **motion capture** (100STYLE neutral; the previous Walk) | a slow stroll, for NPCs |
 | Jog | 0.80 s loop, 1.90 m/s, **motion capture** (100STYLE) | jogging, flight phase |
 | Run | 0.67 s loop, 4.2 m/s, hand-keyed after the owner's reference (§12) | running at game speed |
 | Sprint | 0.67 s loop, 6.2 m/s | sprinting |
@@ -243,6 +244,46 @@ Every rule here applies to the player and to NPCs.
   - **The one-hand stance turns the chest side-on.** While moving, the hips follow the direction of travel and the chest stays on the target.
 - **Ownership:** speed is movement, not a combat rule (`docs/CCJ_01_INTEGRATION.md` leaves movement to the host). Claude applies it in the player controller. Gemini applies it in NPC locomotion. Whether moving lowers aim quality is a combat question for Codex, and is not decided here.
 - **Not built yet:** the layers, the strafe and backpedal clips and the moving one-hand aim are planned, waiting for the owner's OK on the held stances.
+
+## 15. Confident urban walk from the owner's video reference (2026-12-07)
+
+The owner judged the 100STYLE walk "slouched, like they are sad" and asked for a confident urban walk. The owner supplied four reference videos, and Claude chose the cleanest one to measure. The data and the reasons are in `art/reference/motion/README.md`.
+
+- **Source:** the male grid reference, with side and front views in sync. The female grid reference is saved frame by frame for a future female body; it is not used on this one.
+- **Feel:** the owner's street-walk video, used by eye for the urban style.
+- **Old walk:** the 100STYLE walk is kept as `WalkStroll`.
+
+**How (`pipeline/step3v_video_walk.py`, after step 3m, before step 4):**
+
+1. **Track.** MediaPipe Pose tracks both views of the reference (33 landmarks a frame).
+2. **One stride.** The walker's near (right) side is measured. The far side is the near side mirrored and shifted half a cycle. The stride closing best is fitted with a 6-harmonic periodic curve (`art/reference/motion/tools/`).
+3. **Fit to the body.** Every point is scaled to this body's hip height.
+   - Arms and legs point along the reference's joint-to-joint lines, rolled onto the measured elbow and knee bend planes (as step 3m does).
+   - The pelvis takes yaw from the hip line, and roll and sway from the front view.
+   - The chest takes yaw and roll from the shoulder line.
+   - The feet follow the heel-to-toe line, and the toes bend when the heel is up on a planted toe tip.
+4. **Timing from the feet, not the video clock.** The reference is slow motion. The period is set so the planted foot travels at the target speed, then checked on the posed body and retimed once.
+   - **Result:** 1.58 m/s. The city walks at 1.6 m/s, so the feet don't slide at full walk speed.
+5. **Urban style layer** (`STYLES["urban"]`, every value named in the script):
+   - **Posture:** a slight forward carriage over the rest spine (which already curves back), the clavicles back and down for an open chest, and the chin up.
+   - **Upper-body motion:** more shoulder roll (1.8×, plus 5°). The arms swing from the shoulder at 70% of the reference's swing, with under half its elbow pump over a relaxed 12° bend, carried 6° wide. The reference pumps its arms like a power walk.
+   - **Stance:** ankles 10 cm either side of the line of travel, toes out 7°.
+   - **Bounce and hands:** 80% of the reference's bounce, and loose hands.
+6. **Ground lock.** At every quarter frame the body is raised or lowered so its lowest point is on the floor; a walk always has a foot down. Keys go in at quarter frames, linear, and are baked 4 times a frame.
+
+**Defects found and fixed on the way, each with a check:**
+- **Feet on the centre line.** In the front view the rear leg hides behind the front one, and the tracker put it near the centre line, so each foot swung 20 cm sideways and landed on the line. Leg width now comes from the frames where each foot is forward and visible. The step's `leg_x_cm` output reports it.
+- **Too wide.** The forward foot is nearer the front camera and reads too wide. The step width is normalised.
+- **Leaning back.** The reference's landmark lean, stacked on the rig's own rest lean, leaned the trunk back about 10°. The body now keeps its own rest posture and takes only the reference's change in lean.
+- **Legs on IK in renders.** `render_views.py` now drives the legs on FK for motion clips, as step 4 bakes them; before, it rendered them on IK.
+- **Starting foot.** The walk starts on the left heel strike, like Run, because the city syncs walk and run by phase.
+
+**Checks:**
+- **Floor:** the lowest vertex over the loop is −2.4 to +3.4 mm in Blender. `tests/body-preview.spec.ts` (120 samples a second) passes.
+- **Skeleton:** `check-skeleton.ts` passes.
+- **Captures:** `previews/13_urban_walk.png`.
+
+**Waiting for the owner's review:** the style values are a first pass. A reference for each change (arm carriage, bounce, lean) can tune them, or a different reference can be put through the same step.
 
 ## 10. Rebuilding
 

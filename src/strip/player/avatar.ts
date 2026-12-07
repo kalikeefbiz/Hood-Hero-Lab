@@ -123,9 +123,9 @@ export function protagonistMC(): AvatarSpec {
 /**
  * The male foundation body v1 (docs/character-foundation/BODY_MALE_V1.md): untextured base body on
  * the 82-bone game skeleton, for checking scale and movement in the real city. Developer
- * comparison only (strip.html?avatar=body-v1); not an approved player avatar. Walk is 100STYLE
- * motion capture (CC BY 4.0, captured at 0.83 m/s, so a full-tilt walk plays it about 1.9x fast);
- * Run is hand-keyed. Both start on the same foot contact. Height is its own (1.85 m at rest).
+ * comparison only (strip.html?avatar=body-v1); not an approved player avatar. Walk is the confident
+ * urban walk from the owner's video reference, authored at 1.58 m/s (the city's walk is 1.6 m/s);
+ * Run is hand-keyed. Both start on the left heel strike. Height is its own (1.85 m at rest).
  */
 export function bodyMaleV1(): AvatarSpec {
   const model = "assets/models/characters/body-male-v1/body_male_v1.glb";
@@ -133,7 +133,7 @@ export function bodyMaleV1(): AvatarSpec {
     model,
     clips: { idle: `${model}#Idle`, walk: `${model}#Walk`, run: `${model}#Run`, turnL: `${model}#TurnLeft`, turnR: `${model}#TurnRight` },
     height: 1.852,
-    clipSpeed: { walk: 0.83, run: 4.2 },
+    clipSpeed: { walk: 1.58, run: 4.2 },
     phaseSync: true,
   };
 }

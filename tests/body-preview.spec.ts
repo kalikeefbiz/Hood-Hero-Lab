@@ -17,7 +17,7 @@ test("body foundation: skeleton binds, every clip plays with feet on the floor, 
   expect(info.rest.foot_l).toBeLessThan(0.11);
   expect(Math.abs(info.rest.skin)).toBeLessThan(0.01);
   expect(info.clipNames.sort()).toEqual(["AimOneHand", "AimRaised", "Arms", "HeadNeck", "HipKnee", "Idle", "Jog", "Jump", "Run", "RunWeaponLow",
-    "Sprint", "Squat", "TurnLeft", "TurnRight", "Walk"]);
+    "Sprint", "Squat", "TurnLeft", "TurnRight", "Walk", "WalkStroll"]);
 
   // Every clip alone, stepped at 120 samples a second: three.js interpolates between the baked samples,
   // and a fast clip's in-between poses are where a planted foot sinks. The feet's skin stays at or above

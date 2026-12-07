@@ -50,7 +50,9 @@
 
 The skeleton is approved; the body and animations are not finished. The owner is supplying references for frame-by-frame custom animation toward a full Hood Hero movement library. Items marked (needs owner) wait on those references. Steps 2 and 3 start only once the owner calls the body finished.
 
-1. **A confident urban walk** to replace the slouched 100STYLE neutral walk (needs owner: reference clips). Also match the city's 1.6 m/s walk speed.
+1. **A confident urban walk:** **built 2026-12-07, waiting for owner review.** It is made from the owner's grid reference with an urban style layer, at 1.58 m/s (`BODY_MALE_V1.md` §15, `previews/13_urban_walk.png`). The old walk is kept as `WalkStroll`.
+   - **Female walk:** the owner's female reference is saved frame by frame in `art/reference/motion/walk-female-grid-v1/` for a future female body. Its one-stride cycle still needs a clean rebuild (README there).
+   - **More references:** the owner will keep supplying them for frame-by-frame clips. Each one goes through `art/reference/motion/tools/`, then `step3v` or a new step, then the sweep.
 2. **The MC's head** (needs owner: approved face reference). Prototype both routes and let the owner pick from renders:
    - (a) the MPFB head, shaped with its face targets and sculpted;
    - (b) a Meshy head joined at the neck.
