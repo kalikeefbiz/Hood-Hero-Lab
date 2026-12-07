@@ -1,0 +1,46 @@
+{
+  "id": "body-female-v1",
+  "displayName": "Hood Hero Female Base Body (Foundation v1)",
+  "status": "master-candidate (owner visual approval pending)",
+  "profile": "foundation",
+  "heightM": 1.70,
+  "pelvisHeightM": 0.800,
+  "bindPose": "A",
+  "facing": "+Z",
+  "upAxis": "+Y",
+  "triangles": 26756,
+  "vertices": 13380,
+  "skeleton": "humanoid_v1",
+  "bones": 82,
+  "maxInfluences": 4,
+  "texture": null,
+  "material": "BodyClay",
+  "sourceAsset": {
+    "name": "MPFB (MakeHuman Plugin for Blender) 2.0.18 — hm08 base mesh (gender=0.0 female)",
+    "url": "https://github.com/makehumancommunity/mpfb2",
+    "commit": "3dd4b202ab5c2f1ac47e391d89302e0258ca3803",
+    "license": "CC0-1.0",
+    "macros": {
+      "gender": 0.0,
+      "age": 0.5,
+      "muscle": 0.45,
+      "weight": 0.48,
+      "height": 0.59,
+      "proportions": 0.5,
+      "african": 0.3333,
+      "asian": 0.3333,
+      "caucasian": 0.3334
+    }
+  },
+  "thirdParty": [
+    {
+      "name": "MPFB (MakeHuman Plugin for Blender) 2.0.18 base mesh, targets & rig templates",
+      "url": "https://github.com/makehumancommunity/mpfb2",
+      "license": "CC0-1.0",
+      "usedFor": "Neutral female humanoid base mesh (gender=0.0) and Rigify human_toes rig template"
+    }
+  ],
+  "meshyCreditsSpent": 0,
+  "blender": "5.3",
+  "approvedBy": "pending-owner-review"
+}
