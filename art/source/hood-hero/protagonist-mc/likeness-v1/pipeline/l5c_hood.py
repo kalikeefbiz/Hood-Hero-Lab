@@ -26,6 +26,13 @@ bpy.context.view_layer.update()
 me = full.data
 V = np.array([v.co[:] for v in me.vertices]); N = np.array([v.normal[:] for v in me.vertices])
 dg = bpy.context.evaluated_depsgraph_get(); bvh = BVHTree.FromObject(hoodie, dg)   # sits on the hoodie
+bvh_b = BVHTree.FromObject(full, dg)
+def on_hoodie(p):
+    """Nearest hoodie point with its normal facing away from the body (the hoodie is solidified,
+    so its inner wall faces inward; the outer wall is 3 mm further out)."""
+    loc, n_, _, _ = bvh.find_nearest(p); nb = bvh_b.find_nearest(loc)[1]
+    if n_.dot(nb) < 0: n_ = -n_; loc = loc + n_ * 0.003
+    return loc, n_
 x, y, z = V[:, 0], V[:, 1], V[:, 2]
 z_top = 1.555; z_bot = 1.33 + 2.0 * x ** 2
 reg = (y > -0.035) & (np.abs(x) < 0.17) & (z > z_bot) & (z < z_top + 0.01)
@@ -45,7 +52,7 @@ w = np.clip((z[src] - z_bot[src]) / (z_top - z_bot[src]), 0, 1) ** 0.7
 dmin = 0.004
 P = np.empty((len(src), 3))
 for k_, i in enumerate(src):               # start on the hoodie's surface, gather toward the neck
-    loc, n_, _, _ = bvh.find_nearest(Vector(V[i])); P[k_] = np.array(loc + n_ * (dmin + 0.033 * w[k_]))
+    loc, n_ = on_hoodie(Vector(V[i])); P[k_] = np.array(loc + n_ * (dmin + 0.033 * w[k_]))
 nbr = [[e.other_vert(v).index for e in v.link_edges] for v in bm.verts]
 bnd = np.array([v.is_boundary for v in bm.verts])
 bnbr = [[e.other_vert(v).index for e in v.link_edges if e.is_boundary] for v in bm.verts]
@@ -60,7 +67,7 @@ for it in range(12):
         if nbr[i] and not bnd[i]: Pn[i] = 0.5 * P[i] + 0.5 * P[nbr[i]].mean(0)
     P = Pn
     for i in range(len(P)):
-        loc, n_, _, _ = bvh.find_nearest(Vector(P[i]))
+        loc, n_ = on_hoodie(Vector(P[i]))
         if (Vector(P[i]) - loc).dot(n_) < dmin: P[i] = np.array(loc + n_ * dmin)
 for v, p in zip(bm.verts, P): v.co = Vector(p)
 hm = bpy.data.meshes.new("MC_Hood"); bm.to_mesh(hm); bm.free()

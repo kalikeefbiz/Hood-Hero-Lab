@@ -12,8 +12,14 @@ if len(a) > 3:
     with bpy.data.libraries.load(a[2]) as (src, dst): dst.objects = [a[3]]
     for o in dst.objects: bpy.context.scene.collection.objects.link(o)
 sc = bpy.context.scene
+ACT = os.environ.get("ACTION"); FR = int(os.environ.get("FRAME", "1"))
 for o in sc.objects:
-    if o.type == "ARMATURE": o.data.pose_position = "REST"
+    if o.type == "ARMATURE":
+        if ACT:
+            o.data.pose_position = "POSE"; o.animation_data.action = bpy.data.actions[ACT]
+            if o.animation_data.action_slot is None and o.animation_data.action.slots: o.animation_data.action_slot = o.animation_data.action.slots[0]
+        else: o.data.pose_position = "REST"
+if ACT: sc.frame_set(FR)
 sc.render.engine = "BLENDER_EEVEE"; sc.render.resolution_x = sc.render.resolution_y = 900
 sc.render.film_transparent = False
 w = bpy.data.worlds.new("w") if not sc.world else sc.world; sc.world = w; w.use_nodes = True
@@ -24,7 +30,8 @@ for i, (rx, rz, e) in enumerate([(50, 30, 3.0), (60, -120, 1.5), (40, 180, 1.0)]
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
 cam.data.type = "ORTHO"; cam.data.ortho_scale = OS
 c = Vector((0, -0.02, ZC))
-for tag, yaw in (("front", 0), ("34", 35), ("side", 90)):
+VIEWS = [("front", 0), ("34", 35), ("side", 90), ("back", 180)] if os.environ.get("BACK") else [("front", 0), ("34", 35), ("side", 90)]
+for tag, yaw in VIEWS:
     r = math.radians(yaw); d = Vector((math.sin(r), -math.cos(r), 0))
     cam.location = c + d * 2.0
     cam.rotation_euler = (math.radians(90), 0, r)
