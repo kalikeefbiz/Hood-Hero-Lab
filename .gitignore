@@ -5,3 +5,4 @@ test-results/
 *.tsbuildinfo
 dist-combat/
 *.blend1
+__pycache__/
