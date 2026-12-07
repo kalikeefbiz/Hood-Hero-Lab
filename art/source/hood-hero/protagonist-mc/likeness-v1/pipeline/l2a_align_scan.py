@@ -25,6 +25,10 @@ scan = [o for o in bpy.context.selected_objects if o.type == "MESH"][0]
 scan.name = "SCAN"; scan.parent = None
 bpy.context.view_layer.objects.active = scan
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+# glTF splits the mesh at every UV seam; weld it first (UVs stay per corner), or decimation pulls
+# the pieces apart and leaves cracks and shards (seen on the head graft, 2026-12-07)
+import bmesh
+bm = bmesh.new(); bm.from_mesh(scan.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6); bm.to_mesh(scan.data); bm.free()
 mod = scan.modifiers.new("dec", "DECIMATE"); mod.ratio = 400000 / len(scan.data.polygons)
 bpy.ops.object.modifier_apply(modifier="dec")
 S = np.array([v.co[:] for v in scan.data.vertices])
