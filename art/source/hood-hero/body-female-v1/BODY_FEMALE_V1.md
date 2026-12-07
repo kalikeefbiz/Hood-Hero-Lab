@@ -1,6 +1,6 @@
 # Hood Hero Character Foundation v1: Neutral Female Base Body (`body-female-v1`)
 
-**Status:** Master candidate awaiting owner visual approval (delivered in `art/incoming/body-female-v1/` per `AGENTS.md §00C`; not yet wired into `public/assets/**` or `src/**`).  
+**Status:** master candidate, waiting for the owner's visual approval. Gemini delivered it to `art/incoming/body-female-v1/` (PR #124, `AGENTS.md` §00C). Claude reviewed it, put Body V1's current clips on it and moved it into place on 2026-12-07 (§5): the game file is `public/assets/models/characters/body-female-v1/body_female_v1.glb`, shown in `body.html?body=female`. It is not anyone's avatar yet.  
 **Companion to:** `docs/character-foundation/BODY_MALE_V1.md` & `docs/character-foundation/HUMANOID_SKELETON_STANDARD.md`.
 
 ---
@@ -37,18 +37,23 @@ MPFB's `gender = 0.0` `rigify.human_toes` metarig initially tilts `neck_01`/`nec
 
 ## 3. Reproducible Production Pipeline (Zero Paid Tools)
 
-Uses the exact same 4-step MPFB + Rigify pipeline as `art/source/hood-hero/body-male-v1/pipeline/` (copied into `art/incoming/body-female-v1/pipeline/` with female macros & helper alignment in `step1_body.py`):
+Body V1's pipeline (`art/source/hood-hero/body-male-v1/pipeline/`, `docs/character-foundation/NEW_CHARACTER_PROCESS.md`), with this folder's `pipeline/step1_body.py` in place of step 1 (female macros and the helper alignment above). Every later step is Body V1's own script, run on this body's files:
 
 ```bash
 export MPFB_SRC=/path/to/mpfb2/src/mpfb   # pinned @ 3dd4b202ab5c2f1ac47e391d89302e0258ca3803
-P=art/incoming/body-female-v1/pipeline
-
-blender --background --python "$P/step1_body.py" -- step1.blend
-blender --background --python "$P/step2_gamerig.py" -- step1.blend step2.blend
-blender --background --python "$P/step3_anims.py" -- step2.blend source/body_female_v1_rig.blend
-blender --background --python "$P/step4_bake_export.py" -- source/body_female_v1_rig.blend source/body_female_v1_game.blend raw.glb
-node "$P/compress.mjs" raw.glb art/incoming/body-female-v1/body_female_v1.glb
+P=art/source/hood-hero/body-male-v1/pipeline
+BL="blender --background --python"     # or Body V1's pip bpy: python <script> args
+$BL art/source/hood-hero/body-female-v1/pipeline/step1_body.py -- step1.blend
+$BL $P/step2_gamerig.py -- step1.blend step2.blend
+$BL $P/step3_anims.py -- step2.blend step3.blend
+$BL $P/step3m_mocap.py -- step3.blend Neutral_FW.bvh Neutral_FR.bvh step3m.blend
+$BL $P/step3v_video_walk.py -- step3m.blend art/reference/motion/walk-male-grid-v1/cycle.json step3v.blend --name Walk --speed 1.5 --style urban --keep-old WalkStroll
+$BL $P/step3g_meshy_motion.py -- step3v.blend source/body_female_v1_rig.blend Idle=idle.fbx:loop IdleLookAround=look.fbx IdleRubHead=rub.fbx IdlePhone=phone.fbx IdlePockets=pockets.fbx
+$BL $P/step4_bake_export.py -- source/body_female_v1_rig.blend source/body_female_v1_game.blend raw.glb
+node $P/compress.mjs raw.glb public/assets/models/characters/body-female-v1/body_female_v1.glb
 ```
+
+The walk used Body V1's shipped `step3v_video_walk.py` (commit 8e549a1); the branch's later version is unfinished work on the walk shake.
 
 ---
 
@@ -57,9 +62,9 @@ node "$P/compress.mjs" raw.glb art/incoming/body-female-v1/body_female_v1.glb
 Every future female base variant or character derived from `body-female-v1` must pass:
 1. **Canonical skeleton gate:**
    ```bash
-   node --experimental-strip-types scripts/check-skeleton.ts art/incoming/body-female-v1/body_female_v1.glb
+   node --experimental-strip-types scripts/check-skeleton.ts public/assets/models/characters/body-female-v1/body_female_v1.glb
    ```
-   **Result:** `PASS art/incoming/body-female-v1/body_female_v1.glb: Hood Hero humanoid skeleton v1` (`82` bones, `14` baked clips, `height 1.553 m` to head joint, `pelvis 0.800 m`, largest rest-orientation diff `24.0°`).
+   **Result:** `PASS public/assets/models/characters/body-female-v1/body_female_v1.glb: Hood Hero humanoid skeleton v1` (`82` bones, `20` baked clips since §5 (Gemini's delivery had 14), `height 1.553 m` to head joint, `pelvis 0.800 m`, largest rest-orientation diff `24.0°`).
 2. **Shared-clip Three.js retargeting gate (`src/strip/skeleton/humanoidRetarget.ts`):**
    - Tested live in Three.js against all **15 shared clips** from `public/assets/models/characters/body-male-v1/body_male_v1.glb` (including 100STYLE motion-capture `Walk` and `Jog`, plus `Idle`, `Run`, `Sprint`, `Squat`, `Jump`, `AimRaised`, `AimOneHand`) via `retargetClip()` and `bodyScale() = 0.888`.
    - Visual proofs in `previews/`:
@@ -70,3 +75,29 @@ Every future female base variant or character derived from `body-female-v1` must
    - Likeness, skin textures, hair, and clothing are authored on top of this neutral master without modifying the 82-bone `GameRig` hierarchy or orientations.
    - Optional soft-tissue or hair bones (e.g., `hair_*`, `aux_breast_l/r`) follow `HUMANOID_SKELETON_STANDARD.md §2` leaf-subtree prefix rules.
    - Shared female gait variants (if desired for civilian/protagonist variety) are added to the shared clip library (§6), not forked into a separate skeleton.
+
+---
+
+## 5. Review and animations (Claude, 2026-12-07)
+
+**Review: it works.** Rendered in Blender (linear skinning, what three.js shows) at rest from four sides, and through the stress clips:
+- **Rest:** a clean neutral female in the A-pose, feet on the floor, no mesh defects.
+- **Neck:** Gemini moved the neck joint to keep `neck_01/02` inside the 25° limit. The nod and tilt in `HeadNeck` deform cleanly; a small crease at the trapezius in the deep nod matches Body V1's.
+- **Elbows, knees, shoulders:** clean through `Arms` (overhead, out, back), `HipKnee` and a full `Squat`.
+- **Margin:** the largest rest-orientation difference is 24.0° (`knee_helper_r`) against a 25° limit. It passes, but any change to her proportions needs the checker rerun.
+- **Packaging:** `check-character.mjs` asks for a hyphenated GLB name and three.js review sheets. Those rules are for Meshy character deliveries; this body follows Body V1's layout instead.
+
+**Animations: Body V1's full current set, fitted to her.** Her rig controls are Body V1's, so each generated or captured clip was rebuilt on her own rig with the same steps (rather than retargeting his baked clips at run time). Each clip then fits her proportions, with the feet locked and on the floor:
+- **Hand-keyed** (Gemini's step 3): Run, Sprint, RunWeaponLow, TurnLeft/Right, Squat, Jump, the aims and the range-of-motion clips.
+- **100STYLE** (step 3m): `WalkStroll` (0.73 m/s on her) and `Jog` (1.69 m/s).
+- **Urban walk** (step 3v): `Walk` at 1.5 m/s. Her shorter legs take a quicker stride: a 0.93 s cycle against his 1.13 s.
+- **Meshy idle and fidgets** (step 3g): `Idle`, `IdleLookAround`, `IdleRubHead`, `IdlePhone` and `IdlePockets`. Feet planted within a few millimetres; lowest point −1.4 to +6.4 mm.
+
+**Checks:**
+- `check-skeleton.ts` passes with 20 clips.
+- `tests/body-preview.spec.ts` runs the 120-samples-a-second floor sweep on her too.
+- **Capture:** `previews/clips_on_female.png`.
+
+**Open, for the owner:**
+- **Walk style:** `Walk` is the male urban walk (wide stance, shoulder roll). The female grid reference is saved frame by frame (`art/reference/motion/walk-female-grid-v1/`) for a walk of her own, once its cycle is rebuilt and checked.
+- **Use:** she is not an avatar or NPC model yet. Which characters use her is the owner's call.

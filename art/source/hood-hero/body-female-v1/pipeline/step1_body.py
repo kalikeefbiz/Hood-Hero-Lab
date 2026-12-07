@@ -5,7 +5,8 @@
 # MPFB's matching weights; a generated Rigify control rig. Prints body measurements as JSON.
 import os, sys, json
 from mathutils import Vector
-exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "mpfb_boot.py")).read())
+# Steps 2 to 4 and the boot script are Body V1's own (art/source/hood-hero/body-male-v1/pipeline/).
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "body-male-v1", "pipeline", "mpfb_boot.py")).read())
 out = sys.argv[-1]
 
 # Neutral, reusable female master asset (no specific character likeness, clothing, hair or textures).

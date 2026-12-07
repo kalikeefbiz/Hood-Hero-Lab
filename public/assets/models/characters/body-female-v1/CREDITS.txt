@@ -1,0 +1,15 @@
+body_female_v1.glb
+
+Body: MPFB / MakeHuman assets, CC0 1.0. Skeleton and hand-keyed clips: Hood Hero Lab. Female base body built by Gemini (Hood Hero Lab).
+
+Walk animation: measured from owner-supplied video reference (pose landmarks only; see
+art/reference/motion/README.md), with a Hood Hero style layer.
+
+Idle, IdleLookAround, IdleRubHead, IdlePhone and IdlePockets animation: generated with Meshy
+text-to-motion for the owner (2026-12-07) and retargeted to this skeleton by Hood Hero Lab.
+
+WalkStroll and Jog animation: motion capture from the 100STYLE dataset by Ian Mason,
+Sebastian Starke and Taku Komura, "Real-Time Style Modelling of Human Locomotion via
+Feature-Wise Transformations and Local Motion Phases" (2022), https://doi.org/10.1145/3522618.
+Data: https://doi.org/10.5281/zenodo.8127870. Licensed CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Retargeted to this skeleton and trimmed to loops.
