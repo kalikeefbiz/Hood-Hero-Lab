@@ -4,3 +4,4 @@ playwright-report/
 test-results/
 *.tsbuildinfo
 dist-combat/
+*.blend1
