@@ -1,0 +1,61 @@
+"""Likeness step 2a: line the Meshy head scan up with the body's head.
+
+Usage: python l2a_align_scan.py -- body.blend scan.glb out_scan.blend
+
+The scan (multi-image-to-3D from the owner's front and side head references) arrives at an
+arbitrary scale and position. It is decimated to a working density, then a similarity transform
+(scale, rotation, translation) is solved by ICP: the body's central face (eyes, nose, mouth, chin;
+no forehead, sides or hair, which the scan covers with curls) against the nearest scan surface.
+Several starting scales are tried and the lowest residual wins. Writes the aligned, decimated scan
+with its textures as SCAN in out_scan.blend and prints ALIGN json."""
+import bpy, sys, json, numpy as np
+from mathutils import Matrix
+from mathutils.bvhtree import BVHTree
+a = sys.argv[sys.argv.index("--") + 1:]
+body_blend, scan_glb, out = a
+bpy.ops.wm.open_mainfile(filepath=body_blend)
+body = bpy.data.objects["BodyGame"]
+B = np.array([v.co[:] for v in body.data.vertices])
+nose_b = B[np.argmin(np.where(B[:, 2] > 1.55, B[:, 1], 9))]
+face = B[(B[:, 1] < nose_b[1] + 0.075) & (B[:, 2] > nose_b[2] - 0.085) & (B[:, 2] < nose_b[2] + 0.045) & (np.abs(B[:, 0]) < 0.055)]
+
+bpy.ops.object.select_all(action="DESELECT")
+bpy.ops.import_scene.gltf(filepath=scan_glb)
+scan = [o for o in bpy.context.selected_objects if o.type == "MESH"][0]
+scan.name = "SCAN"; scan.parent = None
+bpy.context.view_layer.objects.active = scan
+bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+mod = scan.modifiers.new("dec", "DECIMATE"); mod.ratio = 400000 / len(scan.data.polygons)
+bpy.ops.object.modifier_apply(modifier="dec")
+S = np.array([v.co[:] for v in scan.data.vertices])
+nose_s = S[np.argmin(S[:, 1])]
+bvh = BVHTree.FromObject(scan, bpy.context.evaluated_depsgraph_get())
+
+def umeyama(src, dst):
+    ms, md = src.mean(0), dst.mean(0); xs, xd = src - ms, dst - md
+    U, D, Vt = np.linalg.svd(xd.T @ xs / len(src)); d = np.sign(np.linalg.det(U @ Vt))
+    E = np.diag([1, 1, d]); R = U @ E @ Vt; s = (D * np.diag(E)).sum() / xs.var(0).sum()
+    return s, R, md - s * R @ ms
+
+def icp(s0):
+    s, R, t = s0, np.eye(3), nose_s - s0 * nose_b      # body -> scan
+    for it in range(60):
+        P = (s * (R @ face.T)).T + t
+        Q = np.array([bvh.find_nearest(p)[0][:] for p in P])
+        d = np.linalg.norm(P - Q, axis=1); keep = d < np.percentile(d, 90)
+        s, R, t = umeyama(face[keep], Q[keep])
+    P = (s * (R @ face.T)).T + t; Q = np.array([bvh.find_nearest(p)[0][:] for p in P])
+    return s, R, t, float(np.median(np.linalg.norm(P - Q, axis=1)) / s)
+best = min((icp(s0) for s0 in np.linspace(3, 7, 9)), key=lambda r: r[3])
+s, R, t, res = best
+# Move the scan into body space: x_body = R^T (x_scan - t) / s
+M = np.eye(4); M[:3, :3] = R.T / s; M[:3, 3] = -R.T @ t / s
+scan.matrix_world = Matrix(M.tolist())
+bpy.context.view_layer.objects.active = scan; scan.select_set(True)
+bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+for o in list(bpy.data.objects):
+    if o.name != "SCAN": bpy.data.objects.remove(o)
+bpy.ops.file.pack_all()
+bpy.ops.wm.save_as_mainfile(filepath=out, compress=True)
+ang = float(np.degrees(np.arccos(np.clip((np.trace(R) - 1) / 2, -1, 1))))
+print("ALIGN", json.dumps({"scale_body_per_scan": round(1 / s, 5), "rotation_deg": round(ang, 2), "face_points": int(len(face)), "median_residual_mm": round(res * 1000, 2), "scan_faces": len(scan.data.polygons)}))
