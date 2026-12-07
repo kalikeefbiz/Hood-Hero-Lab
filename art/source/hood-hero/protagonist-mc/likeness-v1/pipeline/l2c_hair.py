@@ -3,10 +3,10 @@
 Usage: python l2c_hair.py -- body_l2.blend scan_aligned.blend out.blend [target_tris]
 
 Scan faces are kept as hair where both are true:
-- the texture under them is hair-dark (luminance below a threshold);
-- they stand off the body's skin by more than 1 mm, or sit above the hairline.
+- they stand off the body's skin by more than 2 mm and aren't skin-coloured;
+- or they sit above the hairline and are dark.
 
-Stray islands under 30 faces are dropped. The result is decimated to the game budget (default
+(A colour-only test shredded the curls.) Specks under 6 faces are dropped. The result is decimated to the game budget (default
 16k triangles) and smart-UV-unwrapped. Its colour is baked from the scan to a 1024 px texture.
 It is skinned 100% to the `head` bone. The ponytail moves rigidly with the head for now;
 `hair_` bones can come later if the owner wants it to swing. Prints HAIR json."""
@@ -34,9 +34,11 @@ for p in me.polygons:
     u = lu[list(p.loop_indices)].mean(0)
     c = px[min(int(u[1] * H), H - 1), min(int(u[0] * W), W - 1)]
     lum = c @ np.array([0.2126, 0.7152, 0.0722])
+    skinlike = c[0] > c[1] > c[2] and c[0] - c[2] > 0.12 and lum > 0.22
     ctr = p.center
     _, _, _, dist = bbvh.find_nearest(ctr)
-    if lum < 0.10 and (dist > 0.001 or ctr.z > hairline_z): keep[p.index] = True
+    # hair: stands off the skin and isn't skin-coloured, or is dark above the hairline
+    if (dist > 0.002 and not skinlike and lum < 0.45) or (ctr.z > hairline_z and lum < 0.25): keep[p.index] = True
 bm = bmesh.new(); bm.from_mesh(me)
 bm.faces.ensure_lookup_table()
 bmesh.ops.delete(bm, geom=[f for f in bm.faces if not keep[f.index]], context="FACES")
@@ -50,7 +52,7 @@ for f0 in bm.faces:
         for e in f.edges:
             for g in e.link_faces:
                 if g.index not in seen: seen.add(g.index); st.append(g)
-    if len(isl) < 30: small += isl
+    if len(isl) < 6: small += isl
 bmesh.ops.delete(bm, geom=small, context="FACES")
 hm = bpy.data.meshes.new("MC_Hair"); bm.to_mesh(hm); bm.free()
 hair = bpy.data.objects.new("MC_Hair", hm); bpy.context.scene.collection.objects.link(hair)
