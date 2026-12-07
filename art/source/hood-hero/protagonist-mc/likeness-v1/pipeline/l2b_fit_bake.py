@@ -99,7 +99,7 @@ wm.node_tree.links.new(em.outputs[0], wm.node_tree.nodes["Material Output"].inpu
 scan.data.materials.clear(); scan.data.materials.append(wm)
 hit = bake("EMIT", new_img("hit"), True)[..., 0]
 # head weight as a colour attribute, emitted by the body itself
-hw = ss(V2[:, 2], nose[2] - 0.17, nose[2] - 0.11)
+hw = ss(V2[:, 2], nose[2] - 0.115, nose[2] - 0.075)   # fades out well above where the scan is cut off
 at = me.color_attributes.new("headw", "FLOAT_COLOR", "POINT")
 at.data.foreach_set("color", np.repeat(hw, 4).astype(np.float32))
 ca = nt.nodes.new("ShaderNodeVertexColor"); ca.layer_name = "headw"
@@ -108,12 +108,24 @@ nt.links.new(emb.outputs[0], nt.nodes["Material Output"].inputs[0])
 hwi = bake("EMIT", new_img("headw"), False)[..., 0]
 
 # --- 3. compose ----------------------------------------------------------------------------
-m = np.clip(hwi * (hit > 0.5), 0, 1)[..., None]
+hitb = (hit > 0.5).astype(float)
+for _ in range(12):                                   # soften the scan's edge (box blur, 25 px)
+    hitb = (hitb + np.roll(hitb, 2, 0) + np.roll(hitb, -2, 0) + np.roll(hitb, 2, 1) + np.roll(hitb, -2, 1)) / 5
+hitb = np.minimum(hitb * (hit > 0.5), 1)
+m = np.clip(hwi * hitb, 0, 1)[..., None]
 lum = col.mean(-1)
-cheek = (m[..., 0] > 0.99) & (col[..., 0] > col[..., 1]) & (col[..., 1] > col[..., 2]) & (lum > 0.25) & (lum < 0.75)
-tone = np.median(col[cheek], axis=0)
+skinlike = (hit > 0.5) & (col[..., 0] > col[..., 1]) & (col[..., 1] > col[..., 2]) & (lum > 0.25) & (lum < 0.75)
+# the body tone is taken from the lower face and neck (where it meets the body), not the cheeks
+low = (hwi > 0.2) & (hwi < 0.9)
+tone = np.median(col[skinlike & low], axis=0) if (skinlike & low).sum() > 500 else np.median(col[skinlike & (hwi > 0.99)], axis=0)
+cheek = skinlike
+dark = (hit > 0.5) & (hwi > 0.99) & (lum < 0.12)
+hair_col = np.median(col[dark], axis=0) if dark.sum() > 100 else np.array([0.05, 0.035, 0.03])
 rng = np.random.default_rng(7)
 base = tone[None, None, :] * (1 + 0.025 * rng.standard_normal((RES, RES, 1)))
+# scalp the scan never reached (inside the ponytail): hair colour, so no bare skin shows through
+scalp = ((hwi > 0.99) & (hit < 0.5))[..., None]
+base = np.where(scalp, hair_col[None, None, :], base)
 final = np.clip(base * (1 - m) + col * m, 0, 1)
 out = new_img("MC_Skin_BaseColor")
 out.pixels.foreach_set(np.concatenate([final, np.ones((RES, RES, 1))], -1).ravel().astype(np.float32))
