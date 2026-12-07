@@ -56,13 +56,43 @@ Mega isn't on this list, so he waits until the owner places him in the order.
 - **No real brand marks:** several of the sneakers carry real logos and real model shapes, so each pair is rebuilt as an original design. The colours stay the same.
 - **Missing views are filled in:** the references are front views only, so side and back views are generated from them, and the owner reviews each character from all sides before it ships.
 
-**Still open (defaults in use, so production continues):**
-1. **Reggie's surname:** is it Ramirez ("Reggie Ramirez"), or does "Ramirez" go? **Default:** first name only on his patch, with no surname in canon.
-2. **Ty Ty's exact look:**
-   - **Default:** a fresh low fade with waves, clear-frame glasses, and neutral colours (cream, black, tan).
-   - **What he wears:** a clean overshirt or knit polo, straight dark trousers or clean denim, and fresh plain sneakers. A small chain is fine, but no bandana and no blue.
-   - **Wanted:** a reference image from you would replace this default.
-3. **Dre:** is the name fine? Is he a one-off named resident, or the template for a family of Westside crowd looks? **Default:** a named ordinary resident, and the crowd looks are made from him by changing hair, clothes and complexion.
+**Answered by the owner, 2026-12-07 (second message):**
+- **Reggie** stays just "Reggie". **Ramirez** stays an Eastside character at Rio Gabriel Auto Repair, which keeps the existing Eastside canon work intact. The mechanic reference belongs to Reggie; Ramirez gets his own look later.
+- **Dre** is fine. A near-clash to know about: an existing generic Reservoir resident is called **Drew** (`resident-reservoir`). Dre stays a separate new resident unless the owner prefers to give this look to Drew.
+- **Mega:** his existing portraits in the repo are his look, and the owner can send more.
+- **MC character sheets:** the owner sent two sheets:
+  - `art/source/hood-hero/protagonist-mc/ref/mc-identity-sheet-2026-12-07.png`
+  - `art/source/hood-hero/protagonist-mc/ref/mc-master-sheet-2026-12-07.png`
+
+**What the MC sheets settle** (these answer section A, and most of B):
+- **Views:** front, three-quarter, side and back of the body, plus head turnarounds and hair, skin, lip and eye close-ups.
+- **Identity:** 1.83 m (6'0"), lean athletic build, age 18 to 22 at the start, mixed heritage with a light-brown complexion.
+- **Personality to read in his look:** focused, observant, calculated, street aware, fits in anywhere.
+- **Face and hair:**
+  - **Hair:** long dark-brown curly hair in a low ponytail, with curls framing the face.
+  - **Face:** a light goatee and brown eyes.
+- **Jewellery:** stud earrings in both ears and a simple silver chain. A watch and bracelet come later.
+- **Marks:** no tattoos at the start, and no gang colours or symbols, because affiliation is the player's choice.
+- **First outfit:**
+  - a black full-zip fleece hoodie, regular to slightly relaxed fit;
+  - a white crew-neck tee, standard fit;
+  - faded dark-indigo or washed-black denim, straight and stacked;
+  - classic white leather low-top sneakers, rebuilt as an original design with no real model or logo.
+- **Palette:** skin, hair, black, white, denim, grey and silver, with a navy accent.
+- **Wardrobe:** the master sheet shows a layer stack and five outfits:
+  - casual (the default);
+  - street;
+  - light layer;
+  - cold weather;
+  - clean fit.
+
+  So the MC uses **separate, swappable garments** (option 2 in `MC_OUTFIT_SYSTEM.md`), starting with the default outfit. Claude builds them in that order.
+
+**One conflict for the owner (Claude keeps the Canon Bible until told otherwise):**
+- **The sheets say:** both sheets give his **origin as "Rio Gabriel (Angels-Leaning)"**.
+- **The Canon Bible says** (owner-confirmed, 2026-12-03): he is an **unaffiliated Reservoir resident with Southside family roots**, and a Reservoir origin implies no faction lean. The sheets' other ties match canon: Mega is his cousin, and Panic is his incarcerated older brother.
+- **Default:** canon stands, and the "Rio Gabriel" label is treated as a sheet error. His look doesn't depend on it either way.
+- **If the owner means it:** it is a canon change, and goes through Vesper and the Bible first.
 
 ## A. The male protagonist's likeness (Claude)
 

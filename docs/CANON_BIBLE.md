@@ -107,7 +107,7 @@ The owner approved six initial Stewards. Their existing personalities continue t
 | Ms. Tonya `ms-tonya` | Beauty Supply owner under financial strain and determined to stay. |
 | Darnell “Nell” Price `nell-price` | Pawn & Resale operator, business-minded and cautious with strangers. |
 | Mr. Harris `mr-harris` | Westside Warehouse manager who hires locally when possible. |
-| Reggie `reggie-auto` | Mechanic who wants to keep No Refund Auto & Tires running. **Owner, 2026-12-07:** Latino, in his forties. The mechanic look first made for the Eastside moves to him, to diversify the Westside ethnically. His surname is open. [Character looks](questions/CHARACTER_LOOKS_FOR_VESPER.md#owner-answers-2026-12-07) |
+| Reggie `reggie-auto` | Mechanic who wants to keep No Refund Auto & Tires running. **Owner, 2026-12-07:** Latino, in his forties. The mechanic look first made for the Eastside moves to him, to diversify the Westside ethnically. “Ramirez” stays a separate Eastside mechanic at Rio Gabriel Auto Repair. [Character looks](questions/CHARACTER_LOOKS_FOR_VESPER.md#owner-answers-2026-12-07) |
 
 ## Ordinary persistent characters
 
