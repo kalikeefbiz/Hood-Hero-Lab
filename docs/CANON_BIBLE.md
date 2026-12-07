@@ -80,7 +80,7 @@ The owner confirmed these twelve Heroes in the December 3 review. Keep establish
 | **Mega / Cuzzo** `mega` | Southside figure, protagonist’s cousin, mentor, supplier and aspiring musician. [Goal 011](goals/GOAL_011_CHAINS_STREET_LIFE.md) · [Season 1](design/SEASON_1.md) |
 | **Flacco** `flacco` | Unaffiliated childhood best friend. Inexperienced but ambitious. [Character records](../src/content/characters.ts) |
 | **Quanny** `quanny` | An 18-year-old Blocc Boys hitter, figurehead of Splash Gang and Ty Ty’s twin. Ambitious, hotheaded, calculating, loyal and unforgiving. He knows Mega and Panic by reputation. [Reservoir canon](RESERVOIR_CANON.md#c-organization-and-relationships--locked) |
-| **Ty Ty** `ty-ty` | Unaffiliated street hustler and Quanny’s twin brother. See his behavioral rules below. |
+| **Ty Ty** `ty-ty` | Unaffiliated street hustler and Quanny’s twin brother. See his behavioral rules below. **Look (owner, 2026-12-07):** Quanny’s face, with no gang colours, a different haircut and a clean-cut, fly style with glasses. [Character looks](questions/CHARACTER_LOOKS_FOR_VESPER.md#owner-answers-2026-12-07) |
 | **Mr. Lewis** `mr-lewis` | Respected unaffiliated Reservoir resident, homeowner and owner of Lil Jay’s Market. **Authored:** He bought the market after its previous owners left Stixx City. [Reservoir canon](RESERVOIR_CANON.md) · [Character records](../src/content/characters.ts) |
 | **Cristian Santiago / Loco** `loco` | Incarcerated leader of Gabriel’s Angels. [Character records](../src/content/characters.ts) |
 | **Pablo** `pablo` | Cold and vindictive, values loyalty and respect, and oversees the Angels outside prison. [Character records](../src/content/characters.ts) |
@@ -107,7 +107,7 @@ The owner approved six initial Stewards. Their existing personalities continue t
 | Ms. Tonya `ms-tonya` | Beauty Supply owner under financial strain and determined to stay. |
 | Darnell “Nell” Price `nell-price` | Pawn & Resale operator, business-minded and cautious with strangers. |
 | Mr. Harris `mr-harris` | Westside Warehouse manager who hires locally when possible. |
-| Reggie `reggie-auto` | Mechanic who wants to keep No Refund Auto & Tires running. |
+| Reggie `reggie-auto` | Mechanic who wants to keep No Refund Auto & Tires running. **Owner, 2026-12-07:** Latino, in his forties. The mechanic look first made for the Eastside moves to him, to diversify the Westside ethnically. His surname is open. [Character looks](questions/CHARACTER_LOOKS_FOR_VESPER.md#owner-answers-2026-12-07) |
 
 ## Ordinary persistent characters
 

@@ -34,6 +34,36 @@ Below is everything we need from you to start. Where something is already decide
   - **Size:** at least 2048 px on the long side, with no text or watermarks over the character.
 - **Mark what is approved.** For each image, tell us whether the owner has approved it as canon or it is your proposal for the owner to approve.
 
+## Owner answers, 2026-12-07
+
+The owner sent six full-body front references and the build order below. Everything not answered here stays on each section's "if you can't answer yet" default. The images are approved looks; each one's notes say what we change when we build it.
+
+**Build order:**
+
+| # | Character | Builder | Reference | Notes |
+| --- | --- | --- | --- | --- |
+| 1 | **MC** | Claude | `art/source/hood-hero/protagonist-mc/ref/mc-a-pose.png` (same approved A-pose, resent) | Section A and B defaults apply: likeness, outfit and jewellery as the image shows. |
+| 2 | **Quanny** `quanny` | Gemini | `art/source/hood-hero/quanny/ref/quanny-front-2026-12-07.png` | Shirtless, chest and arm tattoos, short locs under a blue bandana, blue bandana at the left hip, plaid boxers over a belt, baggy dark denim, blue and white sneakers. The image is illustrated: build it at the same realism as the other references. |
+| 2b | **Ty Ty** `ty-ty` | Gemini | Quanny's face (twins) | **Owner:** like Quanny but **no gang colours**, a **different haircut**, and a **clean-cut, fly look with glasses**. Built from Quanny's head so the twins share a face. |
+| 3 | **Mr. Lewis** `mr-lewis` | Gemini | `art/source/hood-hero/mr-lewis/ref/mr-lewis-front-2026-12-07.png` | Older, grey beard, worn brown jacket over a check shirt, green canvas shop apron with pens, brown trousers, work boots. |
+| 4 | **Flacco** `flacco` | Gemini | `art/source/hood-hero/flacco/ref/flacco-front-2026-12-07.png` | Replaces `ref/front.jpg` as his look: short twists, black leather puffer vest over a dark hoodie with a grey crown print, gold chain, diamond studs, neck tattoo, ripped mid-wash denim, black-and-white bandana at the right hip, black and white sneakers. |
+| 5 | **Westside ordinary resident** | Gemini | `art/source/hood-hero/dre-reservoir/ref/dre-front-2026-12-07.png` | **Named by Claude at the owner's request:** **Dre** (proposed id `dre-reservoir`). Young adult, short twists, neck and sleeve tattoos, faded black "RESERVOIR / StixxCity" tee with a street photo print, silver chain and watch, stacked light-wash ripped denim, white and black high-tops. Codex registers the record. |
+| 6 | **Westside mechanic** `reggie-auto` | Gemini | `art/source/hood-hero/reggie-auto/ref/reggie-front-2026-12-07.png` | **Canon change (owner):** the mechanic reference made for the Eastside is now the Westside mechanic, to diversify the Westside ethnically. He is **Reggie**, the Steward at No Refund Auto & Tires: a Latino man in his forties, slicked-back hair, goatee, sleeve tattoos, a grimy work shirt, cargo work pants, a red shop rag and work boots. The patches change: the name patch reads **Reggie** and the shop patch reads **No Refund Auto & Tires**, not "Ramirez" and "Rio Gabriel Auto Repair". |
+
+Mega isn't on this list, so he waits until the owner places him in the order.
+
+**What we change in every build (standing rules, no answer needed):**
+- **No real brand marks:** several of the sneakers carry real logos and real model shapes, so each pair is rebuilt as an original design. The colours stay the same.
+- **Missing views are filled in:** the references are front views only, so side and back views are generated from them, and the owner reviews each character from all sides before it ships.
+
+**Still open (defaults in use, so production continues):**
+1. **Reggie's surname:** is it Ramirez ("Reggie Ramirez"), or does "Ramirez" go? **Default:** first name only on his patch, with no surname in canon.
+2. **Ty Ty's exact look:**
+   - **Default:** a fresh low fade with waves, clear-frame glasses, and neutral colours (cream, black, tan).
+   - **What he wears:** a clean overshirt or knit polo, straight dark trousers or clean denim, and fresh plain sneakers. A small chain is fine, but no bandana and no blue.
+   - **Wanted:** a reference image from you would replace this default.
+3. **Dre:** is the name fine? Is he a one-off named resident, or the template for a family of Westside crowd looks? **Default:** a named ordinary resident, and the crowd looks are made from him by changing hair, clothes and complexion.
+
 ## A. The male protagonist's likeness (Claude)
 
 What exists: the owner-approved A-pose of the current MC, `art/source/hood-hero/protagonist-mc/ref/mc-a-pose.png`. The Canon Bible says he is a young adult, "tall and slim", 1.83 m, with a light-brown complexion and a long curly ponytail, an unaffiliated Reservoir resident with Southside family roots.
