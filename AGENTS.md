@@ -72,6 +72,11 @@ Every save in Hood-Hero-Lab belongs to the owner's own playtesting. None needs p
 - **A reduced variant:** drops only the whole subtrees the spec lists as droppable. It is declared in a variant file, with a measured reason, and passes the checker with `--variant`.
 - **An alternative skeleton:** needs an owner-approved case in `docs/questions/`, a converter onto this skeleton, and the shared clip library shown playing on it. The default answer is no.
 
+**Approved base bodies (owner, 2026-12-07).** `body-male-v1` and `body-female-v1` are the approved base bodies, and the starting point for every human character's likeness.
+- **Frozen copies:** each body's rig, game and runtime files are frozen in `art/source/hood-hero/<body>/approved/`, locked by `art/source/hood-hero/approved-bodies.lock.json` and `src/tests/approvedBodies.test.ts`. Never edit them.
+- **Characters start from a duplicate:** a character's likeness (the MC by Claude; Mega, Quanny and the other NPCs by Gemini) starts from a duplicate in that character's own folder.
+- **What changes in the copy:** face, skin, hair, clothes and any height or build change happen there, never in the base.
+
 **One animation library.** Clips are authored once on the canonical skeleton and play on every compliant body:
 - **In Blender:** directly.
 - **In three.js:** through `retargetClip()` in `src/strip/skeleton/humanoidRetarget.ts`.

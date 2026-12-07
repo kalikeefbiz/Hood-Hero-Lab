@@ -1,6 +1,6 @@
 # Hood Hero Character Foundation v1: Neutral Female Base Body (`body-female-v1`)
 
-**Status:** master candidate, waiting for the owner's visual approval. Gemini delivered it to `art/incoming/body-female-v1/` (PR #124, `AGENTS.md` §00C). Claude reviewed it, put Body V1's current clips on it and moved it into place on 2026-12-07 (§5): the game file is `public/assets/models/characters/body-female-v1/body_female_v1.glb`, shown in `body.html?body=female`. It is not anyone's avatar yet.  
+**Status:** **approved by the owner on 2026-12-07.** The frozen copy is in `approved/`, and characters start from a duplicate (AGENTS.md 00C). Before approval: Gemini delivered it to `art/incoming/body-female-v1/` (PR #124, `AGENTS.md` §00C). Claude reviewed it, put Body V1's current clips on it and moved it into place on 2026-12-07 (§5): the game file is `public/assets/models/characters/body-female-v1/body_female_v1.glb`, shown in `body.html?body=female`. It is not anyone's avatar yet.  
 **Companion to:** `docs/character-foundation/BODY_MALE_V1.md` & `docs/character-foundation/HUMANOID_SKELETON_STANDARD.md`.
 
 ---

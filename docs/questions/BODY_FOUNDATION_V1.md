@@ -8,8 +8,7 @@
 - **Decided 2026-12-06: the skeleton is approved** as the canonical foundation (the owner: telling Claude to standardise the work was the approval).
 - **Corrected 2026-12-07: the body and its animations are not finished.** The owner is supplying references for more custom, frame-by-frame animation work (a confident urban walk first). Likeness and clothing wait until the body is finished.
 
-- **Options:** approve as is / approve with changes (say which: height, build, proportions) / reject.
-- **Default:** none. This needs your eyes. Until approved, nothing is built on it (no likeness, no clothes, no game wiring).
+- **Decided 2026-12-07: the owner approved both base bodies** (male 1.85 m and female 1.70 m) and moved on to likeness. Frozen copies are in each body's `approved/` folder; every character starts from a duplicate (AGENTS.md 00C).
 - Changing build or height is cheap: it is one line of MPFB sliders and a re-run of the scripts.
 
 ## 2. Where production movement should come from

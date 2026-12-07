@@ -4,7 +4,7 @@
 
 ## Where we are
 
-Hood Hero now has two base bodies on one shared game skeleton:
+Hood Hero now has two **owner-approved** base bodies (2026-12-07) on one shared game skeleton:
 - **Male base:** 1.85 m, slim.
 - **Female base:** 1.70 m.
 
@@ -24,7 +24,9 @@ Below is everything we need from you to start. Where something is already decide
 ## Ground rules for every reference
 
 - **Original characters only.** Please don't send photos of real, identifiable people (celebrities, artists, anyone you know) as a face to copy. We can't build a character's likeness from a real person. Images you generate or draw for our own characters are what we need.
-- **No real brands or logos.** Clothing, sneakers and jewellery should be original designs: no real logos, swooshes, monograms or recognisable sneaker models. Real gang colours or symbols should not be copied either; our factions need their own.
+- **No real brands or logos.** Clothing, sneakers and jewellery should be original designs: no real logos, swooshes, monograms or recognisable sneaker models.
+- **Gang symbols are wanted.** Colours, symbols, hand signs, graffiti tags, tattoos and clothing details for every faction help the city read right. Send them as flat images.
+  - **Recommendation:** each faction's own designs, which can draw on real street culture without lifting a real gang's exact insignia. The owner decides.
 - **How to shoot references (this matters more than anything else):**
   - **Lighting and background:** even, flat light, with no strong shadows or coloured lighting, and a plain light-grey background.
   - **Views:** front, side and back of the full body in an A-pose (arms about 45° down), plus a front and side close-up of the head.
@@ -122,7 +124,7 @@ The approved A-pose shows: an **open black zip hoodie over a white tee, dark den
 6. **Women:**
    - **Approval:** please approve the female base body's look (1.70 m, average build) so it can be built on.
    - **Who:** the canon has female characters among the Stewards and residents: Miss Denise, Ms. Tonya, Keisha, Miss Pat and Shay. Each needs a sheet, or a "build from the description" approval.
-7. **Faction looks.** For the Blocc Boys, Splash Gang, Gabriel's Angels, Back Street, the Blips and Mudgang, plus police and ordinary civilians: their colours, what members typically wear, and any original symbol or detail that marks them. These have to be our own designs.
+7. **Faction looks.** For the Blocc Boys, Splash Gang, Gabriel's Angels, Back Street, the Blips and Mudgang, plus police and ordinary civilians: their colours, what members typically wear, and the symbols, hand signs, tags and tattoos that mark them (flat images, please).
 8. **Ordinary residents** (crowds and named residents without a full sheet):
    - **Variety:** the mix by neighbourhood of age range, build, complexion and style. For example, the Reservoir looks different from Rio Gabriel or the Nawf.
    - **How many:** how many distinct looks each neighbourhood needs.
@@ -132,8 +134,10 @@ The approved A-pose shows: an **open black zip hoodie over a white tee, dark den
 
 ## D. Two decisions that affect everything
 
-1. **Approve the base bodies' look.** The skeleton is approved. The bodies themselves (height, build, proportions) are still waiting for the owner's eyes; see `docs/questions/BODY_FOUNDATION_V1.md` §1. Likeness work starts on them once they're approved. Changing height or build is cheap now and expensive later.
-   - **Default:** the male body as built, adjusted to 1.83 m if you prefer the canon height.
+1. **The base bodies.** **Decided 2026-12-07:** the owner approved both bodies as built (male 1.85 m, female 1.70 m).
+   - **Fallback:** the approved versions are saved as frozen copies.
+   - **Each character starts from a duplicate:** the protagonist and every NPC begin as a copy of the approved base.
+   - **Height and build:** a character that needs a different height or build (for example the MC at canon 1.83 m) gets it in their own copy, never in the base.
 2. **Where the characters' clothes and hair come from.**
    - **Recommended:** fit clothes and hair to the base bodies, so every character keeps the shared skeleton and animations. Use Meshy for garments, hair and props where it helps; it spends credits, and we'll quote each spend first.
    - **The alternative:** keep making whole characters in Meshy, as the older models were made. That gives faster first looks, but each one needs refitting to the skeleton, and the faces have shipped with texture problems before.

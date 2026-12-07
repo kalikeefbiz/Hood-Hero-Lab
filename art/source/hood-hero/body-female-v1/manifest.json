@@ -1,7 +1,7 @@
 {
   "id": "body-female-v1",
   "displayName": "Hood Hero Female Base Body (Foundation v1)",
-  "status": "master candidate (reviewed and animated by Claude 2026-12-07; owner visual approval pending)",
+  "status": "approved base body (owner, 2026-12-07); frozen copy in approved/",
   "profile": "foundation",
   "heightM": 1.7,
   "pelvisHeightM": 0.8,
@@ -54,7 +54,7 @@
   ],
   "meshyCreditsSpent": 0,
   "blender": "5.3",
-  "approvedBy": "pending-owner-review",
+  "approvedBy": "owner, 2026-12-07",
   "glb": "public/assets/models/characters/body-female-v1/body_female_v1.glb",
   "clips": 20
 }
