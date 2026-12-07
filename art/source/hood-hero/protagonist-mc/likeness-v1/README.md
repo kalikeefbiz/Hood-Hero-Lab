@@ -67,6 +67,31 @@
   - **Detail:** modelled zip, drawstrings, cuffs, pockets and seams, plus fabric textures (fleece, cotton, washed denim) with normal maps.
   - **Not available:** MakeHuman's topology-fitted clothing packs would fit this body directly, but this environment can't reach them (blocked network).
 
+**Head v2: the Meshy head, whole (owner direction 2026-12-07; face approved: "the face looks much better").**
+- **Why:** the owner asked to use a generated head instead of reshaping the base head. No facial animation is planned (dialogue is on-screen text), so a head with fixed eyes and mouth works. The photo-landmark fit (`f2_landmark_fit.py`) was dropped: it did not settle and could not give the jaw definition.
+- **Source:** the Meshy multi-image head already made from the owner's front and side photos (task `01a24f03…`). No new credits were spent.
+- **Pipeline** (`pipeline/mh1_meshy_head.py`; base `mc_l2.blend`, output `mc_head_v2.blend`):
+  - **Weld:** Meshy splits its mesh at every texture seam; it is welded first, or decimation leaves cracks and shards (`l2a_align_scan.py` now welds before reducing).
+  - **Skin and hair:** split by the texture colour, keeping only large connected skin regions. Small patches inside the skin count as skin.
+  - **Triangle budgets:** 20k skin and 36k hair, decimated separately (one pass spent everything on the curls and flattened the face).
+  - **Textures:** each part gets its own texture layout and 2048 px colour and normal maps, baked from the dense head (Meshy's own layout smears when decimated).
+  - **Neck seam:** the head's skin and the body are each cut by a level plane at 1.555 m. The head's lowest 2.5 cm is drawn onto the body's neck, moved straight out from the neck's centre line, so it never climbs. The body ends 5 mm higher, hidden under it.
+  - **Seam blending:** over the last 3 cm the head's colour fades to the body's skin and its bump detail to flat. The surface normals on the ring are copied from the body.
+  - **Skinning:** the neck tube keeps the uncut body's own weights. Chin, jaw, face, hair and ponytail follow `head`, fading in from 4.5 to 7.5 cm above the seam.
+- **Bugs fixed on the way, so the next run doesn't repeat them:**
+  - **Stale group handles:** a vertex-group handle taken before a modifier is applied is stale afterwards. Writes through it went nowhere and left 2,000 vertices unweighted, which tore the neck in the jog. The group is re-fetched now, and `unweighted_verts` is reported (must be 0).
+  - **Texture colour space:** Blender's baked buffer is linear, so the fade is done on the saved PNG.
+  - **Fade gaps:** the cut leaves quads, so the head mesh is triangulated before the fade.
+- **Checked:**
+  - **Poses:** front, three-quarter, side and back; HeadNeck, Jog and IdleRubHead frames: no tearing at the neck.
+  - **Export:** `check-skeleton` PASS. 75k triangles (head 56.7k, body 18.2k), 10.1 MB after compression.
+- **Open:**
+  - **Curls:** they still read slightly crumpled up close.
+  - **Throat shadows:** low-poly shadow edges show on the throat in the EEVEE previews. The model is clean with shadows off; check it under the game's lights.
+  - **IdleRubHead:** the hand sinks into the curls (the hair is bulkier than the old head).
+  - **Old work to redo:** v1 jewellery (chain) and clothing were built on the old head and get redone on this one.
+- **Previews:** `previews/head_v2_meshy_compare.png` (owner photos vs head), `previews/head_v2_poses.png`.
+
 **Steps:** each one is checked before the next.
 1. Height to 1.83 m in this copy, then confirm the clips still keep the feet on the floor (`check-skeleton`, body-preview floor sweep).
 2. Head shape fitted to the front and side views, then the skin and face texture projected from them. The owner reviews the face up close.

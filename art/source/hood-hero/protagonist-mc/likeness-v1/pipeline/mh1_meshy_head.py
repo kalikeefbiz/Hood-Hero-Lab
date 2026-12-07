@@ -31,6 +31,10 @@ hi = dst.objects[0]; sc.collection.objects.link(hi); hi.name = "MC_HeadHi"
 Z_CUT, BAND = float(os.environ.get("Z_CUT", 1.555)), 0.025
 dg = bpy.context.evaluated_depsgraph_get()
 bvb = BVHTree.FromObject(body, dg)
+# an uncut copy of the body: the head's skin takes its weights from it (the cut body ends at the
+# seam, so everything above would otherwise snap rigidly to `head` and tear the neck in motion)
+body_src = body.copy(); body_src.data = body.data.copy(); body_src.name = "_BodySrc"
+body_src.modifiers.clear(); sc.collection.objects.link(body_src)
 from mathutils import Vector
 _BV = np.array([v.co[:] for v in body.data.vertices])
 _nk = _BV[(_BV[:, 2] > Z_CUT - 0.03) & (_BV[:, 2] < Z_CUT) & (np.abs(_BV[:, 0]) < 0.09)]
@@ -72,6 +76,21 @@ for i in raw:
                 if g.index in raw and g.index not in seen: seen.add(g.index); st.append(g.index); comp.append(g.index)
     if len(comp) >= 3000:
         for j in comp: bm.faces[j][lay] = 1
+# small non-skin patches that sit inside the skin (shadowed stubble under the chin, nostrils, the
+# eye corners) are skin too: otherwise they get the hair's material and show as dark triangles.
+# Curls are separate pieces or one large mass, so they are not touched.
+seen = set()
+for f0 in bm.faces:
+    if f0[lay] == 1 or f0.index in seen: continue
+    comp = [f0]; st = [f0]; seen.add(f0.index); touches = False
+    while st and len(comp) < 4000:
+        f = st.pop()
+        for e in f.edges:
+            for g in e.link_faces:
+                if g[lay] == 1: touches = True
+                elif g.index not in seen: seen.add(g.index); st.append(g); comp.append(g)
+    if touches and len(comp) < 4000 and not st:
+        for f in comp: f[lay] = 1
 def face_is_skin(f): return f[lay] == 1
 # The neck seam is made of two clean rings, not face-by-face cuts (those left ragged edges and
 # let the body poke through): the head's skin and the body are each sliced by a level plane.
@@ -131,14 +150,28 @@ for ob, budget in ((lo, SKIN_T), (hair, HAIR_T)):
     bpy.ops.object.select_all(action="DESELECT"); bpy.context.view_layer.objects.active = ob; ob.select_set(True)
     m = ob.modifiers.new("dec", "DECIMATE"); m.ratio = min(1.0, budget / nt_); m.use_collapse_triangulate = True
     bpy.ops.object.modifier_apply(modifier="dec")
+    # all triangles (the plane cut leaves quads and n-gons on the ring; the seam fade paints triangles)
+    b3 = bmesh.new(); b3.from_mesh(ob.data); bmesh.ops.triangulate(b3, faces=b3.faces[:]); b3.to_mesh(ob.data); b3.free()
+    # glTF import marks Meshy's old normal splits as sharp edges; after welding they facet the skin
+    for at in ("sharp_edge", "sharp_face"):
+        if at in ob.data.attributes: ob.data.attributes.remove(ob.data.attributes[at])
+    if ob is hair and float(os.environ.get("HAIR_SMOOTH", 0)) > 0:
+        # decimated curls are thin, sharp-edged sheets (read as shards): rounded off, volume kept;
+        # the curl detail comes back from the baked normal map
+        sm = ob.modifiers.new("sm", "LAPLACIANSMOOTH"); sm.lambda_factor = float(os.environ.get("HAIR_SMOOTH", 0))
+        sm.iterations = 3; sm.use_volume_preserve = True; sm.use_normalized = True
+        bpy.ops.object.modifier_apply(modifier="sm")
 # Meshy's UV atlas is a mass of small islands; collapsing across them smears the colour into flat
 # triangles. So each part of the game mesh gets its own UV layout and its own textures, baked from
 # the matching part of the dense head only (so curls never get in the way of the face's rays):
 # skin 2048 px, hair 2048 px, colour and normal each.
 for v in lo.data.vertices:            # re-seat the ring after decimation, which drifts it inward
-    if v.co.z < Z_CUT + 0.006:
+    if v.co.z < Z_CUT + 0.015:
         q = seat(v.co)
-        if q is not None and (q - v.co).length < 0.05: v.co = q
+        if q is None or (q - v.co).length > 0.05: continue
+        r_v = math.hypot(v.co.x, v.co.y - NECK_Y); r_q = math.hypot(q.x, q.y - NECK_Y)
+        # the ring sits on the body; just above it nothing may stay inside the body's neck top
+        if v.co.z < Z_CUT + 0.006 or r_v < r_q: v.co = q
 hi_skin = hi.copy(); hi_skin.data = hi.data.copy(); sc.collection.objects.link(hi_skin); keep_faces(hi_skin, True)
 hi_hair = hi.copy(); hi_hair.data = hi.data.copy(); sc.collection.objects.link(hi_hair); keep_faces(hi_hair, False)
 RESB = int(os.environ.get("HEAD_TEX", 2048))
@@ -154,6 +187,7 @@ def bake_part(ob, src, name, rough):
     bpy.ops.object.mode_set(mode="OBJECT")
     mat = bpy.data.materials.new(name); mat.use_nodes = True; nt = mat.node_tree
     bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"); bsdf.inputs["Roughness"].default_value = rough
+    if rough >= 0.8: bsdf.inputs["Specular IOR Level"].default_value = 0.25     # hair: matte, no plastic sheen
     ob.data.materials.clear(); ob.data.materials.append(mat)
     col = bpy.data.images.new(name + "_BaseColor", RESB, RESB, alpha=False)
     nrm = bpy.data.images.new(name + "_Normal", RESB, RESB, alpha=False); nrm.colorspace_settings.name = "Non-Color"
@@ -226,27 +260,37 @@ lo.parent = rig; lo.matrix_parent_inverse = rig.matrix_world.inverted()
 hb = lo.vertex_groups.new(name="head")
 for g in body.vertex_groups:
     if g.name not in lo.vertex_groups: lo.vertex_groups.new(name=g.name)
-dt = lo.modifiers.new("dt", "DATA_TRANSFER"); dt.object = body; dt.use_vert_data = True
+dt = lo.modifiers.new("dt", "DATA_TRANSFER"); dt.object = body_src; dt.use_vert_data = True
 dt.data_types_verts = {"VGROUP_WEIGHTS"}; dt.vert_mapping = "POLYINTERP_NEAREST"
 dt.layers_vgroup_select_src = "ALL"; dt.layers_vgroup_select_dst = "NAME"
 bpy.context.view_layer.objects.active = lo
 bpy.ops.object.modifier_apply(modifier="dt")
+hb = lo.vertex_groups["head"]      # re-fetched: applying a modifier leaves older group handles stale (writes went nowhere)
 am = lo.modifiers.new("Armature", "ARMATURE"); am.object = rig
-dg = bpy.context.evaluated_depsgraph_get(); bvb = BVHTree.FromObject(body, dg)
-headed = 0
+# skin on or near the body's surface keeps the body's own weights (the neck bends as before and the
+# ring matches the body's ring exactly); hair and the ponytail, away from it, follow `head`; from
+# under the jaw up, everything fades fully to `head` so the face and hair move as one
+headed = 0; H0, H1 = Z_CUT + 0.045, Z_CUT + 0.075
+HAIR_V = {vi for poly in lo.data.polygons if lo.data.materials[poly.material_index].name.startswith("MC_HeadHair") for vi in poly.vertices}
 for v in lo.data.vertices:
     p = v.co
     loc, nrm, fi, d = bvb.find_nearest(p)
-    if p.z > Z_CUT + 0.045 or loc is None or d > 0.012:
+    # out past the neck's radius (measured at the ring, same direction) = chin, jaw, face, hair
+    ring = seat(Vector((p.x, p.y, Z_CUT)), 0.0)
+    r_v = math.hypot(p.x, p.y - NECK_Y); r_r = math.hypot(ring.x, ring.y - NECK_Y) if ring is not None else 0.0
+    beyond = p.z > Z_CUT + 0.01 and r_v > r_r + 0.015
+    if loc is None or beyond or p.z >= H1 or v.index in HAIR_V:
         for g in v.groups: g.weight = 0.0
         hb.add([v.index], 1.0, "REPLACE"); headed += 1
-    elif p.z > Z_CUT + 0.025:                     # blend the upper band of neck into head
-        t = (p.z - Z_CUT - 0.025) / 0.02
+    elif p.z > H0:
+        t = (p.z - H0) / (H1 - H0); t = t * t * (3 - 2 * t)
         for g in v.groups: g.weight *= (1 - t)
         hb.add([v.index], t, "ADD")
+bpy.data.objects.remove(body_src)
 bpy.ops.object.vertex_group_clean(group_select_mode="ALL", limit=0.001)
 bpy.ops.object.vertex_group_limit_total(limit=4); bpy.ops.object.vertex_group_normalize_all(lock_active=False)
 rig.data.pose_position = "POSE"
+INVALID = lo.data.validate(clean_customdata=False)     # degenerate faces from decimation, removed
 bpy.ops.wm.save_as_mainfile(filepath=a[2])
 print("HEAD", json.dumps({"painted": NPAINT[:2], "nontri": len(NPAINT) - 2, "lo_name": lo.name, "zmin": round(min(v.co.z for v in lo.data.vertices), 4), "body_ring_rgb": np.round(BODY_RGB, 3).tolist(), "skin_vert_share": round(float(skin_v.mean()), 3), "tris": sum(len(p.vertices) - 2 for p in lo.data.polygons), "verts": len(lo.data.vertices),
-                          "head_only_verts": headed, "body_verts_left": len(body.data.vertices), "tex": RESB}))
+                          "head_only_verts": headed, "mesh_fixed": bool(INVALID), "unweighted_verts": sum(1 for v in lo.data.vertices if not any(g.weight > 0 for g in v.groups)), "body_verts_left": len(body.data.vertices), "tex": RESB}))
