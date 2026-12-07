@@ -18,8 +18,10 @@ points per sample in units of the walker's hip height (axes: +X walker's left, -
    - the feet along the heel-to-toe sole line; the toes bend when the heel is up and the toe tip is planted;
    - the head steadied (it carries a share of the chest yaw back, as walkers keep their gaze level).
 4. The style layer (STYLES below), applied on top: posture, shoulder roll, arm carriage, stance, hands.
-5. Ground lock: each sample is lifted or lowered so the lowest point of the body is on the floor (a walk always
-   has a foot down), then the sweep in body.html checks it between samples.
+5. Foot plant: the legs are solved by two-bone IK from the posed hip to the reference's ankle path (its height
+   above its own planted height, put on this body's ankle height), knees toward the reference's knees. The
+   pelvis keeps the reference's smooth bob, lowered by one constant until both legs reach. One constant then
+   puts the body's lowest point over the cycle on the floor. (A per-sample ground lock shook the body.)
 The action is marked leg_fk = 1 and dense = 2 for step 4, and records its source and speed."""
 import bpy, sys, math, json
 import numpy as np
@@ -114,6 +116,9 @@ FOOT_LEN = {s: (tail_of(f"ORG-toe.{s}") - head_of(f"ORG-heel.02.{s}").lerp(tail_
 BALL_FRAC = {s: (head_of(f"ORG-toe.{s}") - head_of(f"ORG-heel.02.{s}").lerp(tail_of(f"ORG-heel.02.{s}"), 0.5)).length / FOOT_LEN[s] for s in "LR"}
 HAND0 = {s: rest_world(f"ORG-hand.{s}") for s in "LR"}
 
+LEG_LEN = {s: ((head_of(f"ORG-thigh.{s}") - tail_of(f"ORG-thigh.{s}")).length, (head_of(f"ORG-shin.{s}") - tail_of(f"ORG-shin.{s}")).length) for s in "LR"}
+OUR_ANKLE_Z = head_of("ORG-foot.L").z
+
 # ---- the reference cycle, scaled and timed ----
 k = OUR_HIP                                            # reference units are hip heights
 Nsrc = cyc["samples"]
@@ -135,7 +140,7 @@ PSCALE = float(opt("--period-scale", "1"))
 period = travel / SPEED * PSCALE
 n30 = max(8, round(period * 30))
 period = n30 / 30                                             # whole frames; the speed follows
-SUB = 4                                                       # keys per frame (dense): ground-locked at each
+SUB = 4                                                       # keys per frame (dense), linear
 step = np.abs(pts["ankle_r"][:, 1] - pts["ankle_l"][:, 1]).max()
 def at(arr, ph):        # periodic linear interpolation at phase 0..1
     x = ph * Nsrc; i = int(math.floor(x)) % Nsrc; j = (i + 1) % Nsrc; w = x - math.floor(x)
@@ -162,8 +167,9 @@ LEGX = {n: x * _wk for n, x in LEGX.items()}
 def sample(ph):
     p = {n: V(at(a, ph)) for n, a in pts.items()}
     sway = float(at(pel_x, ph)); pz = float(at(pel_z, ph))
+    for n in p:
+        if n not in LEGX: p[n].x += sway         # the upper body rides the pelvis sway; planted feet stay put
     for n, x in LEGX.items(): p[n].x = x
-    for n in p: p[n].x += sway
     # stance width and toe-out (style): move each leg's foot points outward
     for s, sg in (("l", 1), ("r", -1)):
         for n in ("knee", "ankle", "heel", "toe"):
@@ -178,6 +184,7 @@ def _heel_up(side, i):
 # the planted sole pitch: the reference's landmarks don't sit exactly on the sole, so measure it flat on the floor
 HEEL_UP0 = {sd: float(np.median([_heel_up(sd, i) for i in range(Nsrc) if pts[f"heel_{sd}"][i][2] < pts[f"heel_{sd}"][:, 2].min() + 0.01 * k])) for sd in "lr"}
 MEAN_PITCH = float(np.mean([_pitch(i) for i in range(Nsrc)]))
+REF_ANK_MIN = {sd: float(pts[f"ankle_{sd}"][:, 2].min()) for sd in "lr"}
 
 def yaw_of(a, b):       # yaw of the line a->b (left minus right) about +Z
     d = a - b; return math.atan2(d.y, d.x)
@@ -244,6 +251,13 @@ for i in range(NS + 1):
             d2 = Matrix.Rotation(flex * ST["elbow_scale"] + math.radians(ST["elbow_add"]), 3, n) @ d1.normalized() * d2.length
         pose[cu] = frame(d1, n * sgu) @ Fu.transposed()
         pose[cl] = frame(d2, n * sgl) @ Fl.transposed()
+        if names[0] == "hip":
+            # Foot plant: the ankle goes where the reference's ankle is (its height above its own planted
+            # height, on this body's ankle height); the knee bends toward the reference's knee. The leg is
+            # solved at key time from the posed hip (two-bone IK), so a planted foot sits on the floor.
+            a = p[f"ankle_{side}"]
+            tgt = Vector((a.x, a.y, OUR_ANKLE_Z + a.z - REF_ANK_MIN[side]))
+            pose[f"leg.{side}"] = (tgt, (j2 - j1).normalized(), (j3 - j1))
     # feet: the heel-to-toe-tip sole line; toe-out (style); toes bend when the heel is up on a planted tip
     for s, side, sg in (("L", "l", 1), ("R", "r", -1)):
         heel, tip = p[f"heel_{side}"], p[f"toe_{side}"]
@@ -285,8 +299,29 @@ def lowest():
     W = np.asarray(body.matrix_world) @ np.c_[co.reshape(-1, 3), np.ones(len(co) // 3)].T
     return W[2].min(), W
 
+SHORT = []; TGT_DZ = [0.0]
+def solve_leg(pose, s, side):
+    """Two-bone IK from the posed hip to the ankle target; writes the thigh and shin world deltas."""
+    tgt, knee_dir, hip_to_ankle_ref = pose[f"leg.{side}"]
+    tgt = tgt + Vector((0, 0, TGT_DZ[0]))
+    hip = rig.matrix_world @ P[f"thigh_fk.{s}"].head
+    Lu, Ll = LEG_LEN[s]
+    d = tgt - hip; D = d.length; dn = d.normalized()
+    SHORT.append(D - 0.995 * (Lu + Ll))
+    D = min(D, 0.995 * (Lu + Ll)); D = max(D, abs(Lu - Ll) + 1e-3)
+    b = knee_dir - dn * knee_dir.dot(dn)
+    b = b.normalized() if b.length > 1e-4 else Vector((0, -1, 0))
+    a_ = (Lu * Lu - Ll * Ll + D * D) / (2 * D); h = math.sqrt(max(0.0, Lu * Lu - a_ * a_))
+    knee = hip + dn * a_ + b * h; ank = hip + dn * D
+    n = b.cross(dn).normalized()
+    Fu, Fl, sgu, sgl, n0 = HINGE[f"thigh_fk.{s}"]
+    pose[f"thigh_fk.{s}"] = frame(knee - hip, n * sgu) @ Fu.transposed()
+    pose[f"shin_fk.{s}"] = frame(ank - knee, n * sgl) @ Fl.transposed()
+
 def apply(pose, pel, dz):
     for c in CONTROLS:
+        if c.startswith("thigh_fk."):
+            s = c[-1]; solve_leg(pose, s, s.lower())
         d = pose[c]; rot = (d @ C0[c]); pb = P[c]
         if c == "torso":
             pos_ = Vector((pel.x, pel.y, pel.z + dz)) + d @ TORSO_OFF
@@ -295,11 +330,24 @@ def apply(pose, pel, dz):
             pb.matrix = Matrix.Translation(pb.matrix.translation.copy()) @ rot.to_4x4()
         bpy.context.view_layer.update()
 
-# pass 1: per-sample ground lock (lowest point of the body on the floor)
-dzs = []
+# pass 1: lower the pelvis curve (one constant) until both legs reach their targets at every sample, with a
+# little knee bend to spare; the pelvis keeps the reference's smooth bob. No per-sample ground lock: that
+# snapped the body onto whichever part of a foot was lowest and shook it (up to 6 g at the hips).
+off = 0.0
+for it in range(3):
+    SHORT.clear()
+    for i, (pose, pel) in enumerate(poses):
+        sc.frame_set(1); apply(pose, pel, off)
+    worst = max(SHORT)
+    if worst <= 0.002: break
+    off -= worst + 0.003
+# pass 2: measure the lowest point of the body; one constant puts its lowest over the cycle on the floor
+lows = []
 for i, (pose, pel) in enumerate(poses):
-    sc.frame_set(1); apply(pose, pel, 0.0); bpy.context.view_layer.update()
-    dzs.append(-lowest()[0])
+    sc.frame_set(1); apply(pose, pel, off); bpy.context.view_layer.update(); lows.append(lowest()[0])
+# the feet are pinned in world space by the IK, so the floor fit moves the targets and the pelvis together
+off -= min(lows); TGT_DZ[0] = -min(lows)
+dzs = [off] * len(poses)
 # pass 2: key, measuring the planted foot's travel for the speed
 prev = {}
 sole_y = {"L": [], "R": []}
@@ -349,5 +397,5 @@ if abs(meas / SPEED - 1) > 0.03 and "--period-scale" not in argv and math.isfini
 bpy.ops.wm.save_as_mainfile(filepath=out, compress=True)
 print("STEP3V " + json.dumps({"name": NAME, "style": STYLE, "period_s": round(period, 3), "frames": n30 + 1,
                               "travel_per_cycle_m": round(travel, 3), "target_speed": SPEED, "planted_foot_speed": round(meas, 3),
-                              "planted_samples": len(speeds), "ground_lock_dz_mm": [round(1000 * min(dzs), 1), round(1000 * max(dzs), 1)],
+                              "planted_samples": len(speeds), "pelvis_offset_mm": round(1000 * off, 1), "lowest_mm": [0.0, round(1000 * (max(lows) - min(lows)), 1)],
                               "kept_old_as": KEEP, "leg_x_cm": {n: round(100 * x, 1) for n, x in LEGX.items() if n.startswith("ankle")}}))
