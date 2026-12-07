@@ -39,6 +39,14 @@
     - **Texture and rigging:** `textures/mc_hair_basecolor.png`, 1024 px, skinned to `head`.
   - **Known for pass 2:** a small dark artifact at the nostrils; the curls look faceted up close; and the earrings show only as part of the skin texture until step 4.
 
+- **Owner, 2026-12-07:** the first face pass is good enough to continue.
+- **Step 4, done 2026-12-07: jewellery** (`pipeline/l4_jewellery.py`). Writes `mc_l4.blend`; preview in `previews/jewellery_v1.png`.
+  - **Studs:** a glossy stone at each earlobe, skinned to `head`.
+  - **Chain:** a silver chain of 152 real interlocking links, 0.64 m (about 25 in), 9.7k triangles.
+    - **Shape:** smoothed into a hanging curve and kept 3 mm off the skin.
+    - **Skinning:** weights from the nearest body surface, at most 4 influences.
+  - **Step 3** (hair) was folded into step 2c.
+
 **Steps:** each one is checked before the next.
 1. Height to 1.83 m in this copy, then confirm the clips still keep the feet on the floor (`check-skeleton`, body-preview floor sweep).
 2. Head shape fitted to the front and side views, then the skin and face texture projected from them. The owner reviews the face up close.
