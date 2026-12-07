@@ -249,10 +249,13 @@ dtn = lo.modifiers.new("dtn", "DATA_TRANSFER"); dtn.object = body; dtn.use_loop_
 dtn.data_types_loops = {"CUSTOM_NORMAL"}; dtn.loop_mapping = "POLYINTERP_NEAREST"; dtn.vertex_group = "_ring"
 bpy.context.view_layer.objects.active = lo; bpy.ops.object.modifier_apply(modifier="dtn")
 lo.vertex_groups.remove(lo.vertex_groups["_ring"])
-for im in bpy.data.images:                 # packed once, last (packing earlier froze the pre-blend copy)
-    if im.source in ("FILE", "GENERATED") and not im.packed_file and im.has_data:
-        try: im.pack()
-        except RuntimeError: pass
+# packed once, last (packing earlier froze the pre-blend copy). Not gated on has_data: after reload() an image
+# has no data loaded yet, and the head textures were silently left as links to scratch files (fixed 2026-12-07).
+for im in bpy.data.images:
+    if im.source == "FILE" and not im.packed_file and os.path.exists(bpy.path.abspath(im.filepath_raw)):
+        im.reload(); im.pack()
+UNPACKED = [im.name for im in bpy.data.images if im.source == "FILE" and not im.packed_file and im.users]
+assert not UNPACKED, f"textures left unpacked: {UNPACKED}"
 bpy.data.objects.remove(hi)
 
 # ---- 4. skinning
