@@ -47,6 +47,26 @@
     - **Skinning:** weights from the nearest body surface, at most 4 influences.
   - **Step 3** (hair) was folded into step 2c.
 
+
+**Owner review, 2026-12-07: face and clothing NOT approved.**
+- **Face:** "way more definition in the jaw and chin, a more square face" in the reference. The model reads soft and generic ("too simple").
+  - **Why:** step 2b moved only the central face, by 7 mm at most, so the generic MPFB jaw, chin and cheek shape stayed.
+  - **Also:** the colour came from Meshy's regenerated texture, not the photos, and there was no normal detail.
+- **Clothing:** the body-offset shells read as plain, pyjama-like surfaces: no folds, structure, seams, zip, drawstrings, pockets or denim.
+- **Next:** v2 techniques, below.
+
+**v2 plan (Claude, 2026-12-07):**
+- **Face:**
+  - **Whole-head shape:** fitted with MPFB's own face shapes (square head, jaw and chin width, chin prominence and height, cheekbones), solved against the scan and the photo silhouettes.
+  - **Detail:** a landmark wrap over the whole head, jaw and neck included, for what remains.
+  - **Normal map:** baked from the 4.8M-vertex scan, for pores, lip lines and the jaw edge.
+  - **Colour:** projected from the owner's front and side photos, not Meshy's regenerated texture.
+  - **Review:** overlays against the references at every step.
+- **Clothing:** real garments, not shells.
+  - **Recommended:** pattern-cut panels draped by Blender's cloth simulation onto the body, for true folds and structure, then baked and weighted.
+  - **Detail:** modelled zip, drawstrings, cuffs, pockets and seams, plus fabric textures (fleece, cotton, washed denim) with normal maps.
+  - **Not available:** MakeHuman's topology-fitted clothing packs would fit this body directly, but this environment can't reach them (blocked network).
+
 **Steps:** each one is checked before the next.
 1. Height to 1.83 m in this copy, then confirm the clips still keep the feet on the floor (`check-skeleton`, body-preview floor sweep).
 2. Head shape fitted to the front and side views, then the skin and face texture projected from them. The owner reviews the face up close.
