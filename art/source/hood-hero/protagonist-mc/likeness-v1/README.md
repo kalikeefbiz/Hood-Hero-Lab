@@ -108,3 +108,11 @@ Owner: arms, chest, abs and legs read "basic", "a body that wasn't sculpted to h
 - **Shoulder:** `shoulder_helper` is already weighted (259 vertices) and turns at about half the arm's rotation in the clips. No re-weight was done; the review renders show no collapse in IdleRubHead. It will be revisited if the owner sees one in game.
 - **Bug fixed:** `mh1_meshy_head.py` left the head textures unpacked (gated on `has_data`, which is false right after `reload()`), so `mc_head_v2.blend` pointed at scratch files and rendered scrambled. It now always packs and asserts that nothing is left unpacked. `mc_head_v2.blend` was repaired from the committed `textures/`.
 - **Previews:** `previews/body_v2_poses.png` (IdleRubHead, Walk, Idle) and `previews/body_v2_views.png` (front, side, back), before and after.
+
+**Owner, 2026-12-07: body v2 approved; next phase (clothing v2) started.**
+
+**Garment references (owner, 2026-12-07)**, in `../ref/garments/`. They set the look of each garment in clothing v2:
+- **Jeans** (`jeans-2026-12-07.png`): washed black with a mottled, marbled wash. Copper-orange contrast topstitching, a five-pocket front with a coin pocket, rivets, a metal shank button and a J-stitched fly. Lighter fade on the thighs and knees, and a straight leg that stacks over the shoe.
+- **Tee** (`tee-2026-12-07.png`): plain white crew neck. Rib-knit collar, set-in short sleeves, and twin-needle hems at the sleeves and body.
+- **Hoodie** (`hoodie-2026-12-07.png`): black fleece full zip. Silver zip and pull, a lined hood, metal eyelets, flat drawcords with metal aglets, a kangaroo pocket split by the zip, and rib cuffs and hem. The reference is zipped shut; the MC wears it **open** over the tee, as in `mc-body-front`.
+- **Sneakers** (`sneakers-look-2026-12-07.png`): a look reference only, for a clean all-white leather low-top with a chunky cupsole, a stitched toe cap, flat laces and a padded collar. The pictured shoe is a recognisable branded model (side logo, toe perforations, tread), so it is **not copied**: the spec stays "original white low-tops, with no real logo or model".
