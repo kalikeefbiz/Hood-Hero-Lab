@@ -52,14 +52,17 @@ leg_s, leg_d = chain(Vl, [HIP, KN, AN])                               # s: 0 hip
 crotch = 0.84
 is_leg = (V[:, 2] < crotch + 0.04) & (Vl[:, 0] > 0.0)
 z = V[:, 2]; y = V[:, 1]
-head_or_neck = z > 1.49 + 0.05 * np.clip((y + 0.06) / 0.14, 0, 1)      # crew neckline: lower at the front
-hand = is_arm & (arm_s > 2.97)
+# necklines follow the neck: only skin close to the neck's centre line is cut away
+yb = np.clip((y + 0.07) / 0.14, 0, 1)                              # 0 at the throat, 1 at the nape
+crew = (np.abs(V[:, 0]) < 0.078) & (z > 1.455 + 0.05 * yb)          # tee: crew neck
+collar = (np.abs(V[:, 0]) < 0.085) & (z > 1.50 + 0.06 * yb)         # hoodie: sits higher, round the neck
+fw = (WR - EL) / np.linalg.norm(WR - EL)
+hand = (Vl[:, 0] > 0.35) & (((Vl - WR) @ fw) > -0.012)             # everything past the wrist
 foot = z < 0.085
-
 regions = {
-    "tee":    (~head_or_neck) & (z > 0.93) & (~is_arm | (arm_s < 1.42)) & ~hand,
+    "tee":    (~crew) & (z > 0.93) & (z < 1.62) & (~is_arm | (arm_s < 1.42)) & ~hand,
     "jeans":  (z < 1.02) & (z > 0.07) & ~is_arm & ~foot | (is_leg & (z > 0.07)),
-    "hoodie": (z < 1.52 + 0.03 * np.clip((y + 0.06) / 0.14, 0, 1)) & (z > 0.90) & ~hand & ~(is_arm & (arm_s > 2.93)),
+    "hoodie": (~collar) & (z < 1.62) & (z > 0.90) & ~hand & ~(is_arm & (arm_s > 2.93)),
 }
 regions["jeans"] &= ~(is_arm)
 EASE = {"tee": 0.004, "jeans": 0.008, "hoodie": 0.016}
@@ -110,9 +113,9 @@ for name, reg in regions.items():
             u = np.clip((KN[2] - P[i, 2]) / (KN[2] - AN[2]), 0, 1.2); ax = KN + (AN - KN) * u
             ax = ax * np.array([sgn[i], 1, 1]); ax[2] = P[i, 2]
             r = P[i] - ax; r[2] = 0; rad = np.linalg.norm(r) + 1e-6
-            R = 0.072
-            if P[i, 2] < 0.20:                           # stacked at the ankle
-                R += 0.006 * math.sin(P[i, 2] * 2 * math.pi / 0.032) + 0.01 * (0.20 - P[i, 2]) / 0.13
+            R = 0.060                                    # straight: about the knee's width all the way down
+            if P[i, 2] < 0.20:                           # stacked at the ankle (folds, not a flare)
+                R += 0.004 * math.sin(P[i, 2] * 2 * math.pi / 0.030) + 0.003
             newr = rad + (max(rad, R) - rad) * t
             P[i, :2] = ax[:2] + r[:2] / rad * newr
         # worn wash: lighter on the thighs and knees, darker at the seams and hems
