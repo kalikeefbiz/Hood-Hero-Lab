@@ -7,13 +7,13 @@ Scan faces are kept as hair where both are true:
 - or they sit above the hairline and are dark.
 
 (A colour-only test shredded the curls.) Specks under 6 faces are dropped. The result is decimated to the game budget (default
-16k triangles) and smart-UV-unwrapped. Its colour is baked from the scan to a 1024 px texture.
+30k triangles) and smart-UV-unwrapped. Its colour is baked from the scan to a 1024 px texture.
 It is skinned 100% to the `head` bone. The ponytail moves rigidly with the head for now;
 `hair_` bones can come later if the owner wants it to swing. Prints HAIR json."""
 import bpy, sys, json, numpy as np, bmesh
 from mathutils.bvhtree import BVHTree
 a = sys.argv[sys.argv.index("--") + 1:]
-body_blend, scan_blend, out_blend = a[:3]; target = int(a[3]) if len(a) > 3 else 16000
+body_blend, scan_blend, out_blend = a[:3]; target = int(a[3]) if len(a) > 3 else 30000
 bpy.ops.wm.open_mainfile(filepath=body_blend)
 with bpy.data.libraries.load(scan_blend) as (src, dst): dst.objects = ["SCAN"]
 scan = dst.objects[0]; bpy.context.scene.collection.objects.link(scan)
@@ -77,6 +77,7 @@ import os
 pth = os.path.splitext(out_blend)[0] + "_hair.png"; himg.filepath_raw = pth; himg.file_format = "PNG"; himg.save()
 bsdf = nt.nodes["Principled BSDF"]; nt.links.new(tex.outputs[0], bsdf.inputs["Base Color"])
 bsdf.inputs["Roughness"].default_value = 0.6
+mat.use_backface_culling = False   # the scan's curls are open shells: shown from both sides (glTF doubleSided)
 # skin to the head bone
 hair.parent = rig
 vg = hair.vertex_groups.new(name="head"); vg.add(range(len(hm.vertices)), 1.0, "REPLACE")
