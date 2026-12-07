@@ -28,9 +28,20 @@ for o in list(bpy.data.objects):
     if o.type == "MESH" and o.name != "BodyGame": bpy.data.objects.remove(o)   # v1 hair and extras
 with bpy.data.libraries.load(a[1]) as (src, dst): dst.objects = ["SCAN"]
 hi = dst.objects[0]; sc.collection.objects.link(hi); hi.name = "MC_HeadHi"
-Z_CUT, BAND = 1.555, 0.025
+Z_CUT, BAND = float(os.environ.get("Z_CUT", 1.555)), 0.025
 dg = bpy.context.evaluated_depsgraph_get()
 bvb = BVHTree.FromObject(body, dg)
+from mathutils import Vector
+_BV = np.array([v.co[:] for v in body.data.vertices])
+_nk = _BV[(_BV[:, 2] > Z_CUT - 0.03) & (_BV[:, 2] < Z_CUT) & (np.abs(_BV[:, 0]) < 0.09)]
+NECK_Y = float((_nk[:, 1].min() + _nk[:, 1].max()) / 2)
+def seat(p, off=0.0015):
+    """the point on the body's neck at p's height, straight out from the neck's centre line (a
+    nearest-point snap can climb onto the old chin and lift the ring off the body)"""
+    d = Vector((p.x, p.y - NECK_Y, 0.0))
+    if d.length < 1e-6: return None
+    d.normalize(); hit, nrm, fi, dist = bvb.ray_cast(Vector((0.0, NECK_Y, p.z)), d)
+    return None if hit is None else hit + d * off
 
 # ---- 1. cut the scan's neck (only skin near the body's neck surface)
 bpy.context.view_layer.objects.active = hi; hi.select_set(True)
@@ -65,6 +76,11 @@ def face_is_skin(f): return f[lay] == 1
 # The neck seam is made of two clean rings, not face-by-face cuts (those left ragged edges and
 # let the body poke through): the head's skin and the body are each sliced by a level plane.
 # The ponytail and curls are not sliced (hair hangs below the cut).
+# neck = skin faces, plus anything lying on the body's neck (under the ponytail the scan's skin is
+# in shadow and reads as hair); those count as skin from here on
+for f in bm.faces:
+    c = f.calc_center_median()
+    if f[lay] == 0 and c.z < Z_CUT + BAND + 0.01 and bvb.find_nearest(c)[3] < 0.012: f[lay] = 1
 skin_geom = [f for f in bm.faces if f[lay] == 1]
 skin_geom = skin_geom + list({e for f in skin_geom for e in f.edges}) + list({v for f in skin_geom for v in f.verts})
 bmesh.ops.bisect_plane(bm, geom=skin_geom, dist=1e-7, plane_co=(0, 0, Z_CUT), plane_no=(0, 0, 1), clear_inner=True)
@@ -74,10 +90,10 @@ bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VE
 # 1.5 mm proud, fading out by Z_CUT + BAND)
 band = {v for f in bm.faces if f[lay] == 1 for v in f.verts if v.co.z < Z_CUT + BAND}
 for v in band:
-    loc, nrm, fi, d = bvb.find_nearest(v.co)
-    if loc is None or d > 0.05: continue
+    q = seat(v.co)
+    if q is None or (q - v.co).length > 0.05: continue
     t = 1.0 - (v.co.z - Z_CUT) / BAND; t = max(0.0, min(1.0, t)); t = t * t * (3 - 2 * t)
-    v.co = v.co.lerp(loc + nrm * 0.0015, t)
+    v.co = v.co.lerp(q, t)
 bm.to_mesh(hi.data); bm.free()
 # body: sliced level 5 mm above the head's ring (hidden under the head's band); the head goes
 bm = bmesh.new(); bm.from_mesh(body.data)
@@ -121,8 +137,8 @@ for ob, budget in ((lo, SKIN_T), (hair, HAIR_T)):
 # skin 2048 px, hair 2048 px, colour and normal each.
 for v in lo.data.vertices:            # re-seat the ring after decimation, which drifts it inward
     if v.co.z < Z_CUT + 0.006:
-        loc, nrm, fi, d = bvb.find_nearest(v.co)
-        if loc is not None and d < 0.05: v.co = loc + nrm * 0.0015
+        q = seat(v.co)
+        if q is not None and (q - v.co).length < 0.05: v.co = q
 hi_skin = hi.copy(); hi_skin.data = hi.data.copy(); sc.collection.objects.link(hi_skin); keep_faces(hi_skin, True)
 hi_hair = hi.copy(); hi_hair.data = hi.data.copy(); sc.collection.objects.link(hi_hair); keep_faces(hi_hair, False)
 RESB = int(os.environ.get("HEAD_TEX", 2048))
@@ -146,15 +162,61 @@ def bake_part(ob, src, name, rough):
         nt.nodes.active = node
         bpy.ops.object.select_all(action="DESELECT"); src.select_set(True); ob.select_set(True); bpy.context.view_layer.objects.active = ob
         bpy.ops.object.bake(type=kind, use_selected_to_active=True, cage_extrusion=0.004, max_ray_distance=0.010, margin=8)
-        img.filepath_raw = os.path.join(os.path.dirname(a[2]), f"{img.name.lower()}.png"); img.file_format = "PNG"; img.save(); img.pack()
+        img.filepath_raw = os.path.join(os.path.dirname(a[2]), f"{img.name.lower()}.png"); img.file_format = "PNG"; img.save()
     nt.links.new(tc.outputs["Color"], bsdf.inputs["Base Color"])
     nm = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(tn.outputs["Color"], nm.inputs["Color"]); nt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
 bake_part(lo, hi_skin, "MC_HeadSkin", 0.55); bake_part(hair, hi_hair, "MC_HeadHair", 0.8)
 for o in (hi_skin, hi_hair): bpy.data.objects.remove(o)
+# ---- seam colour: over the lowest 3 cm of the head's neck, its colour fades into the body's own
+# skin colour at the ring (painted into the head's colour texture, triangle by triangle)
+def img_arr(img):
+    w_, h_ = img.size; a_ = np.empty(w_ * h_ * 4, np.float32); img.pixels.foreach_get(a_); return a_.reshape(h_, w_, 4)
+bmat = body.data.materials[0]
+body_img = next(l.from_node.image for l in bmat.node_tree.links if l.to_socket.name == "Base Color" and l.from_node.type == "TEX_IMAGE")
+BI = img_arr(body_img); bh, bw = BI.shape[:2]; buv = body.data.uv_layers.active.data
+ring = [BI[min(bh - 1, int(buv[li].uv[1] * bh)), min(bw - 1, int(buv[li].uv[0] * bw)), :3]
+        for poly in body.data.polygons if poly.center.z > Z_CUT - 0.02 for li in poly.loop_indices]
+BODY_RGB = np.median(np.array(ring), 0)
+# the fade is done on the saved PNG (sRGB, rows top-down) with PIL and reloaded: Blender's in-memory
+# bake buffer is linear and writing it back changed the whole head's brightness
+from PIL import Image as PILImage
+himg = bpy.data.images["MC_HeadSkin_BaseColor"]; HPATH = bpy.path.abspath(himg.filepath_raw)
+HI = np.asarray(PILImage.open(HPATH).convert("RGB")).astype(np.float32) / 255.0; hh, hw = HI.shape[:2]
+nimg = bpy.data.images["MC_HeadSkin_Normal"]; NPATH = bpy.path.abspath(nimg.filepath_raw)
+NI = np.asarray(PILImage.open(NPATH).convert("RGB")).astype(np.float32) / 255.0      # same layout: faded to flat too
+FLAT = np.array([0.5, 0.5, 1.0], np.float32)
+huv = lo.data.uv_layers.active.data; FADE = 0.03; NPAINT = [0, 0]
+for poly in lo.data.polygons:
+    zs = np.array([lo.data.vertices[i].co.z for i in poly.vertices])
+    if zs.min() > Z_CUT + FADE: continue
+    if len(zs) != 3: NPAINT.append(len(zs)); continue
+    P = np.array([[huv[li].uv[0] * hw, (1.0 - huv[li].uv[1]) * hh] for li in poly.loop_indices])
+    x0, y0 = np.floor(P.min(0)).astype(int) - 2; x1, y1 = np.ceil(P.max(0)).astype(int) + 2
+    xs, ys = np.meshgrid(np.arange(max(x0, 0), min(x1, hw)), np.arange(max(y0, 0), min(y1, hh)))
+    if xs.size == 0: continue
+    T = np.array([[P[0, 0] - P[2, 0], P[1, 0] - P[2, 0]], [P[0, 1] - P[2, 1], P[1, 1] - P[2, 1]]])
+    if abs(np.linalg.det(T)) < 1e-9: continue
+    l12 = np.linalg.solve(T, np.stack([xs.ravel() + 0.5 - P[2, 0], ys.ravel() + 0.5 - P[2, 1]]))
+    L = np.vstack([l12, 1 - l12.sum(0)]); ok = (L > -0.02).all(0)
+    z = (L.T @ zs)[ok]; t = np.clip(1 - (z - Z_CUT) / FADE, 0, 1); t = t * t * (3 - 2 * t)
+    yy, xx = ys.ravel()[ok], xs.ravel()[ok]
+    HI[yy, xx, :3] = HI[yy, xx, :3] * (1 - t[:, None]) + BODY_RGB * t[:, None]; NI[yy, xx] = NI[yy, xx] * (1 - t[:, None]) + FLAT * t[:, None]; NPAINT[0] += 1; NPAINT[1] += int(ok.sum())
+PILImage.fromarray((np.clip(HI, 0, 1) * 255 + 0.5).astype(np.uint8)).save(HPATH); himg.reload()
+PILImage.fromarray((np.clip(NI, 0, 1) * 255 + 0.5).astype(np.uint8)).save(NPATH); nimg.reload()
 bpy.ops.object.select_all(action="DESELECT"); lo.select_set(True); hair.select_set(True); bpy.context.view_layer.objects.active = lo
 bpy.ops.object.join()
-for im in bpy.data.images:
-    if im.source == "FILE" and not im.packed_file:
+# shading: over the lowest 2 cm of the head's neck the surface normals come from the body's neck
+# (fading out), so the two meshes catch the light the same way at the ring
+rb = lo.vertex_groups.new(name="_ring")
+for v in lo.data.vertices:
+    if v.co.z < Z_CUT + 0.02:
+        t = 1.0 - (v.co.z - Z_CUT) / 0.02; rb.add([v.index], float(t * t * (3 - 2 * t)), "REPLACE")
+dtn = lo.modifiers.new("dtn", "DATA_TRANSFER"); dtn.object = body; dtn.use_loop_data = True
+dtn.data_types_loops = {"CUSTOM_NORMAL"}; dtn.loop_mapping = "POLYINTERP_NEAREST"; dtn.vertex_group = "_ring"
+bpy.context.view_layer.objects.active = lo; bpy.ops.object.modifier_apply(modifier="dtn")
+lo.vertex_groups.remove(lo.vertex_groups["_ring"])
+for im in bpy.data.images:                 # packed once, last (packing earlier froze the pre-blend copy)
+    if im.source in ("FILE", "GENERATED") and not im.packed_file and im.has_data:
         try: im.pack()
         except RuntimeError: pass
 bpy.data.objects.remove(hi)
@@ -186,5 +248,5 @@ bpy.ops.object.vertex_group_clean(group_select_mode="ALL", limit=0.001)
 bpy.ops.object.vertex_group_limit_total(limit=4); bpy.ops.object.vertex_group_normalize_all(lock_active=False)
 rig.data.pose_position = "POSE"
 bpy.ops.wm.save_as_mainfile(filepath=a[2])
-print("HEAD", json.dumps({"skin_vert_share": round(float(skin_v.mean()), 3), "tris": sum(len(p.vertices) - 2 for p in lo.data.polygons), "verts": len(lo.data.vertices),
+print("HEAD", json.dumps({"painted": NPAINT[:2], "nontri": len(NPAINT) - 2, "lo_name": lo.name, "zmin": round(min(v.co.z for v in lo.data.vertices), 4), "body_ring_rgb": np.round(BODY_RGB, 3).tolist(), "skin_vert_share": round(float(skin_v.mean()), 3), "tris": sum(len(p.vertices) - 2 for p in lo.data.polygons), "verts": len(lo.data.vertices),
                           "head_only_verts": headed, "body_verts_left": len(body.data.vertices), "tex": RESB}))
