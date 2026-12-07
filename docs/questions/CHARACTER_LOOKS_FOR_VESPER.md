@@ -88,11 +88,13 @@ Mega isn't on this list, so he waits until the owner places him in the order.
 
   So the MC uses **separate, swappable garments** (option 2 in `MC_OUTFIT_SYSTEM.md`), starting with the default outfit. Claude builds them in that order.
 
-**One conflict for the owner (Claude keeps the Canon Bible until told otherwise):**
-- **The sheets say:** both sheets give his **origin as "Rio Gabriel (Angels-Leaning)"**.
-- **The Canon Bible says** (owner-confirmed, 2026-12-03): he is an **unaffiliated Reservoir resident with Southside family roots**, and a Reservoir origin implies no faction lean. The sheets' other ties match canon: Mega is his cousin, and Panic is his incarcerated older brother.
-- **Default:** canon stands, and the "Rio Gabriel" label is treated as a sheet error. His look doesn't depend on it either way.
-- **If the owner means it:** it is a canon change, and goes through Vesper and the Bible first.
+**Origin label: resolved (owner, 2026-12-07).** The sheets' "Rio Gabriel (Angels-Leaning)" origin label was a generation error, as the owner confirmed. The Canon Bible stands: he is an unaffiliated Reservoir resident with Southside family roots.
+
+**Head references (owner, 2026-12-07):** clean front and true side views, with no labels:
+- `art/source/hood-hero/protagonist-mc/ref/mc-head-front-2026-12-07.png`
+- `art/source/hood-hero/protagonist-mc/ref/mc-head-side-2026-12-07.png`
+
+They are the authority for his face, and the side view also shows the ponytail and its black hair tie.
 
 ## A. The male protagonist's likeness (Claude)
 
