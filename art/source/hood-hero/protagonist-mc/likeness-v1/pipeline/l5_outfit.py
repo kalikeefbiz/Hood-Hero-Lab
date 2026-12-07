@@ -92,6 +92,13 @@ for name, reg in regions.items():
     idx = {v.index: i for i, v in enumerate(bm.verts)}
     nbr = [[idx[e.other_vert(v).index] for e in v.link_edges] for v in bm.verts]
     bnd = np.array([v.is_boundary for v in bm.verts])
+    # hems follow the body's grid in steps: smooth each hem along its own edge loop first
+    bnbr = [[idx[e.other_vert(v).index] for e in v.link_edges if e.is_boundary] for v in bm.verts]
+    for it in range(30):
+        Pn = P.copy()
+        for i in np.nonzero(bnd)[0]:
+            if len(bnbr[i]) == 2: Pn[i] = 0.5 * P[i] + 0.25 * (P[bnbr[i][0]] + P[bnbr[i][1]])
+        P = Pn
     for it in range(SMOOTH[name]):
         Pn = P.copy()
         for i in range(len(P)):
