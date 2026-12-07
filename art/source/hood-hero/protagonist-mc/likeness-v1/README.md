@@ -28,6 +28,17 @@
   - **Floor sweep** (`pipeline/floor_sweep.py`): every clip's lowest point matches the base within 0.1 mm (−4.2 mm to +1.0 mm).
   - **Integration note:** the player's clip speeds scale by the same factor (about 1% slower) when this body goes into the game.
 
+- **Step 2, first pass done 2026-12-07: face, skin and hair.** Writes `mc_l2.blend`; the owner reviews `previews/face_review_v1.png`.
+  - **Head scan:** Meshy multi-image-to-3D from the two head references, about 30 credits. Task `01a24f03-27e3-7397-9904-9892f71b713f`.
+  - **2a, alignment** (`pipeline/l2a_align_scan.py`): ICP with scale on the central face. Median residual 2.7 mm, 3.7° of rotation.
+  - **2b, face and skin** (`pipeline/l2b_fit_bake.py`):
+    - **Face fit:** 2,480 face vertices fitted, mean 2.1 mm, max 7.2 mm, smoothed.
+    - **Texture:** the scan's colour baked onto the body's own UVs (`textures/mc_skin_basecolor.png`, 2048 px). It fades on the neck into an even body tone, #956c55.
+  - **2c, hair** (`pipeline/l2c_hair.py`):
+    - **Mesh:** curls, ponytail and tie taken from the scan, 30k triangles, double-sided.
+    - **Texture and rigging:** `textures/mc_hair_basecolor.png`, 1024 px, skinned to `head`.
+  - **Known for pass 2:** a small dark artifact at the nostrils; the curls look faceted up close; and the earrings show only as part of the skin texture until step 4.
+
 **Steps:** each one is checked before the next.
 1. Height to 1.83 m in this copy, then confirm the clips still keep the feet on the floor (`check-skeleton`, body-preview floor sweep).
 2. Head shape fitted to the front and side views, then the skin and face texture projected from them. The owner reviews the face up close.
