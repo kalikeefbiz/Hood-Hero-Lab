@@ -118,6 +118,7 @@ Owner: arms, chest, abs and legs read "basic", "a body that wasn't sculpted to h
 - **Sneakers** (`sneakers-look-2026-12-07.png`): a look reference only, for a clean all-white leather low-top with a chunky cupsole, a stitched toe cap, flat laces and a padded collar. The pictured shoe is a recognisable branded model (side logo, toe perforations, tread), so it is **not copied**: the spec stays "original white low-tops, with no real logo or model".
 
 **Clothing v2 progress** (nothing is in the game yet; each garment waits for the owner's review):
+- **Handoff:** `docs/handoff/mc-clothing-v2.md`. The garment stack (body, sneakers, jeans and tee) is saved as `mc_outfit_stack_v2.blend`, the input for the outer layer. The owner replaced the hoodie with a puffer jacket, 2026-12-08; `c4_hoodie.py` stays as an alternative.
 - **Jeans** (`pipeline/c2_jeans.py`, `previews/jeans_v2.png`): owner liked them, 2026-12-07, and asked for two fixes, both done (`previews/jeans_v2_fixes.png`):
   - **Laces showing through the front hem:** the clearance below the knee is now one smooth envelope over the ring and angle grid, instead of per-vertex radii that folded into shards and gaps. The nearest-surface push no longer runs below the knee, because it shoved the turned-in hem band out through the shell.
   - **Back waistband corner flaps:** the top edge is snapped level, smoothed, and turned in (3 mm in, 2.5 cm down), so it has thickness.
