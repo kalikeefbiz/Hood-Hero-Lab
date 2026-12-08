@@ -94,7 +94,8 @@ const MC_DIR = "assets/models/characters/protagonist-mc";
  * approved male base body and its canonical skeleton (AGENTS.md 00C), in the game copy (82k
  * triangles, c9_game_lod.py). Outfit: puffer, white tee, chain, dark jeans, white sneakers, each its
  * own mesh (`mc_wardrobe` in the GLB; see `dressMC`). Clips are the shared library's (Idle, Walk at
- * 1.58 m/s, Run at 4.2 m/s, both starting on the left heel strike; step turns; standing fidgets) plus
+ * 1.58 m/s, Run at 4.2 m/s, both starting on the left heel strike; step turns; standing fidgets), a
+ * Stop run-out (run into walk into the idle stance, c12_combat.py) plus
  * the combat set authored on the canonical skeleton (c12_combat.py) with the 5 December MC's timing:
  * draws and holsters, armed loops, aims, recoils and reload. The Law-19 hangs from the
  * `prop_weapon_r` socket and comes out and goes away at the same moments as before.
@@ -105,7 +106,7 @@ export function protagonistMC(): AvatarSpec {
   const at = (n: string) => `${model}#${n}`;
   return {
     model,
-    clips: { idle: at("Idle"), walk: at("Walk"), run: at("Run"), turnL: at("TurnLeft"), turnR: at("TurnRight") },
+    clips: { idle: at("Idle"), walk: at("Walk"), run: at("Run"), stop: at("Stop"), turnL: at("TurnLeft"), turnR: at("TurnRight") },
     height: 1.848,
     clipSpeed: { walk: 1.58, run: 4.2 },
     phaseSync: true,
@@ -558,6 +559,8 @@ export class Avatar {
   get state() { return this.current; }
   /** The one-shot playing over locomotion (stop, turnL, turnR, or act:<name>), if any. */
   get oneShot() { return this.shot?.name ?? null; }
+  /** Seconds into the playing one-shot, in game time (tests wait on this, not the wall clock). */
+  get oneShotTime() { return this.shot?.t ?? null; }
   /** The current action has reached its last frame (a held aim is in place). */
   get actionDone() { const sh = this.shot; return !!sh && sh.name.startsWith("act:") && sh.t >= this.actions[sh.name]!.getClip().duration; }
   /** The hand prop (spec.prop) is out. */

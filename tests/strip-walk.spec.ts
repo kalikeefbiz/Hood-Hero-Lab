@@ -342,8 +342,9 @@ test("the MC plays a held draw, lets it go on release, and walking off ends an a
   expect(await w("avatarPerform", "noSuchAction")).toBe(false);
   expect(await w("avatarArmed")).toBe(false);
   expect(await w("avatarPerform", "drawTwoHand", true)).toBe(true);
-  // Held: still playing well past the clip's 3 s, the Law-19 out.
-  await page.waitForTimeout(4500);
+  // Held: still playing well past the clip's 3 s (in game time: headless frames are slow and capped,
+  // so the wall clock says nothing about how far the clip got), the Law-19 out.
+  await page.waitForFunction(() => ((window as any).__strip.walk.avatarOneShotTime() ?? 0) > 4.5, null, { timeout: 120_000 });
   expect(await w("avatarOneShot")).toBe("act:drawTwoHand");
   expect(await w("avatarArmed")).toBe(true);
   await w("avatarRelease");

@@ -308,6 +308,7 @@ export function startWalk(host: WalkHost) {
       avatarOutfit: () => avatar.outfit,
       avatarModel: () => spec.model,
       avatarOneShot: () => avatar.oneShot,
+      avatarOneShotTime: () => avatar.oneShotTime,
       avatarArmed: () => avatar.armed,
       /** Presentation only: play a named avatar action (e.g. "drawOneHand"), for previews and tests. */
       avatarPerform: (name: string, hold = false) => avatar.perform(name, hold),

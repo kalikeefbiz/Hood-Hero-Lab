@@ -248,3 +248,12 @@ Owner: arms, chest, abs and legs read "basic", "a body that wasn't sculpted to h
 - **Known, not fixed:**
   - **The armpit:** with the arm raised near vertical, the sleeve's underside still stretches into a short web. Weights can't remove that; it needs a corrective shape driven by the arm's lift at runtime (a glTF morph target that `avatar.ts` sets from the upper arm's angle), which is a new runtime feature.
   - **The bicep corrective:** needs the same mechanism, so it waits for that feature.
+
+**Into the game (2026-12-08).**
+- **Game copy:** 82k triangles, 11.9 MB, 31 clips, `check-skeleton` PASS. It is the player's model (`protagonistMC()`); the 5 December MC is kept as `?avatar=mc-dec5`.
+- **Necklace (`c7_chain.py`):** no link crosses the tee or the body (both 0, asserted). In the game copy it is reduced to 30% (3.9k triangles).
+- **Stop (`c12_combat.py`):** a run-out (run → walk → idle stance, 1.5 s) for the game's let-go-of-a-run one-shot. The 5 December MC had a motion-capture run-out; this one is built from the library's run and walk. A captured run-out in the shared library would be better.
+- **`clip_lib` writes scale keys only on the volume helpers:** `check-skeleton` caught animated scale on core bones in the first export.
+- **Known:**
+  - **Separate skins:** the exporter writes one skin per garment (22). They share one joint list, and the test checks that.
+  - **Size:** the file is 11.9 MB, against the 5 December MC's 6.9 MB, so a first load over a phone connection takes longer.

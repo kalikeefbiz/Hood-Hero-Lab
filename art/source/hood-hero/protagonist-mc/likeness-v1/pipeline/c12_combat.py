@@ -18,6 +18,8 @@ so the game's prop show/hide moments keep their meaning.
   low (RunWeaponLow's carry), keeping a quarter of the clip's own arm swing. They still loop.
 - **RecoilOneHand / RecoilRaised:** one shot: the muzzle kicks up 14 degrees and the hand comes back
   3 cm, then settles to the aim in 0.3 s.
+- **Stop:** the run's stride slows into the walk's and settles into the idle stance (1.5 s), for the
+  game's let-go-of-a-run one-shot.
 - **Reload:** from the two-hand aim: the gun comes in to the chest, the left hand fetches a magazine
   from the left hip, seats it in the grip and returns to the support grip (1.6 s)."""
 import bpy, sys, os, math, json
@@ -276,6 +278,21 @@ for base_name, name in (("Idle", "IdleArmed"), ("Walk", "WalkArmed"), ("Run", "R
         poses.append(H.apply(p))
     R.write(bpy, name, poses)
     report[name] = {"seconds": round((len(poses) - 1) / FPS, 3), "loop": True}
+
+# ---------------------------------------------------------------- stop (run-out to the idle)
+# The run's stride slows and hands over to the walk's (both loops start on the left heel strike, so
+# one phase drives both), then settles into the idle's stance: 1.5 s, which the game plays when the
+# player lets go of a run.
+run_s = R.sampler(A["Run"]); walk_s = R.sampler(A["Walk"])
+nr, nw = A["Run"].frame_range[1] - 1, A["Walk"].frame_range[1] - 1
+u = 0.0; poses = []; N = 46
+for i in range(N):
+    p = L.blend(run_s(1 + u * nr), walk_s(1 + u * nw), L.ease(i / 14.0))
+    p = L.blend(p, STANCE, L.ease((i - 8) / 26.0))
+    poses.append(H.apply(p))
+    u = (u + (1.0 / nr) * (1 - L.ease(i / 24.0)) + (1.0 / nw) * 0.6 * L.ease(i / 24.0) * (1 - L.ease((i - 10) / 18.0))) % 1.0
+R.write(bpy, "Stop", poses)
+report["Stop"] = {"seconds": round((N - 1) / FPS, 3)}
 
 ob.animation_data.action = A["Idle"]; ob.animation_data.action_slot = A["Idle"].slots[0]
 bpy.ops.wm.save_as_mainfile(filepath=out)
