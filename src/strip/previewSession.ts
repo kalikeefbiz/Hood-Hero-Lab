@@ -29,6 +29,7 @@ import { presenceIdOf, type CityAnchor } from "./anchors";
 import { quannyConversation, quannyLocation } from "../systems/QuannyState";
 import { streetConversation } from "../systems/Danger";
 import { locationById } from "../board/locations";
+import type { ConversationBoundary } from "../city/InteractionFeedback";
 import { resolveAutonomousProposal } from "../core/ActionEngine";
 import {
   acknowledgeActivityFeed,
@@ -164,8 +165,18 @@ export class PreviewSession {
   /** Developer time skip (?dev): advances the campaign clock by in-world minutes. */
   skip(minutes: number) { this.commit(advanceWorldTime(this.state, minutes), "time"); }
 
+  /**
+   * How the open card's exchange last ended (`ended` or `interrupted`). Gameplay returns it with a
+   * result and rejects further commands for that target while it is passed back in. A new approach
+   * starts without it (`resetConversation`).
+   */
+  private boundary: ConversationBoundary | null = null;
+  get conversation() { return this.boundary; }
+  resetConversation() { this.boundary = null; }
+
   private context(anchor: CityAnchor) {
     return {
+      conversation: this.boundary,
       actorId: this.state.playerId,
       locationId: anchor.locationId!,
       propertyId: anchor.propertyId,
@@ -181,7 +192,7 @@ export class PreviewSession {
    */
   arrive(anchor: CityAnchor): boolean {
     if (!anchor.locationId) return false;
-    if (this.placeId !== anchor.locationId) this.commit(moveTo(this.state, anchor.locationId), "move");
+    if (this.placeId !== anchor.locationId) { this.boundary = null; this.commit(moveTo(this.state, anchor.locationId), "move"); }
     return this.placeId === anchor.locationId;
   }
 
@@ -192,6 +203,7 @@ export class PreviewSession {
   run(anchor: CityAnchor, command: LocationCommand, decision?: DayEndDecision): LocationResult {
     const result = executeLocationAction(this.state, this.context(anchor), command, decision);
     if (!result.error && result.state !== this.state) this.commit(result.state, "action");
+    if (!result.error) this.boundary = result.conversation ?? null;
     return result;
   }
 
@@ -213,6 +225,7 @@ export class PreviewSession {
       ...(mapped ? { locationId: mapped } : {}),
       playerPresent: true,
       nearbyCharacterIds,
+      conversation: this.boundary,
     };
   }
 
@@ -223,6 +236,7 @@ export class PreviewSession {
   say(observation: StreetPresenceObservation, command: StreetConversationCommand, decision?: DayEndDecision): StreetResult {
     const result = executeStreetConversationAction(this.state, observation, command, decision);
     if (!result.error && result.state !== this.state) this.commit(result.state, "action");
+    if (!result.error) this.boundary = result.conversation ?? null;
     return result;
   }
 
