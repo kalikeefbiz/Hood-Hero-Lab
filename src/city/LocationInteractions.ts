@@ -4,7 +4,7 @@ import {
   INSTANT_ACTION,
   type ActionTiming,
   type DayEndDecision,
-  type DayEndWarning,
+  type TimedActionResult,
 } from "../core/ActionTiming";
 import { worldTime } from "../core/TimeSystem";
 import { presenceOf } from "../board/presence";
@@ -143,10 +143,7 @@ export interface LocationAction extends CharacterAction<LocationCommand> {
   detail?: string;
 }
 
-type EngineResult = {
-  state: GameState;
-  error: string | null;
-  confirmation?: DayEndWarning;
+type EngineResult = TimedActionResult & {
   propertyEntry?: PropertySite & { anchorId: string };
 };
 type Binding = LocationAction & {
