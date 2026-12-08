@@ -1,0 +1,27 @@
+{
+  "id": "body-male-young-athletic-v1",
+  "description": "Male, 18-21, athletic, 1.84 m target",
+  "skeleton": "humanoid_v1",
+  "bones": 82,
+  "vertices": 13380,
+  "triangles": 26756,
+  "heightM": 1.841,
+  "pelvisHeightM": 0.900,
+  "glbBytes": 2138360,
+  "meshyCredits": 0,
+  "macros": {"gender": 1.0, "age": 0.35, "muscle": 0.65, "weight": 0.45, "height": 0.7397, "proportions": 0.5, "african": 0.3333, "asian": 0.3333, "caucasian": 0.3334},
+  "thirdParty": [
+    {
+      "name": "MakeHuman / MPFB2 (hm08 base mesh)",
+      "repo": "https://github.com/makehumancommunity/mpfb2",
+      "commit": "3dd4b202ab5c2f1ac47e391d89302e0258ca3803",
+      "license": "CC0-1.0"
+    }
+  ],
+  "gates": {
+    "checkSkeleton": "PASS",
+    "unweightedVertices": 0,
+    "maxInfluences": 4,
+    "retargetClipProof": "PASS"
+  }
+}

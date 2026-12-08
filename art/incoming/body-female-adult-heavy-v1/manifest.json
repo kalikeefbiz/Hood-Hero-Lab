@@ -1,0 +1,27 @@
+{
+  "id": "body-female-adult-heavy-v1",
+  "description": "Female, 30-40, heavy, 1.66 m target",
+  "skeleton": "humanoid_v1",
+  "bones": 82,
+  "vertices": 13380,
+  "triangles": 26756,
+  "heightM": 1.662,
+  "pelvisHeightM": 0.779,
+  "glbBytes": 2151516,
+  "meshyCredits": 0,
+  "macros": {"gender": 0.0, "age": 0.58, "muscle": 0.40, "weight": 0.72, "height": 0.5763, "proportions": 0.5, "african": 0.3333, "asian": 0.3333, "caucasian": 0.3334},
+  "thirdParty": [
+    {
+      "name": "MakeHuman / MPFB2 (hm08 base mesh)",
+      "repo": "https://github.com/makehumancommunity/mpfb2",
+      "commit": "3dd4b202ab5c2f1ac47e391d89302e0258ca3803",
+      "license": "CC0-1.0"
+    }
+  ],
+  "gates": {
+    "checkSkeleton": "PASS",
+    "unweightedVertices": 0,
+    "maxInfluences": 4,
+    "retargetClipProof": "PASS"
+  }
+}
