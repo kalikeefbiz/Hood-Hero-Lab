@@ -138,3 +138,14 @@ Owner: arms, chest, abs and legs read "basic", "a body that wasn't sculpted to h
     - The neckline pulls toward a V when the head drops in the jog: neck_01 starts at 1.36 m, so the upper chest follows the head.
     - A small nick can show at the collar in idle.
     - The armpit skin pokes through at rest. It is covered skin, which the assembly step removes (body faces hidden under the garments).
+- **Hoodie** (`pipeline/c4_hoodie.py`, `previews/hoodie_v2.png`; awaiting owner review):
+  - **Fit:** black full-zip fleece, worn open over the tee. 16 mm ease over the chest and shoulders. Below the armpit it hangs from the widest point (3% taper), never closer than 8 mm to the body, tee or jeans, and ends at 0.935 m, below the tee hem.
+  - **Construction:** loose set-in sleeves that narrow to rib cuffs before the wrist; a 5 cm rib hem band; both front edges finished with an 11 mm zip tape, with a slider and pull at the hem on the wearer's right.
+  - **Hood:** lies down around the neck and over the upper back, with thickness and a tucked edge. Mirrored metal eyelets, flat drawcords hanging to about 1.215 m, and metal aglets.
+  - **Surface:** brushed fleece with soft mottling. Sunk side, armhole, band, cuff and hood seams, all defined in 3D. A split kangaroo pocket with slanted openings, topstitching, silver zip teeth, and rib knit on the hem and cuffs.
+  - **Weights:** the hem uses the same pelvis-leaning lookup as the jeans and tee. The hood and collar take their weights from below the neck, so they don't follow the head. The cuffs take theirs from before the wrist.
+  - **Checks:** 0 unweighted vertices. Idle, walk, jog and IdleRubHead show no poke-through at the hem, cuffs or hood.
+  - **Known, for the owner's review:**
+    - The chest still reads slightly through the fleece.
+    - The lying hood is bulky at the shoulders.
+    - The texture packing is loose (50% coverage, about 0.8 mm per texel on the fleece). Fine at game distance; it can be tightened later.
