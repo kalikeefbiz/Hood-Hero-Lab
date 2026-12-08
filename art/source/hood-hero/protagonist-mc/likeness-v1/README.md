@@ -127,3 +127,14 @@ Owner: arms, chest, abs and legs read "basic", "a body that wasn't sculpted to h
   - **Baked maps:** normal, colour and occlusion are baked onto new UVs. Occlusion comes from the high shoe alone, because the coincident low cage left grey patches.
   - **Fit:** at least 9 mm wider than the foot on each side, and mirrored for the right foot.
   - **Jeans:** re-run on the new shoe: 0 poke-through.
+- **Tee** (`pipeline/c3_tee.py`, `previews/tee_v2.png`; awaiting owner review):
+  - **Fit:** standard fit, 6 mm ease over the chest and shoulders, then it hangs. Below the chest the cloth sits at the widest point above it (5% taper, smoothed round a fixed torso axis), never closer than 6 mm to the body or 12 mm to the jeans at the hem. That hides the navel and abs as a real tee does.
+  - **Construction:** loose set-in short sleeves; the hem (2.2 cm) and sleeve bands (1.8 cm) turned in; a crew rib collar that rises 1.7 cm, hugs the neck 5 mm off, and folds back inside.
+  - **Neckline:** a smooth curve, 1.472 m at the throat, 1.545 at the sides and 1.525 at the nape, low-passed to 4 harmonics. A box cut left tabs; v1's lower cut read as a scoop; a cut below the flat trapezius line left horns.
+  - **Surface:** off-white jersey with a faint heather and soft drape folds. Sunk seams with raised allowances (side and shoulder, a near-vertical armhole, underarm, collar), all defined in 3D, because seams following panel borders zigzag with the faces. Twin-needle stitching at both hems and below the collar, and rib knit on the collar.
+  - **Weights:** the hem uses the same pelvis-leaning lookup as the jeans under it (`c2_jeans.py` `jeans_remap`), so the jeans' front hip no longer rises through the hem in the jog. The collar keeps 60% of its neck weight.
+  - **Checks:** 0 vertices inside the body at rest and 0 inside the jeans. Idle, walk, jog and IdleRubHead are clean at the hem and sleeves.
+  - **Known, for the owner's review:**
+    - The neckline pulls toward a V when the head drops in the jog: neck_01 starts at 1.36 m, so the upper chest follows the head.
+    - A small nick can show at the collar in idle.
+    - The armpit skin pokes through at rest. It is covered skin, which the assembly step removes (body faces hidden under the garments).

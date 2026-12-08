@@ -202,12 +202,18 @@ stat = {"verts": len(Pf), "tris": sum(len(p.vertices) - 2 for p in jeans.data.po
         "hem_z_min": round(float(Pf[:, 2].min()), 4), "shoe_poke": poke}
 assert poke == 0, f"{poke} shoe vertices show through the jeans above the hem"
 
+def jeans_remap(Q):
+    """Weights looked up higher above the hip crease (blending into the pelvis by the waistband): the front hip
+    followed the thigh and rose through the tee's hem in the jog (2026-12-08)."""
+    zz = np.maximum(Q[:, 2], 0.15)
+    zz = np.where(zz > 0.90, np.minimum(0.90 + (zz - 0.90) * 2.0, 1.06), zz)       # c3_tee uses the same map
+    return np.c_[Q[:, 0], Q[:, 1], zz]
 if STAGE == "shape":
     mat = bpy.data.materials.new("MC_Jeans"); mat.use_nodes = True; bs = mat.node_tree.nodes["Principled BSDF"]
     bs.inputs["Base Color"].default_value = (0.05, 0.05, 0.06, 1); bs.inputs["Roughness"].default_value = 0.9
     jeans.data.materials.append(mat)
     G.weights_from_body(jeans, body, rig, source_mask=(z > 0.13),
-                        remap=lambda Q: np.c_[Q[:, 0], Q[:, 1], np.maximum(Q[:, 2], 0.15)])
+                        remap=jeans_remap)
     rig.data.pose_position = "POSE"; bpy.ops.wm.save_as_mainfile(filepath=a[1])
     print("JEANS", json.dumps(stat)); sys.exit(0)
 
@@ -403,7 +409,7 @@ nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"]); nt.links.new(to.outputs
 nt.links.new(sp.outputs["Green"], bs.inputs["Roughness"]); nt.links.new(sp.outputs["Blue"], bs.inputs["Metallic"])
 jeans.data.materials.clear(); jeans.data.materials.append(mat)
 unweighted = G.weights_from_body(jeans, body, rig, source_mask=(z > 0.13),
-                                 remap=lambda Q: np.c_[Q[:, 0], Q[:, 1], np.maximum(Q[:, 2], 0.15)])
+                                 remap=jeans_remap)
 rig.data.pose_position = "POSE"; bpy.ops.wm.save_as_mainfile(filepath=a[1])
 stat.update({"panels": int(len(np.unique(panel))), "texel_coverage": round(float(M.mean()), 3),
              "mm_per_texel": round(float(np.median(mpp[M]) * 1000), 3), "unweighted": unweighted, "maps": paths})
