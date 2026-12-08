@@ -1,0 +1,96 @@
+{
+  "id": "anim-walk-idle-v2",
+  "version": "2.0.0",
+  "skeleton": "humanoid_v1",
+  "sourceRig": "art/source/hood-hero/body-male-v1/source/body_male_v1_rig.blend",
+  "authoredBy": "Gemini (hand-keyed on BodyRig IK/FK controls via step3_anims.py --only Walk,Idle,WalkWeaponLow)",
+  "license": "CC0-1.0",
+  "meshyCredits": 0,
+  "glbBytes": 2456368,
+  "bones": 82,
+  "clipsTotal": 16,
+  "updatedClips": ["Walk", "Idle", "WalkWeaponLow"],
+  "locomotion": {
+    "Walk": {
+      "speedMps": 1.6,
+      "cycleSec": 1.0,
+      "stanceFraction": 0.6,
+      "sweepM": 0.96,
+      "fps": 30,
+      "dense": 2,
+      "frames": 31
+    },
+    "WalkWeaponLow": {
+      "speedMps": 1.6,
+      "cycleSec": 1.0,
+      "stanceFraction": 0.6,
+      "sweepM": 0.96,
+      "fps": 30,
+      "dense": 2,
+      "frames": 31
+    },
+    "Idle": {
+      "cycleSec": 8.0,
+      "fps": 30,
+      "dense": 1,
+      "frames": 241,
+      "weightShift": "Right leg (0.0-2.8s) -> shift (2.8-4.0s) -> Left leg (4.0-6.8s) -> shift back (6.8-8.0s), 2 slow breaths per loop"
+    }
+  },
+  "footContact": {
+    "Walk": {
+      "lowestVertexMinM": 0.0001,
+      "lowestVertexMaxM": 0.0043,
+      "ballLMinZM": 0.0094,
+      "ballRMinZM": 0.0094,
+      "targetSpeedMps": 1.6,
+      "measuredStanceSpeedMps": 1.6,
+      "maxStanceSlideMm": 0.0,
+      "loopClosureMaxLocMm": 0.0,
+      "loopClosureMaxRotDeg": 0.7853
+    },
+    "WalkWeaponLow": {
+      "lowestVertexMinM": 0.0001,
+      "lowestVertexMaxM": 0.0043,
+      "ballLMinZM": 0.0094,
+      "ballRMinZM": 0.0094,
+      "targetSpeedMps": 1.6,
+      "measuredStanceSpeedMps": 1.6,
+      "maxStanceSlideMm": 0.0,
+      "loopClosureMaxLocMm": 0.0,
+      "loopClosureMaxRotDeg": 0.7853
+    },
+    "Idle": {
+      "lowestVertexMinM": 0.0001,
+      "lowestVertexMaxM": 0.0001,
+      "ballLMinZM": 0.0094,
+      "ballRMinZM": 0.0094,
+      "maxFootDriftMm": 0.0,
+      "loopClosureMaxLocMm": 0.0,
+      "loopClosureMaxRotDeg": 0.4813
+    }
+  },
+  "retargetProof": {
+    "bodyMaleYoungLeanV1": {
+      "bodyScale": 0.9723,
+      "Walk": { "minBallY": 0.0111, "maxMinBallY": 0.0189, "loopClosureMm": 0 },
+      "Idle": { "minBallY": 0.0105, "maxMinBallY": 0.0119, "loopClosureMm": 0 }
+    },
+    "bodyFemaleV1": {
+      "bodyScale": 0.8877,
+      "Walk": { "minBallY": 0.0145, "maxMinBallY": 0.0222, "loopClosureMm": 0 },
+      "Idle": { "minBallY": 0.0158, "maxMinBallY": 0.0169, "loopClosureMm": 0 }
+    },
+    "consoleErrors": 0
+  },
+  "gates": {
+    "checkSkeleton": "PASS",
+    "footContact0To3Cm": "PASS",
+    "retargetClipProof": "PASS",
+    "previews": [
+      "previews/walk_side_8frames.png",
+      "previews/walk_front_8frames.png",
+      "previews/idle_and_retarget.png"
+    ]
+  }
+}
