@@ -41,7 +41,7 @@ See the PR for the full log. Unit tests, production build and an iPhone 13–vie
 
 ## Permanent player information contract
 
-Owner directive, December 2, 2026. **Engine truth is not player knowledge.** This requirement applies to the live host and every player surface. The requirements below specify the boundary for scoped follow-up work. The audit records where the current implementation still bypasses it.
+Owner directive, December 2, 2026 ([AGENTS.md §00K](../AGENTS.md#00k-bhwe-player-information-permanent-owner-directive-2026-12-02)). **Engine truth is not player knowledge.** This requirement applies to the live host and every player surface. The requirements below specify the boundary for scoped follow-up work. The audit records where the current implementation still bypasses it.
 
 | Surface | Allowed inputs and responsibilities |
 | --- | --- |
