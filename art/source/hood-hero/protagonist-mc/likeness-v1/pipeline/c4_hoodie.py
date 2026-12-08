@@ -13,8 +13,8 @@ Env: STAGE=shape stops after the geometry (grey material, weights); RES texture 
   the forearm), gathered into a 7 cm rib cuff (42 mm) at the wrist.
 - **Open front:** cut from hem to neck, 5 cm either side of centre at the hem and 3.5 cm at the chest
   (an unzipped hoodie hangs open). Each edge carries its zip tape and teeth and turns in as a facing.
-- **Hood, down:** a band rising 4 cm round the neck from the zip top, folding over and lying on the
-  shoulders and upper back, longest at the spine. Eyelets on the band; flat drawcords hang to the chest
+- **Hood, down:** a band rising 4 cm round the neck from the zip top, folding over; at the sides it is
+  only that collar, and behind it hangs down the back as a flattened bag, longest at the spine. Eyelets on the band; flat drawcords hang to the chest
   and end in metal aglets. The zip's slider and pull sit at the hem.
 
 **Surface:** black brushed fleece; rib knit on the cuffs and hem band; tonal topstitching at the zip,
@@ -201,7 +201,7 @@ bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]); bm.verts.index_update()
 hoodie = G.to_object(bm, "MC_Hoodie"); bm.free()
 dg = bpy.context.evaluated_depsgraph_get(); hoodie_bvh = BVHTree.FromObject(hoodie, dg)
 
-# ---- the hood, down: a band round the neck that folds over and lies on the shoulders and back
+# ---- the hood, down: a collar round the neck; behind, the hood hangs flat down the back
 nc = neck_pts[:, :2].mean(0); zb0 = float(np.median(neck_pts[:, 2]))
 phi_n = np.mod(np.arctan2(neck_pts[:, 1] - nc[1], neck_pts[:, 0] - nc[0]) + np.pi / 2, 2 * np.pi)   # 0 at the front centre
 order = np.argsort(phi_n); NPh = neck_pts[order]; ph_s = phi_n[order]
@@ -210,7 +210,7 @@ base = np.c_[[np.interp(ph_u, ph_s, NPh[:, k]) for k in range(3)]].T
 for _ in range(30): base[1:-1] = 0.5 * base[1:-1] + 0.25 * (base[:-2] + base[2:])
 span = ph_u[-1] - ph_u[0]
 bm2 = bmesh.new(); part2 = bm2.faces.layers.int.new("part")
-PROF = [(-0.004, -0.014), (0.000, 0.012), (0.002, 0.030), (0.010, 0.042), (0.022, 0.044), (0.032, 0.033), (0.038, 0.017)]
+PROF = [(-0.004, -0.014), (0.000, 0.012), (0.001, 0.028), (0.005, 0.038), (0.012, 0.041), (0.018, 0.035), (0.022, 0.025)]
 KF = 8
 grid = []; eyelet = {}
 for i, (b_, ph) in enumerate(zip(base, ph_u)):
@@ -219,8 +219,14 @@ for i, (b_, ph) in enumerate(zip(base, ph_u)):
     e = min(1.0, (ph - ph_u[0]) / 0.45, (ph_u[-1] - ph) / 0.45); e = max(e, 0.08)  # tapers into the zip top
     e = 0.5 - 0.5 * math.cos(math.pi * e)
     row = [b_ + D3 * po * e + U3 * pu * e for po, pu in PROF]
-    C = np.r_[nc, b_[2] - 0.01]; last = row[-1]
-    ph0 = math.atan2(last[2] - C[2], np.linalg.norm(last[:2] - C[:2])); L = (0.22 + 1.0 * bk ** 2.2) * e                                    # lies on the upper back, not the shoulders
+    # the hood is a flattened bag hanging down the back, not a cape: away from the spine it falls back
+    # toward it (rays lean backward), and at the sides it is only the collar folded over
+    dh = np.array([d[0] * 0.80, d[1] + 0.40]); dh /= np.linalg.norm(dh)
+    if bk < 0.5: dh = d                                                          # the front collar stays radial
+    hb = 0.5 - 0.5 * math.cos(math.pi * min(1.0, max(0.0, (bk - 0.42) / 0.42)))
+    C = np.r_[nc - dh * 0.05 * hb, b_[2] - 0.01 - 0.03 * hb]; last = row[-1]
+    ph0 = math.atan2(last[2] - C[2], np.linalg.norm(last[:2] - C[:2])); L = (0.10 + 1.10 * hb + 0.32 * max(0.0, (bk - 0.78) / 0.22) ** 1.2) * e        # rounding to the centre seam at the spine
+    d = dh
     prev = last
     for k in range(1, KF + 1):
         t = k / KF; ang = ph0 - L * t
@@ -228,7 +234,7 @@ for i, (b_, ph) in enumerate(zip(base, ph_u)):
         hit, nrm, _, _ = hoodie_bvh.ray_cast(Vector(C), dirv, 0.5)
         if hit is None: q = prev
         else:
-            th_ = (0.010 + 0.022 * (1 - t) ** 1.3 * (0.4 + 0.6 * bk)) * e + 0.004   # thickest at the fold, a 14 mm roll at the edge
+            th_ = (0.006 + 0.018 * (1 - t) ** 1.3 * hb) * e + 0.004   # two layers of fleece; fuller at the fold on the back
             q = np.array(hit + nrm * th_) if nrm.dot(dirv) > 0 else np.array(hit - nrm * th_)
         row.append(q); prev = q
     # the hood's edge: a rolled fold lying on the back, then tucked to the surface
