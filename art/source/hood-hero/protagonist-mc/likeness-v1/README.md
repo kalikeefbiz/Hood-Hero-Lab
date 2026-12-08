@@ -116,3 +116,14 @@ Owner: arms, chest, abs and legs read "basic", "a body that wasn't sculpted to h
 - **Tee** (`tee-2026-12-07.png`): plain white crew neck. Rib-knit collar, set-in short sleeves, and twin-needle hems at the sleeves and body.
 - **Hoodie** (`hoodie-2026-12-07.png`): black fleece full zip. Silver zip and pull, a lined hood, metal eyelets, flat drawcords with metal aglets, a kangaroo pocket split by the zip, and rib cuffs and hem. The reference is zipped shut; the MC wears it **open** over the tee, as in `mc-body-front`.
 - **Sneakers** (`sneakers-look-2026-12-07.png`): a look reference only, for a clean all-white leather low-top with a chunky cupsole, a stitched toe cap, flat laces and a padded collar. The pictured shoe is a recognisable branded model (side logo, toe perforations, tread), so it is **not copied**: the spec stays "original white low-tops, with no real logo or model".
+
+**Clothing v2 progress** (nothing is in the game yet; each garment waits for the owner's review):
+- **Jeans** (`pipeline/c2_jeans.py`, `previews/jeans_v2.png`): owner liked them, 2026-12-07, and asked for two fixes, both done (`previews/jeans_v2_fixes.png`):
+  - **Laces showing through the front hem:** the clearance below the knee is now one smooth envelope over the ring and angle grid, instead of per-vertex radii that folded into shards and gaps. The nearest-surface push no longer runs below the knee, because it shoved the turned-in hem band out through the shell.
+  - **Back waistband corner flaps:** the top edge is snapped level, smoothed, and turned in (3 mm in, 2.5 cm down), so it has thickness.
+  - **New check:** the build fails if any shoe vertex above the hem line shows through the jeans (now 0).
+- **Sneakers** (`pipeline/c5_sneakers.py`, `previews/sneakers_v2.png`): a new original white leather court low-top from Meshy text-to-3D, with no logos, text or perforations and no real model (preview plus refine, 30 credits). The 1.26 M-triangle model is the source:
+  - **Weld, then decimate:** welded first, then decimated to 8,000 triangles per shoe. v1 decimated the unwelded mesh, which opened every UV island: that was the cracked look.
+  - **Baked maps:** normal, colour and occlusion are baked onto new UVs. Occlusion comes from the high shoe alone, because the coincident low cage left grey patches.
+  - **Fit:** at least 9 mm wider than the foot on each side, and mirrored for the right foot.
+  - **Jeans:** re-run on the new shoe: 0 poke-through.
