@@ -4,6 +4,9 @@
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { PlayerView } from "./controller";
+import { restPoseOf, retargetClip, bodyScale } from "../skeleton/humanoidRetarget";
+import humanoidSpec from "../skeleton/humanoid_v1.json";
+import type { SkeletonSpec } from "../skeleton/humanoidSkeleton";
 import { Wardrobe, WARDROBE_SLOTS, bindToBody, firstSkinned, type BodyMasks, type Outfit } from "./wardrobe";
 import { createHandgunMesh } from "../weaponVisuals";
 
@@ -46,6 +49,12 @@ export interface AvatarSpec {
   mannequin?: number;
   /** Extra yaw if the model's forward isn't +Z. */
   yawOffset?: number;
+  /**
+   * The clips were authored on the canonical skeleton (Body V1). Retarget each onto this model's own
+   * proportions when it loads, and scale `clipSpeed` (given for Body V1) by the body's size, so any
+   * compliant body plays the one shared library with its feet on the ground.
+   */
+  retarget?: boolean;
   /** Modular character: a head GLB on the same skeleton, bound to the model's bones by name. */
   head?: string;
   /** Modular character: a KTX2 base-colour texture that replaces the body's. */
@@ -86,6 +95,8 @@ export function protagonistMale(
   };
 }
 
+const BODIES_DIR = "assets/models/characters";
+const WALK_IDLE_V2 = `${BODIES_DIR}/anim-walk-idle-v2.glb`;
 const MC_DIR = "assets/models/characters/protagonist-mc";
 
 /**
@@ -132,13 +143,37 @@ export function protagonistMC(): AvatarSpec {
  * Run is hand-keyed. Both start on the same foot contact. Height is its own (1.85 m at rest).
  */
 export function bodyMaleV1(): AvatarSpec {
-  const model = "assets/models/characters/body-male-v1/body_male_v1.glb";
+  const model = `${BODIES_DIR}/body-male-v1/body_male_v1.glb`;
   return {
     model,
-    clips: { idle: `${model}#Idle`, walk: `${model}#Walk`, run: `${model}#Run`, turnL: `${model}#TurnLeft`, turnR: `${model}#TurnRight` },
+    clips: { idle: `${WALK_IDLE_V2}#Idle`, walk: `${WALK_IDLE_V2}#Walk`, run: `${model}#Run`, turnL: `${model}#TurnLeft`, turnR: `${model}#TurnRight` },
     height: 1.852,
-    clipSpeed: { walk: 0.83, run: 4.2 },
+    clipSpeed: { walk: 1.6, run: 4.2 },
     phaseSync: true,
+  };
+}
+
+/**
+ * A body from the NPC library (docs/character-foundation/NPC_BODY_LIBRARY.md), untextured, on the
+ * shared clips: Walk and Idle v2 (art/incoming/anim-walk-idle-v2), Run and the step turns from Body V1.
+ * Developer comparison (strip.html?avatar=body-<id>); the bodies are not dressed or cast yet.
+ */
+export const LIBRARY_BODIES: Readonly<Record<string, number>> = {
+  "male-adult-average": 1.778, "male-adult-lean": 1.799, "male-adult-heavy": 1.778,
+  "male-older-average": 1.743, "male-older-heavy": 1.737, "male-young-lean": 1.802,
+  "male-young-athletic": 1.841, "female-young": 1.663, "female-adult-heavy": 1.662, "female-older": 1.614,
+};
+export function libraryBody(key: string): AvatarSpec | null {
+  const height = LIBRARY_BODIES[key];
+  if (!height) return null;
+  const base = `${BODIES_DIR}/body-male-v1/body_male_v1.glb`;
+  return {
+    model: `${BODIES_DIR}/library/body-${key}-v1.glb`,
+    clips: { idle: `${WALK_IDLE_V2}#Idle`, walk: `${WALK_IDLE_V2}#Walk`, run: `${base}#Run`, turnL: `${base}#TurnLeft`, turnR: `${base}#TurnRight` },
+    height,
+    clipSpeed: { walk: 1.6, run: 4.2 },
+    phaseSync: true,
+    retarget: true,
   };
 }
 
@@ -307,6 +342,12 @@ export class Avatar {
     }
     if (body && masks) this.wardrobe = new Wardrobe(body, masks);
     model.updateMatrixWorld(true);
+    // Shared clips are authored on Body V1: fit them to this body, and its speeds with them.
+    const rest = s.retarget ? restPoseOf(model) : null;
+    if (rest) {
+      const k = bodyScale(rest, humanoidSpec as unknown as SkeletonSpec);
+      this.spec = { ...s, clipSpeed: { walk: s.clipSpeed.walk * k, run: s.clipSpeed.run * k } };
+    }
     const grey = s.mannequin !== undefined
       ? new THREE.MeshStandardMaterial({ color: s.mannequin, roughness: 0.65, metalness: 0.05 })
       : null;
@@ -325,7 +366,10 @@ export class Avatar {
     this.root.add(this.tilt);
 
     this.mixer = new THREE.AnimationMixer(model);
-    const clip = (gl: { animations: THREE.AnimationClip[] } | null) => gl?.animations[0];
+    const clip = (gl: { animations: THREE.AnimationClip[] } | null) => {
+      const c = gl?.animations[0];
+      return c && rest ? retargetClip(c, rest, humanoidSpec as unknown as SkeletonSpec) : c;
+    };
     const add = (name: Loco | ShotName, c: THREE.AnimationClip | undefined) => {
       if (!c) return;
       const a = this.mixer!.clipAction(c);
