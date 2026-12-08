@@ -216,3 +216,24 @@ Owner: arms, chest, abs and legs read "basic", "a body that wasn't sculpted to h
   - **Checked:** before, 180 left-hand vertices were inside the gun or the right hand; after, none, with 34 touching.
   - **Known:** the left thumb points forward under the trigger guard instead of lying along the frame. At game distance it reads as a two-hand grip.
   - Preview: `previews/support_grip_v1.png`.
+
+**Combat clips on the canonical skeleton (2026-12-08).** `pipeline/c12_combat.py` (input: `c11_support.py`'s scene), with `pipeline/clip_lib.py`.
+- **New clips:**
+  - DrawOneHand 1.933 s (the gun appears at 1.033 s) and Holster 2.267 s (it goes at 1.067 s);
+  - DrawTwoHand 2.967 s (appears at 0.467 s) and HolsterTwoHand 3.5 s (goes at 2.867 s);
+  - IdleArmed, WalkArmed and RunArmed (loops);
+  - RecoilOneHand and RecoilRaised (0.3 s);
+  - Reload (1.6 s).
+  - The lengths and prop moments are the 5 December MC's, so the game's show/hide times carry over.
+- **How they are made:** no constraints. The gun is keyed along a path (waistband → lift → clear → aim), and the right hand follows it rigidly through the socket. The arm is solved by two-bone IK.
+  - **Draw:** the gun is taken from the front-right waistband (appendix, flat against the body, muzzle down). The legs keep the idle stance; the upper body eases into the aim.
+  - **Two hands:** the left hand joins on the way up and lands in c11's support grip.
+  - **Reload:** the left hand goes from the support grip to the left hip, then under the grip to seat the magazine, then back.
+  - **Armed loops:** the idle, walk and run with RunWeaponLow's carry on the right arm, keeping a quarter of the clip's own arm swing.
+- **Helper and twist bones on every new or edited clip** (`clip_lib.Helpers`):
+  - **Twist bones:** half the joint's twist, the rule measured on the approved clips (0.48–0.51).
+  - **Volume helpers:** nearest neighbours on their joint's rotation, learned from the approved clips.
+  - **Leave-one-clip-out check:** twists within 1°; helpers within about 10°, except in out-of-range poses.
+- **AimOneHand fixed:** the free left arm no longer folds into the chest. It eases into the idle's hanging arm during the raise. AimRaised's helpers were recomputed after c11 moved its arm.
+- **Previews:** `previews/combat_draw_v1.png`, `combat_twohand_reload_v1.png`, `combat_armed_recoil_v1.png`.
+- **Known:** in the draw, the hand passes into the jacket's front panel at the grab, which reads as reaching under the jacket. The magazine is part of the gun mesh, so nothing drops during the reload.
