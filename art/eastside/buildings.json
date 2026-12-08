@@ -1,0 +1,220 @@
+{
+  "_note": "Eastside (Rio Gabriel) Street 1 measured storefront & walk-up specs. Pixel coordinates measured on 1200x896 orthographic front elevations in art/eastside/ref/. Doors set scale at ~2.10-2.15 m.",
+  "rio-bodega": {
+    "name": "RioGabrielBodega",
+    "locationId": "rio.bodega",
+    "src": "front-rio-bodega.jpg",
+    "L": 78,
+    "R": 1120,
+    "G": 800,
+    "ppm": 150,
+    "depth": 11.0,
+    "steps": [
+      [78, 326, 148],
+      [326, 874, 54],
+      [874, 1120, 148]
+    ],
+    "cap": 18,
+    "cap_mat": "concrete",
+    "roof_z_px": 168,
+    "side": [1066, 1112, 175, 795],
+    "side_skip_y": [298, 474],
+    "sidedetail": "concrete",
+    "openings": [
+      { "r": [126, 488, 464, 686], "d": 0.28, "k": "glass", "bars": [12, 2] },
+      { "r": [505, 688, 474, 798], "d": 0.35, "k": "door" },
+      { "r": [704, 1058, 464, 686], "d": 0.28, "k": "glass", "bars": [12, 2] }
+    ],
+    "tarp": {
+      "r": [68, 1132, 304, 464],
+      "valance_y": 414,
+      "out": 1.05,
+      "drop": 0.68,
+      "side_caps": true
+    },
+    "roof": {
+      "ac": [[280, 440, 0.32]],
+      "stack": [620]
+    }
+  },
+  "rio-liquor": {
+    "name": "RioGabrielLiquor",
+    "locationId": "rio.liquor",
+    "src": "front-rio-liquor.jpg",
+    "L": 78,
+    "R": 1104,
+    "G": 800,
+    "ppm": 144,
+    "depth": 11.0,
+    "steps": [
+      [78, 240, 180],
+      [240, 424, 132],
+      [424, 760, 100],
+      [760, 944, 132],
+      [944, 1104, 180]
+    ],
+    "cap": 16,
+    "cap_mat": "concrete",
+    "roof_z_px": 195,
+    "side": [84, 118, 210, 792],
+    "side_skip_y": [374, 426],
+    "sidedetail": "concrete",
+    "openings": [
+      { "r": [128, 488, 428, 686], "d": 0.28, "k": "glass", "bars": [12, 2] },
+      { "r": [504, 684, 428, 798], "d": 0.35, "k": "door" },
+      { "r": [704, 1060, 428, 686], "d": 0.28, "k": "glass", "bars": [12, 2] }
+    ],
+    "panels": [
+      { "r": [302, 896, 190, 352], "out": 0.24, "side": "rust", "emissive": true }
+    ],
+    "emissive_rects": [
+      [310, 888, 198, 344, 0.72]
+    ],
+    "canopy": { "r": [68, 1120, 380, 420], "out": 0.65 },
+    "tubes": [
+      [220, 415, 422],
+      [785, 975, 422]
+    ],
+    "lamps": [
+      [480, 165],
+      [650, 165]
+    ],
+    "roof": {
+      "ac": [[520, 680, 0.45]],
+      "turbine": [355, 815]
+    }
+  },
+  "rio-auto": {
+    "name": "RioGabrielAutoShop",
+    "locationId": "rio.auto",
+    "src": "front-rio-auto.jpg",
+    "L": 68,
+    "R": 1134,
+    "G": 800,
+    "ppm": 121,
+    "depth": 12.0,
+    "T": 114,
+    "cap": 16,
+    "cap_mat": "rust",
+    "roof_z_px": 136,
+    "side": [74, 110, 360, 792],
+    "sidedetail": "concrete",
+    "openings": [
+      { "r": [118, 226, 544, 798], "d": 0.22, "k": "door" },
+      { "r": [244, 344, 544, 676], "d": 0.22, "k": "glass", "bars": [6, 2] },
+      { "r": [374, 696, 354, 798], "d": 1.45, "k": "door" },
+      { "r": [772, 1080, 354, 798], "d": 0.30, "k": "door" }
+    ],
+    "panels": [
+      { "r": [64, 1138, 220, 336], "out": 0.16, "side": "rust" }
+    ],
+    "lamps": [
+      [425, 196],
+      [760, 196]
+    ],
+    "bollards": [
+      [355, 682],
+      [708, 682],
+      [760, 682],
+      [1102, 682]
+    ],
+    "roof": {
+      "turbine": [816, 420],
+      "stack": [610]
+    }
+  },
+  "rio-taqueria": {
+    "name": "LaEsquinaTaqueria",
+    "locationId": "rio.taqueria",
+    "src": "front-rio-taqueria.jpg",
+    "L": 80,
+    "R": 1120,
+    "G": 800,
+    "ppm": 144,
+    "depth": 10.5,
+    "steps": [
+      [80, 410, 132],
+      [410, 790, 86],
+      [790, 1120, 132]
+    ],
+    "cap": 24,
+    "cap_mat": "terracotta",
+    "roof_z_px": 155,
+    "side": [1048, 1112, 175, 792],
+    "side_skip_y": [365, 488],
+    "sidedetail": "concrete",
+    "openings": [
+      { "r": [246, 506, 476, 796], "d": 0.35, "k": "door" },
+      { "r": [804, 1030, 488, 654], "d": 0.28, "k": "glass", "bars": [8, 2] }
+    ],
+    "panels": [
+      { "r": [242, 956, 228, 350], "out": 0.16, "side": "rust" },
+      { "r": [664, 790, 506, 646], "out": 0.06, "side": "metal" }
+    ],
+    "sills": [
+      [796, 1038, 652, 674]
+    ],
+    "tarp": {
+      "r": [92, 1108, 370, 476],
+      "valance_y": 432,
+      "out": 0.92,
+      "drop": 0.52,
+      "side_caps": true
+    },
+    "lamps": [
+      [458, 206],
+      [742, 206]
+    ],
+    "roof": {
+      "ac": [[520, 680, 0.45]],
+      "hood": [[350, 460, 0.35]]
+    }
+  },
+  "rio-walkup-725": {
+    "name": "RioWalkup725",
+    "locationId": null,
+    "src": "front-rio-walkup-725.jpg",
+    "L": 64,
+    "R": 1138,
+    "G": 852,
+    "ppm": 138,
+    "depth": 10.5,
+    "T": 66,
+    "tile_eave": { "y0": 66, "y1": 128, "out": 0.42 },
+    "roof_z_px": 130,
+    "side": [76, 98, 165, 840],
+    "sidedetail": "concrete",
+    "openings": [
+      { "r": [108, 396, 174, 444], "d": 0.95, "k": "glass" },
+      { "r": [454, 744, 174, 444], "d": 0.95, "k": "glass" },
+      { "r": [802, 1090, 174, 444], "d": 0.95, "k": "glass" },
+      { "r": [108, 396, 514, 718], "d": 0.78, "k": "glass" },
+      { "r": [468, 732, 492, 848], "d": 0.90, "k": "door" },
+      { "r": [802, 1090, 514, 718], "d": 0.78, "k": "glass" }
+    ],
+    "balcony": {
+      "y_top": 330,
+      "y_bot": 448,
+      "bays": [[104, 400], [450, 748], [798, 1094]],
+      "banner": [518, 686, 330, 468]
+    },
+    "banner_crop": [518, 686, 330, 468],
+    "lanterns": [
+      [314, 240],
+      [722, 240],
+      [892, 240],
+      [708, 566],
+      [894, 566]
+    ],
+    "emissive_rects": [
+      [296, 332, 218, 268, 0.95],
+      [704, 740, 218, 268, 0.95],
+      [874, 910, 218, 268, 0.95],
+      [690, 726, 544, 594, 0.95],
+      [876, 912, 544, 594, 0.95]
+    ],
+    "roof": {
+      "stack": [420, 820]
+    }
+  }
+}

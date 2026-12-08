@@ -2,6 +2,7 @@
 // who is out on the street and what they're doing (Gemini's simulation), and saving.
 // Display and a few levers only: every NPC decision stays in LivingBlockSim, every rule in the
 // engine. Sandbox runs can speed the clock up; ?dev adds time skips and Gemini's inspector.
+import { uiRoot } from "./uiRoot";
 import { formatSimClock, type LivingBlockSim } from "../sim";
 import type { PreviewSession } from "./previewSession";
 
@@ -15,6 +16,8 @@ export interface SimControlsHost {
   speed: { value: number };
   save: () => string | null;
   dev: boolean;
+  /** Stops the dev inspector's timer when the city closes. */
+  signal?: AbortSignal;
 }
 
 export function mountSimControls(host: SimControlsHost) {
@@ -83,7 +86,7 @@ export function mountSimControls(host: SimControlsHost) {
   } else saves.remove();
   if (session.loadNote) note.textContent = `${session.loadNote} A new campaign started past the opening.`;
 
-  document.body.append(sheet);
+  uiRoot().append(sheet);
   chip.onclick = () => { sheet.hidden = !sheet.hidden; paint(); };
 
   const who = sheet.querySelector<HTMLElement>(".who")!;
@@ -120,9 +123,11 @@ export function mountSimControls(host: SimControlsHost) {
     void import("../sim/inspector").then(({ mountDevInspector }) => {
       const el = document.createElement("div");
       el.className = "sim-inspector-host";
-      document.body.append(el);
+      uiRoot().append(el);
       const h = mountDevInspector(el, sim, () => {});
-      setInterval(() => h.update(), 500);
+      if (host.signal?.aborted) return;
+      const timer = setInterval(() => h.update(), 500);
+      host.signal?.addEventListener("abort", () => clearInterval(timer));
     });
   }
   return { update };

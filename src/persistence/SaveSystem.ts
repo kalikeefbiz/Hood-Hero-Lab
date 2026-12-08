@@ -558,12 +558,8 @@ const saveEnvelope = z.object({
 });
 // The strategy-board lab keeps its own slots so it can never touch saves from
 // the production game, even on the same web origin.
-// The /next/ preview build sets VITE_SAVE_SUFFIX so it never reads or
-// overwrites the main Lab's saves.
-export const SAVE_KEY =
-  "blackhouse.hoodhero-lab.v3" +
-  ((import.meta.env?.VITE_SAVE_SUFFIX as string | undefined) ?? "");
-export const AUTO_KEY = SAVE_KEY + ".auto";
+import { SAVE_KEY, AUTO_KEY } from "./saveKeys";
+export { SAVE_KEY, AUTO_KEY };
 export function serialize(s: GameState): string {
   const state = s.sim === undefined ? s : withSimulationSnapshot(s, s.sim);
   return JSON.stringify({ format: "syndicate", version: s.version, state });

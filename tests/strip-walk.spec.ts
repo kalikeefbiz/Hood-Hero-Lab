@@ -6,10 +6,17 @@ import { test, expect, type Page, type CDPSession } from "@playwright/test";
 
 const LIL_JAYS_FRONT = 0.95; // z of Lil Jay's front wall (cityMap WALLS "lil-jays")
 
+/** Opens strip.html. On the main menu it resumes the saved game if there is one, else starts a new one. */
 async function ready(page: Page, query = "") {
   await page.goto("strip.html" + query);
+  await page.waitForFunction(() => !!(window as any).__app);
+  if (await page.evaluate(() => (window as any).__app.phase === "menu")) {
+    const resume = page.locator("#menu button.secondary");
+    if (await resume.count()) await resume.click();
+    else await page.locator("#menu button.primary").click();
+  }
   await page.waitForFunction(
-    () => !document.querySelector("#progress") && (window as any).__strip.walk?.avatarLoaded(),
+    () => (window as any).__app?.phase === "playing" && !document.querySelector("#progress") && (window as any).__strip?.walk?.avatarLoaded(),
     null,
     { timeout: 180_000 },
   );

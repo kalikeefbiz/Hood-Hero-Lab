@@ -3,6 +3,7 @@
 // engine-backed card as the developer selector, after the engine's normal arrival there). Walking
 // up to a person, standing or mid-walk, offers whatever gameplay says you can do with them
 // (Greet, Talk, Talk business, Continue conversation) through the street-conversation API.
+import { uiRoot } from "./uiRoot";
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { PLAYER_START } from "./cityMap";
@@ -30,6 +31,8 @@ export interface WalkHost {
   avatar?: AvatarSpec;
   /** Where the player stands when the city opens (defaults to the map's player start). */
   start?: { x: number; z: number; heading: number };
+  /** Ends this walk's window listeners when the city closes. */
+  signal?: AbortSignal;
 }
 
 export function startWalk(host: WalkHost) {
@@ -94,7 +97,8 @@ export function startWalk(host: WalkHost) {
   pad.addEventListener("pointerup", padEnd);
   pad.addEventListener("pointercancel", padEnd);
   const keys = new Set<string>();
-  addEventListener("keydown", (e) => keys.add(e.key.toLowerCase()));
+  const signal = host.signal;
+  addEventListener("keydown", (e) => keys.add(e.key.toLowerCase()), { signal });
   if (q.has("dev")) {
     // Developer preview of the avatar's actions (presentation only; nothing happens in the game):
     // 1 one-hand draw, 2 two-hand draw (both hold the aim), 3 holster (two-handed after 2).
@@ -106,24 +110,24 @@ export function startWalk(host: WalkHost) {
         avatar.perform(lastDraw, true);
       }
       else if (e.key === "3") avatar.perform(lastDraw === "drawTwoHand" ? "holsterTwoHand" : "holster");
-    });
+    }, { signal });
   }
-  addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
-  addEventListener("blur", () => keys.clear());
+  addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()), { signal });
+  addEventListener("blur", () => keys.clear(), { signal });
 
   // ------------------------------------------------------------ the "use it" prompt
   const prompt = document.createElement("button");
   prompt.id = "prompt";
   prompt.type = "button";
   prompt.hidden = true;
-  document.body.append(prompt);
+  uiRoot().append(prompt);
   // A second prompt for the door when someone is also within talking range (Mr. Lewis by his own
   // door, a crowd on the stoop): you can always go in, as well as talk.
   const doorPrompt = document.createElement("button");
   doorPrompt.id = "prompt-door";
   doorPrompt.type = "button";
   doorPrompt.hidden = true;
-  document.body.append(doorPrompt);
+  uiRoot().append(doorPrompt);
   let offered: CityAnchor | null = null;
   let offerKey = "";
   let offeredPerson: string | null = null;
@@ -298,6 +302,8 @@ export function startWalk(host: WalkHost) {
       player: () => player.view(),
       avatarState: () => avatar.state,
       avatarLoaded: () => avatar.loaded,
+      /** Resolves when the protagonist's model, clips and head have loaded (rejects if they fail). */
+      avatarReady: () => avatar.ready,
       avatarOutfit: () => avatar.outfit,
       avatarModel: () => spec.model,
       avatarOneShot: () => avatar.oneShot,

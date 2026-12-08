@@ -1,4 +1,4 @@
-// Authored navigation graph for the Reservoir and the Southside (Claude). The NPC simulation (src/sim, Gemini)
+// Authored navigation graph for the Reservoir, the Southside and the Eastside (Claude). The NPC simulation (src/sim, Gemini)
 // walks this graph; the player controller doesn't need it. Built from cityMap.ts so it moves
 // when the map moves.
 //
@@ -11,6 +11,7 @@
 // Node ids follow the simulation's convention: door:<locationId | storefront id>,
 // home:<res-home-NN>, spot:<characterId>, spot:<gathering id>, sw:<street>:<n>, cw:<name>.
 import { WALLS, FENCES, WALK_BOUNDS, DOORS, HOUSES, STOREFRONTS, NPC_SPOTS, GATHERING_SPOTS, type Rect, type Segment } from "./cityMap";
+import { EAST_GRID, EAST_AVENUES } from "./eastsideMap";
 
 import type { NavMap, NavNode, NavEdge } from "../sim/types";
 export type { NavMap, NavNode, NavEdge };
@@ -57,6 +58,21 @@ const LINES: Line[] = [
   ...SOUTH.slice(0, -1).map(([id, , zn], i): Line => (
     { id: `kirk-${id}`, street: "Kirkwood St", axis: "z", at: KIRKWOOD_X, from: zn + 11.0, to: SOUTH[i + 1][2] - 1.6 })),
 ];
+// Eastside (src/strip/eastsideMap.ts). Each street's north sidewalk carries on from its Reservoir
+// street's line at Kirkwood St (same z), so NPCs walk straight east into Rio Gabriel; the south
+// sidewalks and the avenues' west sidewalks join them at crosswalks.
+const EAST = [...EAST_GRID].sort((a, b) => a.zn - b.zn).map((g) => {
+  const res = LINES.find((l) => l.axis === "x" && l.to === KIRKWOOD_X && l.at > g.zn - 3.2 && l.at < g.zn);
+  return { ...g, id: g.street.toLowerCase().replace(/[^a-z]+/g, "-"), n: res ? res.at : g.zn - 1.6, nFrom: res ? KIRKWOOD_X : g.x0 + 4, s: g.zn + 11.0 };
+});
+LINES.push(
+  ...EAST.flatMap((g): Line[] => [
+    { id: `east-${g.id}-n`, street: g.street, axis: "x", at: g.n, from: g.nFrom, to: g.x1 - 4 },
+    { id: `east-${g.id}-s`, street: g.street, axis: "x", at: g.s, from: g.x0 + 4, to: g.x1 - 4 },
+  ]),
+  ...EAST_AVENUES.flatMap((a) => EAST.slice(0, -1).map((g, i): Line => (
+    { id: `east-${a.street.toLowerCase().replace(/[^a-z]+/g, "-")}-${g.id}`, street: a.street, axis: "z", at: a.x0 - 1.6, from: g.s, to: EAST[i + 1].n }))),
+);
 /** Road crossings: [id, ax, az, bx, bz]. Ends land on sidewalk-line nodes. */
 const CROSSWALKS: [string, number, number, number, number][] = [
   ["kirk-dirty", KIRKWOOD_X, -92.9, KIRKWOOD_X, -81.4],
@@ -72,6 +88,8 @@ const CROSSWALKS: [string, number, number, number, number][] = [
     [`kirk-${id}`, KIRKWOOD_X, zn - 1.6, KIRKWOOD_X, zn + 11.0],
     [`${id}-mid`, 90, zn - 1.6, 90, zn + 11.0],
   ]),
+  ...EAST_AVENUES.flatMap((a) => EAST.map((g): [string, number, number, number, number] =>
+    [`east-${g.id}-${a.street.toLowerCase().replace(/[^a-z]+/g, "-")}`, a.x0 - 1.6, g.n, a.x0 - 1.6, g.s])),
 ];
 
 // ------------------------------------------------------------------ geometry checks
@@ -212,7 +230,7 @@ export function buildReservoirNavMap(): NavMap {
   }
 
   missing.push(
-    "No district portals yet: Eastside, Northside and Downtown are not built; the Southside joins by Kirkwood St.",
+    "No district portals yet: Northside and Downtown are not built; the Southside joins by Kirkwood St and the Eastside continues the Reservoir's streets east of it.",
     "No back alleys or Baylor Ave: the as-built Reservoir has neither; all north-south travel is Kirkwood St.",
   );
   return {

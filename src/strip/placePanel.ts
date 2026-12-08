@@ -1,6 +1,7 @@
 // Bottom sheet that shows what the engine says can be done at a city anchor, and what happened.
 // It only displays: every label, cost, refusal and outcome comes from Codex's location API and the
 // engine's event log. Nothing is calculated or awarded here.
+import { uiRoot } from "./uiRoot";
 import { presenceIdOf, type CityAnchor } from "./anchors";
 import type { LocationQuery, LocationResult, PreviewSession } from "./previewSession";
 import type { LocationAction } from "../city/LocationInteractions";
@@ -87,7 +88,7 @@ export class PlacePanel {
   constructor(private host: PlacePanelHost) {
     this.root.setAttribute("aria-live", "polite");
     this.root.hidden = true;
-    document.body.append(this.root);
+    uiRoot().append(this.root);
   }
 
   get open() { return !this.root.hidden; }

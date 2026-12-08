@@ -1,6 +1,7 @@
 // Reservoir integration preview: the real location API on the five streets, reached through
 // the physical anchors. In walk mode it runs on the Lab campaign; the ?select developer
 // selector runs on an isolated sandbox campaign.
+import { uiRoot } from "./uiRoot";
 import * as THREE from "three";
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CITY_ANCHORS, anchorById, isInteractive, presenceIdOf, type CityAnchor } from "./anchors";
@@ -109,7 +110,7 @@ export function startPreview(host: PreviewHost) {
   const toastEl = document.createElement("p");
   toastEl.className = "toast";
   toastEl.hidden = true;
-  document.body.append(toastEl);
+  uiRoot().append(toastEl);
   let toastTimer = 0;
   function toast(text: string) {
     toastEl.textContent = text;
@@ -172,7 +173,7 @@ export function startPreview(host: PreviewHost) {
       sheet.append(b);
     }
   }
-  document.body.append(sheet);
+  uiRoot().append(sheet);
   listBtn.onclick = () => { panel.open && panel.hide(); sheet.hidden = !sheet.hidden; };
   listBtn.hidden = mode !== "select";
 
@@ -213,7 +214,7 @@ export function startPreview(host: PreviewHost) {
   waiting.id = "waiting";
   waiting.type = "button";
   waiting.hidden = true;
-  document.body.append(waiting);
+  uiRoot().append(waiting);
   waiting.onclick = () => {
     const b = session.blocker();
     const home = b && anchorById(b.locationId);
