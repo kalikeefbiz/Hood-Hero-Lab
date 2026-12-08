@@ -234,8 +234,8 @@ async function placeConversationPair(page: Page, quannyOffset: number, lewisOffs
 
 for (const input of ["pointer", "Space"] as const) {
   test(`conversation keeps the pressed Quanny target when Lewis moves closer (${input})`, async ({ page }) => {
-    await page.goto("strip.html?dev");
-    await page.waitForFunction(() => (window as any).__strip?.walk);
+    // Through the main menu like every other campaign test: ?dev alone no longer skips it.
+    await ready(page, "?dev");
     const prompt = page.locator("#prompt");
     await placeConversationPair(page, 1.2, 8);
     await expect(prompt).toHaveAttribute("data-person", "quanny");
@@ -261,8 +261,7 @@ for (const input of ["pointer", "Space"] as const) {
 }
 
 test("conversation cancels when the pressed NPC leaves range", async ({ page }) => {
-  await page.goto("strip.html?dev");
-  await page.waitForFunction(() => (window as any).__strip?.walk);
+  await ready(page, "?dev");
   const prompt = page.locator("#prompt");
   await placeConversationPair(page, 1.2, 8);
   await expect(prompt).toHaveAttribute("data-person", "quanny");
