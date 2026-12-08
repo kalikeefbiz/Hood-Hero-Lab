@@ -30,7 +30,7 @@ it("offers Mega’s opening choices at the player’s verified meeting and accep
   expect(option.error).toBeNull();
   const result = executeStreetConversationAction(state, observation, option.command);
   expect(result.error).toBeNull();
-  expect(result.state.streetLife.decision).toBe("promise");
+  expect(result.state.streetLife?.decision).toBe("promise");
 });
 
 it("offers the Chains reaction only while its notice is eligible", () => {
