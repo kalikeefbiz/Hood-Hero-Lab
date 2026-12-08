@@ -176,3 +176,24 @@ Owner: arms, chest, abs and legs read "basic", "a body that wasn't sculpted to h
     - The chest still reads slightly through the fleece.
     - The lying hood is bulky at the shoulders.
     - The texture packing is loose (50% coverage, about 0.8 mm per texel on the fleece). Fine at game distance; it can be tightened later.
+
+**Game copy: 78k triangles (2026-12-08; awaiting the owner's review).**
+- **Why:** the full export (`c8_export.py`) is 151k triangles, and the game's MC budget has been about 60k.
+- **Pipeline** (`pipeline/c9_game_lod.py`; input: `c8_export.py`'s saved scene, run with `BLEND=`). The full-detail export stays the source; nothing here edits it.
+- **Clothes and body:** each mesh is reduced by its own ratio:
+  - puffer 24.7k → 12.3k;
+  - jeans 20.8k → 9.4k;
+  - tee 14.8k → 7.4k;
+  - each sneaker 8.0k → 3.2k;
+  - each hand 2.9k → 1.6k;
+  - torso 2.9k → 2.2k.
+  - Weights are limited to 4 influences and normalised. The garments stay separate and the body stays in regions, so clothing still changes. The Law-19 is not reduced.
+- **Head 56.7k → 27.7k:**
+  - **Why the hair is rebuilt:** it was 41k of the head's triangles and is one welded tangle of curls. Neither Blender's collapse nor meshoptimizer will reduce it; both stop near 40k.
+  - **How:** it is voxel-remeshed at 2.5 mm, reduced to 12k, given its weights from the original hair, laid out afresh, and baked from the original (colour, and normal including the curl detail). The bakes are `textures/mc_head_hair_{basecolor,normal}_lod.png`.
+  - **The skin (15.7k) is untouched:** its lowest ring is fitted exactly to the body's neck.
+- **Checked:**
+  - `check-skeleton` PASS, 20 clips.
+  - Side by side with the full model in three.js (`previews/game_lod_v1.png`): at full-body distance the two are hard to tell apart; up close, the forehead curls are slightly softer.
+  - No poke-through seen in Idle, Walk, Run, Rub head, Gun out (AimOneHand) and Squat.
+- **Still to do for the game:** the file is 11.1 MB compressed and is now mostly textures, about twenty 2048 px maps. Most of the remaining size comes from moving them to 1024 KTX2, as the current MC's are.
