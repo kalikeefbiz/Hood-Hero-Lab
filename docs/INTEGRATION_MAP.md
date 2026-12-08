@@ -26,7 +26,7 @@ Facts below were checked against the repository on 2026-12-08 (branch heads, tri
 | Combat in the city (CCJ-01) | `neon/ccj-01-combat-integration`, PR #117 | **No**: 1 commit, 39 behind | Works (owner's recording). It's built on the Round 5 avatar. A trial merge onto main conflicts in `LocationInteractions.ts`, `player/avatar.ts` and `walk.ts`. |
 | Eastside (Rio Gabriel) placed in the city, plus the main-menu-first lifecycle | `claude/happy-planck-0k7i5r` (Gemini's streets merged in) | **No**: 7 commits, 39 behind, no PR | **Brought up to date with main in a local merge (`bcad74f`, not pushed)**: one conflict, resolved. Type check, 706/706 unit tests and the build pass. Browser tests are in section 4. |
 | The 5 December MC (hoodie) | `public/assets/models/characters/protagonist-mc/` | Yes | The current in-game player. Legacy skeleton. |
-| The new MC (canonical skeleton, puffer, swappable clothing, Law-19) | `claude/one-hand-aim-stance-k9jt52` (`art/source/.../likeness-v1/`) | **No** | 20 clips; passes the skeleton check. **151k triangles and 13.5 MB**, against about 60k for the current MC. It needs a reduction pass before it goes in the game. The chain is unfinished. |
+| The new MC (canonical skeleton, puffer, swappable clothing, Law-19) | `claude/one-hand-aim-stance-k9jt52` (`art/source/.../likeness-v1/`) | **No** | 20 clips; passes the skeleton check. Full export 151k triangles. **Game copy (`c9_game_lod.py`, 2026-12-08): 78k triangles, 10.4 MB with KTX2**, against 60k and 7.7 MB for the current MC. The chain is unfinished. |
 | Canonical NPC bodies and five civilians | PRs #124 (female base), #126 (Batch A), #127 (Batch B), #133 (five civilians re-rigged on the canonical skeleton), #132 (Walk and Idle v2) | **No** | All five civilians in #133 pass both checkers. Registering them in `characterAssets.ts` is Claude's job. Under 00J, likeness work (faces, clothes) waits for the owner's approval of the benchmark outfit. |
 | Quanny, Mega, Mr. Lewis, Flacco models | `src/strip/characterAssets.ts` | Yes | Legacy skeleton. Every other NPC is a capsule stand-in. |
 | Event places (studio, station) | Questions in `docs/questions/` | — | **Studio venue unanswered (it blocks Week 3).** Nawf Ave Station has a place id; nothing is physically placed. |
@@ -40,8 +40,8 @@ Facts below were checked against the repository on 2026-12-08 (branch heads, tri
   - It has no recoil or reload clips.
   - Owner: Claude (avatar and clips).
 - **G2. The new MC in the game.**
-  - Needs a triangle reduction (head first), then compression.
-  - Then a `protagonistMC()` spec swap and clothing hidden by region from `mc_wardrobe`.
+  - The game copy is done (78k triangles, 10.4 MB).
+  - Next: a `protagonistMC()` spec swap and clothing hidden by region from `mc_wardrobe`.
   - Then a check that walk and run speeds match the controller.
   - Owner: Claude.
 - **G3. The player's own consequences in the city.** Being arrested (custody days), hospitalized (recovery, bills) or killed changes campaign state, but the walkable city shows none of it: the player keeps walking.

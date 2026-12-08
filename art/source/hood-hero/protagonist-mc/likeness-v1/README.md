@@ -196,4 +196,7 @@ Owner: arms, chest, abs and legs read "basic", "a body that wasn't sculpted to h
   - `check-skeleton` PASS, 20 clips.
   - Side by side with the full model in three.js (`previews/game_lod_v1.png`): at full-body distance the two are hard to tell apart; up close, the forehead curls are slightly softer.
   - No poke-through seen in Idle, Walk, Run, Rub head, Gun out (AimOneHand) and Squat.
-- **Still to do for the game:** the file is 11.1 MB compressed and is now mostly textures, about twenty 2048 px maps. Most of the remaining size comes from moving them to 1024 KTX2, as the current MC's are.
+- **Size:**
+  - **Runtime copy:** with the repo's compressor (`quanny/pipeline/compress.mjs`: 1024 KTX2 textures, meshopt geometry) it is **10.4 MB**: textures 7.5 MB, geometry 2.5 MB, animation 1.0 MB.
+  - **Against the 5 December MC:** 7.7 MB, with 6 textures.
+  - **Why the textures cost more:** each garment keeps its own 20-texture set, so clothes stay swappable. One shared atlas would be smaller, but it would lock the outfit.
