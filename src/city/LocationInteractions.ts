@@ -484,9 +484,14 @@ function inspect(state: GameState, context: LocationContext) {
                 !!encounter.sourceEventId &&
                 e.eventIds.includes(encounter.sourceEventId),
             )
-          : ["crew-conversation", "crew-offer"].includes(
-              encounter.definitionId,
-            );
+          : [
+              "crew-conversation",
+              "crew-offer",
+              "mega-chains-request",
+              "chains-reaction",
+              "flacco-six",
+            ].includes(encounter.definitionId) ||
+            encounter.definitionId.startsWith("life-");
     if (
       !here ||
       !encounter.participants.every((id) => id === actorId || people.has(id))
