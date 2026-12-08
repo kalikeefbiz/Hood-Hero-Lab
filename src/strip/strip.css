@@ -108,6 +108,8 @@ body:has(#prompt-door:not([hidden])) .hint { display: none; }
 /* ---------------------------------------------------------------- living block */
 /* Leaving for the menu sits apart from the game controls, at the far right of their row. */
 #menu-btn { margin-left: auto; }
+#gear + #menu-btn { margin-left: 0; }
+.hud #gear { margin-left: auto; }
 #simclock { pointer-events: auto; order: -1; min-width: 64px; font: 700 13px ui-monospace, monospace; color: #f0c24b; }
 .hud > div:first-of-type { order: -2; }
 .simsheet .row { display: flex; gap: 8px; margin: 6px 0 10px; }

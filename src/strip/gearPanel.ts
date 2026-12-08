@@ -23,8 +23,9 @@ export function mountGearPanel(host: GearPanelHost) {
   btn.textContent = "Gear";
   btn.setAttribute("aria-label", "Equipment and ammunition");
   const hud = document.querySelector(".hud")!;
-  const newsBtn = document.querySelector("#news");
-  if (newsBtn) hud.insertBefore(btn, newsBtn);
+  // On the right, by Menu: News and the day/night button keep their places (and the pins under them stay clear).
+  const menuBtn = hud.querySelector("#menu-btn");
+  if (menuBtn) hud.insertBefore(btn, menuBtn);
   else hud.append(btn);
 
   const sheet = el("section", "place gear");

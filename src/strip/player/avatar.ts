@@ -210,8 +210,11 @@ export class Avatar {
   private combatPose: CombatPose = "none";
   /** The hook started the held aim (so it may release it; a dev-key hold is left alone). */
   private aimHeld = false;
-  /** setWeaponDrawn has been called: the combat host owns the gun's visibility from then on. */
-  private hostOwnsGun = false;
+  /**
+   * Gameplay's drawn flag changed: settle the gun to it once no draw or holster is carrying it
+   * (one cut short by moving off). Only after a change, so a dev or test draw is left alone.
+   */
+  private gunDue: boolean | null = null;
   private recoilT = 0;
   private reloadT = 0;
   private arm: { upper: THREE.Object3D | null; fore: THREE.Object3D | null; hand: THREE.Object3D | null } = { upper: null, fore: null, hand: null };
@@ -438,13 +441,13 @@ export class Avatar {
    * hides the Law-19); on the move, or without those clips, the gun just appears or goes.
    */
   setWeaponDrawn(drawn: boolean) {
-    this.hostOwnsGun = true;
     if (drawn === this.weaponDrawn) return;
     this.weaponDrawn = drawn;
     if (!this.loaded) return;
     if (this.fallbackGun) this.fallbackGun.visible = drawn;
     if (!this.prop) return;
     this.aimHeld = false;
+    this.gunDue = drawn;
     if (this.lastSpeed > 0.4 || !this.perform(drawn ? "drawOneHand" : "holster")) this.setArmed(drawn);
   }
 
@@ -504,8 +507,10 @@ export class Avatar {
   private applyKick(dt: number) {
     this.recoilT = Math.max(0, this.recoilT - dt);
     this.reloadT = Math.max(0, this.reloadT - dt);
-    // Gameplay's drawn flag is the truth once no draw or holster is carrying the gun.
-    if (this.prop && !this.shot?.name.startsWith("act:") && this.armedFlag !== this.weaponDrawn && this.hostOwnsGun) this.setArmed(this.weaponDrawn);
+    if (this.gunDue !== null && !this.shot?.name.startsWith("act:")) {
+      if (this.armedFlag !== this.gunDue) this.setArmed(this.gunDue);
+      this.gunDue = null;
+    }
     if (this.recoilT <= 0 && this.reloadT <= 0) return;
     const recoil = this.recoilT > 0 ? Math.sin((this.recoilT / 0.18) * Math.PI) : 0;
     const reload = this.reloadT > 0 ? Math.sin((this.reloadT / 0.65) * Math.PI) : 0;
