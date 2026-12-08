@@ -62,11 +62,23 @@ export class PreviewSession {
   revision = 0;
   private listeners = new Set<(reason: string) => void>();
 
-  constructor(private presence: PresenceSource, opts: { mode?: SessionMode; seed?: number } = {}) {
+  /**
+   * `start` (campaign mode): "auto" loads the Lab save when there is one, else starts fresh (the
+   * default); "new" starts a fresh campaign for `name` (the menu's New Game: the next save replaces
+   * the old one); "continue" loads the Lab save and throws when there is none or it can't be read
+   * (the menu's Continue never silently starts over).
+   */
+  constructor(private presence: PresenceSource, opts: { mode?: SessionMode; seed?: number; start?: "auto" | "new" | "continue"; name?: string } = {}) {
     this.mode = opts.mode ?? "sandbox";
     if (this.mode === "sandbox") {
       this.state = newCampaign("Preview", opts.seed ?? 2026);
       this.origin = "sandbox";
+      return;
+    }
+    const start = opts.start ?? "auto";
+    if (start === "new") {
+      this.state = newCampaign(opts.name?.trim() ?? "", opts.seed, { openCity: true });
+      this.origin = "fresh";
       return;
     }
     let loaded: GameState | null = null;
@@ -88,6 +100,7 @@ export class PreviewSession {
     // enterGameplay() is not called: there Quanny walks up to you wherever you stand, but in the
     // walkable city he is physically outside Lil Jay's, and the engine's arrival hook opens his
     // first contact when you first arrive at a Reservoir place.
+    if (start === "continue" && !loaded) throw new Error(this.loadNote ?? "There is no saved game to continue.");
     this.state = loaded ?? newCampaign("", opts.seed, { openCity: true });
     this.origin = loaded ? origin : "fresh";
   }

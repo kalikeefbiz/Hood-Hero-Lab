@@ -4,6 +4,7 @@
 // src/presentation/PlayerInformation.ts). This file decides nothing about who knows what: Gemini's
 // simulation spreads rumors, Codex's engine records them and filters what the player may see, and
 // this panel only lays them out. Opening the sheet asks the engine to mark the feed as read.
+import { uiRoot } from "./uiRoot";
 import { informationChannelsView, type PlayerInformationChannelsView } from "../presentation/PlayerInformation";
 import type { PreviewSession } from "./previewSession";
 
@@ -33,13 +34,13 @@ export function mountNewsPanel(session: PreviewSession) {
   head.append(titles, close);
   const body = document.createElement("div");
   sheet.append(head, body);
-  document.body.append(sheet);
+  uiRoot().append(sheet);
 
   const toast = document.createElement("button");
   toast.type = "button";
   toast.className = "newstoast";
   toast.hidden = true;
-  document.body.append(toast);
+  uiRoot().append(toast);
   let toastTimer = 0;
   // What was new when the sheet opened stays highlighted while it's open, even once it's marked read.
   let highlight = new Set<string>();

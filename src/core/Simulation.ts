@@ -25,7 +25,8 @@ import { missingReservoirResidents } from "../content/reservoirResidents";
 import { openingIncident } from "../content/openingIncident";
 import { syncEncounters } from "../systems/EncounterLifecycle";
 import { BALANCE } from "../content/balance";
-export const CAMPAIGN_ORIGIN: ZoneId = "reservoir";
+import { CAMPAIGN_ORIGIN } from "./campaignOrigin";
+export { CAMPAIGN_ORIGIN };
 
 /** Fresh player campaigns use the authored origin. Scenarios can still use newGame. */
 export function newCampaign(
