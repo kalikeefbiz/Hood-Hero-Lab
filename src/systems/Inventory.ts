@@ -1,3 +1,4 @@
+import { combatEngaged } from "./CombatState";
 import { hospitalStay, streetConversation } from "./Danger";
 import { currentEncounter } from "./EncounterLifecycle";
 import { type GameState, type Character, player } from "../core/GameState";
@@ -204,6 +205,8 @@ export function physicalActionError(s: GameState, conversationWith?: string) {
     (s.activeRobbery && s.activeRobbery.status !== "ended")
   )
     return "Wrap up trapping first.";
+  if (combatEngaged(s, s.playerId))
+    return "Finish the active combat encounter first.";
   const encounter = currentEncounter(s);
   if (
     hospitalStay(s) ||
