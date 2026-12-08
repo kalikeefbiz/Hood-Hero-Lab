@@ -2,7 +2,7 @@
 
 The process that built `body-male-v1`. Everything is a script, and nothing needs the Blender UI or a paid tool. Read `BODY_MALE_V1.md` first for the skeleton and export rules.
 
-**Scope today:** the male base body only. A female base body and NPC variants are later milestones (not authorised yet). The steps are written so that a new body is only a change of macros, not a new pipeline.
+**Scope today (owner decision 2026-12-07, `AGENTS.md` 00J):** base bodies for the NPC cast, from the library in `NPC_BODY_LIBRARY.md`. The steps are written so that a new body is only a change of macros, not a new pipeline. Likeness and clothing still wait for the body and its animations to be finished.
 
 ## Set-up (once per machine)
 

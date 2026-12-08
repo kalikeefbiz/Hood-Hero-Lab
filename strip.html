@@ -3,26 +3,53 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b0d12" />
+    <meta name="theme-color" content="#101215" />
     <link rel="icon" href="data:," />
-    <title>Living Reservoir</title>
+    <title>Hood Hero · BLACKHOUSE</title>
   </head>
-  <body>
-    <canvas id="strip"></canvas>
-    <div class="hud">
-      <div><h1>The Reservoir</h1><small id="savestate">Westside</small></div>
-      <div class="grow"></div>
-      <button id="places" type="button">Places</button>
-      <button id="news" type="button" aria-label="News">News</button>
-      <button id="street" class="select-only" type="button">Street level</button>
-      <button id="overview" class="select-only" type="button">Overview</button>
-      <button id="mode" type="button">Dusk / Night</button>
+  <body data-phase="menu">
+    <!-- Main menu (src/ui/NewRun.tsx), mounted by src/strip/app.tsx. -->
+    <div id="menu"></div>
+
+    <!-- Loading screen: stages and progress come from the city's real initialization (loading.ts). -->
+    <div id="boot" role="status" aria-live="polite" hidden>
+      <div class="boot-card">
+        <p class="boot-brand">BLACKHOUSE <small>PRESENTS</small></p>
+        <h1 class="boot-title">HOOD HERO<span>STIXX CITY</span></h1>
+        <p class="boot-kicker"></p>
+        <ol class="boot-stages"></ol>
+        <div class="boot-bar" aria-hidden="true"><i></i></div>
+        <p class="boot-line"></p>
+        <div class="boot-error" role="alert" hidden>
+          <h2>Stixx City didn't load</h2>
+          <p class="msg"></p>
+          <p class="files" hidden></p>
+          <button type="button" class="retry">Try again</button>
+          <button type="button" class="tomenu">Main menu</button>
+        </div>
+      </div>
     </div>
-    <div id="pad" aria-label="Move"><div class="knob"></div></div>
-    <p class="hint walk-only">Stick to walk · push to the edge to run · walk up to a door</p>
-    <p class="hint select-only">Tap a marker to use a place · drag to look · pinch to zoom</p>
-    <div id="fps"></div>
-    <div id="progress">Loading the block…</div>
-    <script type="module" src="/src/strip/main.ts"></script>
+
+    <!-- The city: cloned from the template when play starts, emptied when you leave for the menu. -->
+    <div id="game"></div>
+    <template id="game-ui">
+      <canvas id="strip"></canvas>
+      <div class="hud">
+        <div><h1>The Reservoir</h1><small id="savestate">Westside</small></div>
+        <div class="grow"></div>
+        <button id="places" type="button">Places</button>
+        <button id="news" type="button" aria-label="News">News</button>
+        <button id="street" class="select-only" type="button">Street level</button>
+        <button id="overview" class="select-only" type="button">Overview</button>
+        <button id="mode" type="button">Dusk / Night</button>
+        <button id="menu-btn" type="button" aria-label="Save and return to the main menu">Menu</button>
+      </div>
+      <div id="pad" aria-label="Move"><div class="knob"></div></div>
+      <p class="hint walk-only">Stick to walk · push to the edge to run · walk up to a door</p>
+      <p class="hint select-only">Tap a marker to use a place · drag to look · pinch to zoom</p>
+      <div id="fps"></div>
+      <div id="progress">Loading more of the city…</div>
+    </template>
+    <script type="module" src="/src/strip/app.tsx"></script>
   </body>
 </html>

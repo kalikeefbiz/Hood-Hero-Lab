@@ -1,0 +1,105 @@
+{
+  "id": "body-male-older-average-v1",
+  "displayName": "male older average NPC foundation",
+  "status": "pilot pending review",
+  "heightM": 1.743,
+  "pelvisHeightM": 0.85,
+  "bindPose": "A",
+  "facing": "+Z",
+  "upAxis": "+Y",
+  "triangles": 26756,
+  "vertices": 13380,
+  "modelBytes": 2234088,
+  "skeleton": "humanoid_v1",
+  "bones": 82,
+  "maxInfluences": 4,
+  "texture": null,
+  "material": "BodyClay",
+  "clips": {
+    "AimOneHand": {
+      "seconds": 2
+    },
+    "AimRaised": {
+      "seconds": 2
+    },
+    "Arms": {
+      "seconds": 6.666666507720947
+    },
+    "HeadNeck": {
+      "seconds": 5
+    },
+    "HipKnee": {
+      "seconds": 6
+    },
+    "Idle": {
+      "seconds": 4.0333333015441895,
+      "speedMps": 0
+    },
+    "Jog": {
+      "seconds": 0.8333333134651184
+    },
+    "Jump": {
+      "seconds": 2.5333333015441895
+    },
+    "Run": {
+      "seconds": 0.699999988079071,
+      "speedMps": 4.2
+    },
+    "RunWeaponLow": {
+      "seconds": 0.699999988079071
+    },
+    "Sprint": {
+      "seconds": 0.6666666865348816
+    },
+    "Squat": {
+      "seconds": 2.6666667461395264
+    },
+    "TurnLeft": {
+      "seconds": 1.6666666269302368
+    },
+    "TurnRight": {
+      "seconds": 1.6666666269302368
+    },
+    "Walk": {
+      "seconds": 1.4333332777023315,
+      "speedMps": 0.769
+    }
+  },
+  "sourceAsset": {
+    "name": "MPFB 2.0.18 hm08 mesh, targets and rig templates",
+    "url": "https://github.com/makehumancommunity/mpfb2",
+    "license": "CC0-1.0",
+    "commit": "3dd4b202ab5c2f1ac47e391d89302e0258ca3803",
+    "macros": {
+      "gender": 1.0,
+      "age": 0.75,
+      "muscle": 0.4,
+      "weight": 0.5,
+      "height": 0.535,
+      "proportions": 0.5,
+      "african": 0.3333,
+      "asian": 0.3333,
+      "caucasian": 0.3334
+    }
+  },
+  "sourceArt": [
+    "https://github.com/makehumancommunity/mpfb2"
+  ],
+  "thirdParty": [
+    {
+      "name": "MPFB 2.0.18 hm08 mesh, targets and rig templates",
+      "url": "https://github.com/makehumancommunity/mpfb2",
+      "license": "CC0-1.0",
+      "usedFor": "Foundation mesh, shape and Rigify human_toes template"
+    },
+    {
+      "name": "100STYLE by Ian Mason, Sebastian Starke and Taku Komura",
+      "url": "https://doi.org/10.5281/zenodo.8127870",
+      "license": "CC-BY-4.0",
+      "usedFor": "Retargeted and trimmed Walk and Jog loops"
+    }
+  ],
+  "meshyCreditsSpent": 0,
+  "blender": "5.3.0",
+  "approvedBy": "pending-owner-review"
+}

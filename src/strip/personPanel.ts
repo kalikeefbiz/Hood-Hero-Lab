@@ -2,6 +2,7 @@
 // are, which prompts and choices exist, their costs and refusals, and what happened all come from
 // Codex's street-conversation API (src/city/StreetInteractions.ts). The NPC pausing to face you and
 // picking their routine back up afterwards is Gemini's simulation (begin/endPlayerConversation).
+import { uiRoot } from "./uiRoot";
 import type { LivingBlockSim } from "../sim";
 import type { DayEndDecision } from "../core/ActionTiming";
 import type { StreetConversationCommand, StreetPresenceObservation } from "../city/StreetInteractions";
@@ -27,11 +28,12 @@ export class PersonPanel {
   private last: { label: string; result: StreetResult; greet: boolean } | null = null;
   private pending: { act: Action; warning: NonNullable<StreetResult["confirmation"]> } | null = null;
   private relationshipChanged = false;
+  private released = false;
 
   constructor(private host: PersonPanelHost) {
     this.root.setAttribute("aria-live", "polite");
     this.root.hidden = true;
-    document.body.append(this.root);
+    uiRoot().append(this.root);
   }
 
   get open() { return !this.root.hidden; }
@@ -41,6 +43,8 @@ export class PersonPanel {
   show(targetId: string) {
     if (this.targetId && this.targetId !== targetId) this.end();
     this.targetId = targetId;
+    this.released = false;
+    this.host.session.resetConversation();
     this.last = null;
     this.pending = null;
     this.relationshipChanged = false;
@@ -61,8 +65,15 @@ export class PersonPanel {
 
   private end() {
     const id = this.targetId!;
-    this.host.sim.endPlayerConversation(id, { npcId: id, ended: true, relationshipChanged: this.relationshipChanged });
+    this.releaseNpc(id);
     this.targetId = null;
+  }
+
+  /** Let the NPC resume their routine. Safe to call twice (an interruption releases them early). */
+  private releaseNpc(id: string) {
+    if (this.released) return;
+    this.released = true;
+    this.host.sim.endPlayerConversation(id, { npcId: id, ended: true, relationshipChanged: this.relationshipChanged });
   }
 
   refresh() { if (this.targetId) this.render(); }
@@ -178,6 +189,9 @@ export class PersonPanel {
     } else if (decision !== "cancel") {
       this.last = { label: act.label, result, greet: act.command.type === "greet" };
       if (!result.error && result.eventIds.length) this.relationshipChanged = true;
+      // An interrupted exchange is result-only: show what happened, let the NPC go on their way, and
+      // let the engine retire the rest of their commands (the session passes the phase back in).
+      if (result.conversation?.targetId === id && result.conversation.phase === "interrupted") this.releaseNpc(id);
     }
     this.render();
     this.root.scrollTop = 0;

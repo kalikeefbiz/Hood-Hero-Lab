@@ -6,10 +6,17 @@ import { test, expect, type Page, type CDPSession } from "@playwright/test";
 
 const LIL_JAYS_FRONT = 0.95; // z of Lil Jay's front wall (cityMap WALLS "lil-jays")
 
+/** Opens strip.html. On the main menu it resumes the saved game if there is one, else starts a new one. */
 async function ready(page: Page, query = "") {
   await page.goto("strip.html" + query);
+  await page.waitForFunction(() => !!(window as any).__app);
+  if (await page.evaluate(() => (window as any).__app.phase === "menu")) {
+    const resume = page.locator("#menu button.secondary");
+    if (await resume.count()) await resume.click();
+    else await page.locator("#menu button.primary").click();
+  }
   await page.waitForFunction(
-    () => !document.querySelector("#progress") && (window as any).__strip.walk?.avatarLoaded(),
+    () => (window as any).__app?.phase === "playing" && !document.querySelector("#progress") && (window as any).__strip?.walk?.avatarLoaded(),
     null,
     { timeout: 180_000 },
   );
@@ -49,6 +56,22 @@ async function makeStick(page: Page) {
       down = false;
     },
   };
+}
+
+/** Turn to a known yaw without changing pitch. */
+async function aimCamera(page: Page, yaw: number) {
+  const canvas = (await page.locator("#strip").boundingBox())!;
+  const current = (await player(page)).cam.yaw;
+  const delta = Math.atan2(Math.sin(current - yaw), Math.cos(current - yaw));
+  const dx = delta * Math.max(320, canvas.width) / (2.6 * Math.PI);
+  const x = canvas.x + canvas.width / 2 - dx / 2;
+  const y = canvas.y + canvas.height * 0.35;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y, { steps: 8 });
+  await page.mouse.up();
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+  await expect.poll(async () => Math.cos((await player(page)).cam.yaw - yaw)).toBeGreaterThan(0.999);
 }
 
 test("walk and run with the touch stick, collide with a wall, camera follows and stays out of buildings, then use Lil Jay's", async ({ page }) => {
@@ -94,25 +117,28 @@ test("walk and run with the touch stick, collide with a wall, camera follows and
   const door = page.locator('[data-anchor="reservoir.lil-jays"]:visible');
   await expect(door).toHaveText("Go in · Lil Jay's Market");
 
-  // Blocked: push right (north, into the store front) and stay outside the wall.
-  await stick.hold(90, 0.7);
-  await page.waitForTimeout(4_000);
-  const blocked = await player(page);
-  expect(blocked.z).toBeGreaterThanOrEqual(LIL_JAYS_FRONT + 0.3 - 0.01);
+  // Face north first so the camera-relative stick keeps pushing into the front wall.
+  await aimCamera(page, Math.PI);
+  await stick.hold(0, 0.7);
+  const wallStop = LIL_JAYS_FRONT + 0.3;
+  await expect.poll(async () => (await player(page)).z, { timeout: 30_000 }).toBeLessThan(wallStop + 0.02);
+  expect((await player(page)).z).toBeGreaterThanOrEqual(wallStop - 0.01);
   await stick.release();
+  await page.waitForFunction(() => (window as any).__strip.walk.player().motion === "idle");
 
-  // Swing the camera round so the store is behind the player: it pulls in instead of going inside.
-  const canvas = (await page.locator("#strip").boundingBox())!;
-  const y = canvas.height * 0.35;
-  await page.mouse.move(canvas.width * 0.25, y);
-  await page.mouse.down();
-  await page.mouse.move(canvas.width * 0.25 + 150, y, { steps: 8 });
-  await page.mouse.up();
-  await page.waitForTimeout(1_500);
-  const cam = (await player(page)).cam;
-  const insideStore = cam.x > -4.04 && cam.x < 4.79 && cam.z > -10.05 && cam.z < LIL_JAYS_FRONT && cam.y < 7.5;
-  expect(insideStore, JSON.stringify(cam)).toBe(false);
-  expect(cam.shown).toBeLessThan(cam.distance);
+  // Aim south while standing by the wall. The unobstructed camera position would be inside the store.
+  await aimCamera(page, 0);
+  const { x, z, cam } = await player(page);
+  const horizontal = Math.cos(0.34) * cam.distance; // The horizontal drag leaves the default pitch unchanged.
+  const clearX = x - Math.sin(cam.yaw) * horizontal;
+  const clearZ = z - Math.cos(cam.yaw) * horizontal;
+  expect(clearX).toBeGreaterThan(-4.04);
+  expect(clearX).toBeLessThan(4.79);
+  expect(clearZ).toBeGreaterThan(-10.05);
+  expect(clearZ).toBeLessThan(LIL_JAYS_FRONT);
+  expect(1.45 + Math.sin(0.34) * cam.distance).toBeLessThan(7.5);
+  expect(cam.z, JSON.stringify(cam)).toBeGreaterThan(LIL_JAYS_FRONT);
+  expect(cam.shown).toBeLessThan(1);
 
   // Use the door: the engine's arrival runs and its real actions show.
   await door.click();
@@ -176,8 +202,9 @@ test("the Reservoir population lives on the campaign clock; walk up to Quanny an
   await page.waitForFunction(() => (window as any).__strip.walk.offeredPerson() === "quanny", null, { timeout: 120_000 });
   await stick.release();
   // Gameplay names the prompt (his authored scene or business comes first, then a greeting).
-  await expect(page.locator("#prompt")).toHaveText(/· Quanny$/);
-  await page.locator("#prompt").click();
+  const quannyPrompt = page.locator('#prompt[data-person="quanny"]');
+  await expect(quannyPrompt).toHaveText(/· Quanny$/);
+  await quannyPrompt.click();
   const card = page.locator(".place.person");
   await expect(card.locator("h2")).toHaveText("Quanny");
   // His authorized portrait, as gameplay's dialogue contract resolves it, beside his name.
@@ -192,6 +219,65 @@ test("the Reservoir population lives on the campaign clock; walk up to Quanny an
   await expect(card.locator(".result")).toContainText("Quanny");
   await card.locator(".close").click();
   expect(await page.evaluate(() => (window as any).__strip.sim.getNpc("quanny").goal.activity)).not.toBe("player_talk");
+});
+
+// Use isolated browser fixtures so the race does not depend on the campaign clock or frame rate.
+async function placeConversationPair(page: Page, quannyOffset: number, lewisOffset: number) {
+  await page.evaluate(([quannyOffset, lewisOffset]) => {
+    const { sim, walk } = (window as any).__strip;
+    const player = walk.player();
+    Object.assign(sim.getNpc("quanny"), { x: player.x + quannyOffset, z: player.z });
+    Object.assign(sim.getNpc("mr-lewis"), { x: player.x + lewisOffset, z: player.z });
+    return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }, [quannyOffset, lewisOffset]);
+}
+
+for (const input of ["pointer", "Space"] as const) {
+  test(`conversation keeps the pressed Quanny target when Lewis moves closer (${input})`, async ({ page }) => {
+    await page.goto("strip.html?dev");
+    await page.waitForFunction(() => (window as any).__strip?.walk);
+    const prompt = page.locator("#prompt");
+    await placeConversationPair(page, 1.2, 8);
+    await expect(prompt).toHaveAttribute("data-person", "quanny");
+    await expect(prompt).toBeEnabled();
+
+    if (input === "pointer") {
+      const box = (await prompt.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+    } else {
+      await prompt.focus();
+      await page.keyboard.down(input);
+    }
+    // Quanny is still in interaction range, but Lewis is now nearer.
+    await placeConversationPair(page, 1.2, 0.8);
+    const displayed = await prompt.getAttribute("data-person");
+    if (input === "pointer") await page.mouse.up();
+    else await page.keyboard.up(input);
+
+    await expect(page.locator(".place.person:visible")).toHaveAttribute("data-person", "quanny");
+    expect(displayed).toBe("quanny");
+  });
+}
+
+test("conversation cancels when the pressed NPC leaves range", async ({ page }) => {
+  await page.goto("strip.html?dev");
+  await page.waitForFunction(() => (window as any).__strip?.walk);
+  const prompt = page.locator("#prompt");
+  await placeConversationPair(page, 1.2, 8);
+  await expect(prompt).toHaveAttribute("data-person", "quanny");
+  await expect(prompt).toBeEnabled();
+  await prompt.focus();
+  await page.keyboard.down("Space");
+  await placeConversationPair(page, 8, 0.8);
+  await page.keyboard.up("Space");
+
+  const card = page.locator(".place.person:visible");
+  await expect(card).toHaveCount(0);
+  await expect(prompt).toHaveAttribute("data-person", "mr-lewis");
+  await expect(prompt).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(card).toHaveAttribute("data-person", "mr-lewis");
 });
 
 test("the Lab campaign saves the world with the game and restores it on reload", async ({ page }) => {

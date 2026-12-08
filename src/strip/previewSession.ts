@@ -29,6 +29,7 @@ import { presenceIdOf, type CityAnchor } from "./anchors";
 import { quannyConversation, quannyLocation } from "../systems/QuannyState";
 import { streetConversation } from "../systems/Danger";
 import { locationById } from "../board/locations";
+import type { ConversationBoundary } from "../city/InteractionFeedback";
 import { resolveAutonomousProposal } from "../core/ActionEngine";
 import {
   acknowledgeActivityFeed,
@@ -61,11 +62,23 @@ export class PreviewSession {
   revision = 0;
   private listeners = new Set<(reason: string) => void>();
 
-  constructor(private presence: PresenceSource, opts: { mode?: SessionMode; seed?: number } = {}) {
+  /**
+   * `start` (campaign mode): "auto" loads the Lab save when there is one, else starts fresh (the
+   * default); "new" starts a fresh campaign for `name` (the menu's New Game: the next save replaces
+   * the old one); "continue" loads the Lab save and throws when there is none or it can't be read
+   * (the menu's Continue never silently starts over).
+   */
+  constructor(private presence: PresenceSource, opts: { mode?: SessionMode; seed?: number; start?: "auto" | "new" | "continue"; name?: string } = {}) {
     this.mode = opts.mode ?? "sandbox";
     if (this.mode === "sandbox") {
       this.state = newCampaign("Preview", opts.seed ?? 2026);
       this.origin = "sandbox";
+      return;
+    }
+    const start = opts.start ?? "auto";
+    if (start === "new") {
+      this.state = newCampaign(opts.name?.trim() ?? "", opts.seed, { openCity: true });
+      this.origin = "fresh";
       return;
     }
     let loaded: GameState | null = null;
@@ -87,6 +100,7 @@ export class PreviewSession {
     // enterGameplay() is not called: there Quanny walks up to you wherever you stand, but in the
     // walkable city he is physically outside Lil Jay's, and the engine's arrival hook opens his
     // first contact when you first arrive at a Reservoir place.
+    if (start === "continue" && !loaded) throw new Error(this.loadNote ?? "There is no saved game to continue.");
     this.state = loaded ?? newCampaign("", opts.seed, { openCity: true });
     this.origin = loaded ? origin : "fresh";
   }
@@ -164,8 +178,18 @@ export class PreviewSession {
   /** Developer time skip (?dev): advances the campaign clock by in-world minutes. */
   skip(minutes: number) { this.commit(advanceWorldTime(this.state, minutes), "time"); }
 
+  /**
+   * How the open card's exchange last ended (`ended` or `interrupted`). Gameplay returns it with a
+   * result and rejects further commands for that target while it is passed back in. A new approach
+   * starts without it (`resetConversation`).
+   */
+  private boundary: ConversationBoundary | null = null;
+  get conversation() { return this.boundary; }
+  resetConversation() { this.boundary = null; }
+
   private context(anchor: CityAnchor) {
     return {
+      conversation: this.boundary,
       actorId: this.state.playerId,
       locationId: anchor.locationId!,
       propertyId: anchor.propertyId,
@@ -181,7 +205,7 @@ export class PreviewSession {
    */
   arrive(anchor: CityAnchor): boolean {
     if (!anchor.locationId) return false;
-    if (this.placeId !== anchor.locationId) this.commit(moveTo(this.state, anchor.locationId), "move");
+    if (this.placeId !== anchor.locationId) { this.boundary = null; this.commit(moveTo(this.state, anchor.locationId), "move"); }
     return this.placeId === anchor.locationId;
   }
 
@@ -192,6 +216,7 @@ export class PreviewSession {
   run(anchor: CityAnchor, command: LocationCommand, decision?: DayEndDecision): LocationResult {
     const result = executeLocationAction(this.state, this.context(anchor), command, decision);
     if (!result.error && result.state !== this.state) this.commit(result.state, "action");
+    if (!result.error) this.boundary = result.conversation ?? null;
     return result;
   }
 
@@ -213,6 +238,7 @@ export class PreviewSession {
       ...(mapped ? { locationId: mapped } : {}),
       playerPresent: true,
       nearbyCharacterIds,
+      conversation: this.boundary,
     };
   }
 
@@ -223,6 +249,7 @@ export class PreviewSession {
   say(observation: StreetPresenceObservation, command: StreetConversationCommand, decision?: DayEndDecision): StreetResult {
     const result = executeStreetConversationAction(this.state, observation, command, decision);
     if (!result.error && result.state !== this.state) this.commit(result.state, "action");
+    if (!result.error) this.boundary = result.conversation ?? null;
     return result;
   }
 

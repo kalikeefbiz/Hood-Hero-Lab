@@ -13,6 +13,7 @@ async function ready(page: Page, query = "?sandbox") {
 }
 
 test("the Station Incident shows up as an update, a rumor arrives from Ty Ty, and reading marks it", async ({ page }) => {
+  test.setTimeout(180_000); // the whole city (three neighborhoods) loads first; ready() allows 180 s
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await ready(page);

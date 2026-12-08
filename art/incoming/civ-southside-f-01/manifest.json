@@ -1,0 +1,39 @@
+{
+  "id": "civ-southside-f-01",
+  "displayName": "Southside Resident (Female 01)",
+  "neighborhood": "Southside",
+  "classification": "standard",
+  "profile": "standard",
+  "heightM": 1.669,
+  "bindPose": "A",
+  "facing": "+Z",
+  "triangles": 25903,
+  "texture": 1024,
+  "rig": "hood-hero-humanoid-v1",
+  "clips": {
+    "Idle": {
+      "seconds": 4.0,
+      "frames": 120,
+      "speedMps": 0.0
+    },
+    "Walk": {
+      "seconds": 1.4,
+      "frames": 42,
+      "speedMps": 0.71
+    },
+    "Run": {
+      "seconds": 0.667,
+      "frames": 20,
+      "speedMps": 3.73
+    }
+  },
+  "animatedFrom": "shared library (Body V1) Idle/Walk/Run with pelvis location keys scaled by pelvisHeight / 0.902",
+  "sourceArt": [
+    "art/incoming/civ-southside-f-01/ref/front.png"
+  ],
+  "meshyTaskId": "01a2478b-c906-74d6-9ef2-1ddcdad0b8f1",
+  "blender": "5.3",
+  "skillsCommit": "1a1cc6c49312f9f370aae86f52b7b907f29c94f6",
+  "approvedBy": "owner",
+  "notes": "Re-rigged from PR #120 Meshy mesh onto canonical 82-bone GameRig (humanoid_v1), pelvis height 0.792 m (scale 0.8786). 0 new Meshy credits. Defect fixes applied: {\"head_neck_needle_fins_removed\": 580}"
+}

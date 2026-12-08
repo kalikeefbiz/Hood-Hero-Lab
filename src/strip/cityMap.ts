@@ -1,4 +1,5 @@
 import { SOUTH_WALLS, SOUTH_FENCES, SOUTH_DOORS, SOUTH_HOMES } from "./southsideMap";
+import { EAST_WALLS, EAST_FENCES, EAST_PLACES, EAST_STOREFRONTS, EAST_BOUNDS } from "./eastsideMap";
 // Walkable map of the Reservoir for gameplay wiring (Claude owns this file; Codex reads it).
 // Units: metres, three.js world coords (x east, z south, y up), same as layout.ts.
 // Regenerate the wall rectangles when buildings move (art/reservoir/README.md, "Map data").
@@ -27,7 +28,9 @@ export interface NpcSpot {
 export const WALLS: Rect[] = [
   // Southside buildings (generated, src/strip/southsideMap.ts) and the unbuilt land at the city edge.
   ...SOUTH_WALLS,
-  { id: "edge-east-of-reservoir", x0: 30, x1: 186, z0: -118, z1: 104 },
+  // Eastside buildings (generated, src/strip/eastsideMap.ts), and the unbuilt land east of it.
+  ...EAST_WALLS,
+  { id: "edge-east-of-eastside", x0: EAST_BOUNDS.x1, x1: 186, z0: -118, z1: 104 },
   { id: "edge-west-of-southside", x0: -66, x1: -2, z0: 112, z1: 380 },
   { id: "lil-jays", x0: -4.04, x1: 4.79, z0: -10.05, z1: 0.95 },  // Lil Bit Lane
   { id: "house-dark", x0: -14.05, x1: -6.2, z0: -13.75, z1: -2.0 },  // Lil Bit Lane
@@ -59,6 +62,7 @@ export const WALLS: Rect[] = [
 /** Thin solid lines: chain-link fences you can see through but not walk through. */
 export const FENCES: Segment[] = [
   ...SOUTH_FENCES,
+  ...EAST_FENCES,
   // Lot Court: open gate in the middle of the front fence
   { id: "lot-court-front-w", ax: -27.98, az: 88.7, bx: -18.83, bz: 88.7 },
   { id: "lot-court-front-e", ax: -15.13, az: 88.7, bx: -5.98, bz: 88.7 },
@@ -88,6 +92,10 @@ export const STOREFRONTS: Storefront[] = [
   { id: "res-store-liquor-deli", locationId: null, label: "Reservoir Liquor & Deli", x: -14.6, z: 46.4, radius: 2.0, facing: 0 },
   { id: "res-store-beauty-supply", locationId: null, label: "Reservoir Beauty Supply", x: -6.95, z: 46.2, radius: 2.0, facing: 0 },
   { id: "res-store-auto", locationId: null, label: "No Refund Auto & Tires", x: -2.32, z: 90.9, radius: 2.0, facing: 0 },
+  // Eastside (generated, src/strip/eastsideMap.ts). Rio Gabriel's places stand here under their own
+  // location id until the location API resolves rio.* (Codex); then they move to DOORS, same id.
+  ...EAST_PLACES.map((d): Storefront => ({ ...d, id: d.locationId!, locationId: null })),
+  ...EAST_STOREFRONTS,
 ];
 
 /**

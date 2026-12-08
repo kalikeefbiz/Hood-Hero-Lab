@@ -3,6 +3,7 @@
 // engine-backed card as the developer selector, after the engine's normal arrival there). Walking
 // up to a person, standing or mid-walk, offers whatever gameplay says you can do with them
 // (Greet, Talk, Talk business, Continue conversation) through the street-conversation API.
+import { uiRoot } from "./uiRoot";
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { PLAYER_START } from "./cityMap";
@@ -30,6 +31,8 @@ export interface WalkHost {
   avatar?: AvatarSpec;
   /** Where the player stands when the city opens (defaults to the map's player start). */
   start?: { x: number; z: number; heading: number };
+  /** Ends this walk's window listeners when the city closes. */
+  signal?: AbortSignal;
 }
 
 export function startWalk(host: WalkHost) {
@@ -94,7 +97,8 @@ export function startWalk(host: WalkHost) {
   pad.addEventListener("pointerup", padEnd);
   pad.addEventListener("pointercancel", padEnd);
   const keys = new Set<string>();
-  addEventListener("keydown", (e) => keys.add(e.key.toLowerCase()));
+  const signal = host.signal;
+  addEventListener("keydown", (e) => keys.add(e.key.toLowerCase()), { signal });
   if (q.has("dev")) {
     // Developer preview of the avatar's actions (presentation only; nothing happens in the game):
     // 1 one-hand draw, 2 two-hand draw (both hold the aim), 3 holster (two-handed after 2).
@@ -106,27 +110,28 @@ export function startWalk(host: WalkHost) {
         avatar.perform(lastDraw, true);
       }
       else if (e.key === "3") avatar.perform(lastDraw === "drawTwoHand" ? "holsterTwoHand" : "holster");
-    });
+    }, { signal });
   }
-  addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
-  addEventListener("blur", () => keys.clear());
+  addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()), { signal });
+  addEventListener("blur", () => keys.clear(), { signal });
 
   // ------------------------------------------------------------ the "use it" prompt
   const prompt = document.createElement("button");
   prompt.id = "prompt";
   prompt.type = "button";
   prompt.hidden = true;
-  document.body.append(prompt);
+  uiRoot().append(prompt);
   // A second prompt for the door when someone is also within talking range (Mr. Lewis by his own
   // door, a crowd on the stoop): you can always go in, as well as talk.
   const doorPrompt = document.createElement("button");
   doorPrompt.id = "prompt-door";
   doorPrompt.type = "button";
   doorPrompt.hidden = true;
-  document.body.append(doorPrompt);
+  uiRoot().append(doorPrompt);
   let offered: CityAnchor | null = null;
   let offerKey = "";
   let offeredPerson: string | null = null;
+  let personPress: { id: string; text: string; input: number | string } | null = null;
   const nameOf = (a: CityAnchor) => a.label.split(" · ").pop()!;
   /** How close counts as "talking distance" (a bit more than the offer radius, so a card stays open). */
   const TALK_RADIUS = 1.9, KEEP_RADIUS = 3.2;
@@ -145,14 +150,20 @@ export function startWalk(host: WalkHost) {
     },
     onClose: () => { offerKey = ""; },
   });
-  preview.onPanelOpen(() => people.hide());
+  preview.onPanelOpen(() => {
+    personPress = null;
+    people.hide();
+  });
 
   /** The prompt gameplay prefers for someone right next to you, refreshed a few times a second. */
   let personCache: { id: string; at: number; text: string; disabled: boolean } | null = null;
+  function talkTo(id: string, destinationId: string | null, nearbyIds: string[]) {
+    return preview.session.talk(preview.session.observe(nearbyIds, destinationId, id), id);
+  }
   function personOffer(p: ReturnType<typeof living.peopleNear>[number]) {
     const now = performance.now();
     if (personCache && personCache.id === p.characterId && now - personCache.at < 400) return personCache;
-    const view = preview.session.talk(preview.session.observe(living.peopleNear(player.x, player.z, KEEP_RADIUS).map((x) => x.characterId), p.destinationId, p.characterId), p.characterId);
+    const view = talkTo(p.characterId, p.destinationId, living.peopleNear(player.x, player.z, KEEP_RADIUS).map((x) => x.characterId));
     const pref = view.prompts.find((x) => x.kind === view.preferredPrompt);
     const name = view.target?.name ?? p.displayName;
     personCache = pref
@@ -177,40 +188,74 @@ export function startWalk(host: WalkHost) {
   function offer() {
     // A person (someone the simulation has right next to you, standing or walking past) and/or a
     // door. With both, the person takes the main prompt and the door gets its own button.
-    const person = people.open ? null : living.peopleNear(player.x, player.z, TALK_RADIUS)[0];
+    const press = personPress;
+    const person = people.open || press ? null : living.peopleNear(player.x, player.z, TALK_RADIUS)[0];
+    const personId = press?.id ?? person?.characterId ?? null;
     const near = player.nearby;
     const pick = people.open ? null : near.find(isInteractive) ?? near.find((a) => a.kind === "storefront") ?? null;
     // Places you go into; storefronts you look at; a house says what gameplay says it is to you.
     const doorText = pick ? (pick.kind === "storefront" ? `${pick.label} · look` : pick.kind === "home" ? homeDoorText(pick) : `Go in · ${nameOf(pick)}`) : "";
     let text = doorText;
     let disabled = false;
-    if (person) {
+    if (press) {
+      text = press.text;
+    } else if (person) {
       const o = personOffer(person);
       text = o.text;
       disabled = o.disabled;
     }
-    const key = `${pick?.id ?? ""}|${person?.characterId ?? ""}|${text}|${disabled}`;
+    const key = `${pick?.id ?? ""}|${personId ?? ""}|${text}|${disabled}`;
     if (key === offerKey) return;
     offerKey = key;
     offered = pick;
-    offeredPerson = person?.characterId ?? null;
+    offeredPerson = personId;
     prompt.hidden = !text;
     prompt.disabled = disabled;
     prompt.textContent = text;
-    if (pick && !person) prompt.dataset.anchor = pick.id; else delete prompt.dataset.anchor;
+    if (pick && !personId) prompt.dataset.anchor = pick.id; else delete prompt.dataset.anchor;
     if (offeredPerson) prompt.dataset.person = offeredPerson; else delete prompt.dataset.person;
-    doorPrompt.hidden = !(person && pick);
+    doorPrompt.hidden = !(personId && pick);
     doorPrompt.textContent = doorText;
-    if (person && pick) doorPrompt.dataset.anchor = pick.id; else delete doorPrompt.dataset.anchor;
+    if (personId && pick) doorPrompt.dataset.anchor = pick.id; else delete doorPrompt.dataset.anchor;
   }
+  function pressPerson(input: number | string) {
+    if (offeredPerson && !prompt.disabled) personPress = { id: offeredPerson, text: prompt.textContent ?? "", input };
+  }
+  function releasePerson(input: number | string) {
+    const press = personPress;
+    if (press?.input !== input) return;
+    // The native button click follows release. A release without a click also ends the hold.
+    setTimeout(() => { if (personPress === press) personPress = null; }, 0);
+  }
+  prompt.addEventListener("pointerdown", (e) => {
+    if (e.isPrimary && e.button === 0) pressPerson(e.pointerId);
+  });
+  addEventListener("pointerup", (e) => releasePerson(e.pointerId));
+  addEventListener("pointercancel", (e) => {
+    if (personPress?.input === e.pointerId) personPress = null;
+  });
+  prompt.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    if (!e.repeat) pressPerson(e.key);
+    else if (personPress || offeredPerson) e.preventDefault();
+  });
+  addEventListener("keyup", (e) => releasePerson(e.key));
+  prompt.addEventListener("blur", () => { personPress = null; });
+  addEventListener("blur", () => { personPress = null; });
   doorPrompt.onclick = () => { if (offered) preview.use(offered); };
   prompt.onclick = () => {
-    if (offeredPerson) {
-      const id = offeredPerson;
-      const who = living.peopleNear(player.x, player.z, KEEP_RADIUS).find((p) => p.characterId === id);
+    const id = personPress?.id ?? offeredPerson;
+    personPress = null;
+    if (id) {
+      const nearby = living.peopleNear(player.x, player.z, KEEP_RADIUS);
+      const who = nearby.find((p) => p.characterId === id);
+      if (!who || !talkTo(id, who.destinationId, nearby.map((p) => p.characterId)).preferredPrompt) {
+        offer();
+        return;
+      }
       // Standing at a place together: the engine's normal arrival there first, so that place's
       // services and scenes with this person can come back too.
-      const place = who?.destinationId ? anchorById(who.destinationId) : undefined;
+      const place = who.destinationId ? anchorById(who.destinationId) : undefined;
       if (place && isInteractive(place) && within(place, 6)) preview.session.arrive(place);
       preview.panel.open && preview.panel.hide();
       people.show(id);
@@ -257,6 +302,8 @@ export function startWalk(host: WalkHost) {
       player: () => player.view(),
       avatarState: () => avatar.state,
       avatarLoaded: () => avatar.loaded,
+      /** Resolves when the protagonist's model, clips and head have loaded (rejects if they fail). */
+      avatarReady: () => avatar.ready,
       avatarOutfit: () => avatar.outfit,
       avatarModel: () => spec.model,
       avatarOneShot: () => avatar.oneShot,

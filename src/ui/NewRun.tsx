@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CAMPAIGN_ORIGIN } from "../core/Simulation";
+import { CAMPAIGN_ORIGIN } from "../core/campaignOrigin";
 import { BALANCE } from "../content/balance";
 import { Scene } from "./Scene";
 import { themeStyle } from "./theme";

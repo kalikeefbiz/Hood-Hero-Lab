@@ -1,4 +1,5 @@
 import { SOUTH_STREETS } from "./southsideMap";
+import { EAST_STREETS, EAST_LAMPS } from "./eastsideMap";
 // World layout for the Reservoir (metres, Y up; x east, z south). Streets run along X;
 // Kirkwood St (x 6.6..14) links them north to south. Grid: docs/RESERVOIR_LAYOUT.md.
 // Tiling textures shared by many GLBs live in assets/tex/ (see sharedTextures.ts).
@@ -76,6 +77,9 @@ export const STREETS: Street[] = [
   },
   // ---- Southside (Back Street territory): generated from art/southside/placement.json.
   ...SOUTH_STREETS,
+  // ---- Eastside (Rio Gabriel, Gabriel's Angels territory): Gemini's manifest, placed east of the
+  // Reservoir so each Reservoir street runs straight on into its Eastside street (eastsideMap.ts).
+  ...EAST_STREETS,
 ];
 export const STRIP_ASSETS: Placed[] = STREETS.flatMap((s) => s.assets);
 export interface StripNpc {
@@ -104,6 +108,8 @@ export const STREET_LAMPS: [number, number, number][] = [
   [30, 6.1, 254.0], [54, 6.1, 254.0], [78, 6.1, 254.0], [102, 6.1, 254.0], [126, 6.1, 254.0], [150, 6.1, 254.0], [174, 6.1, 254.0],
   [30, 6.1, 302.0], [54, 6.1, 302.0], [78, 6.1, 302.0], [102, 6.1, 302.0], [126, 6.1, 302.0], [150, 6.1, 302.0], [174, 6.1, 302.0],
   [30, 6.1, 350.0], [54, 6.1, 350.0], [78, 6.1, 350.0], [102, 6.1, 350.0], [126, 6.1, 350.0], [150, 6.1, 350.0], [174, 6.1, 350.0],
+  // Eastside: the lamp heads on the south side of each street (art/eastside/streets.json lights_s)
+  ...EAST_LAMPS,
 ];
 export const START = { eye: [12.5, 2.3, 10.5], target: [-1.5, 2.4, 0.5] };
 export const BOUNDS = { x0: -64, x1: 178, z0: -104, z1: 372 };
