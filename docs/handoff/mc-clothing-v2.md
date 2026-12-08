@@ -94,7 +94,7 @@ TORSO=1 $PY render_poses.py -- $OUT/c4t.blend $OUT/poses.png Idle:60 Walk:9 Jog:
    - Delete the body faces hidden under the garments; this also removes the armpit skin under the tee.
    - Check idle, walk and jog for poke-through at the neckline, shoulders, hems and ankles.
    - Export with `l6_export.py` and compress.
-   - Run `node --experimental-strip-types scripts/check-skeleton.ts <glb>`. Note: the MC is on the legacy skeleton, see 00C.
+   - Run `node --experimental-strip-types scripts/check-skeleton.ts <glb>`. This MC is on the canonical skeleton (82 core bones and hierarchy match `humanoid_v1.json`, checked 2026-12-08; built from `body-male-v1`), so the check must pass. Only the MC currently in the game (`protagonistMC()`, 2026-12-05) is on the legacy skeleton; this one replaces it.
 3. Previews and README, then wait for the owner's approval before anything goes into the game.
 
 ## Standing rules for this work
