@@ -137,7 +137,7 @@ The full bone table (parent, rest head position, length) is printed by `pipeline
 - **Linear skinning only.** Shoulders raised overhead and elbows bent past 120° lose a little volume, as any 4-influence linear-skinned body does. The MPFB helpers keep it within reason; no candy-wrapper twist was seen in the forearm or upper arm.
 - **No face rig or fingers-only clips.** The fingers are in the skeleton and curl in the weapon clips, but no hand poses were authored.
 - **Foot contact is checked on the joints and the lowest vertex, not per-toe.** The `ball` joint carries all five toes.
-- **One body only.** No female or NPC variants, by design.
+- **One body only** (when this document was written). NPC and female bodies are now authorised (`AGENTS.md` 00J, `NPC_BODY_LIBRARY.md`).
 
 **Not claimed:** this is not a production-ready character. It is a foundation that passed the checks above and needs the owner's eyes on `body.html` and the captures.
 
