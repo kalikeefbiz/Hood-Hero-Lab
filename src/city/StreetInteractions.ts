@@ -6,6 +6,11 @@ import {
 import { type GameState, type ZoneId } from "../core/GameState";
 import { isRetiredCharacter } from "../content/characterInteractions";
 import { dialogueSpeaker } from "../presentation/Dialogue";
+import {
+  endedConversationMessage,
+  interactionFeedback,
+  type ConversationBoundary,
+} from "./InteractionFeedback";
 import { resolveReservoirLocation } from "./reservoirLocations";
 import { isCurrentPresenceTime, type PresenceTime } from "./Presence";
 import {
@@ -31,6 +36,8 @@ export interface StreetPresenceObservation {
   locationId?: string;
   playerPresent: boolean;
   nearbyCharacterIds: readonly string[];
+  /** Terminal result from this open card. A new approach starts without it. */
+  conversation?: ConversationBoundary | null;
 }
 
 export type StreetConversationCommand =
@@ -55,6 +62,7 @@ export function queryStreetConversation(
     actions,
     prompts: [],
     preferredPrompt: null,
+    conversation: null as ConversationBoundary | null,
   });
   if (
     !Object.hasOwn(state.characters, targetId) ||
@@ -76,6 +84,12 @@ export function queryStreetConversation(
     !nearbyCharacterIds.includes(targetId)
   )
     return absent("That person isn’t here.");
+  if (observation.conversation?.targetId === targetId)
+    return {
+      ...absent(endedConversationMessage),
+      present: true,
+      conversation: observation.conversation,
+    };
   const speaker = dialogueSpeaker(state, targetId);
   actions.push(...queryCharacterSocialActions(state, state.playerId, targetId).map(
     (action) => ({ ...action, speaker }),
@@ -104,6 +118,7 @@ export function queryStreetConversation(
   const view = characterInteractionView(state, targetId, actions);
   return {
     ...view,
+    conversation: null,
     present: true,
     error: view.preferredPrompt
       ? null
@@ -115,6 +130,8 @@ export function queryStreetConversation(
 export type StreetConversationView = ReturnType<typeof queryStreetConversation>;
 export interface StreetConversationResult extends TimedActionResult {
   eventIds: string[];
+  feedback?: ReturnType<typeof interactionFeedback>;
+  conversation?: ConversationBoundary | null;
 }
 
 export function executeStreetConversationAction(
@@ -143,42 +160,37 @@ export function executeStreetConversationAction(
         view.error ??
         "That isn’t a street conversation action.",
       eventIds: [],
+      feedback: [],
+      conversation: view.conversation,
     };
   if (decision === "cancel" || command.type === "greet")
-    return { state, error: null, eventIds: [] };
-  const result =
-    command.type === "location"
-      ? executeLocationAction(
-          state,
-          {
-            actorId: state.playerId,
-            locationId: observation.locationId!,
-            time: observation.time,
-            peopleHere: observation.nearbyCharacterIds,
-          },
-          command.command,
-          decision,
-        )
-      : performAction(
-          state,
-          {
-            actor: state.playerId,
-            target: command.targetId,
-            type: command.type,
-          },
-          {
-            decision,
-            observedSocialContext: {
-              zone: observation.zone,
-              locationId: observation.locationId,
-              peopleHere: observation.nearbyCharacterIds,
-            },
-          },
-        );
-  return {
-    ...result,
-    eventIds: result.state.events
-      .slice(state.events.length)
-      .map(({ id }) => id),
-  };
+    return { state, error: null, eventIds: [], feedback: [], conversation: null };
+  if (command.type === "location") {
+    const result = executeLocationAction(
+      state,
+      {
+        actorId: state.playerId,
+        locationId: observation.locationId!,
+        time: observation.time,
+        peopleHere: observation.nearbyCharacterIds,
+      },
+      command.command,
+      decision,
+    );
+    return { ...result, eventIds: result.changes.eventIds };
+  }
+  const result = performAction(
+    state,
+    { actor: state.playerId, target: command.targetId, type: command.type },
+    {
+      decision,
+      observedSocialContext: {
+        zone: observation.zone,
+        locationId: observation.locationId,
+        peopleHere: observation.nearbyCharacterIds,
+      },
+    },
+  );
+  const feedback = interactionFeedback(state, result.state);
+  return { ...result, feedback, conversation: null, eventIds: feedback.map(event => event.id) };
 }
