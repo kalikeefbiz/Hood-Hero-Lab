@@ -5,6 +5,10 @@ import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { PlayerView } from "./controller";
 import { Wardrobe, WARDROBE_SLOTS, bindToBody, firstSkinned, type BodyMasks, type Outfit } from "./wardrobe";
+import { createHandgunMesh } from "../weaponVisuals";
+
+/** The combat host's stance request: gun away, carried, or aimed (CCJ-01). */
+export type CombatPose = "none" | "carry" | "aim";
 
 export interface AvatarSpec {
   /** Rigged model (GLB). */
@@ -200,6 +204,24 @@ export class Avatar {
   private dressing = Promise.resolve();
   private lift = 0;
   private units = 1;
+  // Combat hooks (CCJ-01 host). Gameplay's firearm state decides whether the gun is out; these only
+  // show it, with the model's own draw, holster and armed clips where it has them.
+  private weaponDrawn = false;
+  private combatPose: CombatPose = "none";
+  /** The hook started the held aim (so it may release it; a dev-key hold is left alone). */
+  private aimHeld = false;
+  /**
+   * Gameplay's drawn flag changed: settle the gun to it once no draw or holster is carrying it
+   * (one cut short by moving off). Only after a change, so a dev or test draw is left alone.
+   */
+  private gunDue: boolean | null = null;
+  private recoilT = 0;
+  private reloadT = 0;
+  private arm: { upper: THREE.Object3D | null; fore: THREE.Object3D | null; hand: THREE.Object3D | null } = { upper: null, fore: null, hand: null };
+  /** The prop's mesh and its local bounds, for the muzzle end. */
+  private gun: { mesh: THREE.Mesh; box: THREE.Box3; axis: "x" | "y" | "z" } | null = null;
+  /** A procedural Law-19 in the hand, only for a model without its own gun (spec.prop). */
+  private fallbackGun: THREE.Group | null = null;
 
   constructor(private spec: AvatarSpec, private loader: GLTFLoader, private url: (p: string) => string) {
     this.root.name = "player-avatar";
@@ -332,6 +354,7 @@ export class Avatar {
       this.prop = model.getObjectByName(s.prop.node) ?? null;
       this.syncProp();
     }
+    this.rigCombat(model);
     this.loaded = true;
     this.setState("idle");
     this.actions.idle?.setEffectiveWeight(1);
@@ -374,6 +397,135 @@ export class Avatar {
   /** Let a held action go (it fades back to standing). */
   release() { if (this.shot?.name.startsWith("act:")) this.shot.out = true; }
 
+  // ---------------------------------------------------------------- combat hooks (CCJ-01 host)
+
+  /** Finds the right arm (Meshy, Mixamo-style or canonical names) and the gun the model holds. */
+  private rigCombat(model: THREE.Object3D) {
+    const find = (res: RegExp[]) => {
+      let hit: THREE.Object3D | null = null;
+      model.traverse((o) => { if (!hit && res.some((re) => re.test(o.name))) hit = o; });
+      return hit as THREE.Object3D | null;
+    };
+    this.arm = {
+      upper: find([/(^|:)RightArm$/, /^upper_?arm[._]?r$/i]),
+      fore: find([/(^|:)RightForeArm$/, /^(lower|fore)_?arm[._]?r$/i]),
+      hand: find([/(^|:)RightHand$/, /^hand[._]?r$/i]),
+    };
+    let mesh: THREE.Mesh | null = null;
+    this.prop?.traverse((o) => { if (!mesh && (o as THREE.Mesh).isMesh) mesh = o as THREE.Mesh; });
+    if (mesh) {
+      const m = mesh as THREE.Mesh;
+      m.geometry.computeBoundingBox();
+      const box = m.geometry.boundingBox!.clone(), d = box.getSize(new THREE.Vector3());
+      // The barrel is the gun's longest dimension.
+      this.gun = { mesh: m, box, axis: d.z >= d.x && d.z >= d.y ? "z" : d.x >= d.y ? "x" : "y" };
+    } else if (!this.prop) {
+      const gun = createHandgunMesh(), inv = 1 / Math.max(0.01, this.units);
+      if (this.arm.hand) {
+        gun.scale.setScalar(inv);
+        gun.position.set(0, 0.04 * inv, 0.03 * inv);
+        gun.rotation.set(Math.PI * 0.45, 0, 0);
+        this.arm.hand.add(gun);
+      } else {
+        gun.position.set(0.24, 1.05, 0.22);
+        this.root.add(gun);
+      }
+      gun.visible = this.weaponDrawn;
+      this.fallbackGun = gun;
+    }
+  }
+
+  /**
+   * The gun is out or away, from authoritative state (CCJ's firearmState().drawn); safe to call
+   * every frame. A change plays the model's draw or holster while standing (its timing shows or
+   * hides the Law-19); on the move, or without those clips, the gun just appears or goes.
+   */
+  setWeaponDrawn(drawn: boolean) {
+    if (drawn === this.weaponDrawn) return;
+    this.weaponDrawn = drawn;
+    if (!this.loaded) return;
+    if (this.fallbackGun) this.fallbackGun.visible = drawn;
+    if (!this.prop) return;
+    this.aimHeld = false;
+    this.gunDue = drawn;
+    if (this.lastSpeed > 0.4 || !this.perform(drawn ? "drawOneHand" : "holster")) this.setArmed(drawn);
+  }
+
+  /**
+   * Stance while the gun is out: "aim" holds the end pose of the one-hand draw while standing
+   * (moving off drops to the armed walk or run, and standing again comes back to the aim); "carry"
+   * is the armed loops; "none" the plain ones. Safe to call every frame.
+   */
+  setCombatPose(pose: CombatPose) { this.combatPose = pose; }
+
+  /** A short kick of the gun arm for an accepted shot (no recoil clip yet: G1). */
+  triggerRecoil() { this.recoilT = 0.18; }
+
+  /** A short lowering of the gun arm for an accepted reload (no reload clip yet: G1). */
+  triggerReload() { this.reloadT = 0.65; }
+
+  /** Where the shot leaves: the muzzle end of the gun in hand, else ahead of the chest. */
+  muzzleWorldPosition(out: THREE.Vector3): THREE.Vector3 {
+    if (this.gun && this.armed) {
+      const { mesh, box, axis } = this.gun;
+      mesh.updateWorldMatrix(true, false);
+      const c = box.getCenter(new THREE.Vector3());
+      const a = c.clone(), b = c.clone();
+      a[axis] = box.max[axis];
+      b[axis] = box.min[axis];
+      a.applyMatrix4(mesh.matrixWorld);
+      b.applyMatrix4(mesh.matrixWorld);
+      // The muzzle is the end farther from the elbow.
+      const elbow = this.arm.fore?.getWorldPosition(new THREE.Vector3());
+      return out.copy(!elbow || a.distanceToSquared(elbow) >= b.distanceToSquared(elbow) ? a : b);
+    }
+    if (this.fallbackGun?.visible) {
+      this.fallbackGun.updateWorldMatrix(true, false);
+      return out.set(0, 0.055, 0.19).applyMatrix4(this.fallbackGun.matrixWorld);
+    }
+    const h = this.root.rotation.y;
+    return out.set(this.root.position.x + Math.sin(h) * 0.45, this.root.position.y + 1.32, this.root.position.z + Math.cos(h) * 0.45);
+  }
+
+  /** Before the one-shots each frame: hold the aim, or let it go. */
+  private steerCombat(v: number) {
+    if (!this.prop) return;
+    const sh = this.shot;
+    if (this.weaponDrawn && this.combatPose === "aim" && v < 0.4) {
+      if (sh?.name === "act:drawOneHand" && !sh.out) { sh.hold = true; this.aimHeld = true; }
+      else if ((!sh || !sh.name.startsWith("act:") || sh.out) && this.perform("drawOneHand", true, { fromEnd: 0.2 })) {
+        this.setArmed(true);
+        this.aimHeld = true;
+      }
+    } else if (this.aimHeld && (this.combatPose !== "aim" || !this.weaponDrawn)) {
+      if (sh?.name === "act:drawOneHand") this.release();
+      this.aimHeld = false;
+    }
+  }
+
+  /** After the mixer: recoil and reload as a turn of the gun arm about the body's right axis. */
+  private applyKick(dt: number) {
+    this.recoilT = Math.max(0, this.recoilT - dt);
+    this.reloadT = Math.max(0, this.reloadT - dt);
+    if (this.gunDue !== null && !this.shot?.name.startsWith("act:")) {
+      if (this.armedFlag !== this.gunDue) this.setArmed(this.gunDue);
+      this.gunDue = null;
+    }
+    if (this.recoilT <= 0 && this.reloadT <= 0) return;
+    const recoil = this.recoilT > 0 ? Math.sin((this.recoilT / 0.18) * Math.PI) : 0;
+    const reload = this.reloadT > 0 ? Math.sin((this.reloadT / 0.65) * Math.PI) : 0;
+    const y = this.root.rotation.y;
+    // The character's right (glTF: faces +Z, left is +X). A positive turn about it lifts the muzzle.
+    const right = new THREE.Vector3(-Math.cos(y), 0, Math.sin(y));
+    const turn = (bone: THREE.Object3D | null, angle: number) => {
+      if (!bone?.parent || !angle) return;
+      const inv = bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+      bone.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(right.clone().applyQuaternion(inv), angle));
+    };
+    turn(this.arm.upper, recoil * 0.08 - reload * 0.25);
+    turn(this.arm.fore, recoil * 0.3 - reload * 0.45);
+  }
+
   /** Follow the controller. Call every frame. */
   update(dt: number, p: PlayerView) {
     this.root.position.set(p.x, this.lift, p.z);
@@ -405,6 +557,7 @@ export class Avatar {
       if (Math.abs(off) > 1.65) this.startShot(off > 0 ? "turnL" : "turnR", 0.45);
     }
     this.lastSpeed = v;
+    this.steerCombat(v);
     let shotW = 0;
     if (this.shot) {
       const sh = this.shot, a = A[sh.name]!, d = a.getClip().duration;
@@ -469,6 +622,7 @@ export class Avatar {
       B[n]?.setEffectiveWeight(W[n] * base * share);
     }
     this.mixer.update(dt);
+    this.applyKick(dt);
   }
 
   /** Locomotion state (idle / walk / run), for tests and the debug readout. */

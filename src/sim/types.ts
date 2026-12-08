@@ -86,7 +86,8 @@ export type ActivityKind =
   | "player_talk"
   | "yield_wait"
   | "react_disturbance"
-  | "recover_route";
+  | "recover_route"
+  | "combat_engage";
 
 export const BEHAVIOR_PRIORITY = {
   idle: 0,
@@ -99,6 +100,7 @@ export const BEHAVIOR_PRIORITY = {
   playerConversation: 75,
   disturbance: 80,
   recovery: 90,
+  combat: 95,
 } as const;
 
 export interface ScheduleSlot {

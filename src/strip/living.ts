@@ -14,11 +14,14 @@ import type { InformationPropagationSnapshot } from "../sim/informationPropagati
 import { queryGangWorld } from "../systems/gang";
 import { withSimulationSnapshot } from "../persistence/SimulationSnapshot";
 import { RESERVOIR_NAV_MAP } from "./navMap";
-import { Avatar, type AvatarSpec } from "./player/avatar";
+import { Avatar, type AvatarSpec, type CombatPose } from "./player/avatar";
 import type { PresenceSource } from "./previewSession";
 import type { Motion } from "./player/controller";
 import { createCityCharacterAssets } from "./characterAssets";
 import { storyPostObligations } from "./storyPosts";
+import { firearmState } from "../systems/Combat";
+import { combatEngaged } from "../systems/CombatState";
+import { createHandgunMesh } from "./weaponVisuals";
 
 /** Draw settings for an approved rig from the registry. */
 function specFor(assets: AvatarAssetDescriptor): AvatarSpec | null {
@@ -38,6 +41,10 @@ class PlaceholderPerson {
   readonly root = new THREE.Group();
   private t = 0;
   private mat: THREE.MeshStandardMaterial;
+  private gun: THREE.Group;
+  private recoil = 0;
+  private pose: CombatPose = "none";
+  private muzzleLocal = new THREE.Vector3(0, 0.055, 0.19);
   constructor(color: string) {
     const mat = (this.mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(new THREE.Color(0x8a8f9c), 0.45), roughness: 0.75 }));
     const body = new THREE.Mesh(PlaceholderPerson.bodyGeo, mat);
@@ -47,18 +54,43 @@ class PlaceholderPerson {
     // A small nose so you can read which way they face.
     const nose = new THREE.Mesh(PlaceholderPerson.noseGeo, mat);
     nose.position.set(0, 1.58, 0.15);
+    this.gun = createHandgunMesh();
+    this.gun.position.set(0.28, 1.12, 0.25);
+    this.gun.visible = false;
     for (const m of [body, head, nose]) { m.castShadow = true; this.root.add(m); }
+    this.root.add(this.gun);
   }
   // Shared by every stand-in: 20+ placeholders cost three geometries, not sixty.
   private static bodyGeo = new THREE.CapsuleGeometry(0.22, 1.0, 4, 10);
   private static headGeo = new THREE.SphereGeometry(0.14, 12, 10);
   private static noseGeo = new THREE.BoxGeometry(0.06, 0.05, 0.1);
+  setWeaponDrawn(drawn: boolean) { this.gun.visible = drawn; }
+  setCombatPose(pose: CombatPose) {
+    this.pose = pose;
+    this.gun.position.set(0.26, pose === "aim" ? 1.28 : 1.04, pose === "aim" ? 0.36 : 0.22);
+    this.gun.rotation.x = pose === "aim" ? 0 : 0.35;
+  }
+  triggerRecoil() { this.recoil = 0.18; }
+  triggerReload() { this.recoil = 0.35; }
+  muzzleWorldPosition(out: THREE.Vector3): THREE.Vector3 {
+    if (this.gun.visible) {
+      this.gun.updateWorldMatrix(true, false);
+      return out.copy(this.muzzleLocal).applyMatrix4(this.gun.matrixWorld);
+    }
+    const h = this.root.rotation.y;
+    return out.set(this.root.position.x + Math.sin(h) * 0.45, 1.28, this.root.position.z + Math.cos(h) * 0.45);
+  }
   update(dt: number, p: { x: number; z: number; heading: number; motion: Motion; speed: number }) {
     this.root.position.set(p.x, 0, p.z);
     this.root.rotation.y = p.heading;
     // Walking reads as a gentle bob; idle stands still. No fake limb animation.
     this.t += dt * (p.motion === "idle" ? 0 : 6 + p.speed * 2);
     this.root.position.y = p.motion === "idle" ? 0 : Math.abs(Math.sin(this.t)) * 0.05;
+    if (this.recoil > 0) {
+      this.recoil = Math.max(0, this.recoil - dt);
+      const kick = Math.sin((this.recoil / 0.18) * Math.PI);
+      this.gun.rotation.x = (this.pose === "aim" ? 0 : 0.35) - kick * 0.4;
+    }
   }
   dispose() { this.mat.dispose(); }
 }
@@ -201,7 +233,14 @@ export function startLiving(host: LivingHost) {
       if (!visible && !figures.has(p.id)) continue;
       const f = figureFor(p);
       f.draw.root.visible = visible;
-      if (visible) f.draw.update(dt, { x: p.x, z: p.z, heading: p.facing, speed: p.speed, motion: motionOf(p), nearby: [] });
+      if (visible) {
+        const ch = state.characters[p.id];
+        const drawn = ch ? firearmState(ch).drawn : false;
+        const engaged = ch ? combatEngaged(state, p.id) : false;
+        f.draw.setWeaponDrawn(drawn);
+        f.draw.setCombatPose(drawn ? (engaged ? "aim" : "carry") : "none");
+        f.draw.update(dt, { x: p.x, z: p.z, heading: p.facing, speed: p.speed, motion: motionOf(p), nearby: [] });
+      }
       f.tag.visible = false;
       if (visible && d < TAG_RANGE) tagCandidates.push({ f, d, x: p.x, z: p.z });
     }

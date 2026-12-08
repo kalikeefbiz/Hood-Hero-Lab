@@ -230,6 +230,10 @@ export class LivingBlockSim {
   private lastPlayerRelevance: PlayerRelevanceContext;
   private readonly heroProfileOverrides?: HeroProfileWeightOverrides;
   private conversationTargets = new Map<string, { x: number; z: number }>();
+  private combatTargets = new Map<
+    string,
+    { moveTo?: { x: number; z: number }; facePos?: { x: number; z: number }; run?: boolean }
+  >();
   private disturbances: DisturbanceEvent[] = [];
   private blockedNodes = new Set<string>();
   private decisions: DecisionLogEntry[] = [];
@@ -860,6 +864,7 @@ export class LivingBlockSim {
       if (status && !status.canRunPublicRoutine) {
         if (existingById.has(profile.id)) {
           this.conversationTargets.delete(profile.id);
+          this.combatTargets.delete(profile.id);
           this.groupSessions.removeParticipant(
             profile.id,
             (id, ev, detail) => this.logDecision(id, ev, detail),
@@ -1126,8 +1131,8 @@ export class LivingBlockSim {
         nextMin,
       );
 
-      // 2a. Preserve active player conversation interrupt; update its resume target cleanly.
-      if (npc.goal.activity === "player_talk") {
+      // 2a. Preserve active player conversation or combat interrupt; update its resume target cleanly.
+      if (npc.goal.activity === "player_talk" || npc.goal.activity === "combat_engage") {
         npc.interruptedGoal = {
           slotId: currentSlot.id,
           targetNodeId: currentSlot.targetNodeId,
@@ -1454,6 +1459,78 @@ export class LivingBlockSim {
       const profile = this.profiles.get(npc.id);
       if (profile) {
         this.resumeOrReplan(npc, profile);
+      }
+    }
+  }
+
+  /**
+   * Places an NPC under active combat hold (priority above disturbances and recovery)
+   * so tactical combat movement and facing are driven cleanly until the encounter closes.
+   */
+  enterCombat(
+    npcId: string,
+    opts: { moveTo?: { x: number; z: number }; facePos?: { x: number; z: number }; run?: boolean } = {},
+  ): boolean {
+    const npc = this.npcs.find((n) => n.id === npcId);
+    if (!npc) return false;
+    this.conversationTargets.delete(npcId);
+    this.combatTargets.set(npcId, { ...opts });
+    if (opts.facePos) {
+      const dx = opts.facePos.x - npc.x;
+      const dz = opts.facePos.z - npc.z;
+      if (Math.hypot(dx, dz) > 1e-4) npc.facing = Math.atan2(dx, dz);
+    }
+    if (npc.goal.activity === "combat_engage") return true;
+
+    const combatGoal: SimGoal = {
+      slotId: `combat:${npc.id}:${this.clock.tickCount}`,
+      targetNodeId: npc.currentNodeId,
+      destinationId: npc.atDestinationId ?? npc.currentNodeId,
+      destinationLabel: "In combat",
+      activity: "combat_engage",
+      reason: "Engaged in an authorized combat encounter",
+      priority: BEHAVIOR_PRIORITY.combat,
+      remainingSec: null,
+    };
+    this.interruptNpc(npc, combatGoal);
+    npc.speed = 0;
+    npc.locomotion = "idle";
+    this.logDecision(npc.id, "combat_started", "Entered active combat hold");
+    return true;
+  }
+
+  /** Updates tactical destination and facing for an NPC already in combat hold. */
+  updateCombatTactics(
+    npcId: string,
+    opts: { moveTo?: { x: number; z: number }; facePos?: { x: number; z: number }; run?: boolean },
+  ): void {
+    const npc = this.npcs.find((n) => n.id === npcId);
+    if (!npc || npc.goal.activity !== "combat_engage") return;
+    this.combatTargets.set(npcId, { ...opts });
+  }
+
+  /** Releases an NPC from active combat hold and resumes or replans their routine. */
+  leaveCombat(npcId: string): void {
+    this.combatTargets.delete(npcId);
+    const npc = this.npcs.find((n) => n.id === npcId);
+    if (!npc) return;
+    if (npc.goal.activity === "combat_engage") {
+      const profile = this.profiles.get(npc.id);
+      if (profile) {
+        this.resumeOrReplan(npc, profile);
+      }
+      this.logDecision(npc.id, "combat_ended", "Released from combat hold");
+    }
+  }
+
+  /** Releases every NPC currently held in combat (e.g. on encounter close or reload). */
+  leaveAllCombat(): void {
+    for (const id of [...this.combatTargets.keys()]) {
+      this.leaveCombat(id);
+    }
+    for (const npc of this.npcs) {
+      if (npc.goal.activity === "combat_engage") {
+        this.leaveCombat(npc.id);
       }
     }
   }
@@ -2190,6 +2267,46 @@ export class LivingBlockSim {
   private stepNpcMovement(npc: SimNpcState, dt: number): void {
     const profile = this.profiles.get(npc.id);
     if (!profile) return;
+
+    // Active combat hold: move tactically with world collision and face opponent or escape path.
+    if (npc.goal.activity === "combat_engage") {
+      const tactics = this.combatTargets.get(npc.id);
+      const moveTo = tactics?.moveTo;
+      if (moveTo) {
+        const mdx = moveTo.x - npc.x;
+        const mdz = moveTo.z - npc.z;
+        const dist = Math.hypot(mdx, mdz);
+        if (dist > 0.35) {
+          const desiredSpeed = tactics.run ? profile.runSpeed : profile.walkSpeed;
+          const step = Math.min(dist, desiredSpeed * dt);
+          const nx = npc.x + (mdx / dist) * step;
+          const nz = npc.z + (mdz / dist) * step;
+          const resolved = resolveWorldCollision(nx, nz, this.navMap, NPC_COLLISION_RADIUS);
+          const moved = Math.hypot(resolved.x - npc.x, resolved.z - npc.z);
+          npc.x = resolved.x;
+          npc.z = resolved.z;
+          npc.speed = dt > 0 ? Math.min(desiredSpeed, moved / dt) : 0;
+          npc.locomotion = npc.speed < 0.15 ? "idle" : tactics.run && npc.speed > profile.walkSpeed * 1.15 ? "run" : "walk";
+          if (!tactics.facePos && moved > 1e-4) {
+            npc.facing = turnToward(npc.facing, Math.atan2(mdx, mdz), 8.0 * dt);
+          }
+        } else {
+          npc.speed = 0;
+          npc.locomotion = "idle";
+        }
+      } else {
+        npc.speed = 0;
+        npc.locomotion = "idle";
+      }
+      if (tactics?.facePos) {
+        const fdx = tactics.facePos.x - npc.x;
+        const fdz = tactics.facePos.z - npc.z;
+        if (Math.hypot(fdx, fdz) > 1e-4) {
+          npc.facing = turnToward(npc.facing, Math.atan2(fdx, fdz), 9.0 * dt);
+        }
+      }
+      return;
+    }
 
     // Stationary player conversation pause: hold position and smoothly face the player.
     if (npc.goal.activity === "player_talk") {
