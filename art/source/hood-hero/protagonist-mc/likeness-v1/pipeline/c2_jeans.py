@@ -96,23 +96,42 @@ for lp in loops:
     for v in lp:
         d = np.array([v.co.x - c0[0], v.co.y - c0[1]]); r0.append(np.linalg.norm(d)); ang.append(math.atan2(d[1], d[0] * sv))
     n_r = int(math.ceil((Z_CUT - 0.04) / STEP))
-    prev = lp; hang = [0.0] * len(lp)
+    # pass 1: required clearance on the whole (ring x angle) grid
+    GRID = []
     for k in range(1, n_r + 1):
-        f = k / n_r; ring = []
+        f = k / n_r; row = []
         for vi, (v, th, rr0) in enumerate(zip(lp, ang, r0)):
             zh = hem_z(th); zz = Z_CUT + (zh - Z_CUT) * f
             c = axis_at(zz, sv); dvec = np.array([math.cos(th) * sv, math.sin(th)])
             blend = min(1.0, (Z_CUT - zz) / 0.10); rad = rr0 + (R - rr0) * blend
             reach = body_reach(c, zz, dvec) + 0.011                    # calf and shin: never through the cloth
             if zz < 0.16: reach = max(reach, shoe_reach(sv, c, zz, dvec) + 0.011)
-            hang[vi] = max(reach, hang[vi] - 0.0012)                    # fabric falls from the widest point above (15% taper)
-            rad = max(rad, hang[vi])
             above = zz - zh; dd = 0.0
             for (h0, w_, dep), (p1, p2, p3) in zip(ROLLS, PH):
                 zc = h0 + 0.010 * math.sin(th + p1)
                 amp = dep * (0.5 + 0.5 * math.cos(2 * th + p2)) * (0.8 + 0.2 * math.sin(3 * th + p3))
                 dd += amp * math.exp(-0.5 * ((above - zc) / w_) ** 2)
-            ring.append(bm.verts.new((c[0] + dvec[0] * (rad + dd), c[1] + dvec[1] * (rad + dd), zz)))
+            row.append((c, dvec, rad, reach, dd, zz))
+        GRID.append(row)
+    REQ = np.array([[r_[3] for r_ in row] for row in GRID]); BASE = np.array([[r_[2] for r_ in row] for row in GRID])
+    # pass 2: a smooth envelope over the clearance. The fabric hangs from the widest point within reach in
+    # both directions (15% slope down, 25% up) and around the ring, then is averaged but never pulled inside
+    # the requirement. Per-vertex radii from the bumpy laces and shoe collar made the hem fold into shards
+    # and gaps (owner review 2026-12-07).
+    ENV = REQ.copy(); nk = ENV.shape[0]
+    for dk in range(1, nk):
+        ENV[dk:] = np.maximum(ENV[dk:], REQ[:-dk] - 0.15 * STEP * dk)
+        ENV[:-dk] = np.maximum(ENV[:-dk], REQ[dk:] - 0.25 * STEP * dk)
+    ENV = np.max([np.roll(ENV, k_, 1) for k_ in (-3, -2, -1, 0, 1, 2, 3)], axis=0)
+    for _ in range(6):
+        sm = (np.roll(ENV, 1, 1) + np.roll(ENV, -1, 1) + 2 * ENV) / 4
+        sm[1:-1] = 0.5 * sm[1:-1] + 0.25 * (sm[:-2] + sm[2:])
+        ENV = np.maximum(REQ, sm)
+    RAD = np.maximum(BASE, ENV)
+    prev = lp
+    for k, row in enumerate(GRID):
+        ring = [bm.verts.new((c[0] + dvec[0] * (rs + dd), c[1] + dvec[1] * (rs + dd), zz))
+                for (c, dvec, rad, reach, dd, zz), rs in zip(row, RAD[k])]
         for i in range(len(lp)):
             j = (i + 1) % len(lp)
             try: bm.faces.new((prev[i], prev[j], ring[j], ring[i]))
@@ -130,15 +149,59 @@ for lp in loops:
             try: bm.faces.new((ra[i], ra[j], rb[j], rb[i]))
             except ValueError: pass
     hem_rings += n_r
+# waistband top: the shell's smoothed edge sagged and flapped at the back sides. Snap it to the waist line,
+# smooth it along its own loop, then turn it in (3 mm in, 2.5 cm down inside) so the edge has thickness
+bm.verts.ensure_lookup_table()
+tl = [e for e in bm.edges if e.is_boundary and all(v.co.z > 0.95 for v in e.verts)]
+left = set(tl); tops = []
+while left:
+    e = left.pop(); cv = [e.verts[0], e.verts[1]]
+    while True:
+        nxt = [f for f in cv[-1].link_edges if f in left]
+        if not nxt: break
+        left.discard(nxt[0]); cv.append(nxt[0].other_vert(cv[-1]))
+    if cv[-1] == cv[0]: cv.pop()
+    tops.append(cv)
+top_loop = max(tops, key=len)
+Q = np.array([v.co[:] for v in top_loop])
+for _ in range(20): Q[:, :2] = 0.5 * Q[:, :2] + 0.25 * (np.roll(Q[:, :2], 1, 0) + np.roll(Q[:, :2], -1, 0))
+Q[:, 2] = 1.04 + 0.02 * np.clip((Q[:, 1] + 0.05) / 0.12, 0, 1)
+for v, q in zip(top_loop, Q): v.co = Vector(q)
+ctr = Q[:, :2].mean(0)
+def inward(q, d):
+    r = q[:2] - ctr; r /= np.linalg.norm(r); return Vector((q[0] - r[0] * d, q[1] - r[1] * d, q[2]))
+in1 = [bm.verts.new(inward(q, 0.003)) for q in Q]
+in2 = [bm.verts.new(inward(q - np.array([0, 0, 0.025]), 0.004)) for q in Q]
+for ra, rb in ((top_loop, in1), (in1, in2)):
+    for i in range(len(ra)):
+        j = (i + 1) % len(ra)
+        try: bm.faces.new((ra[i], ra[j], rb[j], rb[i]))
+        except ValueError: pass
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]); bm.verts.index_update(); bm.verts.ensure_lookup_table()
 jeans = G.to_object(bm, "MC_Jeans"); bm.free()
 # blend the knee join (shell meets rings), then keep everything clear of the body and shoes
 Pz = np.array([v.co.z for v in jeans.data.vertices])
 G.relax(jeans, np.clip(1 - np.abs(Pz - Z_CUT) / 0.06, 0, 1), iters=8)
-G.relax(jeans, np.ones(len(Pz)), iters=0, keep_off=[body_bvh] + list(shoe.values()), gap=0.007)
+# the rings below the knee already clear body and shoe along their own rays; a nearest-surface push there
+# shoved the turned-in hem band out through the shell on the rough shoe normals (shards, holes)
+print("PUSHED", G.relax(jeans, (Pz > Z_CUT - 0.01).astype(float), iters=0, keep_off=[body_bvh], gap=0.007))
 Pf = np.array([v.co[:] for v in jeans.data.vertices])
+# check: every shoe vertex above the hem line sits inside the jeans (a ray out from the leg axis must hit
+# the cloth). Catches laces showing through the front of the hem (owner review 2026-12-07). Target 0.
+jb = BVHTree.FromPolygons([tuple(v) for v in Pf], [tuple(p.vertices) for p in jeans.data.polygons])
+poke = 0
+for sv_, sh in ((s_, bpy.data.objects[f"MC_Shoe_{'L' if s_ > 0 else 'R'}"]) for s_ in (1, -1)):
+    for v in sh.data.vertices:
+        q = sh.matrix_world @ v.co
+        c = axis_at(q.z, sv_); d = Vector((q.x - c[0], q.y - c[1], 0))
+        if d.length < 1e-4: continue
+        th = math.atan2(d.y, d.x * sv_)
+        if not (hem_z(th) + 0.006 < q.z < 0.16): continue
+        if jb.ray_cast(q, d.normalized(), 0.2)[0] is None: poke += 1
 stat = {"verts": len(Pf), "tris": sum(len(p.vertices) - 2 for p in jeans.data.polygons), "rings_per_leg": hem_rings // 2,
-        "hem_z_min": round(float(Pf[:, 2].min()), 4)}
+        "hem_z_min": round(float(Pf[:, 2].min()), 4), "shoe_poke": poke}
+assert poke == 0, f"{poke} shoe vertices show through the jeans above the hem"
+
 if STAGE == "shape":
     mat = bpy.data.materials.new("MC_Jeans"); mat.use_nodes = True; bs = mat.node_tree.nodes["Principled BSDF"]
     bs.inputs["Base Color"].default_value = (0.05, 0.05, 0.06, 1); bs.inputs["Roughness"].default_value = 0.9
