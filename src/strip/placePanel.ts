@@ -95,6 +95,7 @@ export class PlacePanel {
 
   show(anchor: CityAnchor, note?: string) {
     this.anchor = anchor;
+    this.host.session.resetConversation();
     this.lastResult = null;
     this.pending = null;
     this.unit = null;
