@@ -17,6 +17,7 @@ import type { startPreview } from "./preview";
 import type { startLiving } from "./living";
 import { PersonPanel } from "./personPanel";
 import { homePromptText } from "./placePanel";
+import { startCombatHost } from "./combat";
 
 type PreviewApi = ReturnType<typeof startPreview>["api"];
 
@@ -137,6 +138,7 @@ export function startWalk(host: WalkHost) {
   /** How close counts as "talking distance" (a bit more than the offer radius, so a card stays open). */
   const TALK_RADIUS = 1.9, KEEP_RADIUS = 3.2;
 
+  let combatRef: ReturnType<typeof startCombatHost> | null = null;
   // Conversations. Physical range is ours; who is there comes from the simulation; what you can
   // do with them comes from gameplay, asked with a fresh observation every time.
   const people = new PersonPanel({
@@ -150,23 +152,53 @@ export function startWalk(host: WalkHost) {
       return preview.session.observe(near.map((p) => p.characterId), who.destinationId, id);
     },
     onClose: () => { offerKey = ""; },
+    combat: {
+      buildFrame: () => combatRef!.buildFrame(),
+      offensiveErrorFor: (id) => combatRef!.offensiveErrorFor(id),
+      startOffensive: (id) => combatRef!.startOffensiveEncounter(id),
+    },
   });
   preview.onPanelOpen(() => {
     personPress = null;
     people.hide();
   });
 
+  const combat = (combatRef = startCombatHost({
+    scene,
+    camera,
+    session: preview.session,
+    living,
+    player,
+    avatar,
+    onClosePanels: () => {
+      people.hide();
+      if (preview.panel.open) preview.panel.hide();
+    },
+  }));
+
   /** The prompt gameplay prefers for someone right next to you, refreshed a few times a second. */
-  let personCache: { id: string; at: number; text: string; disabled: boolean } | null = null;
+  let personCache: { id: string; at: number; text: string; disabled: boolean; engage?: boolean } | null = null;
   function talkTo(id: string, destinationId: string | null, nearbyIds: string[]) {
     return preview.session.talk(preview.session.observe(nearbyIds, destinationId, id), id);
   }
-  function personOffer(p: ReturnType<typeof living.peopleNear>[number]) {
+  function personOffer(p: ReturnType<typeof living.peopleNear>[number], engageOnly = false) {
     const now = performance.now();
-    if (personCache && personCache.id === p.characterId && now - personCache.at < 400) return personCache;
+    if (personCache && personCache.id === p.characterId && now - personCache.at < 400 && Boolean(personCache.engage) === engageOnly) return personCache;
+    if (engageOnly) {
+      const err = combat.offensiveErrorFor(p.characterId);
+      const name = preview.session.state.characters[p.characterId]?.name ?? p.displayName;
+      personCache = err === null
+        ? { id: p.characterId, at: now, text: `Engage · ${name} (1 AP)`, disabled: false, engage: true }
+        : { id: p.characterId, at: now, text: "", disabled: true, engage: true };
+      return personCache;
+    }
     const view = talkTo(p.characterId, p.destinationId, living.peopleNear(player.x, player.z, KEEP_RADIUS).map((x) => x.characterId));
     const pref = view.prompts.find((x) => x.kind === view.preferredPrompt);
     const name = view.target?.name ?? p.displayName;
+    if (!pref && combat.offensiveErrorFor(p.characterId) === null) {
+      personCache = { id: p.characterId, at: now, text: `Engage · ${name} (1 AP)`, disabled: false, engage: true };
+      return personCache;
+    }
     personCache = pref
       ? { id: p.characterId, at: now, text: `${pref.label} · ${name}`, disabled: false }
       : { id: p.characterId, at: now, text: `${name} · ${view.error ?? "busy"}`, disabled: true };
@@ -186,38 +218,72 @@ export function startWalk(host: WalkHost) {
     return text;
   }
 
+  let engagePerson: string | null = null;
   function offer() {
+    // Mid-fight or incapacitated: hide ordinary prompts and close panels.
+    if (combat.active || combat.isPlayerMovementBlocked()) {
+      if (offerKey !== "combat") {
+        offerKey = "combat";
+        offered = null;
+        offeredPerson = null;
+        engagePerson = null;
+        prompt.hidden = true;
+        doorPrompt.hidden = true;
+      }
+      return;
+    }
     // A person (someone the simulation has right next to you, standing or walking past) and/or a
     // door. With both, the person takes the main prompt and the door gets its own button.
     const press = personPress;
     const person = people.open || press ? null : living.peopleNear(player.x, player.z, TALK_RADIUS)[0];
-    const personId = press?.id ?? person?.characterId ?? null;
+    // Also check within 12 m for an eligible hostile target to offer direct offensive engagement.
+    const hostileNear = !press && !person && !people.open
+      ? living.peopleNear(player.x, player.z, 12).find((p) => {
+          const st = preview.session.state;
+          return st.danger.conflicts.some(
+            (c) => c.lethal && c.state !== "settled" && c.participants.includes(st.playerId) && c.participants.includes(p.characterId),
+          );
+        }) ?? null
+      : null;
     const near = player.nearby;
     const pick = people.open ? null : near.find(isInteractive) ?? near.find((a) => a.kind === "storefront") ?? null;
     // Places you go into; storefronts you look at; a house says what gameplay says it is to you.
     const doorText = pick ? (pick.kind === "storefront" ? `${pick.label} · look` : pick.kind === "home" ? homeDoorText(pick) : `Go in · ${nameOf(pick)}`) : "";
     let text = doorText;
     let disabled = false;
+    let isEngage = false;
     if (press) {
       text = press.text;
     } else if (person) {
-      const o = personOffer(person);
+      const o = personOffer(person, false);
       text = o.text;
       disabled = o.disabled;
+      isEngage = Boolean(o.engage);
+    } else if (hostileNear) {
+      const o = personOffer(hostileNear, true);
+      if (o.text) {
+        text = o.text;
+        disabled = o.disabled;
+        isEngage = true;
+      }
     }
-    const key = `${pick?.id ?? ""}|${personId ?? ""}|${text}|${disabled}`;
+    const targetId = press?.id ?? person?.characterId ?? (isEngage ? hostileNear?.characterId : undefined) ?? null;
+    const key = `${pick?.id ?? ""}|${targetId ?? ""}|${text}|${disabled}|${isEngage}`;
     if (key === offerKey) return;
     offerKey = key;
     offered = pick;
-    offeredPerson = personId;
+    offeredPerson = isEngage ? null : targetId;
+    engagePerson = isEngage ? targetId : null;
     prompt.hidden = !text;
     prompt.disabled = disabled;
     prompt.textContent = text;
-    if (pick && !personId) prompt.dataset.anchor = pick.id; else delete prompt.dataset.anchor;
+    prompt.classList.toggle("engage", isEngage);
+    if (pick && !targetId) prompt.dataset.anchor = pick.id; else delete prompt.dataset.anchor;
     if (offeredPerson) prompt.dataset.person = offeredPerson; else delete prompt.dataset.person;
-    doorPrompt.hidden = !(personId && pick);
+    if (engagePerson) prompt.dataset.engage = engagePerson; else delete prompt.dataset.engage;
+    doorPrompt.hidden = !(targetId && pick);
     doorPrompt.textContent = doorText;
-    if (personId && pick) doorPrompt.dataset.anchor = pick.id; else delete doorPrompt.dataset.anchor;
+    if (targetId && pick) doorPrompt.dataset.anchor = pick.id; else delete doorPrompt.dataset.anchor;
   }
   function pressPerson(input: number | string) {
     if (offeredPerson && !prompt.disabled) personPress = { id: offeredPerson, text: prompt.textContent ?? "", input };
@@ -243,8 +309,16 @@ export function startWalk(host: WalkHost) {
   addEventListener("keyup", (e) => releasePerson(e.key));
   prompt.addEventListener("blur", () => { personPress = null; });
   addEventListener("blur", () => { personPress = null; });
-  doorPrompt.onclick = () => { if (offered) preview.use(offered); };
+  doorPrompt.onclick = () => { if (offered && !combat.active) preview.use(offered); };
   prompt.onclick = () => {
+    if (combat.active) return;
+    if (engagePerson) {
+      personPress = null;
+      combat.startOffensiveEncounter(engagePerson);
+      offerKey = "";
+      prompt.hidden = true;
+      return;
+    }
     const id = personPress?.id ?? offeredPerson;
     personPress = null;
     if (id) {
@@ -278,24 +352,29 @@ export function startWalk(host: WalkHost) {
   document.body.classList.add("walking");
 
   function update(dt: number) {
-    const kx = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
-    const ky = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
+    const blocked = combat.isPlayerMovementBlocked();
+    const kx = blocked ? 0 : (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
+    const ky = blocked ? 0 : (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
     const kLen = Math.hypot(kx, ky) || 1;
-    const x = kx ? (kx / kLen) * 0.7 : stick.x, y = ky ? (ky / kLen) * 0.7 : stick.y;
+    const x = blocked ? 0 : (kx ? (kx / kLen) * 0.7 : stick.x);
+    const y = blocked ? 0 : (ky ? (ky / kLen) * 0.7 : stick.y);
     npcBodies.length = 0;
     for (const n of living.sim.getNpcs()) {
       if (Math.abs(n.x - player.x) < 4 && Math.abs(n.z - player.z) < 4) npcBodies.push({ x: n.x, z: n.z, r: 0.3 });
     }
-    player.update(dt, { x, y, cameraYaw: cam.groundYaw, run: keys.has("shift") });
+    player.update(dt, { x, y, cameraYaw: cam.groundYaw, run: !blocked && keys.has("shift") });
     avatar.update(dt, player);
     cam.update(dt, player);
-    // Walking away (or them being taken off the street) ends the conversation.
-    if (people.open && !living.peopleNear(player.x, player.z, KEEP_RADIUS).some((p) => p.characterId === people.current)) people.hide();
+    // Walking away (or them being taken off the street, or combat starting) ends the conversation.
+    if (people.open && (combat.active || !living.peopleNear(player.x, player.z, KEEP_RADIUS).some((p) => p.characterId === people.current))) people.hide();
     offer();
   }
 
   return {
     update,
+    /** Run combat aim, AI, separation and HUD after movement, clock and living.update. */
+    updateCombat: (dt: number) => combat.update(dt),
+    combat,
     /** Live player position for things that follow it (the sun's shadow box). */
     focus: () => focus.set(player.x, 0, player.z),
     api: {
@@ -310,12 +389,15 @@ export function startWalk(host: WalkHost) {
       avatarOneShot: () => avatar.oneShot,
       avatarOneShotTime: () => avatar.oneShotTime,
       avatarArmed: () => avatar.armed,
+      /** Where a shot leaves the player's gun (world space). */
+      avatarMuzzle: () => { const m = avatar.muzzleWorldPosition(new THREE.Vector3()); return { x: m.x, y: m.y, z: m.z }; },
       /** Presentation only: play a named avatar action (e.g. "drawOneHand"), for previews and tests. */
       avatarPerform: (name: string, hold = false) => avatar.perform(name, hold),
       avatarRelease: () => avatar.release(),
       offered: () => offered?.id ?? null,
       offeredPerson: () => offeredPerson,
       people,
+      combat,
       camera: () => ({ yaw: cam.yaw, distance: cam.distance, shown: cam.shown, x: camera.position.x, y: camera.position.y, z: camera.position.z }),
       onArrive: (fn: (a: CityAnchor) => void) => player.onArrive(fn),
       onLeave: (fn: (a: CityAnchor) => void) => player.onLeave(fn),

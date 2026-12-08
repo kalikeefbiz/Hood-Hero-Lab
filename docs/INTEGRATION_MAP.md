@@ -23,10 +23,10 @@ Facts below were checked against the repository on 2026-12-08 (branch heads, tri
 | Arrest and custody rules | `src/systems/Incarceration.ts`, called from trapping, robbery, danger and reputation | Yes | The rules run. **The city shows nothing when the player is arrested**; it's reachable only as a `?dev` lever. See gap G3. |
 | Hospital, injury, death | Existing campaign lifecycle | Yes | NPCs leave the street when they're hospitalized or arrested (`living.ts`). **The player's own hospital, recovery or death has no city presentation.** See gap G3. |
 | Combat rules (CCJ-01A) | `src/systems/Combat.ts`, `docs/CCJ_01_INTEGRATION.md` | Yes (PR #116) | Authoritative, tested. |
-| Combat in the city (CCJ-01) | `neon/ccj-01-combat-integration`, PR #117 | **No**: 1 commit, 39 behind | Works (owner's recording). It's built on the Round 5 avatar. A trial merge onto main conflicts in `LocationInteractions.ts`, `player/avatar.ts` and `walk.ts`. |
-| Eastside (Rio Gabriel) placed in the city, plus the main-menu-first lifecycle | `claude/happy-planck-0k7i5r` (Gemini's streets merged in) | **No**: 7 commits, 39 behind, no PR | **Brought up to date with main in a local merge (`bcad74f`, not pushed)**: one conflict, resolved. Type check, 706/706 unit tests and the build pass. Browser tests are in section 4. |
-| The 5 December MC (hoodie) | `public/assets/models/characters/protagonist-mc/` | Yes | The current in-game player. Legacy skeleton. |
-| The new MC (canonical skeleton, puffer, swappable clothing, Law-19) | `claude/one-hand-aim-stance-k9jt52` (`art/source/.../likeness-v1/`) | **No** | 20 clips; passes the skeleton check. Full export 151k triangles. **Game copy (`c9_game_lod.py`, 2026-12-08): 78k triangles, 10.4 MB with KTX2**, against 60k and 7.7 MB for the current MC. The chain is unfinished. |
+| Combat in the city (CCJ-01) | PR #117, merged onto current main on `claude/season-1-city-integration-75hc6g` (integration PR, see section 4) | **No**: waits for the owner's playtest | Conflicts resolved 2026-12-08. Runs on the 5 December MC (his draw, holster and armed clips and his Law-19), not Round 5. |
+| Eastside (Rio Gabriel) placed in the city, plus the main-menu-first lifecycle | PR #135 | **Yes**: merged 2026-12-08 (`934785d`), live on the Lab | Doors not live until Codex adds the `rio.*` locations. |
+| The 5 December MC (hoodie) | `public/assets/models/characters/protagonist-mc/protagonist-mc-2026-12-05.glb` | Yes | Kept for comparison: `strip.html?avatar=mc-dec5`. Legacy skeleton. |
+| The new MC (canonical skeleton, puffer, swappable clothing, Law-19) | `public/assets/models/characters/protagonist-mc/protagonist-mc.glb`, source in `art/source/.../likeness-v1/` | PR #138 | The in-game player. 31 clips including combat; passes the skeleton check. Game copy 82k triangles, 11.9 MB. |
 | Canonical NPC bodies and five civilians | PRs #124 (female base), #126 (Batch A), #127 (Batch B), #133 (five civilians re-rigged on the canonical skeleton), #132 (Walk and Idle v2) | **No** | All five civilians in #133 pass both checkers. Registering them in `characterAssets.ts` is Claude's job. Under 00J, likeness work (faces, clothes) waits for the owner's approval of the benchmark outfit. |
 | Quanny, Mega, Mr. Lewis, Flacco models | `src/strip/characterAssets.ts` | Yes | Legacy skeleton. Every other NPC is a capsule stand-in. |
 | Event places (studio, station) | Questions in `docs/questions/` | — | **Studio venue unanswered (it blocks Week 3).** Nawf Ave Station has a place id; nothing is physically placed. |
@@ -35,13 +35,12 @@ Facts below were checked against the repository on 2026-12-08 (branch heads, tri
 
 ## 2. Gaps: what isn't built anywhere
 
-- **G1. Combat on the new MC.** CCJ-01's city code drives the avatar through hooks added only for Round 5: muzzle position, recoil, reload, the aim or carry pose, and showing the drawn weapon.
-  - **Clips: done (2026-12-08, branch `claude/one-hand-aim-stance-k9jt52`).** `protagonistMC()` now names the actions `drawOneHand`, `drawTwoHand`, `holster`, `holsterTwoHand`, `aimOneHand`, `aimRaised`, `recoilOneHand`, `recoilRaised` and `reload`, plus the armed loops. Draw and holster names and prop times are unchanged from the 5 December MC.
-  - **Gun:** on the `prop_weapon_r` socket bone. The muzzle is that bone's +Y, 0.135 m from its head.
-  - **Still open:** the city-side port of CCJ-01's hooks onto these actions (the city chat's task 1). Owner: Claude.
-- **G2. The new MC in the game: built (2026-12-08), waiting for the owner's merge.**
-  - **Branch:** `claude/one-hand-aim-stance-k9jt52`. The game copy is 82k triangles and 11.9 MB, the necklace included.
-  - **Wiring:** `protagonistMC()` loads it; `dressMC` wears every garment and hides the skin under them. `?avatar=mc-dec5` keeps the 5 December MC.
+- **G1. Combat on the new MC.** CCJ-01's city code drives the avatar through five hooks in `Avatar`: muzzle position, recoil, reload, the aim or carry pose, and showing the drawn weapon.
+  - **Done (2026-12-08):** the hooks find the arm by canonical names (`upper_arm_r`, `forearm_r`, `hand_r`) and the gun under `prop_weapon_r`, and play the new MC's `drawOneHand` (end pose held as the aim) and `holster`, with the same prop times as the 5 December MC. They work on both MCs.
+  - **The new MC also has** `drawTwoHand`, `holsterTwoHand`, `aimOneHand`, `aimRaised`, `recoilOneHand`, `recoilRaised`, `reload` and armed idle, walk and run loops.
+  - **Still open:** recoil and reload in the hooks are still a short procedural turn of the gun arm; switching them to the new clips is a follow-up. Owner: Claude.
+- **G2. The new MC in the game: done (PR #138, 2026-12-08).**
+  - The game copy is 82k triangles and 11.9 MB, the necklace included. `protagonistMC()` loads it; `dressMC` wears every garment and hides the skin under them. `?avatar=mc-dec5` keeps the 5 December MC.
   - **Speeds:** walk 1.58 m/s and run 4.2 m/s, against the controller's 1.6 and 4.2.
   - **Open:** gameplay's wardrobe state is not yet wired to `dressMC`.
   - Owner: Claude.
@@ -62,11 +61,8 @@ Facts below were checked against the repository on 2026-12-08 (branch heads, tri
 
 Each step merges only when tests and build pass. A step that changes what the owner has reviewed waits for the owner's playtest (00G).
 
-1. **Eastside and lifecycle**: the local merge `bcad74f`.
-   - Already up to date with main and green on unit tests and build.
-   - Needs: browser tests (section 4), an iPhone check, and the owner's look at the Eastside in the city.
-   - *Claude.*
-2. **Combat in the city (#117)**, rebased onto step 1.
+1. **Eastside and lifecycle: done.** PR #135, merged and live 2026-12-08 (owner approved). Follow-ups: Codex requests 1 and 2 (`rio.*` locations, `rio.homes`) and Gemini's polish list in `docs/neighborhoods/EASTSIDE_INTEGRATION.md`.
+2. **Combat in the city (#117)**, rebased onto step 1. **Integrated 2026-12-08; waiting for the owner's playtest** (section 4).
    - Resolve the three conflicts.
    - Keep the 5 December MC as the player, porting the combat hooks to it: its armed and draw clips already exist. Don't bring back Round 5.
    - Run `strip-combat.spec.ts` on mobile Chromium and WebKit.
@@ -95,7 +91,19 @@ Steps 1 to 4 need no new owner decision and can land this week. Step 5 waits on 
   - **All 3 fail the same way on untouched main `732616a`** (same engine, same 90 s timeout in `waitForFunction`), so they are existing failures, not caused by the merge. They still need fixing: Claude's lane.
   - WebKit was not run: this container's WebKit does not match the project's Playwright.
   - **The merge commit (`bcad74f`) is local only, not pushed yet:** the owner's standing instruction is to push only the character branch. Next step: the owner OKs a branch for it.
-- **Trial merge of #117 onto main:** conflicts in `src/city/LocationInteractions.ts`, `src/strip/player/avatar.ts` and `src/strip/walk.ts`. Not resolved yet.
+- **2026-12-08, #117 integrated onto main `934785d`** (branch `claude/season-1-city-integration-75hc6g`):
+  - **Conflicts:** five, not three. `src/strip/main.ts` was deleted on main and its wiring moved to `city.ts`; `simControls.ts` also conflicted. All resolved. Codex's `LocationInteractions.ts` gets only the one combat guard line.
+  - **Avatar:** the five combat hooks are rebuilt on the 5 December MC.
+  - **Checks:** `tsc` clean; `npm test` 711/711; `npm run build` passes.
+  - **Browser, mobile Chromium** (`strip-combat`, `strip-walk`, `strip-preview`, `strip-news`, `app-lifecycle`, `city-menu`, `combat-preview`): all pass except `city-menu` "City centers the five state-backed neighborhoods". That one fails the same way on untouched main (old board, frozen).
+  - **One-off:** two `strip-preview` tests failed once in a two-worker run (a start-up race). They passed 2/2 on rerun, as they do on main.
+  - **Found and fixed along the way:**
+    - Scenario B (the ambush) failed on the untouched #117 branch too: the spec waited for `#progress`, which stays while you already play, so the fight was over before the test looked.
+    - The new Gear button covered Lil Jay's pin. It now sits next to Menu.
+    - The avatar holstered a dev draw. It now syncs the gun only after gameplay's drawn flag changes.
+  - **The three conversation-target tests** (task 3) were opening `strip.html?dev`, which no longer skips the menu. Fixed by going through it: all three pass.
+  - **WebKit:** not run (the container's WebKit doesn't match the pinned Playwright).
+  - **Waiting for:** the owner's iPhone playtest before merge.
 
 ## 5. Questions for the owner or Vesper
 

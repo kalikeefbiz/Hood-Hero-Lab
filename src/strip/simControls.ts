@@ -18,6 +18,7 @@ export interface SimControlsHost {
   dev: boolean;
   /** Stops the dev inspector's timer when the city closes. */
   signal?: AbortSignal;
+  launchScenario?: (kind: "offensive" | "defensive", opts?: { unarmed?: boolean }) => void;
 }
 
 export function mountSimControls(host: SimControlsHost) {
@@ -35,6 +36,7 @@ export function mountSimControls(host: SimControlsHost) {
   sheet.innerHTML = `<header><div class="titles"><h2>The block right now</h2><small></small></div></header>
     <div class="row speeds"></div>
     <div class="row skips"></div>
+    <div class="row scenarios"></div>
     <div class="row saves"></div>
     <p class="savenote"></p>
     <h3>People out</h3><div class="who"></div>`;
@@ -74,6 +76,26 @@ export function mountSimControls(host: SimControlsHost) {
     }));
   } else skips.remove();
 
+  const scenarios = sheet.querySelector<HTMLElement>(".scenarios")!;
+  if (sandbox && host.launchScenario) {
+    const offBtn = btn("ghost", "Scenario A: Offense", () => {
+      host.launchScenario!("offensive");
+      sheet.hidden = true;
+    });
+    offBtn.dataset.scenario = "offensive";
+    const defBtn = btn("ghost", "Scenario B: Ambush", () => {
+      host.launchScenario!("defensive");
+      sheet.hidden = true;
+    });
+    defBtn.dataset.scenario = "defensive";
+    const unarmedBtn = btn("ghost", "Scenario B: Unarmed", () => {
+      host.launchScenario!("defensive", { unarmed: true });
+      sheet.hidden = true;
+    });
+    unarmedBtn.dataset.scenario = "defensive-unarmed";
+    scenarios.append(offBtn, defBtn, unarmedBtn);
+  } else scenarios.remove();
+
   const note = sheet.querySelector<HTMLElement>(".savenote")!;
   const saves = sheet.querySelector<HTMLElement>(".saves")!;
   if (!sandbox) {
@@ -94,6 +116,7 @@ export function mountSimControls(host: SimControlsHost) {
     home_rest: "at home", shop_errand: "shopping", work_shift: "working", post_up: "posted up",
     visit_neighbor: "visiting", stroll: "out walking", social_chat: "talking", yield_wait: "stepping aside",
     react_disturbance: "reacting to a commotion", recover_route: "finding another way", player_talk: "talking with you",
+    combat_engage: "in combat",
   };
   function paint() {
     for (const b of speeds.querySelectorAll<HTMLButtonElement>("button")) b.classList.toggle("on", Number(b.dataset.speed) === host.speed.value);
