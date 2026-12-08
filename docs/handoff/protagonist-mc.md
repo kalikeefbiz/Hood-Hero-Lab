@@ -1,5 +1,7 @@
 # Playable protagonist (MC): production notes
 
+> **Update 2026-12-08:** the playable MC is now the likeness MC on the canonical skeleton (`art/source/hood-hero/protagonist-mc/likeness-v1/`; its README has the pipeline, checks and known issues). It is at `public/assets/models/characters/protagonist-mc/protagonist-mc.glb`. The model described below, the 5 December MC, moved to `protagonist-mc-2026-12-05.glb` (`protagonistMCDec5()`, `strip.html?avatar=mc-dec5`). Its notes stay as its record.
+
 The player avatar in the walkable city is now one complete character, built from the owner-approved A-pose (`art/source/hood-hero/protagonist-mc/ref/mc-a-pose.png`). It replaces the Round 5 modular prototype as the default player. Round 5 still runs with `strip.html?avatar=round5`.
 
 ## Look

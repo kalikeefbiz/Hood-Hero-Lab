@@ -36,13 +36,14 @@ Facts below were checked against the repository on 2026-12-08 (branch heads, tri
 ## 2. Gaps: what isn't built anywhere
 
 - **G1. Combat on the new MC.** CCJ-01's city code drives the avatar through hooks added only for Round 5: muzzle position, recoil, reload, the aim or carry pose, and showing the drawn weapon.
-  - The new MC's AimOneHand, AimRaised and RunWeaponLow clips cover aim, carry and the run with a gun.
-  - It has no recoil or reload clips.
-  - Owner: Claude (avatar and clips).
-- **G2. The new MC in the game.**
-  - The game copy is done (78k triangles, 10.4 MB).
-  - Next: a `protagonistMC()` spec swap and clothing hidden by region from `mc_wardrobe`.
-  - Then a check that walk and run speeds match the controller.
+  - **Clips: done (2026-12-08, branch `claude/one-hand-aim-stance-k9jt52`).** `protagonistMC()` now names the actions `drawOneHand`, `drawTwoHand`, `holster`, `holsterTwoHand`, `aimOneHand`, `aimRaised`, `recoilOneHand`, `recoilRaised` and `reload`, plus the armed loops. Draw and holster names and prop times are unchanged from the 5 December MC.
+  - **Gun:** on the `prop_weapon_r` socket bone. The muzzle is that bone's +Y, 0.135 m from its head.
+  - **Still open:** the city-side port of CCJ-01's hooks onto these actions (the city chat's task 1). Owner: Claude.
+- **G2. The new MC in the game: built (2026-12-08), waiting for the owner's merge.**
+  - **Branch:** `claude/one-hand-aim-stance-k9jt52`. The game copy is 82k triangles and 11.9 MB, the necklace included.
+  - **Wiring:** `protagonistMC()` loads it; `dressMC` wears every garment and hides the skin under them. `?avatar=mc-dec5` keeps the 5 December MC.
+  - **Speeds:** walk 1.58 m/s and run 4.2 m/s, against the controller's 1.6 and 4.2.
+  - **Open:** gameplay's wardrobe state is not yet wired to `dressMC`.
   - Owner: Claude.
 - **G3. The player's own consequences in the city.** Being arrested (custody days), hospitalized (recovery, bills) or killed changes campaign state, but the walkable city shows none of it: the player keeps walking.
   - It needs a presentation of the existing outcomes: a custody or recovery screen, time passing, release.

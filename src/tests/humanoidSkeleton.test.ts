@@ -87,8 +87,13 @@ describe("humanoid skeleton standard: checker", () => {
     expect(check(g, { variant: "x", justification, dropped: ["lowerarm_twist_l"] }).errors.join()).toContain("not a droppable");
   });
 
-  it("legacy skeletons fail (the MC, Round 5, Quanny)", () => {
-    for (const f of ["protagonist-mc/protagonist-mc.glb", "protagonist-male/protagonist-male.glb", "quanny.glb"]) {
+  it("the likeness MC passes (the playable MC since 2026-12-08)", () => {
+    const g = glbJson(new Uint8Array(readFileSync("public/assets/models/characters/protagonist-mc/protagonist-mc.glb")));
+    expect(check(g).errors).toEqual([]);
+  });
+
+  it("legacy skeletons fail (the 5 December MC, Round 5, Quanny)", () => {
+    for (const f of ["protagonist-mc/protagonist-mc-2026-12-05.glb", "protagonist-male/protagonist-male.glb", "quanny.glb"]) {
       const g = glbJson(new Uint8Array(readFileSync(`public/assets/models/characters/${f}`)));
       expect(check(g).ok, f).toBe(false);
     }

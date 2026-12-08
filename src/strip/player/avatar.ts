@@ -90,7 +90,67 @@ export function protagonistMale(
 const MC_DIR = "assets/models/characters/protagonist-mc";
 
 /**
- * The playable MC (owner brief 2026-12-05; replaces the Round 5 prototype as the player avatar):
+ * The playable MC: the likeness MC (art/source/hood-hero/protagonist-mc/likeness-v1/), built on the
+ * approved male base body and its canonical skeleton (AGENTS.md 00C), in the game copy (82k
+ * triangles, c9_game_lod.py). Outfit: puffer, white tee, chain, dark jeans, white sneakers, each its
+ * own mesh (`mc_wardrobe` in the GLB; see `dressMC`). Clips are the shared library's (Idle, Walk at
+ * 1.58 m/s, Run at 4.2 m/s, both starting on the left heel strike; step turns; standing fidgets) plus
+ * the combat set authored on the canonical skeleton (c12_combat.py) with the 5 December MC's timing:
+ * draws and holsters, armed loops, aims, recoils and reload. The Law-19 hangs from the
+ * `prop_weapon_r` socket and comes out and goes away at the same moments as before.
+ */
+const MC_FIDGETS = ["IdleLookAround", "IdleRubHead", "IdlePhone", "IdlePockets"] as const;
+export function protagonistMC(): AvatarSpec {
+  const model = `${MC_DIR}/protagonist-mc.glb`;
+  const at = (n: string) => `${model}#${n}`;
+  return {
+    model,
+    clips: { idle: at("Idle"), walk: at("Walk"), run: at("Run"), turnL: at("TurnLeft"), turnR: at("TurnRight") },
+    height: 1.848,
+    clipSpeed: { walk: 1.58, run: 4.2 },
+    phaseSync: true,
+    actions: {
+      drawOneHand: at("DrawOneHand"), drawTwoHand: at("DrawTwoHand"),
+      holster: at("Holster"), holsterTwoHand: at("HolsterTwoHand"),
+      aimOneHand: at("AimOneHand"), aimRaised: at("AimRaised"),
+      recoilOneHand: at("RecoilOneHand"), recoilRaised: at("RecoilRaised"), reload: at("Reload"),
+      ...Object.fromEntries(MC_FIDGETS.map((n) => [n, at(n)])),
+    },
+    fidgets: [...MC_FIDGETS],
+    armedClips: { idle: at("IdleArmed"), walk: at("WalkArmed"), run: at("RunArmed") },
+    prop: {
+      node: "Law19",
+      show: { drawOneHand: 1.033, drawTwoHand: 0.467 },
+      hide: { holster: 1.067, holsterTwoHand: 2.867 },
+    },
+  };
+}
+
+/**
+ * Dresses a model that carries its own wardrobe (`mc_wardrobe` in the GLB's scene extras: which
+ * mesh each garment is and which body regions it covers). Worn garments are drawn and the skin
+ * they cover is hidden, so it can't show through; everything else is hidden. Default: all of them.
+ * Returns the garments worn, or null when the model has no wardrobe.
+ */
+export function dressMC(model: THREE.Object3D, worn?: string[]): string[] | null {
+  const raw = model.userData?.mc_wardrobe;
+  if (!raw) return null;
+  const w = (typeof raw === "string" ? JSON.parse(raw) : raw) as { covers: Record<string, string[]>; meshes: Record<string, string> };
+  const on = worn ?? Object.keys(w.meshes);
+  const covered = new Set(on.flatMap((g) => w.covers[g] ?? []));
+  for (const [g, node] of Object.entries(w.meshes)) {
+    const o = model.getObjectByName(node);
+    if (o) o.visible = on.includes(g);
+  }
+  model.traverse((o) => {
+    if (o.name.startsWith("Body_")) o.visible = !covered.has(o.name.slice(5));
+  });
+  return on;
+}
+
+/**
+ * The 5 December MC (owner brief 2026-12-05), the player avatar until the likeness MC replaced it;
+ * kept for comparison (strip.html?avatar=mc-dec5):
  * one complete character in the approved outfit (black zip hoodie, white tee, chain, dark denim,
  * white sneakers), built from the approved A-pose (art/source/hood-hero/protagonist-mc/). Meshy
  * humanoid rig. Clips, all in place: Idle, Walk and Run (both loops start on the left foot), Stop
@@ -99,8 +159,8 @@ const MC_DIR = "assets/models/characters/protagonist-mc";
  * the model: gameplay's wardrobe state is unchanged but not drawn on him yet
  * (docs/questions/MC_OUTFIT_SYSTEM.md).
  */
-export function protagonistMC(): AvatarSpec {
-  const model = `${MC_DIR}/protagonist-mc.glb`;
+export function protagonistMCDec5(): AvatarSpec {
+  const model = `${MC_DIR}/protagonist-mc-2026-12-05.glb`;
   return {
     model,
     clips: {
@@ -282,6 +342,7 @@ export class Avatar {
     const armed = await Promise.all((["idle", "walk", "run"] as Loco[]).map(async (n) => [n, await pick(s.armedClips?.[n])] as const));
     const acts = await Promise.all(Object.entries(s.actions ?? {}).map(async ([n, ref]) => [n, await pick(ref)] as const));
     const model = g.scene;
+    dressMC(model);
     const body = firstSkinned(model);
     if (body && headFile) {
       const head = firstSkinned(headFile.scene);
