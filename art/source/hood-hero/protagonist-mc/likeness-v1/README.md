@@ -237,3 +237,14 @@ Owner: arms, chest, abs and legs read "basic", "a body that wasn't sculpted to h
 - **AimOneHand fixed:** the free left arm no longer folds into the chest. It eases into the idle's hanging arm during the raise. AimRaised's helpers were recomputed after c11 moved its arm.
 - **Previews:** `previews/combat_draw_v1.png`, `combat_twohand_reload_v1.png`, `combat_armed_recoil_v1.png`.
 - **Known:** in the draw, the hand passes into the jacket's front panel at the grab, which reads as reaching under the jacket. The magazine is part of the gun mesh, so nothing drops during the reload.
+
+**Puffer armpits (2026-12-08).** `pipeline/c13_deform.py` (input: `c12_combat.py`'s scene).
+- **The fault:** with the arm raised (IdleRubHead, AimRaised), the puffer's side panel lifted with the sleeve into a flat sheet down to the waist. Panel vertices from 1.15 m up carried upper-arm weight (up to 1.0) and rose up to 41 cm.
+- **The fix:** each vertex is classed as sleeve or body panel, by whichever is nearer at rest: the arm's bone line or the torso's surface. Body-panel vertices below the armpit seam (1.42 m) give up their arm weight: none below 1.18 m, easing back to full at the seam. Three light smoothing passes follow; then 4 influences, normalised. The sleeves are untouched.
+- **Result:**
+  - **The sheet:** in IdleRubHead it now ends at the chest instead of the waist.
+  - **Stretched puffer edges:** Idle 109 → 94, Walk 61 → 32 (edges grown more than 1.2 cm and by more than half).
+  - **Preview:** `previews/puffer_armpit_v1.png`, before above, after below.
+- **Known, not fixed:**
+  - **The armpit:** with the arm raised near vertical, the sleeve's underside still stretches into a short web. Weights can't remove that; it needs a corrective shape driven by the arm's lift at runtime (a glTF morph target that `avatar.ts` sets from the upper arm's angle), which is a new runtime feature.
+  - **The bicep corrective:** needs the same mechanism, so it waits for that feature.
