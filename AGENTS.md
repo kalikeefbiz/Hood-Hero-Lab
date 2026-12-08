@@ -150,6 +150,16 @@ Every agent works to the standards in this file and the documents it names. It i
   - Never weaken a test or a standard to get work through.
 - **Write it down:** a new standard or a raised bar goes into this file or the document it names, in the same PR, so the next agent starts from it.
 
+## 00J. NPC body production (owner decision 2026-12-07)
+
+The owner has asked for the rest of the NPC cast to get bodies now, on the canonical skeleton, using the process that built `body-male-v1`. This replaces "a female base body and NPC variants are later milestones (not authorised yet)" in `docs/character-foundation/NEW_CHARACTER_PROCESS.md` and `BODY_MALE_V1.md`.
+
+- **Scope: base bodies only.** The library, its macros, gates and delivery layout are in `docs/character-foundation/NPC_BODY_LIBRARY.md`. No likeness, face, hair, clothing, textures or tattoos until the owner calls the male body and its animations finished and approves the benchmark outfit (`docs/handoff/body-v1-next.md`).
+- **Who builds what** is in each agent's own brief, `docs/handoff/npc-bodies-gemini.md` and `docs/handoff/npc-bodies-codex.md`. Each brief holds only that agent's work. Deliveries follow 00C: only `art/incoming/<id>/`, never `public/assets/**`, `src/**` or `characterAssets.ts`.
+- **Who uses which body** is a registry line, set by Claude. The proposed assignments are in `docs/questions/NPC_BODIES_FOR_VESPER.md` and change when the owner answers.
+- **Every delivery comes back playable:** Claude reviews it, wires it into the city and sends the owner a preview he can play on his iPhone. A delivery without a preview behind it is not finished from the owner's side.
+- **PR #120 (the five civilians) is not mergeable:** they were rigged on a Rigify game rig before 00C and fail `check-skeleton.ts`. They are re-rigged on the canonical skeleton (reusing their Meshy meshes, no new credits) once the owner confirms the looks.
+
 ## 0. The city comes first (read this before designing anything)
 
 The Actions menu is being retired. Players do things **in the city**: at a
