@@ -66,6 +66,7 @@ import {
   type PropertyCommand,
   type PropertySite,
 } from "../systems/Properties";
+import { interactionFeedback, type ConversationBoundary } from "./InteractionFeedback";
 import { resolveReservoirLocation } from "./reservoirLocations";
 import { isCurrentPresenceTime, type PresenceTime } from "./Presence";
 import {
@@ -96,6 +97,8 @@ export interface LocationContext {
   peopleHere?: readonly string[];
   /** The integrated host includes authoritative campaign time with its observation. */
   time?: PresenceTime;
+  /** Terminal result from this open card. A new approach starts without it. */
+  conversation?: ConversationBoundary | null;
 }
 
 export { queryProperty } from "../systems/Properties";
@@ -203,17 +206,20 @@ function inspect(state: GameState, context: LocationContext) {
     } = {},
   ) => {
     const { cash, timing = INSTANT_ACTION, daytimeOnly, dialogue, ...details } = quote;
-    const error =
-      presenceError ??
-      (daytimeOnly && !daytime
-        ? "This service is closed after dark."
-        : validate());
     const registration = CHARACTER_LOCATION_INTERACTIONS.find(
       (entry) =>
         entry.type === command.type &&
         entry.locationId === locationId &&
         entry.characterId === command.targetId,
     );
+    const closedTarget = context.conversation?.targetId;
+    const subjects = details.interaction?.characterIds ?? [registration?.characterId];
+    if (closedTarget && (command.targetId === closedTarget || subjects.some(id => id === closedTarget))) return;
+    const error =
+      presenceError ??
+      (daytimeOnly && !daytime
+        ? "This service is closed after dark."
+        : validate());
     actions.push({
       ...(registration
         ? {
@@ -629,6 +635,7 @@ export function queryLocation(state: GameState, context: LocationContext) {
   return {
     ...location,
     actions: publicActions,
+    conversation: context.conversation ?? null,
     units: !location.error && !location.property && context.locationId === "south.towers"
       ? queryLobbyUnits(state, context.locationId, context.actorId)
       : [],
@@ -707,9 +714,24 @@ export function executeLocationAction(
     ? state.characters[actorId]
     : undefined;
   const after = before && next.characters[actorId];
+  const feedback = interactionFeedback(state, next);
+  const dismissed =
+    actorId === state.playerId &&
+    command.type === "respondEncounter" &&
+    command.responseId === "claim:blocks" &&
+    state.encounters.some(encounter => encounter.id === command.targetId && encounter.definitionId === "quanny") &&
+    next !== state &&
+    !result.error &&
+    next.quanny.deception === "known" &&
+    next.quanny.business === "blocked";
+  const conversation: ConversationBoundary | null = dismissed
+    ? { targetId: "quanny", phase: "ended" }
+    : context.conversation ?? null;
   return {
     ...result,
     command,
+    feedback,
+    conversation,
     changed: next !== state,
     changes: {
       apSpent:
@@ -723,7 +745,7 @@ export function executeLocationAction(
               illicit: after.wallet.illicit - before.wallet.illicit,
             }
           : null,
-      eventIds: next.events.slice(state.events.length).map((e) => e.id),
+      eventIds: feedback.map(event => event.id),
       inventoryExchangeIds: (next.inventory?.history ?? [])
         .slice(state.inventory?.history.length ?? 0)
         .map((exchange) => exchange.id),
