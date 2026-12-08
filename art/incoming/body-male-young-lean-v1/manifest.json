@@ -1,0 +1,45 @@
+{
+  "id": "body-male-young-lean-v1",
+  "displayName": "NPC Body Library — Young Male Lean (v1)",
+  "batch": "A",
+  "status": "draft (awaiting Claude review)",
+  "heightM": 1.802,
+  "targetHeightM": 1.80,
+  "pelvisHeightM": 0.877,
+  "headJointHeightM": 1.640,
+  "triangles": 26756,
+  "vertices": 13380,
+  "sizeBytes": 2133196,
+  "skeleton": "humanoid_v1",
+  "bones": 82,
+  "maxInfluences": 4,
+  "bindPose": "A",
+  "facing": "+Z",
+  "material": "BodyClay",
+  "mpfb": {
+    "repo": "https://github.com/makehumancommunity/mpfb2",
+    "commit": "3dd4b202ab5c2f1ac47e391d89302e0258ca3803",
+    "license": "CC0-1.0",
+    "macros": {
+      "gender": 1.0,
+      "age": 0.35,
+      "muscle": 0.45,
+      "weight": 0.38,
+      "height": 0.707,
+      "proportions": 0.5,
+      "african": 0.3333,
+      "asian": 0.3333,
+      "caucasian": 0.3334
+    }
+  },
+  "thirdParty": [
+    {
+      "name": "MPFB (MakeHuman Plugin for Blender) 2.0.18 base mesh, targets & rig templates",
+      "url": "https://github.com/makehumancommunity/mpfb2",
+      "license": "CC0-1.0",
+      "usedFor": "Neutral young lean male base body (hm08) and Rigify human_toes rig template"
+    }
+  ],
+  "meshyCreditsSpent": 0,
+  "blender": "5.3"
+}
