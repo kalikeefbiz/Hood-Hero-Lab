@@ -200,3 +200,19 @@ Owner: arms, chest, abs and legs read "basic", "a body that wasn't sculpted to h
   - **Runtime copy:** with the repo's compressor (`quanny/pipeline/compress.mjs`: 1024 KTX2 textures, meshopt geometry) it is **10.4 MB**: textures 7.5 MB, geometry 2.5 MB, animation 1.0 MB.
   - **Against the 5 December MC:** 7.7 MB, with 6 textures.
   - **Why the textures cost more:** each garment keeps its own 20-texture set, so clothes stay swappable. One shared atlas would be smaller, but it would lock the outfit.
+
+**Weapon socket and grips (2026-12-08).** Run in order on `c8_export.py`'s saved scene: `pipeline/c10_grip.py`, then `pipeline/c11_support.py` (each takes `-- in.blend out.blend`).
+- **Socket:** a new auxiliary bone, `prop_weapon_r`, under `hand_r` (standard §2: a justified `prop_` bone).
+  - Its head is at the gun's origin; it points along the barrel, and its roll keeps the gun's top up.
+  - The Law-19 is parented to it, so any held prop goes in the same place.
+- **Right hand (`c10_grip.py`):** the gun is seated in the hand, then each finger is curled until it touches.
+  - **Seating:** the grip sits in the fist, between the palm and the middle, ring and little fingers. The aim is kept: the seat may turn at most 8°.
+  - **Fingers:** the thumb wraps the far side (70°); the trigger finger lies straight along the frame (−25°), off the trigger; the other three close round the grip (95°).
+  - **Checked:** no hand vertex inside the gun in AimOneHand, AimRaised or RunWeaponLow; 147 vertices touch it. The barrel points 4° left and 2° up of straight ahead in AimOneHand.
+  - Preview: `previews/grip_one_hand_v1.png`.
+- **Support hand in AimRaised (`c11_support.py`):** the left hand cups under the right.
+  - **How:** the left palm is placed flat on the grip's left side, angled forward and down, so the fingers wrap over the right hand's fingers. An IK chain (upper arm, lower arm, their twist bones) takes the wrist there; then the position is refined to 1 mm.
+  - **Baked into the clip:** the arm keys are rewritten. The hand blends into the grip only while it is within 40 cm of the gun (fully within 20 cm), so the raise and the lowering keep their own motion.
+  - **Checked:** before, 180 left-hand vertices were inside the gun or the right hand; after, none, with 34 touching.
+  - **Known:** the left thumb points forward under the trigger guard instead of lying along the frame. At game distance it reads as a two-hand grip.
+  - Preview: `previews/support_grip_v1.png`.
