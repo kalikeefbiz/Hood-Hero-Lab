@@ -10,7 +10,7 @@ import { PLAYER_START } from "./cityMap";
 import { anchorById, isInteractive, type CityAnchor } from "./anchors";
 import { PlayerController } from "./player/controller";
 import { MAP_SOLIDS, type Circle } from "./player/collision";
-import { Avatar, PROTAGONIST_MALE_HEADS, protagonistMale, protagonistMC, bodyMaleV1, type AvatarSpec, type ProtagonistHead } from "./player/avatar";
+import { Avatar, PROTAGONIST_MALE_HEADS, protagonistMale, protagonistMC, bodyMaleV1, libraryBody, type AvatarSpec, type ProtagonistHead } from "./player/avatar";
 import { WARDROBE_CATALOG, wardrobeOf } from "../systems/Wardrobe";
 import { FollowCamera } from "./player/followCamera";
 import type { startPreview } from "./preview";
@@ -55,8 +55,10 @@ export function startWalk(host: WalkHost) {
   const face = q.get("face") ?? "";
   const head = (PROTAGONIST_MALE_HEADS as readonly string[]).includes(face) ? (face as ProtagonistHead) : undefined;
   // ?avatar=body-v1: the untextured foundation body, to judge its scale against the city and cast.
+  // ?avatar=body-male-adult-lean (any library body, see LIBRARY_BODIES): the same, on the shared clips.
   const spec = host.avatar ?? (q.get("avatar") === "round5" ? protagonistMale(head, WARDROBE_CATALOG)
-    : q.get("avatar") === "body-v1" ? bodyMaleV1() : protagonistMC());
+    : q.get("avatar") === "body-v1" ? bodyMaleV1()
+    : (libraryBody((q.get("avatar") ?? "").replace(/^body-/, "")) ?? protagonistMC()));
   const avatar = new Avatar(spec, host.loader, host.url);
   let worn = "";
   const dress = () => {
