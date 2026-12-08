@@ -66,7 +66,12 @@ import {
   type PropertyCommand,
   type PropertySite,
 } from "../systems/Properties";
-import { interactionFeedback, type ConversationBoundary } from "./InteractionFeedback";
+import {
+  interactionFeedback,
+  interruptedConversation,
+  interruptedRapportEvent,
+  type ConversationBoundary,
+} from "./InteractionFeedback";
 import { resolveReservoirLocation } from "./reservoirLocations";
 import { isCurrentPresenceTime, type PresenceTime } from "./Presence";
 import {
@@ -714,7 +719,7 @@ export function executeLocationAction(
     ? state.characters[actorId]
     : undefined;
   const after = before && next.characters[actorId];
-  const feedback = interactionFeedback(state, next);
+
   const dismissed =
     actorId === state.playerId &&
     command.type === "respondEncounter" &&
@@ -724,11 +729,19 @@ export function executeLocationAction(
     !result.error &&
     next.quanny.deception === "known" &&
     next.quanny.business === "blocked";
+  const socialTarget = actorId === state.playerId &&
+    (socialActions as readonly string[]).includes(command.type)
+      ? command.targetId
+      : undefined;
+  const interrupted = interruptedConversation(state, next, socialTarget);
+  const omittedEventId = interruptedRapportEvent(command.type, interrupted, result.event);
+  const feedback = interactionFeedback(state, next, omittedEventId);
   const conversation: ConversationBoundary | null = dismissed
     ? { targetId: "quanny", phase: "ended" }
-    : context.conversation ?? null;
+    : interrupted ?? context.conversation ?? null;
   return {
     ...result,
+    ...(omittedEventId ? { event: undefined } : {}),
     command,
     feedback,
     conversation,
