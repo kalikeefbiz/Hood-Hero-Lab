@@ -1,3 +1,5 @@
+import { moveTo } from "../board/presence";
+import { newCampaign } from "../core/Simulation";
 import { describe, expect, it } from "vitest";
 import { executeLocationAction, queryLocation } from "../city/LocationInteractions";
 import { executeStreetConversationAction, queryStreetConversation } from "../city/StreetInteractions";
@@ -36,4 +38,16 @@ describe("conversation interruption", () => {
     expect(result.conversation).toBeNull();
     expect(result.feedback!.map(event => event.text).join(" ")).toContain("You’re getting closer.");
   });
+});
+
+it("marks an authored Quanny response interrupted when it settles in observed harm", () => {
+  const market = "reservoir.lil-jays";
+  const state = moveTo(newCampaign("Player", 2026, { openCity: true }), market);
+  const context = { actorId: state.playerId, locationId: market, peopleHere: ["quanny"] };
+  const met = executeLocationAction(state, context, { type: "meetQuanny", targetId: "quanny" }).state;
+  const claim = queryLocation(met, context).actions.find(action => action.command.responseId === "claim:angels")!;
+  const result = executeLocationAction(met, context, claim.command);
+  expect(result.error).toBeNull();
+  expect(result.conversation).toEqual({ targetId: "quanny", phase: "interrupted" });
+  expect(result.feedback.some(event => event.text?.includes("Quanny reaches for his gun and fires"))).toBe(true);
 });

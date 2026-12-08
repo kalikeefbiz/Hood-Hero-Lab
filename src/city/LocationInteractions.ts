@@ -726,11 +726,10 @@ export function executeLocationAction(
     !result.error &&
     next.quanny.deception === "known" &&
     next.quanny.business === "blocked";
-  const socialTarget = actorId === state.playerId &&
-    (socialActions as readonly string[]).includes(command.type)
-      ? command.targetId
-      : undefined;
-  const interrupted = interruptedConversation(state, next, socialTarget);
+  const conversationTarget = actorId === state.playerId
+    ? action?.interaction?.characterIds.find(id => id !== actorId)
+    : undefined;
+  const interrupted = interruptedConversation(state, next, conversationTarget);
   const omittedEventId = interruptedRapportEvent(command.type, interrupted, result.event);
   const feedback = interactionFeedback(state, next, omittedEventId);
   const conversation: ConversationBoundary | null = dismissed
