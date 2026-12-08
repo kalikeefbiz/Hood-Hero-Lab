@@ -1,0 +1,27 @@
+{
+  "id": "body-female-older-v1",
+  "description": "Female, 55-65, average, 1.62 m target",
+  "skeleton": "humanoid_v1",
+  "bones": 82,
+  "vertices": 13380,
+  "triangles": 26756,
+  "heightM": 1.614,
+  "pelvisHeightM": 0.759,
+  "glbBytes": 2140736,
+  "meshyCredits": 0,
+  "macros": {"gender": 0.0, "age": 0.78, "muscle": 0.35, "weight": 0.50, "height": 0.540, "proportions": 0.5, "african": 0.3333, "asian": 0.3333, "caucasian": 0.3334},
+  "thirdParty": [
+    {
+      "name": "MakeHuman / MPFB2 (hm08 base mesh)",
+      "repo": "https://github.com/makehumancommunity/mpfb2",
+      "commit": "3dd4b202ab5c2f1ac47e391d89302e0258ca3803",
+      "license": "CC0-1.0"
+    }
+  ],
+  "gates": {
+    "checkSkeleton": "PASS",
+    "unweightedVertices": 0,
+    "maxInfluences": 4,
+    "retargetClipProof": "PASS"
+  }
+}

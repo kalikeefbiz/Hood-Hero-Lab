@@ -1,0 +1,27 @@
+{
+  "id": "body-female-young-v1",
+  "description": "Female, 18-21, lean, 1.66 m target",
+  "skeleton": "humanoid_v1",
+  "bones": 82,
+  "vertices": 13380,
+  "triangles": 26756,
+  "heightM": 1.663,
+  "pelvisHeightM": 0.792,
+  "glbBytes": 2138992,
+  "meshyCredits": 0,
+  "macros": {"gender": 0.0, "age": 0.36, "muscle": 0.40, "weight": 0.42, "height": 0.6829, "proportions": 0.5, "african": 0.3333, "asian": 0.3333, "caucasian": 0.3334},
+  "thirdParty": [
+    {
+      "name": "MakeHuman / MPFB2 (hm08 base mesh)",
+      "repo": "https://github.com/makehumancommunity/mpfb2",
+      "commit": "3dd4b202ab5c2f1ac47e391d89302e0258ca3803",
+      "license": "CC0-1.0"
+    }
+  ],
+  "gates": {
+    "checkSkeleton": "PASS",
+    "unweightedVertices": 0,
+    "maxInfluences": 4,
+    "retargetClipProof": "PASS"
+  }
+}
