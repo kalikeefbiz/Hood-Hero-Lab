@@ -113,7 +113,8 @@ class Rig:
         return at
 
     def write(self, bpy, name, poses, start=1):
-        """A new action (replacing one of the same name) keyed LINEAR on every frame."""
+        """A new action (replacing one of the same name) keyed LINEAR on every frame. Scale is keyed
+        only on volume helpers that scale."""
         old = bpy.data.actions.get(name)
         if old: bpy.data.actions.remove(old)
         act = bpy.data.actions.new(name); act.use_fake_user = True
@@ -133,7 +134,11 @@ class Rig:
                 l, r, s = p[n].decompose()
                 if prev is not None and prev.dot(r) < 0: r = -r
                 prev = r; locs.append(l); rots.append(r); scs.append(s)
-            for prop, vals, k in (("location", locs, 3), ("rotation_quaternion", rots, 4), ("scale", scs, 3)):
+            # scale is keyed only where a bone scales (the volume helpers): the standard forbids
+            # animated scale on core bones, so it is snapped to exactly 1 everywhere else
+            scaled = any(abs(v[i] - 1) > 1e-4 for v in scs for i in range(3)) and n in HELPER
+            chans = [("location", locs, 3), ("rotation_quaternion", rots, 4)] + ([("scale", scs, 3)] if scaled else [])
+            for prop, vals, k in chans:
                 for i in range(k):
                     c = cb.fcurves.new(f"{path}.{prop}", index=i, group_name=n)
                     c.keyframe_points.add(len(frames))

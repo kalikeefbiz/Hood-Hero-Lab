@@ -1,7 +1,4 @@
-"""WORK IN PROGRESS (2026-12-08): does not pass its own crossings() check yet (links still cut through the tee
-and the body at the collar); not used by c8_export.py.
-
-Clothing v2: the MC's silver chain on the new head and outfit (from l4_jewellery.py, v1).
+"""Clothing v2: the MC's silver chain on the new head and outfit (from l4_jewellery.py, v1).
 
 Usage: python c7_chain.py -- in.blend out.blend      (in.blend: the dressed MC, puffer included)
 
@@ -9,7 +6,8 @@ Changes from v1:
 - **No studs:** the Meshy head (head v2) already carries its earring studs.
 - **On the tee, not the skin:** the chain lies over the tee's collar and chest; the nose is found on the
   separate head mesh, and the neck above 1.56 m is the head's skin. The path is v1's loop, from the base of
-  the neck at the back down to the top of the chest at the front, 3.8 mm off the surface, smoothed hard.
+  the neck at the back down to the top of the chest at the front, 3.8 mm off the surface, smoothed hard,
+  then pushed out wherever it comes nearer than 4.4 mm to any surface (where the collar curls).
 - **On the outermost surface:** each point comes from a ray from outside inward, so the chain lies on the
   outside of the tee collar, never inside the ring (the collar hugs the neck 5 mm off, too tight for links).
 - **Weights from the tee:** the chain takes the tee's weights (nearest surface), so it moves with the
@@ -59,6 +57,7 @@ def centre_y(z):
     z = min(z, 1.54)                                   # the body ends at 1.56 under the head
     s = (np.abs(V[:, 2] - z) < 0.01) & (np.abs(V[:, 0]) < 0.05); return 0.5 * (V[s, 1].min() + V[s, 1].max())
 AY = centre_y(1.50)
+RIM = float(os.environ.get("RIM", 0.011))   # clear of the collar's top edge, round the sides and back
 OFF = 0.0038                                           # an upright link reaches 3.55 mm down
 # the tee collar's top edge and outer radius, per angle round the neck
 TV = np.array([v[:] for v in Vt]); rT = np.hypot(TV[:, 0], TV[:, 1] - AY); thT = np.arctan2(TV[:, 0], -(TV[:, 1] - AY))
@@ -83,7 +82,7 @@ def project(Q):
     collar's top edge."""
     for j in range(len(Q)):
         th = math.atan2(Q[j, 0], -(Q[j, 1] - AY))
-        if front_w(th) <= 0.75: Q[j, 2] = max(Q[j, 2], CTOP[cbin(th)] + 0.0045)
+        if front_w(th) <= 0.75: Q[j, 2] = max(Q[j, 2], CTOP[cbin(th)] + RIM)
         hp, hn = hull(th, Q[j, 2])
         if hp is not None: Q[j] = hp + hn * OFF
     return Q
@@ -92,7 +91,7 @@ for i in range(K):
     th = 2 * math.pi * i / K
     w = front_w(th)
     z = z_back + (z_front - z_back) * w
-    if w <= 0.75: z = max(z, CTOP[cbin(th)] + 0.0045)
+    if w <= 0.75: z = max(z, CTOP[cbin(th)] + RIM)
     hp, hn = hull(th, z)
     if hp is not None: pts.append(hp + hn * OFF)
 P = np.array(pts)
@@ -106,6 +105,24 @@ for _ in range(3):
     for _ in range(6): Pd = 0.5 * Pd + 0.25 * (np.roll(Pd, 1, 0) + np.roll(Pd, -1, 0))
     Pd = project(Pd)
 P = Pd
+# clearance: every point at least CLEAR off the nearest surface (body, tee or neck skin), measured
+# outward (away from the neck's axis), so no link reaches into the fabric where the collar curls
+CLEAR = 0.0044
+def clear(Q):
+    moved = 0
+    for j in range(len(Q)):
+        hp, hn, _, _ = bvh.find_nearest(Vector(Q[j]))
+        if hp is None: continue
+        n = Vector(hn); rad = Vector((Q[j][0], Q[j][1] - AY, 0))
+        if rad.length > 1e-6 and n.dot(rad) < 0: n = -n
+        d = (Vector(Q[j]) - hp).dot(n)
+        if d < CLEAR: Q[j] = np.array(Vector(Q[j]) + n * (CLEAR - d)); moved += 1
+    return moved
+for _ in range(6):
+    clear(P)
+    for _ in range(2): P = 0.5 * P + 0.25 * (np.roll(P, 1, 0) + np.roll(P, -1, 0))
+for _ in range(4):
+    if clear(P) == 0: break
 seg = np.linalg.norm(np.roll(P, -1, 0) - P, axis=1); L = seg.sum(); cum = np.concatenate([[0], np.cumsum(seg)])
 STEP = 0.0042; n = int(L / STEP)
 def at(s):
@@ -147,6 +164,23 @@ def crossings(bvh_):
             bad += 1
             if os.environ.get("DEBUG"): print("CROSS", np.round(np.array(p0), 3))
     return bad
+def crossing_links(bvh_):
+    out = set()
+    for e in cm.edges:
+        p0 = Vector(C[e.vertices[0]]); p1 = Vector(C[e.vertices[1]]); d = p1 - p0; L_ = d.length
+        if L_ > 0 and bvh_.ray_cast(p0, d / L_, L_)[0] is not None: out.add(e.vertices[0] // 32)
+    return out
+# the last few links that still touch the fabric (where the collar rim is thickest) step out 1 mm at a
+# time, each on its own, until none does (at most 6 mm): invisible in a chain of overlapping links
+for _ in range(6):
+    bad_links = crossing_links(tee_bvh) | crossing_links(body_bvh)
+    if not bad_links: break
+    for k in bad_links:
+        cen = Vector(C[k * 32:(k + 1) * 32].mean(0)); hp, hn, _, _ = bvh.find_nearest(cen)
+        nv = Vector(hn); rad = Vector((cen.x, cen.y - AY, 0))
+        if nv.dot(rad) < 0: nv = -nv
+        C[k * 32:(k + 1) * 32] += np.array(nv * 0.001)
+for v, c in zip(cm.vertices, C): v.co = Vector(c)
 inside_tee = crossings(tee_bvh); inside_body = crossings(body_bvh)
 outside_puffer = 0
 if puffer:

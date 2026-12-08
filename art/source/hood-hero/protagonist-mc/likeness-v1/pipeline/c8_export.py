@@ -3,8 +3,8 @@ must stay changeable, so nothing is merged or deleted).
 
 Usage: python c8_export.py -- in.blend out.glb       (in.blend: the dressed MC, e.g. c6_puffer.py's output)
 
-- **Every garment stays its own skinned mesh** on the one skeleton: tee, jeans, sneakers, puffer (and the
-  chain when it is added). The game shows or hides a mesh to change clothes.
+- **Every garment stays its own skinned mesh** on the one skeleton: tee, jeans, sneakers, puffer and the
+  chain (`c7_chain.py`). The game shows or hides a mesh to change clothes.
 - **The body is split into regions, not cut:** each face goes to the region of its vertices' strongest bone:
   `Body_neck` (neck and the skin round the head graft), `Body_torso`, `Body_hips`, `Body_upperarm_l/r`,
   `Body_forearm_l/r`, `Body_hand_l/r`, `Body_thigh_l/r`, `Body_shin_l/r`, `Body_foot_l/r`. A garment
@@ -68,6 +68,7 @@ COVERS = {
     "MC_Jeans": ["hips", "thigh_l", "thigh_r", "shin_l", "shin_r"],
     "MC_Shoe_L": ["foot_l"], "MC_Shoe_R": ["foot_r"],
     "MC_Puffer": ["torso", "upperarm_l", "upperarm_r", "forearm_l", "forearm_r"],
+    "MC_Chain": [],                                  # an accessory: hides no skin
 }
 garments = {k: v for k, v in COVERS.items() if k in bpy.data.objects}
 

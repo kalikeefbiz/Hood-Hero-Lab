@@ -27,7 +27,8 @@ a = sys.argv[sys.argv.index("--") + 1:]
 bpy.ops.wm.open_mainfile(filepath=a[0])
 rig = bpy.data.objects["GameRig"]
 RATIO = {"MC_Puffer": 0.50, "MC_Jeans": 0.45, "MC_Tee": 0.50,
-         "MC_Shoe_L": 0.40, "MC_Shoe_R": 0.40, "Body_hand_l": 0.55, "Body_hand_r": 0.55, "Body_torso": 0.75}
+         "MC_Shoe_L": 0.40, "MC_Shoe_R": 0.40, "Body_hand_l": 0.55, "Body_hand_r": 0.55, "Body_torso": 0.75,
+         "MC_Chain": 0.30}
 SCALE = float(os.environ.get("LOD_SCALE", 1.0))           # one knob for a lighter or heavier copy
 tri = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons)
 meshes = [o for o in bpy.data.objects if o.type == "MESH" and o.parent == rig]
