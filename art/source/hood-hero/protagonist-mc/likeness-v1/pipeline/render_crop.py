@@ -13,7 +13,7 @@ if os.environ.get("ACTION"):
     sc.frame_set(int(os.environ.get("FRAME", 1)))
 else:
     rig.data.pose_position = "REST"
-sc.render.engine = "BLENDER_EEVEE"; sc.render.resolution_x = sc.render.resolution_y = 700
+sc.render.engine = "BLENDER_EEVEE"; R = int(os.environ.get("RES", 700)); sc.render.resolution_x = sc.render.resolution_y = R
 w = sc.world or bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True
 w.node_tree.nodes["Background"].inputs[0].default_value = (0.42, 0.42, 0.44, 1)
 for i, (rx, rz, e) in enumerate([(50, 25, 3.0), (60, -120, 1.4), (35, 150, 1.2)]):
@@ -25,6 +25,6 @@ tiles = []
 for yaw in a[4:]:
     r = math.radians(float(yaw)); cam.location = (cx + 3 * math.sin(r), -3 * math.cos(r), cz); cam.rotation_euler = (math.radians(90), 0, r)
     p = f"{a[1]}_{yaw}.png"; sc.render.filepath = p; bpy.ops.render.render(write_still=True); tiles.append(Image.open(p).convert("RGB"))
-o = Image.new("RGB", (700 * len(tiles), 700))
-for i, t in enumerate(tiles): o.paste(t, (700 * i, 0))
+o = Image.new("RGB", (R * len(tiles), R))
+for i, t in enumerate(tiles): o.paste(t, (R * i, 0))
 o.save(a[1]); print("CROP", a[1])

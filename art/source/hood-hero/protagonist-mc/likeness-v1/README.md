@@ -118,7 +118,7 @@ Owner: arms, chest, abs and legs read "basic", "a body that wasn't sculpted to h
 - **Sneakers** (`sneakers-look-2026-12-07.png`): a look reference only, for a clean all-white leather low-top with a chunky cupsole, a stitched toe cap, flat laces and a padded collar. The pictured shoe is a recognisable branded model (side logo, toe perforations, tread), so it is **not copied**: the spec stays "original white low-tops, with no real logo or model".
 
 **Clothing v2 progress** (nothing is in the game yet; each garment waits for the owner's review):
-- **Handoff:** `docs/handoff/mc-clothing-v2.md`. The garment stack (body, sneakers, jeans and tee) is saved as `mc_outfit_stack_v2.blend`, the input for the outer layer. The owner replaced the hoodie with a puffer jacket, 2026-12-08; `c4_hoodie.py` stays as an alternative.
+- **Handoff:** `docs/handoff/mc-clothing-v2.md`. The garment stack (body, sneakers, jeans and tee) is saved as `mc_outfit_stack_v2.blend`, the input for the outer layer. The owner replaced the hoodie with a puffer jacket, 2026-12-08 (`c6_puffer.py`, built from the owner's references); `c4_hoodie.py` stays as an alternative.
 - **Jeans** (`pipeline/c2_jeans.py`, `previews/jeans_v2.png`): owner liked them, 2026-12-07, and asked for two fixes, both done (`previews/jeans_v2_fixes.png`):
   - **Laces showing through the front hem:** the clearance below the knee is now one smooth envelope over the ring and angle grid, instead of per-vertex radii that folded into shards and gaps. The nearest-surface push no longer runs below the knee, because it shoved the turned-in hem band out through the shell.
   - **Back waistband corner flaps:** the top edge is snapped level, smoothed, and turned in (3 mm in, 2.5 cm down), so it has thickness.
@@ -139,6 +139,32 @@ Owner: arms, chest, abs and legs read "basic", "a body that wasn't sculpted to h
     - The neckline pulls toward a V when the head drops in the jog: neck_01 starts at 1.36 m, so the upper chest follows the head.
     - A small nick can show at the collar in idle.
     - The armpit skin pokes through at rest. It is covered skin, which the assembly step removes (body faces hidden under the garments).
+- **Puffer jacket** (`pipeline/c6_puffer.py`, `previews/puffer_v2.png`; awaiting owner review; replaces the hoodie):
+  - **References:** four product photos of a boxy retro down puffer the owner sent, 2026-12-08. Not committed: they are retail photos carrying a real brand's logo. Choices taken from them: all black, satin-sheen ripstop nylon, worn open, tall stand collar with no visible hood.
+  - **No branding:** the chest and back logos in the references are left out, the same rule as the sneakers.
+  - **Fit:** the hoodie's lining line (16 mm ease over the chest and shoulders, relaxed), but hanging straight down below the armpit with no taper (boxy), at least 8 mm off the tee, jeans and body. The hem is at 0.96 m, so the tee shows below it, as in the references.
+  - **Down:** lofted off the lining line along smoothed normals, 36 mm median on the body, 25 mm on the sleeves, 39 mm at most. The loft is capped at 42% of the free space in front of each vertex (rays against the jacket itself), so the armpit and inner sleeve never cross.
+  - **Baffles:** four body tubes of about 10 cm between the hem band (0.995) and the yoke seam (1.39), the yoke one big puff over the shoulders, and five sleeve rings from the shoulder cap to the cuff. Each tube is pinched to the lining at its stitch lines and a little fuller below its middle, where down settles. The stitch lines are edge loops in the mesh, so the silhouette shows them.
+  - **Edges:**
+    - **Hem:** a smooth 3.5 cm elastic ring drawn 9 mm in under the last tube. The first version followed the lining line there, which zigzags with the body's faces and faceted the band.
+    - **Cuffs:** 3 cm elastic.
+    - **Open front:** each edge rounds into a black zip tape.
+    - **Facings:** every edge turns in as a facing, so the jacket shows its thickness when it swings open.
+    - **Slider and pull:** metal, at the hem on the wearer's right.
+  - **Collar:** an 8.5 cm stand collar, puffed and closed over its top, flaring a little at the open front, a little lower behind. Per column it moves out as a whole until it clears the neck and the hair below its top 2.5 cm (at most 25 mm), so the curls lie over the back of it. A per-vertex nearest-surface push caught the hair cards and shredded the back of the collar.
+  - **Surface:** black ripstop (a 5 mm grid) with down-proof crinkle that gathers toward the stitch lines. Roughness runs from 0.36 on the crowns of the tubes to about 0.55 in the creases. Tonal stitching sits in every baffle crease, at the armhole and round the collar's middle; the elastic is gathered into pleats. Slanted zipped hand pockets on the lower front have dark coil teeth and gunmetal pulls.
+  - **Weights:**
+    - **Shell:** looked up on the lining line, not 4 cm out.
+    - **Sleeves:** looked up 2.5 cm off the arm bone.
+    - **Under the arm:** the body's side keeps no arm weight (faded by sleeve weight). At first the side lifted into a wing in IdleRubHead; it is now a small web.
+    - **Hem, collar, cuffs:** the hem uses the jeans' pelvis-leaning lookup, the collar keeps 40% of its neck weight, and the cuffs take theirs from before the wrist.
+  - **Checks (asserted):** 0 unweighted vertices. Outside the open front, 0 tee or body vertices from the hem to the chest are uncovered by the jacket, tested with rays straight out from the torso axis or the arm bone. A nearest-surface test miscounted where the sleeve passes the side. Idle, walk, jog, IdleRubHead and AimOneHand were checked visually.
+  - **Size:** 24.7k triangles; one 2048 material (basecolor, normal, ORM), 54% coverage at about 0.86 mm per texel.
+  - **Known, for the owner's review:**
+    - A small web of fabric under a fully raised arm (IdleRubHead).
+    - Slight saw-tooth shading where the body's stitch lines meet the sleeve at the armhole.
+    - The hair pokes through the collar's top edge at the back in places.
+    - The stand collar is a separate puffed band, not one piece with the shell.
 - **Hoodie** (`pipeline/c4_hoodie.py`, `previews/hoodie_v2.png`; awaiting owner review):
   - **Fit:** black full-zip fleece, worn open over the tee. 16 mm ease over the chest and shoulders. Below the armpit it hangs from the widest point (3% taper), never closer than 8 mm to the body, tee or jeans, and ends at 0.935 m, below the tee hem.
   - **Construction:** loose set-in sleeves that narrow to rib cuffs before the wrist; a 5 cm rib hem band; both front edges finished with an 11 mm zip tape, with a slider and pull at the hem on the wearer's right.

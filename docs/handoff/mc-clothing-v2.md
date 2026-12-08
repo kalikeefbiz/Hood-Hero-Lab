@@ -14,7 +14,8 @@ This picks up the MC (playable protagonist) likeness work in a fresh chat. Read 
 | Jeans (washed black, straight, stacked hem) | Owner liked them; both requested fixes done | `c2_jeans.py` | `jeans_v2.png`, `jeans_v2_fixes.png` |
 | Sneakers (original white leather low-top, no logos) | Awaiting review | `c5_sneakers.py` | `sneakers_v2.png` |
 | White crew tee | Awaiting review (known: V at the neck in the jog, a small collar nick, armpit skin) | `c3_tee.py` | `tee_v2.png` |
-| Black open full-zip hoodie | **Being replaced by a puffer** (owner, 2026-12-08: the lying hood read as a cloak) | `c4_hoodie.py` (kept as an alternative) | `hoodie_v2.png` (the old hood) |
+| Black open full-zip hoodie | Replaced by the puffer (owner, 2026-12-08: the lying hood read as a cloak) | `c4_hoodie.py` (kept as an alternative) | `hoodie_v2.png` (the old hood) |
+| Black down puffer, worn open | **Built 2026-12-08 to the owner's references; awaiting review** | `c6_puffer.py` | `puffer_v2.png` |
 | Chain on the new head | Not started | `l4_jewellery.py` (v1) | `jewellery_v1.png` |
 | Full assembly and export | Not started | `l6_export.py` | none |
 
@@ -22,33 +23,30 @@ The paths above are relative to `art/source/hood-hero/protagonist-mc/likeness-v1
 
 **Hoodie history:** the last commit (2ee68fa) changed only the hoodie script. The hood now hangs flat down the back instead of wrapping the shoulders. The hoodie's textures and preview were not rebuilt after it.
 
-## Next task: the puffer jacket (replaces the hoodie)
+## Puffer jacket: built, awaiting the owner's review
 
-The owner will send reference images in the new chat. Build to those. Until they arrive, these are the agreed defaults:
-- **Style:** a boxy down puffer of the Nuptse kind.
-- **Shape:** hip length, with a lot of volume standing off the body, so no muscle reads through.
-- **Baffles:** wide horizontal tubes, about 10 to 12 cm, stitched across the body, and baffled puffy sleeves.
-- **Collar:** a tall stand collar with the hood stowed inside. No lying hood.
-- **Finish:** glossy black nylon with a soft sheen, a full zip, elastic cuffs and a cinched hem.
-- **Worn:** open, over the white tee.
-- **Branding:** none. No logo, embroidery or text, the same rule as the sneakers. Don't reproduce any real product's branding.
+The owner sent four reference photos on 2026-12-08: a boxy retro down puffer, front zipped and open, back, and back three-quarter. They were not committed: they are retail photos with a real brand's logo, and the repo is public. Decisions taken from them:
+- all black
+- satin sheen, not mirror gloss
+- worn open
+- stand collar only, no visible hood
+- no logo
 
-**Choices to confirm from the references:**
-- all black, or two-tone with contrasting shoulders
-- gloss or matte
-- open or zipped
-- collar only, or a visible hood
+The details, the checks and the known issues are in the likeness README ("Puffer jacket"). Rebuild:
 
-**Reference images:**
-- Owner-supplied images go under `art/source/hood-hero/protagonist-mc/ref/garments/` like the tee reference, if the owner agrees to commit them.
-- Images found on the web are for viewing only. Never commit them: the repo is public.
+```bash
+STAGE=shape $PY c6_puffer.py -- ../mc_outfit_stack_v2.blend $OUT/c6s.blend   # geometry, weights and checks (8 s)
+RES=2048    $PY c6_puffer.py -- ../mc_outfit_stack_v2.blend $OUT/c6t.blend   # with textures (35 s, writes textures/mc_puffer_*)
+```
 
-**Suggested build:** a new `pipeline/c6_puffer.py`, reusing the hoodie's machinery:
-- **Shell:** `G.shell` over the torso and arms with large ease, about 4 to 6 cm at the chest. The hoodie script already handles the drape grid below the chest, the open front with zip tape and bisects, the sleeves round the arm chain (`chain_foot`), turned-in hems and cuffs, and weights.
-- **Baffles:** displace outward between horizontal stitch lines (sinusoidal or rounded profile along z, pinched to the stitch line). Put the stitch lines in the geometry, not only the normal map, since the silhouette must show them. Baffle the sleeves along the arm axis.
-- **Collar:** a stand-up band about 7 to 9 cm tall around the neck, from the hoodie's `neck_pts`. The weights must come from below the neck so the collar doesn't follow the head (see `weights()` in `c4_hoodie.py`).
-- **Surface:** nylon with low roughness (about 0.35 to 0.45), a slight sheen, and stitch lines in the creases.
-- **Hip weights:** with that much volume, check the hips in the jog and the arms in IdleRubHead and AimOneHand for collapse or stretch.
+`DEBUG=1` prints any uncovered vertex. `render_crop.py` now takes `RES` (tile size in pixels; default 700) for quicker checks. EEVEE needs `libegl1` (`apt-get install -y libegl1`). Without it, renders fail with "Couldn't open libEGL.so.1".
+
+**If the owner asks for changes,** the main controls are at the top of `c6_puffer.py`:
+- `HEM_Z`: the length.
+- `STITCH_Z` and `RINGS`: the baffle layout.
+- `T_BASE` and `AMP`: the thickness and how round the tubes are.
+- The exponent in `tube()`: how flat the crowns are.
+- `PROF` and `flare`: the collar's shape.
 
 ## How to run things
 
@@ -89,7 +87,7 @@ TORSO=1 $PY render_poses.py -- $OUT/c4t.blend $OUT/poses.png Idle:60 Walk:9 Jog:
 - **Clean drape:** never push the hem band with the nearest-surface relax: it shoves the turned-in band through the shell.
 - **Checks:** every garment script prints a JSON stat line and asserts its checks (0 unweighted, 0 inside the layer below). Keep and tighten them (00I).
 
-## Then, after the puffer
+## Then, after the owner reviews the puffer
 
 1. Redo the chain on the new head (`l4_jewellery.py`).
 2. **Assembly:**
