@@ -4,7 +4,7 @@ import {
   INSTANT_ACTION,
   type ActionTiming,
   type DayEndDecision,
-  type DayEndWarning,
+  type TimedActionResult,
 } from "../core/ActionTiming";
 import { worldTime } from "../core/TimeSystem";
 import { presenceOf } from "../board/presence";
@@ -66,7 +66,12 @@ import {
   type PropertyCommand,
   type PropertySite,
 } from "../systems/Properties";
-import { interactionFeedback, type ConversationBoundary } from "./InteractionFeedback";
+import {
+  interactionFeedback,
+  interruptedConversation,
+  interruptedRapportEvent,
+  type ConversationBoundary,
+} from "./InteractionFeedback";
 import { resolveReservoirLocation } from "./reservoirLocations";
 import { isCurrentPresenceTime, type PresenceTime } from "./Presence";
 import {
@@ -138,10 +143,7 @@ export interface LocationAction extends CharacterAction<LocationCommand> {
   detail?: string;
 }
 
-type EngineResult = {
-  state: GameState;
-  error: string | null;
-  confirmation?: DayEndWarning;
+type EngineResult = TimedActionResult & {
   propertyEntry?: PropertySite & { anchorId: string };
 };
 type Binding = LocationAction & {
@@ -714,7 +716,7 @@ export function executeLocationAction(
     ? state.characters[actorId]
     : undefined;
   const after = before && next.characters[actorId];
-  const feedback = interactionFeedback(state, next);
+
   const dismissed =
     actorId === state.playerId &&
     command.type === "respondEncounter" &&
@@ -724,11 +726,18 @@ export function executeLocationAction(
     !result.error &&
     next.quanny.deception === "known" &&
     next.quanny.business === "blocked";
+  const conversationTarget = actorId === state.playerId
+    ? action?.interaction?.characterIds.find(id => id !== actorId)
+    : undefined;
+  const interrupted = interruptedConversation(state, next, conversationTarget);
+  const omittedEventId = interruptedRapportEvent(command.type, interrupted, result.event);
+  const feedback = interactionFeedback(state, next, omittedEventId);
   const conversation: ConversationBoundary | null = dismissed
     ? { targetId: "quanny", phase: "ended" }
-    : context.conversation ?? null;
+    : interrupted ?? context.conversation ?? null;
   return {
     ...result,
+    ...(omittedEventId ? { event: undefined } : {}),
     command,
     feedback,
     conversation,

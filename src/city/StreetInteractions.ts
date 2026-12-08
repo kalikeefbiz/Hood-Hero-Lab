@@ -7,8 +7,10 @@ import { type GameState, type ZoneId } from "../core/GameState";
 import { isRetiredCharacter } from "../content/characterInteractions";
 import { dialogueSpeaker } from "../presentation/Dialogue";
 import {
-  endedConversationMessage,
+  conversationMessage,
   interactionFeedback,
+  interruptedConversation,
+  interruptedRapportEvent,
   type ConversationBoundary,
 } from "./InteractionFeedback";
 import { resolveReservoirLocation } from "./reservoirLocations";
@@ -86,7 +88,7 @@ export function queryStreetConversation(
     return absent("That person isn’t here.");
   if (observation.conversation?.targetId === targetId)
     return {
-      ...absent(endedConversationMessage),
+      ...absent(conversationMessage(observation.conversation.phase)),
       present: true,
       conversation: observation.conversation,
     };
@@ -191,6 +193,14 @@ export function executeStreetConversationAction(
       },
     },
   );
-  const feedback = interactionFeedback(state, result.state);
-  return { ...result, feedback, conversation: null, eventIds: feedback.map(event => event.id) };
+  const conversation = interruptedConversation(state, result.state, command.targetId);
+  const omittedEventId = interruptedRapportEvent(command.type, conversation, result.event);
+  const feedback = interactionFeedback(state, result.state, omittedEventId);
+  return {
+    ...result,
+    ...(omittedEventId ? { event: undefined } : {}),
+    feedback,
+    conversation,
+    eventIds: feedback.map(event => event.id),
+  };
 }
