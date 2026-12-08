@@ -23,7 +23,7 @@ Facts below were checked against the repository on 2026-12-08 (branch heads, tri
 | Arrest and custody rules | `src/systems/Incarceration.ts`, called from trapping, robbery, danger and reputation | Yes | The rules run. **The city shows nothing when the player is arrested**; it's reachable only as a `?dev` lever. See gap G3. |
 | Hospital, injury, death | Existing campaign lifecycle | Yes | NPCs leave the street when they're hospitalized or arrested (`living.ts`). **The player's own hospital, recovery or death has no city presentation.** See gap G3. |
 | Combat rules (CCJ-01A) | `src/systems/Combat.ts`, `docs/CCJ_01_INTEGRATION.md` | Yes (PR #116) | Authoritative, tested. |
-| Combat in the city (CCJ-01) | `neon/ccj-01-combat-integration`, PR #117 | **No**: 1 commit, 39 behind | Works (owner's recording). It's built on the Round 5 avatar. A trial merge onto main conflicts in `LocationInteractions.ts`, `player/avatar.ts` and `walk.ts`. |
+| Combat in the city (CCJ-01) | PR #117, merged onto current main on `claude/season-1-city-integration-75hc6g` (integration PR, see section 4) | **No**: waits for the owner's playtest | Conflicts resolved 2026-12-08. Runs on the 5 December MC (his draw, holster and armed clips and his Law-19), not Round 5. |
 | Eastside (Rio Gabriel) placed in the city, plus the main-menu-first lifecycle | PR #135 | **Yes**: merged 2026-12-08 (`934785d`), live on the Lab | Doors not live until Codex adds the `rio.*` locations. |
 | The 5 December MC (hoodie) | `public/assets/models/characters/protagonist-mc/` | Yes | The current in-game player. Legacy skeleton. |
 | The new MC (canonical skeleton, puffer, swappable clothing, Law-19) | `claude/one-hand-aim-stance-k9jt52` (`art/source/.../likeness-v1/`) | **No** | 20 clips; passes the skeleton check. Full export 151k triangles. **Game copy (`c9_game_lod.py`, 2026-12-08): 78k triangles, 10.4 MB with KTX2**, against 60k and 7.7 MB for the current MC. The chain is unfinished. |
@@ -35,7 +35,9 @@ Facts below were checked against the repository on 2026-12-08 (branch heads, tri
 
 ## 2. Gaps: what isn't built anywhere
 
-- **G1. Combat on the new MC.** CCJ-01's city code drives the avatar through hooks added only for Round 5: muzzle position, recoil, reload, the aim or carry pose, and showing the drawn weapon.
+- **G1. Combat on the new MC.** CCJ-01's city code drives the avatar through five hooks: muzzle position, recoil, reload, the aim or carry pose, and showing the drawn weapon.
+  - **Done for the 5 December MC (2026-12-08):** the hooks now live in `Avatar` and use his DrawOneHand (its end pose held as the aim), Holster, armed loops and `Law19` node. Recoil and reload are a short procedural turn of the gun arm.
+  - Still open for the new MC: map the hooks to its own clips when it is swapped in (step 5).
   - The new MC's AimOneHand, AimRaised and RunWeaponLow clips cover aim, carry and the run with a gun.
   - It has no recoil or reload clips.
   - Owner: Claude (avatar and clips).
@@ -62,7 +64,7 @@ Facts below were checked against the repository on 2026-12-08 (branch heads, tri
 Each step merges only when tests and build pass. A step that changes what the owner has reviewed waits for the owner's playtest (00G).
 
 1. **Eastside and lifecycle: done.** PR #135, merged and live 2026-12-08 (owner approved). Follow-ups: Codex requests 1 and 2 (`rio.*` locations, `rio.homes`) and Gemini's polish list in `docs/neighborhoods/EASTSIDE_INTEGRATION.md`.
-2. **Combat in the city (#117)**, rebased onto step 1.
+2. **Combat in the city (#117)**, rebased onto step 1. **Integrated 2026-12-08; waiting for the owner's playtest** (section 4).
    - Resolve the three conflicts.
    - Keep the 5 December MC as the player, porting the combat hooks to it: its armed and draw clips already exist. Don't bring back Round 5.
    - Run `strip-combat.spec.ts` on mobile Chromium and WebKit.
@@ -91,7 +93,19 @@ Steps 1 to 4 need no new owner decision and can land this week. Step 5 waits on 
   - **All 3 fail the same way on untouched main `732616a`** (same engine, same 90 s timeout in `waitForFunction`), so they are existing failures, not caused by the merge. They still need fixing: Claude's lane.
   - WebKit was not run: this container's WebKit does not match the project's Playwright.
   - **The merge commit (`bcad74f`) is local only, not pushed yet:** the owner's standing instruction is to push only the character branch. Next step: the owner OKs a branch for it.
-- **Trial merge of #117 onto main:** conflicts in `src/city/LocationInteractions.ts`, `src/strip/player/avatar.ts` and `src/strip/walk.ts`. Not resolved yet.
+- **2026-12-08, #117 integrated onto main `934785d`** (branch `claude/season-1-city-integration-75hc6g`):
+  - **Conflicts:** five, not three. `src/strip/main.ts` was deleted on main and its wiring moved to `city.ts`; `simControls.ts` also conflicted. All resolved. Codex's `LocationInteractions.ts` gets only the one combat guard line.
+  - **Avatar:** the five combat hooks are rebuilt on the 5 December MC.
+  - **Checks:** `tsc` clean; `npm test` 711/711; `npm run build` passes.
+  - **Browser, mobile Chromium** (`strip-combat`, `strip-walk`, `strip-preview`, `strip-news`, `app-lifecycle`, `city-menu`, `combat-preview`): all pass except `city-menu` "City centers the five state-backed neighborhoods". That one fails the same way on untouched main (old board, frozen).
+  - **One-off:** two `strip-preview` tests failed once in a two-worker run (a start-up race). They passed 2/2 on rerun, as they do on main.
+  - **Found and fixed along the way:**
+    - Scenario B (the ambush) failed on the untouched #117 branch too: the spec waited for `#progress`, which stays while you already play, so the fight was over before the test looked.
+    - The new Gear button covered Lil Jay's pin. It now sits next to Menu.
+    - The avatar holstered a dev draw. It now syncs the gun only after gameplay's drawn flag changes.
+  - **The three conversation-target tests** (task 3) were opening `strip.html?dev`, which no longer skips the menu. Fixed by going through it: all three pass.
+  - **WebKit:** not run (the container's WebKit doesn't match the pinned Playwright).
+  - **Waiting for:** the owner's iPhone playtest before merge.
 
 ## 5. Questions for the owner or Vesper
 
