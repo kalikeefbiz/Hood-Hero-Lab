@@ -1,0 +1,120 @@
+{
+  "body-male-young-lean-v1": {
+    "fit": {
+      "sneaker-high-v1": {
+        "objects": [
+          "high-top-male-young-lean_HighTopLeft",
+          "high-top-male-young-lean_HighTopRight"
+        ],
+        "too_close_after": 0
+      },
+      "jeans-straight-v1": {
+        "objects": [
+          "high-top-male-young-lean_Jeans"
+        ],
+        "too_close_after": 0
+      },
+      "tee-crew-v1": {
+        "objects": [
+          "high-top-male-young-lean_Tee"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {
+        "ankles": {
+          "verts": 2,
+          "max_mm": 1.9
+        }
+      },
+      "Run": {
+        "ankles": {
+          "verts": 2,
+          "max_mm": 2.6
+        }
+      },
+      "AimOneHand": {},
+      "AimRaised": {},
+      "IdleRubHead": {}
+    }
+  },
+  "body-male-adult-heavy-v1": {
+    "fit": {
+      "sneaker-high-v1": {
+        "objects": [
+          "high-top-male-adult-heavy_HighTopLeft",
+          "high-top-male-adult-heavy_HighTopRight"
+        ],
+        "too_close_after": 0
+      },
+      "jeans-straight-v1": {
+        "objects": [
+          "high-top-male-adult-heavy_Jeans"
+        ],
+        "too_close_after": 0
+      },
+      "tee-crew-v1": {
+        "objects": [
+          "high-top-male-adult-heavy_Tee"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {
+        "ankles": {
+          "verts": 1,
+          "max_mm": 10.7
+        }
+      },
+      "Run": {
+        "ankles": {
+          "verts": 1,
+          "max_mm": 1.2
+        }
+      },
+      "AimOneHand": {},
+      "AimRaised": {},
+      "IdleRubHead": {}
+    }
+  },
+  "body-female-older-v1": {
+    "fit": {
+      "sneaker-high-v1": {
+        "objects": [
+          "high-top-female-older_HighTopLeft",
+          "high-top-female-older_HighTopRight"
+        ],
+        "too_close_after": 0
+      },
+      "jeans-straight-v1": {
+        "objects": [
+          "high-top-female-older_Jeans"
+        ],
+        "too_close_after": 0
+      },
+      "tee-crew-v1": {
+        "objects": [
+          "high-top-female-older_Tee"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {},
+      "Run": {
+        "ankles": {
+          "verts": 1,
+          "max_mm": 1.1
+        }
+      },
+      "AimOneHand": {},
+      "AimRaised": {},
+      "IdleRubHead": {}
+    }
+  }
+}

@@ -90,10 +90,31 @@ function campaign(location: string, seed = 42) {
   return s;
 }
 
+describe("Rio Gabriel location contracts", () => {
+  it.each([
+    ["rio.bodega", "buy"],
+    ["rio.liquor", "buy"],
+    ["rio.auto", null],
+    ["rio.taqueria", null],
+    ["rio.angels-mural", "startTrapping"],
+    ["rio.courtyard", "rest"],
+    ["rio.mission", null],
+  ] as const)("resolves %s with its existing gameplay links", (id, action) => {
+    const state = campaign(id);
+    state.characters[state.playerId].home = "rio";
+    const view = queryLocation(state, context(id));
+    expect(view.error).toBeNull();
+    expect(view.location).toMatchObject({ id, zone: "rio" });
+    const types = view.actions.map(({ command }) => command.type);
+    if (action === null) expect(types).toEqual([]);
+    else expect(types).toContain(action);
+  });
+});
+
 describe("Southside location gameplay without rendering", () => {
   it("resolves the ten Southside door IDs with their registry links", () => {
     const southIds = CITY_LOCATION_IDS.filter(
-      (id) => !RESERVOIR_LOCATION_IDS.includes(id),
+      (id) => resolveReservoirLocation(id)?.zone === "south",
     );
     expect(southIds.sort()).toEqual([
       "south.auto-repair",
@@ -151,7 +172,7 @@ describe("Reservoir location gameplay without rendering", () => {
         zone: "reservoir",
       });
     expect(resolveReservoirLocation("reservoir.barber")).toBeNull();
-    expect(resolveReservoirLocation("rio.bodega")).toBeNull();
+    expect(resolveReservoirLocation("rio.homes")).toBeNull();
     const properties = resolveReservoirLocation(homes)!.properties;
     expect(
       properties.filter((p) => p.targetId).map((p) => [p.id, p.targetId]),
