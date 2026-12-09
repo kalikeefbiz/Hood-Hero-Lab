@@ -12,6 +12,7 @@
 // home:<res-home-NN>, spot:<characterId>, spot:<gathering id>, sw:<street>:<n>, cw:<name>.
 import { WALLS, FENCES, WALK_BOUNDS, DOORS, HOUSES, STOREFRONTS, NPC_SPOTS, GATHERING_SPOTS, type Rect, type Segment } from "./cityMap";
 import { EAST_GRID, EAST_AVENUES } from "./eastsideMap";
+import { DEV_CONNECTORS } from "./cityGeography";
 
 import type { NavMap, NavNode, NavEdge } from "../sim/types";
 export type { NavMap, NavNode, NavEdge };
@@ -58,11 +59,14 @@ const LINES: Line[] = [
   ...SOUTH.slice(0, -1).map(([id, , zn], i): Line => (
     { id: `kirk-${id}`, street: "Kirkwood St", axis: "z", at: KIRKWOOD_X, from: zn + 11.0, to: SOUTH[i + 1][2] - 1.6 })),
 ];
-// Eastside (src/strip/eastsideMap.ts). Each street's north sidewalk carries on from its Reservoir
-// street's line at Kirkwood St (same z), so NPCs walk straight east into Rio Gabriel; the south
-// sidewalks and the avenues' west sidewalks join them at crosswalks.
+// Eastside (src/strip/eastsideMap.ts), east of the reserved Downtown footprint (cityGeography.ts).
+// On the three streets with a temporary connector across Downtown, the north sidewalk carries on
+// from its Reservoir street's line at Kirkwood St (same z) along the connector into Rio Gabriel; on
+// the other two it starts at Rio Gabriel's west edge. The south sidewalks and the avenues' west
+// sidewalks join them at crosswalks. When Downtown is built, its streets replace the connectors here.
 const EAST = [...EAST_GRID].sort((a, b) => a.zn - b.zn).map((g) => {
-  const res = LINES.find((l) => l.axis === "x" && l.to === KIRKWOOD_X && l.at > g.zn - 3.2 && l.at < g.zn);
+  const connected = DEV_CONNECTORS.some((c) => c.east === g.street);
+  const res = connected ? LINES.find((l) => l.axis === "x" && l.to === KIRKWOOD_X && l.at > g.zn - 3.2 && l.at < g.zn) : undefined;
   return { ...g, id: g.street.toLowerCase().replace(/[^a-z]+/g, "-"), n: res ? res.at : g.zn - 1.6, nFrom: res ? KIRKWOOD_X : g.x0 + 4, s: g.zn + 11.0 };
 });
 LINES.push(
@@ -230,7 +234,7 @@ export function buildReservoirNavMap(): NavMap {
   }
 
   missing.push(
-    "No district portals yet: Northside and Downtown are not built; the Southside joins by Kirkwood St and the Eastside continues the Reservoir's streets east of it.",
+    "No district portals yet: the Nawf is not built and Downtown is a reserved footprint; the Southside joins by Kirkwood St, and Rio Gabriel by the temporary connectors across Downtown on Lil Bit Lane, Big Mouth Blvd and Blocc Boy Blvd (cityGeography.ts).",
     "No back alleys or Baylor Ave: the as-built Reservoir has neither; all north-south travel is Kirkwood St.",
   );
   return {

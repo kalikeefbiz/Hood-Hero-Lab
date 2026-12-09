@@ -1,0 +1,61 @@
+{
+  "$comment": "Stixx City's canonical district layout (Claude, AGENTS.md 00A). Single source for every district's world origin and footprint, read by src/strip/cityGeography.ts and by art/strip/scripts/gen_eastside_map.mjs. Metres, three.js world coordinates: x east, z south, y up. A district's origin is where its builder's local (0, 0) lands in the world: world = local + origin. Docs: docs/CITY_GEOGRAPHY.md.",
+  "version": 1,
+  "districts": {
+    "reservoir": {
+      "name": "The Reservoir",
+      "side": "Westside",
+      "status": "built",
+      "origin": [0, 0],
+      "bounds": { "x0": -82, "x1": 28, "z0": -118, "z1": 112 }
+    },
+    "downtown": {
+      "name": "Downtown",
+      "side": "Downtown",
+      "status": "reserved",
+      "origin": [106, 0],
+      "bounds": { "x0": 28, "x1": 184, "z0": -118, "z1": 112 }
+    },
+    "rio": {
+      "name": "Rio Gabriel",
+      "side": "Eastside",
+      "status": "built",
+      "origin": [244, 0],
+      "bounds": { "x0": 184, "x1": 310, "z0": -116, "z1": 114 }
+    },
+    "south": {
+      "name": "Southside",
+      "side": "Southside",
+      "status": "built",
+      "origin": [0, 0],
+      "bounds": { "x0": -2, "x1": 184, "z0": 112, "z1": 378 }
+    },
+    "nawf": {
+      "name": "The Nawf",
+      "side": "Northside",
+      "status": "planned",
+      "origin": [106, -248],
+      "bounds": { "x0": -82, "x1": 310, "z0": -378, "z1": -118 }
+    }
+  },
+  "connectors": [
+    {
+      "id": "dev-connector-lil-bit-cerveza",
+      "west": "Lil Bit Lane",
+      "east": "Cerveza Blvd",
+      "zn": 3.3
+    },
+    {
+      "id": "dev-connector-big-mouth-mercado",
+      "west": "Big Mouth Boulevard",
+      "east": "Mercado St",
+      "zn": -40.6
+    },
+    {
+      "id": "dev-connector-blocc-boy-lorena",
+      "west": "Blocc Boy Boulevard",
+      "east": "Lorena Rd",
+      "zn": 48
+    }
+  ]
+}

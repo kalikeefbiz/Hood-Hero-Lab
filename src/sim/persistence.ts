@@ -75,13 +75,22 @@ export interface CampaignRestoreResult {
   droppedReason?: string;
 }
 
+/** How far a restored NPC may stand from its current node before the snapshot is treated as
+ *  belonging to a different map layout (a district moved; docs/CITY_GEOGRAPHY.md). */
+const MAX_NODE_DRIFT = 40;
+
 function isNavCompatible(snapshot: SimSnapshotV1, navMap: NavMap): boolean {
   if (snapshot.hood !== navMap.hood) return false;
-  const nodeIds = new Set(navMap.nodes.map((n) => n.id));
+  const nodes = new Map(navMap.nodes.map((n) => [n.id, n]));
   for (const npc of snapshot.npcs) {
-    if (!nodeIds.has(npc.currentNodeId)) return false;
-    if (!nodeIds.has(npc.goal.targetNodeId)) return false;
-    if (!nodeIds.has(npc.homeNodeId)) return false;
+    if (!nodes.has(npc.currentNodeId)) return false;
+    if (!nodes.has(npc.goal.targetNodeId)) return false;
+    if (!nodes.has(npc.homeNodeId)) return false;
+    // Ids that survive a move (doors, homes) can still point at a district that now stands
+    // elsewhere: the saved path and position must match this map too.
+    if (npc.path.some((id) => !nodes.has(id))) return false;
+    const at = nodes.get(npc.currentNodeId)!;
+    if (Math.hypot(npc.x - at.x, npc.z - at.z) > MAX_NODE_DRIFT) return false;
   }
   return true;
 }

@@ -4,13 +4,14 @@
 
 ## What is in the city now
 
-- **Placement.** The whole Eastside sits 78 m east of its manifest coordinates. Its five streets are on the
-  Reservoir's street lines, so each Reservoir road runs straight on into its Eastside street at x 22, where
-  the Reservoir's asphalt ends. Lil Bit Lane continues as Cerveza Blvd, Blocc Boy Blvd as Lorena Rd,
-  Big Mouth Blvd as Mercado St, Dirty Money Dr as Santa Rosa St, and No Refund Road as Guapa Rd. The Southside stays
-  to the south. Vesper kept this placement provisionally on 2026-12-04, pending review against the full
-  five-zone city layout (`docs/questions/EASTSIDE_FOR_VESPER.md`, question 1). It is one number
-  (`OFFSET_X`) in the generator.
+- **Placement (updated 2026-12-08).** The Eastside stands at its district origin, x + 244 from its manifest
+  coordinates (`src/strip/cityGeography.json`), east of Downtown's reserved footprint. It is no longer
+  directly beside the Reservoir; `docs/CITY_GEOGRAPHY.md` has the bounds. Its five streets stay on the
+  Reservoir's street lines. Three temporary connector roads cross Downtown: Lil Bit Lane to Cerveza Blvd,
+  Big Mouth Blvd to Mercado St, and Blocc Boy Blvd to Lorena Rd. Santa Rosa St and Guapa Rd begin at Rio
+  Gabriel's west edge. This answers question 1 of `docs/questions/EASTSIDE_FOR_VESPER.md`. Before
+  2026-12-08 the Eastside sat 78 m east of its manifest, joining the Reservoir at x 22; the joins noted
+  below were checked then.
 - **Map data** is generated, never edited by hand: `node art/strip/scripts/gen_eastside_map.mjs` reads
   `public/assets/eastside/placement.json` and `art/eastside/streets.json` and writes
   `src/strip/eastsideMap.ts`. `layout.ts` (streets, lamps) and `cityMap.ts` (walls, fences, storefront

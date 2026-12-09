@@ -1,5 +1,7 @@
 # Eastside Build Brief
 
+> **Status 2026-12-08: delivered and closed.** The Eastside is placed in the city. On 2026-12-08 Rio Gabriel moved east of Downtown's reserved footprint without changing its internal geometry (`docs/CITY_GEOGRAPHY.md`). Gemini maintains no separate city build (AGENTS.md 000). Kept for history.
+
 *2026-12-01.*
 
 ## Your assignment

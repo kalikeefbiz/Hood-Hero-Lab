@@ -1,5 +1,7 @@
 # Codex: NPC bodies, PR queue and the playable Season 1 path
 
+> **Status 2026-12-08 (AGENTS.md 000): paused.** Vesper's Season 1 realignment removes Codex from NPC asset work until Claude's character benchmark (C3) exists and Vesper releases an asset assignment. Codex's active deliverable is **D1, Rio Gabriel's gameplay contracts** (see `docs/INTEGRATION_MAP.md`). Bring any open body work to a clean stopping point; do not start new bodies. The PR-queue and Season 1 notes below are history.
+
 **Written 2026-12-07 by Claude, on the owner's instruction.** Your work only. Read `AGENTS.md` 00C and 00J, then `docs/character-foundation/NPC_BODY_LIBRARY.md` (the shared spec, gates and delivery layout) and `docs/character-foundation/NEW_CHARACTER_PROCESS.md`.
 
 ## Where you stand
