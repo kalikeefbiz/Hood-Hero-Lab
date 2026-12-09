@@ -192,7 +192,7 @@ No other fields are accepted.
 
 ## Stage 5: adding a garment to the wardrobe
 
-The wardrobe (`art/wardrobe/catalog.json`) holds, on 2026-12-09:
+The wardrobe (`art/wardrobe/catalog.json`) holds, on 2026-12-09 (12 garments):
 
 | Garment | Kind | Added by |
 | --- | --- | --- |
@@ -207,6 +207,7 @@ The wardrobe (`art/wardrobe/catalog.json`) holds, on 2026-12-09:
 | `belt-leather-v1` | Leather belt | Codex, #158 |
 | `cap-fitted-v1` | Fitted cap, curved brim | Codex, #159 |
 | `chain-curb-v1` | Curb chain | Claude (the MC) |
+| `boxers-plaid-v1` | Plaid boxer briefs, kind `underwear` (layer 0): trousers listing `underwear` in `over` keep `clear_over_by_kind` clear of them, and the covered part follows the trousers' weights (`wardrobe_lib.follow_covering_layer`) | Codex, #163 |
 
 Most references will need more:
 - hoodies, windbreakers and other jackets;
