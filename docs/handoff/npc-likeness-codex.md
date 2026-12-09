@@ -36,6 +36,8 @@ Folders available now:
 - lil-deuce
 - quanny-alt (an alternate look only; Quanny's approved in-game model is unchanged)
 
+(Claude's note, 2026-12-09: the owner has since decided Quanny is rebuilt from `quanny-alt` on the canonical body. Gemini builds him; see `npc-likeness-gemini.md`.)
+
 How to use them:
 - They are references only. Build the 3D model to match, and fix anything off. Do not copy the head tilt or camera angle in the head panels.
 - Read each README.md before using a folder, because it lists what not to copy.
