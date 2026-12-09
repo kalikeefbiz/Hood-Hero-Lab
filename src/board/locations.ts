@@ -741,7 +741,19 @@ export const LOCATIONS: LocationDef[] = [
   }),
 ];
 
-export const locationById = (id: string) => LOCATIONS.find((l) => l.id === id);
+// The live host places these houses individually. Keep the aggregate gameplay
+// location out of LOCATIONS, which also supplies the legacy board geometry.
+const rioHomes: LocationDef = {
+  ...LOCATIONS.find((location) => location.id === "reservoir.homes")!,
+  id: "rio.homes",
+  zone: "rio",
+  name: "Rio Gabriel Homes",
+  description: "Homes on Santa Rosa St and Lorena Rd.",
+  links: {},
+};
+
+export const locationById = (id: string) =>
+  id === rioHomes.id ? rioHomes : LOCATIONS.find((l) => l.id === id);
 export const KIND_ICON: Record<LocationKind, string> = {
   store: "🛒",
   liquor: "🍾",

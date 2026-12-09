@@ -1,4 +1,5 @@
-import { HOUSES, HOUSEHOLDS, PROPERTIES } from "../strip/cityMap";
+import { HOUSES, HOUSEHOLDS, PROPERTIES, type PropertyRecord } from "../strip/cityMap";
+import { EAST_HOMES } from "../strip/eastsideMap";
 
 export type PropertyGroup = "blocks" | "splash-gang";
 export type MarketKind = "sale" | "rental";
@@ -6,10 +7,13 @@ export type MarketKind = "sale" | "rental";
 export const TOWERS_APARTMENT_ID = "south-tower-a-0201";
 export const PRIVATE_ROWHOUSE_ID = "south-row-04";
 
+const rioProperties = EAST_HOMES.map(({ id, street, locationId }): PropertyRecord => ({
+  id, kind: "house", building: id, street, locationId, anchorId: id,
+}));
 const propertiesById = new Map(
-  PROPERTIES.map((property) => [property.id, property]),
+  [...PROPERTIES, ...rioProperties].map((property) => [property.id, property]),
 );
-const housesById = new Map(HOUSES.map((house) => [house.id, house]));
+const housesById = new Map([...HOUSES, ...EAST_HOMES].map((house) => [house.id, house]));
 const householdsByProperty = new Map(
   HOUSEHOLDS.map((household) => [household.propertyId, household]),
 );
@@ -36,6 +40,12 @@ const designations = new Map<string, Designation>([
   ["res-home-13", { role: "private" }],
   ["res-home-14", { role: "private" }],
   [PRIVATE_ROWHOUSE_ID, { role: "private" }],
+  ["rio-home-01", { role: "robbery", robberyTargetId: "home.rio.1" }],
+  ["rio-home-02", { role: "robbery", robberyTargetId: "home.rio.2" }],
+  ["rio-home-03", { role: "robbery", robberyTargetId: "home.rio.3" }],
+  ["rio-home-04", { role: "private" }],
+  ["rio-home-05", { role: "private" }],
+  ["rio-home-06", { role: "private" }],
 ]);
 
 export function propertyDesignation(id: string): Designation {
@@ -47,11 +57,24 @@ export function propertyDesignation(id: string): Designation {
     : { role: "scenery" };
 }
 
-export function propertyLabel(property: (typeof PROPERTIES)[number]) {
+export function propertyLabel(property: PropertyRecord) {
   return (
     housesById.get(property.id)?.label ??
     `Tower ${property.building.endsWith("-a") ? "A" : "B"}, apartment ${property.floor}${property.unit}`
   );
+}
+
+/** Mapped house identities and gameplay targets, without geometry. */
+export function housesAtLocation(locationId: string) {
+  return Array.from(housesById.values())
+    .filter((house) => house.locationId === locationId)
+    .map(({ id, label, street, targetId }) => {
+      const designation = designations.get(id);
+      return {
+        id, label, street,
+        targetId: designation?.role === "robbery" ? designation.robberyTargetId : targetId,
+      };
+    });
 }
 
 /**

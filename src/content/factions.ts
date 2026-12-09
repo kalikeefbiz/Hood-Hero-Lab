@@ -1,4 +1,4 @@
-import type { Faction, FactionId } from "../core/GameState";
+import type { Faction, FactionId, ZoneId } from "../core/GameState";
 
 type StartingFactionRelation = {
   factions: readonly [FactionId, FactionId];
@@ -13,6 +13,17 @@ export const STARTING_FACTION_RELATIONS: readonly StartingFactionRelation[] = [
   { factions: ["blocks", "angels"], stance: "hostile" },
   { factions: ["blips", "muds"], stance: "active-war" },
 ];
+
+/** Authored meeting point of the two territories. It does not set campaign control. */
+export const TERRITORY_BOUNDARIES = {
+  rio: {
+    streetName: "Rio Gabriel Blvd",
+    factions: ["blocks", "angels"],
+  },
+} as const satisfies Partial<Record<ZoneId, {
+  streetName: string;
+  factions: readonly [FactionId, FactionId];
+}>>;
 
 function startingEnemies(id: FactionId): FactionId[] {
   return STARTING_FACTION_RELATIONS

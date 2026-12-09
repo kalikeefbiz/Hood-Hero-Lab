@@ -16,6 +16,7 @@ import { addGrievance, expose } from "../systems/Danger";
 import { dismissEncounter, syncEncounters } from "../systems/Encounters";
 import { frontMerchandise } from "../systems/Consignment";
 import { ITEMS } from "../content/economy";
+import { TERRITORY_BOUNDARIES } from "../content/factions";
 import { player, type GameState } from "../core/GameState";
 import { advanceDay } from "../core/TimeSystem";
 import {
@@ -109,6 +110,59 @@ describe("Rio Gabriel location contracts", () => {
     if (action === null) expect(types).toEqual([]);
     else expect(types).toContain(action);
   });
+  it.each([
+    ["rio-home-01", "home.rio.1"],
+    ["rio-home-02", "home.rio.2"],
+    ["rio-home-03", "home.rio.3"],
+  ])("cases the approved Santa Rosa target at %s", (propertyId, targetId) => {
+    const locationId = "rio.homes";
+    let state = base(42);
+    ranks(state);
+    person(state, "dizzy");
+    state = ok(offerCareerLead(state, "dizzy", targetId));
+    const job = state.robberies!.jobs.at(-1)!;
+    expect(job).toMatchObject({ targetId, location: locationId });
+    at(state, locationId);
+    const site = context(locationId, { propertyId });
+    const view = queryLocation(state, site);
+    expect(view.error).toBeNull();
+    expect(view.property).toMatchObject({
+      role: "robbery", robberyTargetId: targetId, street: "Santa Rosa St",
+      householdId: null, market: null,
+    });
+    expect(view.location?.properties).toContainEqual(expect.objectContaining({ id: propertyId, targetId }));
+    const command = { type: "caseTarget", targetId } as const;
+    blocked(state, context(locationId), command, /mapped house/);
+    blocked(state, context("rio.courtyard", { propertyId }), command, /unknown property/i);
+    expect(run(state, site, command).changes.apSpent).toBe(0);
+    expect(view.actions.map(({ command }) => command)).toContainEqual({
+      type: "startRobbery", targetId: job.id,
+    });
+    expect(deserialize(serialize(state)).robberies!.jobs.at(-1)).toEqual(job);
+  });
+
+  it.each(["rio-home-04", "rio-home-05", "rio-home-06"])(
+    "keeps %s private and unassigned",
+    (propertyId) => {
+      const state = campaign("rio.homes");
+      const view = queryLocation(state, context("rio.homes", { propertyId }));
+      expect(view.error).toBeNull();
+      expect(view.property).toMatchObject({
+        role: "private", street: "Lorena Rd", ownerId: null, tenantId: null,
+        householdId: null, market: null, robberyTargetId: null, access: { enter: false },
+      });
+      expect(view.actions).toEqual([]);
+    },
+  );
+
+  it("records the approved boundary using canonical faction and district IDs", () => {
+    const state = campaign("rio.homes");
+    const boundary = TERRITORY_BOUNDARIES.rio;
+    expect(boundary).toEqual({ streetName: "Rio Gabriel Blvd", factions: ["blocks", "angels"] });
+    expect(boundary.factions.map((id) => state.factions[id].home)).toEqual(["reservoir", "rio"]);
+    expect(state.strategic.territories.rio.controller).toBe("angels");
+  });
+
 });
 
 describe("Southside location gameplay without rendering", () => {
@@ -172,7 +226,6 @@ describe("Reservoir location gameplay without rendering", () => {
         zone: "reservoir",
       });
     expect(resolveReservoirLocation("reservoir.barber")).toBeNull();
-    expect(resolveReservoirLocation("rio.homes")).toBeNull();
     const properties = resolveReservoirLocation(homes)!.properties;
     expect(
       properties.filter((p) => p.targetId).map((p) => [p.id, p.targetId]),
