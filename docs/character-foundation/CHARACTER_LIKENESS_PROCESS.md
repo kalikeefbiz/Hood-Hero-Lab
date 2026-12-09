@@ -192,15 +192,21 @@ No other fields are accepted.
 
 ## Stage 5: adding a garment to the wardrobe
 
-The wardrobe holds the MC's five garments for now:
+The wardrobe (`art/wardrobe/catalog.json`) holds, on 2026-12-09:
 
-| Garment | Kind |
-| --- | --- |
-| `sneaker-low-v1` | Generic white court low-top, tintable |
-| `jeans-straight-v1` | Straight jeans |
-| `tee-crew-v1` | Plain crew tee |
-| `puffer-open-v1` | Open puffer |
-| `chain-curb-v1` | Curb chain |
+| Garment | Kind | Added by |
+| --- | --- | --- |
+| `sneaker-low-v1` | Generic white court low-top, tintable | Claude (the MC) |
+| `sneaker-high-v1` | Unbranded high-top, tintable | Codex, #154 |
+| `jeans-straight-v1` | Straight jeans | Claude (the MC) |
+| `jeans-baggy-v1` | Low-rise loose jeans | Codex, #157 |
+| `cargo-pants-v1` | Cuffed cargo pants | Codex, #151 |
+| `tee-crew-v1` | Plain crew tee (prints via `outfit[].prints`) | Claude (the MC) |
+| `hoodie-pullover-v1` | Pullover fleece hoodie, hood down | Gemini, #156 |
+| `puffer-open-v1` | Open puffer | Claude (the MC) |
+| `belt-leather-v1` | Leather belt | Codex, #158 |
+| `cap-fitted-v1` | Fitted cap, curved brim | Codex, #159 |
+| `chain-curb-v1` | Curb chain | Claude (the MC) |
 
 Most references will need more:
 - hoodies, windbreakers and other jackets;
