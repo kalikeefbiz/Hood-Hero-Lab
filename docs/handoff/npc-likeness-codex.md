@@ -1,4 +1,4 @@
-# Codex: three NPCs (Justice and two Blocc Boys) on the likeness pipeline
+# Codex: Justice and the Blocc Boys (Mookie, Lil Deuce, Quanny) on the likeness pipeline
 
 **Written 2026-12-09 by Claude, on the owner's instruction.** This file holds your work only. Gemini builds three other characters at the same time (`docs/handoff/npc-likeness-gemini.md`); the two of you share garments, as set out below.
 
@@ -36,7 +36,7 @@ Folders available now:
 - lil-deuce
 - quanny-alt (an alternate look only; Quanny's approved in-game model is unchanged)
 
-(Claude's note, 2026-12-09: the owner has since decided Quanny is rebuilt from `quanny-alt` on the canonical body. Gemini builds him; see `npc-likeness-gemini.md`.)
+(Claude's note, 2026-12-09: the owner has since decided Quanny is rebuilt from `quanny-alt` on the canonical body. Codex builds him: see "Fourth" below.)
 
 How to use them:
 - They are references only. Build the 3D model to match, and fix anything off. Do not copy the head tilt or camera angle in the head panels.
@@ -59,12 +59,25 @@ Build them in this order. The first needs nothing from Gemini.
 
 Use each body at its own height unless the card gives one.
 
+## Fourth: Quanny, rebuilt from the new reference
+
+The owner wants Quanny rebuilt on the canonical body from the new reference (`art/reference/characters/quanny-alt/`) and put into the city with the shared animations, replacing his legacy model.
+
+| Id | Body | Garments | Notes from the card |
+| --- | --- | --- | --- |
+| `quanny` (the canonical id; the reference folder is `quanny-alt`) | `body-male-young-lean-v1` (age 18) | **New, yours:** plaid boxers showing above the waistband (blue), and a black belt. **Yours from Lil Deuce:** the baggy jeans, tinted faded black. **Gemini's:** the bandana, worn as a headband and hanging from a pocket. **Existing:** `sneaker-low-v1` tinted blue and white, `chain-curb-v1` (thin). | Shirtless, with heavy chest, torso and arm tattoos, including a "Blocc Boys" script on the chest, plus neck tattoos. Long twists, so set `head.long_hair`. The head-front panel is chin-up, so read the face from the side panel too. |
+
+- **No top:** the driver's config check asks for a top. Quanny is shirtless, so fix that step (allow a declared shirtless outfit) rather than inventing a shirt.
+- **Delivery:** deliver him to `art/incoming/quanny/` like the others. Claude swaps him in for the legacy model when wiring him into the city.
+
+Build him after your three, or earlier, once Gemini's bandana and tattoo extension are on main.
+
 ## Shared work: build it once, for both agents
 
 | You build (both agents use it) | Gemini builds (both agents use it) |
 | --- | --- |
-| Cargo pants with cuffed hems (Justice and Mookie; Gemini's Baby Canon and Joker) | Pullover hoodie (Mookie; Gemini's Baby Canon) |
-| Bomber jacket, high-top sneaker, zip hoodie, baggy jeans, fitted cap | Paisley bandana: over the face, tied at the waist, from a pocket (Lil Deuce; Gemini's characters) |
+| Cargo pants with cuffed hems (Justice, Mookie and Quanny; Gemini's Baby Canon and Joker) | Pullover hoodie (Mookie; Gemini's Baby Canon) |
+| Bomber jacket, high-top sneaker, zip hoodie, baggy jeans, fitted cap | Paisley bandana: over the face, tied at the waist, from a pocket, as a headband (Lil Deuce and Quanny; Gemini's characters) |
 | **Prints on garments:** a `character.json` setting that puts a flat graphic on a garment (the BS marks, the Blocc Boys script, the BB cap mark; Gemini's Dizzy skyline tee) | **Tattoos on the skin:** a `character.json` setting that paints flat ink designs onto the body's and head's skin (Justice and Mookie; Gemini's Baby Canon and Joker) |
 
 - **Garments:** add each one to the wardrobe by the process, stage 5. Build it on an approved body, bind it with `wd_extract.py`, add it to `catalog.json`, and prove it on three library bodies.
@@ -74,7 +87,7 @@ Use each body at its own height unless the card gives one.
 
 ## Meshy credits
 
-- **Approved:** the owner's assignment covers one Meshy multi-image head task per character, three tasks at about 30 credits each. Meshy's 4 free retries of each task need no approval.
+- **Approved:** the owner's assignment covers one Meshy multi-image head task per character, four tasks (with Quanny) at about 30 credits each. Meshy's 4 free retries of each task need no approval.
 - **Ask first:** any other Meshy task (for example a garment from text-to-3D) needs the owner's approval first, with the exact cost quoted. Scripted garments cost nothing.
 
 ## `character.json` notes for these characters
@@ -106,4 +119,4 @@ Use each body at its own height unless the card gives one.
 
 ## Your other work
 
-The owner wants this started now. Bring D1 (Rio Gabriel's gameplay contracts) to a clean stopping point first: open or update its PR with what is done, and note the rest in the tracker. Then start `justice`. Vesper can change the order; follow the tracker if it does.
+The owner wants this started now. Bring D1 (Rio Gabriel's gameplay contracts) to a clean stopping point first: open or update its PR with what is done, and note the rest in the tracker. Then start `justice`. Quanny follows your three. Vesper can change the order; follow the tracker if it does.

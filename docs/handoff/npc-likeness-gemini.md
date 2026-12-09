@@ -1,4 +1,4 @@
-# Gemini: three Gabriel's Angels NPCs and Quanny's rebuild on the likeness pipeline
+# Gemini: three Gabriel's Angels NPCs on the likeness pipeline
 
 **Written 2026-12-09 by Claude, on the owner's instruction.** This file holds your work only. Codex builds three other characters at the same time (`docs/handoff/npc-likeness-codex.md`); the two of you share garments, as set out below.
 
@@ -36,7 +36,7 @@ Folders available now:
 - lil-deuce
 - quanny-alt (an alternate look only; Quanny's approved in-game model is unchanged)
 
-(Claude's note, 2026-12-09: the owner has since decided Quanny is rebuilt from `quanny-alt` on the canonical body. Gemini builds him; see `npc-likeness-gemini.md`.)
+(Claude's note, 2026-12-09: the owner has since decided Quanny is rebuilt from `quanny-alt` on the canonical body. Codex builds him, with the other Blocc Boys; see `npc-likeness-codex.md`. Gemini's bandana and tattoo work feed him.)
 
 How to use them:
 - They are references only. Build the 3D model to match, and fix anything off. Do not copy the head tilt or camera angle in the head panels.
@@ -59,18 +59,6 @@ Build them in this order. The first needs nothing from Codex.
 
 Use each body at its own height unless the card gives one. Read the hair under Baby Canon's hood from his head panels.
 
-## Fourth: Quanny, rebuilt from the new reference
-
-The owner wants Quanny rebuilt on the canonical body from the new reference (`art/reference/characters/quanny-alt/`) and put into the city with the shared animations, replacing his legacy model.
-
-| Id | Body | Garments | Notes from the card |
-| --- | --- | --- | --- |
-| `quanny` (the canonical id; the reference folder is `quanny-alt`) | `body-male-young-lean-v1` (age 18) | **New, yours:** plaid boxers showing above the waistband (blue), baggy faded black jeans with a black belt (or Codex's baggy jeans tinted black, if they land first). **Yours from Baby Canon:** the bandana, worn as a headband and hanging from a pocket. **Existing:** `sneaker-low-v1` tinted blue and white, `chain-curb-v1` (thin). | Shirtless, with heavy chest, torso and arm tattoos, including a "Blocc Boys" script on the chest, plus neck tattoos. Long twists, so set `head.long_hair`. The head-front panel is chin-up, so read the face from the side panel too. |
-
-- **No top:** the driver's config check asks for a top. Quanny is shirtless, so fix that step (allow a declared shirtless outfit) rather than inventing a shirt.
-- **Delivery:** deliver him to `art/incoming/quanny/` like the others. Claude swaps him in for the legacy model when wiring him into the city.
-
-Build him after your three, or earlier, once the bandana and the tattoo extension exist.
 
 ## Shared work: build it once, for both agents
 
@@ -87,7 +75,7 @@ Build him after your three, or earlier, once the bandana and the tattoo extensio
 
 ## Meshy credits
 
-- **Approved:** the owner's assignment covers one Meshy multi-image head task per character, four tasks (with Quanny) at about 30 credits each. Meshy's 4 free retries of each task need no approval.
+- **Approved:** the owner's assignment covers one Meshy multi-image head task per character, three tasks at about 30 credits each. Meshy's 4 free retries of each task need no approval.
 - **Ask first:** any other Meshy task (for example a garment from text-to-3D) needs the owner's approval first, with the exact cost quoted. Scripted garments cost nothing.
 
 ## `character.json` notes for these characters
@@ -119,4 +107,4 @@ Build him after your three, or earlier, once the bandana and the tattoo extensio
 
 ## Your other work
 
-The owner wants this started now. Bring G1 (the body library) to a clean stopping point first: open or update its PR with what is done, and note the rest in the tracker. Then start `dizzy`. Quanny follows your three. Vesper can change the order; follow the tracker if it does.
+The owner wants this started now. Bring G1 (the body library) to a clean stopping point first: open or update its PR with what is done, and note the rest in the tracker. Then start `dizzy`. Vesper can change the order; follow the tracker if it does.
