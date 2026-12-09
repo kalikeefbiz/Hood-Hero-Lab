@@ -270,6 +270,59 @@
    "spread": 0,
    "clear_over": 0.002,
    "lod": 0.65
+  },
+  "bandana-face-v1": {
+   "kind": "accessory",
+   "layer": 4,
+   "clear": 0.005,
+   "objects": [
+    "WD_Bandana_Face"
+   ],
+   "covers": [],
+   "recolor": true,
+   "source": "art/wardrobe/bandana-face-v1/build_bandanas.py",
+   "notes": "Folded triangular paisley cotton bandana worn over the nose and mouth, knotted behind the neck; default Gabriel\u2019s Angels yellow, tintable.",
+   "over": [],
+   "spread": 2,
+   "clear_over": 0.004,
+   "lod": 0.55
+  },
+  "bandana-waist-v1": {
+   "kind": "accessory",
+   "layer": 4,
+   "clear": 0.006,
+   "objects": [
+    "WD_Bandana_Waist"
+   ],
+   "covers": [],
+   "recolor": true,
+   "source": "art/wardrobe/bandana-face-v1/build_bandanas.py",
+   "notes": "Folded triangular paisley cotton bandana hanging from the front-right hip waistband; default yellow, tintable.",
+   "over": [
+    "bottoms",
+    "top"
+   ],
+   "spread": 2,
+   "clear_over": 0.006,
+   "lod": 0.55
+  },
+  "bandana-pocket-v1": {
+   "kind": "accessory",
+   "layer": 4,
+   "clear": 0.006,
+   "objects": [
+    "WD_Bandana_Pocket"
+   ],
+   "covers": [],
+   "recolor": true,
+   "source": "art/wardrobe/bandana-face-v1/build_bandanas.py",
+   "notes": "Folded triangular paisley cotton bandana tail hanging from the back-right pocket; default yellow, tintable.",
+   "over": [
+    "bottoms"
+   ],
+   "spread": 2,
+   "clear_over": 0.006,
+   "lod": 0.55
   }
  }
 }
