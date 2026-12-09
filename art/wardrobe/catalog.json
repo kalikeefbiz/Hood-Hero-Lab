@@ -21,6 +21,26 @@
    "clear_over": 0.002,
    "lod": 0.4
   },
+  "sneaker-high-v1": {
+   "kind": "shoes",
+   "layer": 0,
+   "clear": 0.003,
+   "objects": [
+    "HighTopLeft",
+    "HighTopRight"
+   ],
+   "covers": [
+    "foot_l",
+    "foot_r"
+   ],
+   "recolor": true,
+   "source": "art/wardrobe/sneaker-high-v1/build.py",
+   "notes": "Unbranded black leather high-tops with red rubber and ankle trim.",
+   "over": [],
+   "spread": 0,
+   "clear_over": 0.002,
+   "lod": 0.4
+  },
   "jeans-straight-v1": {
    "kind": "bottoms",
    "layer": 1,
@@ -112,26 +132,6 @@
    "spread": 0,
    "clear_over": 0.002,
    "lod": 0.3
-  },
-  "sneaker-high-v1": {
-   "kind": "shoes",
-   "layer": 0,
-   "clear": 0.003,
-   "objects": [
-    "HighTopLeft",
-    "HighTopRight"
-   ],
-   "covers": [
-    "foot_l",
-    "foot_r"
-   ],
-   "recolor": true,
-   "source": "art/wardrobe/sneaker-high-v1/build.py",
-   "notes": "Unbranded black leather high-tops with red rubber and ankle trim.",
-   "over": [],
-   "spread": 0,
-   "clear_over": 0.002,
-   "lod": 0.4
   }
  }
 }
