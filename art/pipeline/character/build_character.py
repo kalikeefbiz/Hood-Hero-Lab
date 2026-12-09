@@ -12,7 +12,7 @@ The steps and their gates (docs/character-foundation/CHARACTER_LIKENESS_PROCESS.
            the references and the Meshy head exist                                     gate: no errors
   body     ch0_body.py: the character's copy of its library body, at its height        gate: height within 1 cm
   head     ch1_head_align.py then ch1_head_graft.py: the Meshy head lined up and grafted gate: alignment residual
-  fit      wd_fit.py: the outfit fitted from the wardrobe                             gate: 0 vertices too close
+  fit      wd_fit.py: the outfit fitted from the wardrobe                             gate: 0 too close, 0 inside the body
   prints   wd_print.py: optional flat graphics baked into garment textures            gate: every print applied
   tattoos  ch2_tattoos.py: optional flat ink tattoos baked onto body/head skin        gate: every tattoo applied
   deform   check_deform.py against art/wardrobe/benchmark_deform.json                  gate: PASS
@@ -122,6 +122,8 @@ def step_fit():
     o, *_ = run(bpy("wd_fit.py", f("head"), cj, f("dressed")), "fit", "FIT")
     bad = {g: r["too_close_after"] for g, r in o.items() if isinstance(r, dict) and r.get("too_close_after")}
     if bad: fail("fit", f"vertices still too close after clearing: {bad}")
+    inside = {g: r["inside_body"] for g, r in o.items() if isinstance(r, dict) and r.get("inside_body")}
+    if inside: fail("fit", f"garment vertices inside the body: {inside}")
     return o
 
 def step_prints():

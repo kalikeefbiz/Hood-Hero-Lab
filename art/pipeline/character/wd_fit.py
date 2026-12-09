@@ -16,7 +16,8 @@ Steps, per garment in layer order (`art/wardrobe/catalog.json`):
 4. **Skin:** trouser hems marked `hem_follow_foot` [rise, share] blend onto the foot (a flexing shoe
    stays under the stacked hem). Otherwise the garment keeps its own vertex groups (bone names are the canonical skeleton's) and gets
    an Armature modifier on GameRig.
-Prints FIT json with, per garment, the vertices still too close after clearing (must be 0)."""
+Prints FIT json with, per garment, the vertices still too close after clearing and the vertices inside
+the body, measured independently of the clearing (both must be 0)."""
 import bpy, sys, os, json, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wardrobe_lib as W
@@ -121,7 +122,8 @@ for index, item in outfit:
             g["print_outfit_entry"] = index
             g["print_source_object"] = source_name
     placed += objs
-    report[gid] = {"objects": [g.name for g in objs], "too_close_after": left}
+    report[gid] = {"objects": [g.name for g in objs], "too_close_after": left,
+                   "inside_body": sum(W.inside_count(g, body) for g in objs)}
 bpy.data.objects.remove(ref)
 bpy.context.scene["outfit"] = json.dumps(C["outfit"])
 bpy.ops.file.pack_all()

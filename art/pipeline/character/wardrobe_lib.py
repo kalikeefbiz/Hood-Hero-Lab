@@ -229,6 +229,19 @@ def follow_covering_layer(inner, outer, bones, max_gap=0.07):
             groups[name].add([int(index)], float(weight), "REPLACE")
 
 
+def inside_count(ob, body, tol=0.010):
+    """Garment vertices deep inside the body (more than `tol` metres behind its nearest surface), measured on
+    their own, independent of push_clear's filters. The fit gate requires 0. 1 cm: a shoe's sole legitimately
+    sits up to ~8 mm into the sole of the foot (sneaker-high-v1, skin deleted at export); a garment that sank
+    (an upper crushed into the foot) goes 25 mm and more."""
+    dg = bpy.context.evaluated_depsgraph_get(); t = BVHTree.FromObject(body, dg)
+    mw = ob.matrix_world; n = 0
+    for v in ob.data.vertices:
+        p = mw @ v.co; q, nrm, _, _ = t.find_nearest(p)
+        if q is not None and (p - q).dot(nrm) < -tol: n += 1
+    return n
+
+
 def outward_faces(ob, body):
     """Per face of a garment: True where its normal points away from the body (the outside of the cloth),
     False for turned-in hems, facings and linings, which must never push an outer layer inward."""
@@ -249,6 +262,12 @@ def push_clear(ob, obstacles, clear, iters=12, smooth=3, spread=0, compat=None, 
     dg = bpy.context.evaluated_depsgraph_get()
     trees = [BVHTree.FromObject(o, dg) for o in obstacles]
     P = mesh_arrays(ob); E = edges(ob); n = len(P)
+    # Outward vertex normals of the garment itself: ignore obstacle faces facing away from the garment
+    # (e.g. turned-in sleeve/waist hem bands or inner solidified walls of a lower garment, which
+    # otherwise launch shoulder/hip shark-fin spikes on heavy male and older female bodies).
+    mw3 = np.array(ob.matrix_world)[:3, :3]
+    G_nrm = np.array([v.normal[:] for v in ob.data.vertices], np.float64) @ mw3.T
+    G_nrm /= np.maximum(np.linalg.norm(G_nrm, axis=1, keepdims=True), 1e-9)
     def deficit(P):
         D = np.zeros_like(P); worst = np.zeros(n)
         for ti, t in enumerate(trees):
@@ -259,7 +278,13 @@ def push_clear(ob, obstacles, clear, iters=12, smooth=3, spread=0, compat=None, 
                 if Wf is not None and float(compat[0][i] @ Wf[hit[2]]) < 0.15: continue
                 if faces_ok is not None and faces_ok[ti] is not None and not faces_ok[ti][hit[2]]: continue
                 q, nrm = np.array(hit[0]), np.array(hit[1])
+                # Lower garments only (faces_ok is set), never the body: skipping a body hit lets the garment sink
+                # into the skin unseen (tested 2026-12-09: 241 shoe vertices inside a heavy male's foot).
+                if faces_ok is not None and float(G_nrm[i] @ nrm) < 0.35: continue
                 need = clear - (p - q) @ nrm                          # signed distance along the normal
+                # Ignore bogus opposite-facing inner-wall hits (a turned-in collar or sleeve hem of a lower layer); again
+                # lower garments only.
+                if faces_ok is not None and need > 0.045: continue
                 if need > worst[i]: worst[i] = need; D[i] = nrm * need
         return D, worst
     for it in range(iters):
@@ -278,7 +303,9 @@ def push_clear(ob, obstacles, clear, iters=12, smooth=3, spread=0, compat=None, 
             step = Ds * r[:, None]; mag = np.linalg.norm(step, axis=1, keepdims=True)
             P = P + step * np.minimum(1.0, 0.02 / np.maximum(mag, 1e-9))     # at most 2 cm per pass
         else:
-            P = P + smooth_field(D, E, n, smooth, 0.5, pin=need) * 1.05
+            step = smooth_field(D, E, n, smooth, 0.5, pin=need) * 1.05
+            mag = np.linalg.norm(step, axis=1, keepdims=True)
+            P = P + step * np.minimum(1.0, 0.015 / np.maximum(mag, 1e-9))    # cap local pass to prevent needle spikes
     _, worst = deficit(P)
     ob.data.vertices.foreach_set("co", P.ravel()); ob.data.update()
     return int((worst > clear * 0.5).sum())

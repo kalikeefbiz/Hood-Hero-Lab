@@ -115,7 +115,7 @@ It runs every step in order and stops at the first failed gate. `--from <step>` 
 | 2 | `config` | (driver) | Checks `character.json`: an approved or library body, catalogue garments, a shoe, a bottom and a top, the references and the head scan exist, `approvedBy` is `owner`. | No errors. |
 | 2 | `body` | `ch0_body.py` | The character's copy of its body, scaled to `height_m`, every clip scaled with it. | Height within 1 cm. |
 | 3, 4 | `head` | `ch1_head_align.py`, `ch1_head_graft.py` | The head is lined up on the body's face by ICP, cut at the neck (from the skeleton) and grafted: the scan's neck is drawn onto the body's. Skin and hair are told apart by colours sampled on this head, so any complexion and any hair (or none) work. Anything of the scan below the cut (a collar, shoulders) is removed unless `head.long_hair` is set. The body gets a skin material in the face's own colour. Baked colour and normal maps; the face, hair and neck skin are skinned. | Alignment residual at most 4 mm. |
-| 5, 6 | `fit` | `wd_fit.py` | Each garment, in layer order, follows the change from its source body to this one, then clears the body and the layers under it. It is tinted (the texture's light and dark detail kept), and trouser hems follow the shoe. | 0 vertices too close. |
+| 5, 6 | `fit` | `wd_fit.py` | Each garment, in layer order, follows the change from its source body to this one, then clears the body and the layers under it. It is tinted (the texture's light and dark detail kept), and trouser hems follow the shoe. | 0 vertices too close, and 0 vertices more than 1 cm inside the body (measured on its own, so a clearing filter can't hide a garment sinking into the skin; a shoe sole sits a few millimetres into the foot, which is fine). |
 | 6 | `prints` | `wd_print.py` | Bakes optional transparent graphics into the fitted garment's existing base-color atlas. It keeps the garment's material count and applies ink after tint. | Each graphic lands on its selected garment surface. |
 | 6 | `tattoos` | `ch2_tattoos.py` | Paints optional flat ink tattoos onto the body's and/or head's skin texture (procedural urban sleeve/hand/neck/chest/face styles or projected transparent PNG decals). Zero extra geometry or draw calls. | Every tattoo paints onto its target skin surface. |
 | 7 | `deform` | `check_deform.py` | The character is posed through Idle, Walk, Run, AimOneHand, AimRaised and IdleRubHead. Inner layers showing through outer ones (the body or a lower garment) are measured at the neckline, shoulders, hems and ankles. | Each area within max(25 vertices, 1.5 × the MC's) and max(15 mm, 1.25 × the MC's) (`art/wardrobe/benchmark_deform.json`). |
@@ -194,7 +194,7 @@ No other fields are accepted.
 
 ## Stage 5: adding a garment to the wardrobe
 
-The wardrobe (`art/wardrobe/catalog.json`) holds, on 2026-12-09 (12 garments):
+The wardrobe (`art/wardrobe/catalog.json`) holds, on 2026-12-09 (13 garments):
 
 | Garment | Kind | Added by |
 | --- | --- | --- |
@@ -209,6 +209,7 @@ The wardrobe (`art/wardrobe/catalog.json`) holds, on 2026-12-09 (12 garments):
 | `belt-leather-v1` | Leather belt | Codex, #158 |
 | `cap-fitted-v1` | Fitted cap, curved brim | Codex, #159 |
 | `chain-curb-v1` | Curb chain | Claude (the MC) |
+| `windbreaker-hooded-v1` | Hooded nylon windbreaker, open, hood down | Gemini, #160 |
 | `boxers-plaid-v1` | Plaid boxer briefs, kind `underwear` (layer 0): trousers listing `underwear` in `over` keep `clear_over_by_kind` clear of them, and the covered part follows the trousers' weights (`wardrobe_lib.follow_covering_layer`) | Codex, #163 |
 
 Most references will need more:
