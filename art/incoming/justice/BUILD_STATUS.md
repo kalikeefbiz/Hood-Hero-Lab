@@ -10,7 +10,7 @@ The rejected [face sheet](previews/rejected-01a25931/head_raw_face.png) and [bod
 
 ## Outfit
 
-Cargo pants and print settings have independent review PRs. The fitted bomber and original high-tops are still in production. The forearm ink depends on Gemini's skin-tattoo step. The in-city preview follows Claude's review and integration.
+Cargo pants, high-tops, bomber and garment printing are ready for Claude review in #151, #154, #165 and #152. The forearm ink depends on Gemini's skin-tattoo step. Claude owns the in-city preview after review.
 
 ## Deformation gate coverage
 
@@ -18,8 +18,10 @@ The approved library bodies carry five of the six required fit poses. The old de
 
 ## Retry inputs
 
-The [retry input sheet](previews/retry-inputs/review.jpg) shows the same two approved Justice views with jacket and chain pixels masked out. The crops retain the eyes, face, curls, goatee, studs and exposed neck. Both PNGs are included as inputs for the owner-approved retry. They have not been sent to Meshy.
+The [retry input sheet](previews/retry-inputs/review.jpg) shows the same two approved Justice views with jacket and chain pixels masked out. The crops retain the eyes, face, curls, goatee, studs and exposed neck. Both PNGs are ready to submit once the owner approves the retry.
 
 ## Outfit proof on the assigned body
 
 The [outfit fit sheet](previews/outfit-proof/fit-sheet.png) uses Justice's older-average library body and its neutral head. It shows the high-tops, cargo pants, black tee, bomber and silver chain before the faction graphics and skin ink. The [gate results](previews/outfit-proof/checks.json) record zero rest-clearance failures and all six deformation clips passing.
+
+The [printed outfit sheet](previews/outfit-proof/printed-fit-sheet.png) shows the BS chest and back marks and the cross on the left sleeve. The [print placements](previews/outfit-proof/print-settings.json) record the applied graphics for the eventual Justice build.
