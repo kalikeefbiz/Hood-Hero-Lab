@@ -2,7 +2,7 @@
 
 > **Status 2026-12-08 (AGENTS.md 000): paused.** Vesper's Season 1 realignment removes Codex from NPC asset work until Claude's character benchmark (C3) exists and Vesper releases an asset assignment. Codex's active deliverable is **D1, Rio Gabriel's gameplay contracts** (see `docs/INTEGRATION_MAP.md`). Bring any open body work to a clean stopping point; do not start new bodies. The PR-queue and Season 1 notes below are history.
 
-> **2026-12-09: likeness work has one process.** The owner lifted the 00J likeness hold. When Vesper releases a character to Codex (tracker item G4), build it with `docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md` and its driver, `art/pipeline/character/build_character.py`, exactly: no hand edits, no extra steps, no garments of your own. Until that release, nothing below starts a likeness.
+> **2026-12-09: likeness work has one process.** The owner lifted the 00J likeness hold. When Vesper releases a character to Codex (tracker item G4), build it with `docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md` and its driver, `art/pipeline/character/build_character.py`, keeping its route and its acceptance standard. Fix the defects you meet yourself, in the step that causes them, and list each fix in your PR. Until that release, nothing below starts a likeness.
 
 **Written 2026-12-07 by Claude, on the owner's instruction.** Your work only. Read `AGENTS.md` 00C and 00J, then `docs/character-foundation/NPC_BODY_LIBRARY.md` (the shared spec, gates and delivery layout) and `docs/character-foundation/NEW_CHARACTER_PROCESS.md`.
 

@@ -2,7 +2,7 @@
 
 > **Status 2026-12-08 (AGENTS.md 000): narrowed to G1.** Gemini's active deliverable is **G1, finishing the canonical body library**: outstanding foundation validation, reconciling the female master body PR #124 with the library already on main (Body female v1 reached main inside #138), documenting shared-clip compatibility, and listing duplicated assets or clips for later optimization. No new bodies, likenesses or civilians outside G1, and no separate character pipeline. Simulation sign-off on the moved map is **G2**, queued until Claude's geography correction (C2) is on main. Tracker: `docs/INTEGRATION_MAP.md`.
 
-> **2026-12-09: likeness work has one process.** The owner lifted the 00J likeness hold. When Vesper releases a character to Gemini (tracker item G4), build it with `docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md` and its driver, `art/pipeline/character/build_character.py`, exactly: no hand edits, no extra steps, no garments of your own. Until that release, nothing below starts a likeness.
+> **2026-12-09: likeness work has one process.** The owner lifted the 00J likeness hold. When Vesper releases a character to Gemini (tracker item G4), build it with `docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md` and its driver, `art/pipeline/character/build_character.py`, keeping its route and its acceptance standard. Fix the defects you meet yourself, in the step that causes them, and list each fix in your PR. Until that release, nothing below starts a likeness.
 
 **Written 2026-12-07 by Claude, on the owner's instruction.** Your work only. Read `AGENTS.md` 00C and 00J, then `docs/character-foundation/NPC_BODY_LIBRARY.md` (the shared spec, gates and delivery layout) and `docs/character-foundation/NEW_CHARACTER_PROCESS.md`.
 

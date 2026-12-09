@@ -6,34 +6,54 @@
 
 **Retired:** the whole-body Meshy route in `docs/CHARACTER_PIPELINE.md` steps 1 to 4 (a Meshy body, cleaned up, refitted to the skeleton). It gave torn faces, clothing fused to the body and no way to change clothes. Its delivery layout, checkers and review sheets are kept, and this process uses them.
 
+## What the finished character should look like
+
+The target has two parts, and an agent works towards both:
+- **The character's own reference set:** its face, build, hair and outfit.
+- **The likeness MC:** the quality bar, the one character the owner has approved under this method. Look at these previews in `art/source/hood-hero/protagonist-mc/likeness-v1/previews/`:
+  - `head_v2_meshy_compare.png` and `head_v2_poses.png`: a grafted Meshy head that reads as its reference, with no seam at the neck;
+  - `tee_v2.png`, `jeans_v2.png`, `puffer_v2.png` and `sneakers_v2.png`: separate garments that sit on the body, with no floating and no fusing;
+  - `body_v2_views.png` and `body_v2_poses.png`: the whole character, at rest and in motion.
+
+A delivery is finished when it meets the acceptance criteria below and stands beside the MC without looking like a lesser method. Passing the automated gates is necessary but not enough.
+
 ## The rules
 
-These protect the owner's review. A delivery that breaks one is sent back without review.
+**The standard and the route are fixed. Fixing defects along the way is your job.** The scripts are a working template, not a finished tool. You will meet defects the proof run didn't, and you are expected to fix them yourself, without waiting for Claude.
 
-1. **Run the steps, don't redo them.** Every Blender step is a script in `art/pipeline/character/`, run by one driver, `build_character.py`. You change a character by changing its `character.json` and running again. Don't:
-   - edit a `.blend` by hand between steps;
-   - sculpt, re-weight or move vertices;
-   - add a step of your own;
-   - re-run a step with different hidden settings.
-2. **A failed gate is a stop, not an obstacle.** When the driver prints `FAIL`, read the reason, then do one of two things:
-   - fix what `character.json` controls: the body, the height, a tint, the head scan, or a hem override from the table in stage 7;
-   - or stop and report the defect to Claude in your PR, with `previews/build_report.json` attached.
+1. **Keep the route.** Every character is built through `build_character.py` and the steps it runs:
+   - the assigned library body;
+   - a grafted Meshy head;
+   - wardrobe garments fitted by `wd_fit.py`;
+   - the deformation check, the export, the compression;
+   - the skeleton and character checks.
 
-   Never loosen a limit, edit a checker or catalogue, or hand-fix a mesh to get past a gate (00I).
-3. **Use only what is listed.** That means:
-   - bodies from the approved set and the library (`NPC_BODY_LIBRARY.md`);
-   - garments from `art/wardrobe/catalog.json`.
+   Don't replace a step with a different method. That rules out:
+   - a whole-body Meshy model;
+   - a new rig;
+   - clothing sculpted onto the body;
+   - a head built some other way.
 
-   If the reference needs a garment the catalogue doesn't have, the request goes to Claude (stage 5). You don't make one.
-4. **Never edit:**
-   - the approved bodies (`art/source/hood-hero/<body>/approved/`);
-   - the library bodies' files;
-   - `art/wardrobe/`;
-   - `art/pipeline/`.
+   A different method is a parallel pipeline (AGENTS.md 000), and needs Claude's and Vesper's agreement first.
+2. **Fix defects in the step that causes them.** When a step gives a wrong result, or a check catches a fault:
+   - correct the script, or add a setting to `character.json`, so the next character gets the fix too;
+   - say what you changed and why in your PR, and show the before and after sheets.
 
-   You read them; the driver copies what it needs into the character's own `work/` folder.
-5. **Write only to `art/incoming/<id>/`** (00C). Everything the process makes lands there.
-6. **Meshy credits need the owner's approval** before a new task (`CHARACTER_PIPELINE.md`, "Credits"). One character needs one head task, about 30 credits. Meshy's 4 free retries of the same task need no approval.
+   A one-off hand fix in a `.blend` is the last resort. When you use one, record it in the PR, so the next agent knows the step still has that defect. Changes to the shared scripts in `art/pipeline/character/` come in your PR, and Claude reviews them before merging, because every character depends on them.
+3. **Never lower the bar to pass** (00I):
+   - no loosened limits in a checker;
+   - no weaker gates;
+   - no skipped steps.
+
+   If a gate seems wrong, say so in the PR with evidence. A tighter check is always welcome.
+4. **Garments come from the wardrobe.** If the reference needs one the catalogue doesn't have:
+   - make it by the route in stage 5;
+   - add it to the catalogue in your PR, proved on three library bodies.
+
+   Or ask Claude for it. Either way it becomes shared, so the next character can use it. Don't use one-off clothing that only fits one character.
+5. **Never edit the approved bodies or the library bodies' files.** That means `art/source/hood-hero/<body>/approved/` and `art/incoming/body-*/` (00C). The driver copies what it needs into the character's own `work/` folder.
+6. **Characters are written to `art/incoming/<id>/`** (00C). Your changes to the shared scripts and the wardrobe go in the same PR, marked as such.
+7. **Meshy credits need the owner's approval** before a new task (`CHARACTER_PIPELINE.md`, "Credits"). One character needs one head task, about 30 credits. Meshy's 4 free retries of the same task need no approval.
 
 ## Setting up once
 
@@ -164,11 +184,11 @@ A delivery isn't finished until the owner has played it.
 | `sourceArt` | The approved reference images used. |
 | `approvedBy` | `"owner"`, once the owner has approved the reference. |
 | `budget.tris`, `budget.garment_tex` | Leave them out (30,000 and 512 for `npc`). |
-| `fit.body_smooth` | Leave it out (30). |
+| `fit.body_smooth` | Normally left out (30). A different value is a fix like any other: say why in the PR. |
 
 No other fields are accepted.
 
-## Stage 5 for Claude: adding a garment to the wardrobe
+## Stage 5: adding a garment to the wardrobe
 
 The wardrobe holds the MC's five garments for now:
 
@@ -187,7 +207,7 @@ Most references will need more:
 - caps, durags and other headwear;
 - dresses.
 
-**A builder never makes a garment.** The request goes in the PR, or as a note in the tracker, naming the garment, the reference image and the character. Claude adds it once, and every character after that reuses it:
+A garment is made once and every character after that reuses it. Claude or the builder makes it, by this route, in a PR that Claude reviews:
 1. **Build it:** on an approved body, with the MC's garment scripts (`art/source/hood-hero/protagonist-mc/likeness-v1/pipeline/garment_lib.py` and the `c2` to `c7` scripts) or a Meshy text-to-3D model fitted with them, with no logos, lettering or real-product shapes.
 2. **Bind it:** `wd_extract.py` binds it to the shared body topology and writes `art/wardrobe/<gid>/`.
 3. **Add it to the catalogue,** with all of these fields:
@@ -207,7 +227,7 @@ Most references will need more:
 | **Deformation** | `deform` passes. In the motion sheet, no skin or lower layer shows through at the neckline, shoulders, hems or ankles. Hems stay over the shoes when running. |
 | **Motion** | Idle, Walk and Run play in the city without foot sliding at the game's speed, and the shared clips play on the character. |
 | **Budget** | `check` passes on the `npc` profile. |
-| **Process** | `build_report.json` shows every step `ok`, from one unedited run. The PR lists the Meshy task and credits. |
+| **Process** | `build_report.json` shows every step `ok`. Any script change, new garment or hand fix is listed in the PR with before and after sheets. The PR lists the Meshy task and credits. |
 
 ## Mobile budgets (`npc` profile, provisional)
 

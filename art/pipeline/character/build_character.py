@@ -20,8 +20,8 @@ The steps and their gates (docs/character-foundation/CHARACTER_LIKENESS_PROCESS.
   previews ch4_previews.py (Blender sheets) and scripts/review-character.mjs (three.js) gate: sheets written
   check    scripts/check-character.mjs                                                  gate: PASS
 Working files go to art/incoming/<id>/work/ (not committed). The report of every step is written to
-art/incoming/<id>/previews/build_report.json. Do not edit outputs by hand between steps: change character.json
-(or report a defect to Claude) and run again."""
+art/incoming/<id>/previews/build_report.json. When a step gives a wrong result, fix that step (its script or a
+character.json setting) and run again, so the next character gets the fix; list the change in your PR. Never loosen a gate."""
 import sys, os, json, subprocess, re, time
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 STEPS = ["config", "body", "head", "fit", "deform", "export", "compress", "skeleton", "previews", "check"]
@@ -75,7 +75,7 @@ def step_config():
     out = C.get("outfit") or []
     if not out: e.append("outfit is empty")
     for g in out:
-        if g.get("garment") not in cat: e.append(f"garment {g.get('garment')!r} is not in art/wardrobe/catalog.json (ask Claude to add it)")
+        if g.get("garment") not in cat: e.append(f"garment {g.get('garment')!r} is not in art/wardrobe/catalog.json (add it by the process, stage 5, or ask Claude)")
         if g.get("tint") and not re.fullmatch(r"#[0-9a-fA-F]{6}", g["tint"]): e.append(f"tint {g['tint']!r} must be #rrggbb")
         extra = set(g) - {"garment", "tint", "hem_follow_foot", "note"}
         if extra: e.append(f"garment {g.get('garment')}: unknown fields {sorted(extra)}")
