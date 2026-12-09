@@ -157,6 +157,27 @@ test("walk and run with the touch stick, collide with a wall, camera follows and
   expect(await page.evaluate(() => JSON.stringify(Object.keys(localStorage).sort()))).toBe(storageBefore);
 });
 
+test("the temporary connector leads east out of the Reservoir across Downtown's reserve, which is solid beside it", async ({ page }) => {
+  test.setTimeout(420_000);
+  await ready(page, "?sandbox");
+  const title = page.locator("#game h1");
+  await expect(title).toHaveText(/Reservoir/i);
+  const stick = await makeStick(page);
+  // Face east along Lil Bit Lane and run onto the connector (docs/CITY_GEOGRAPHY.md).
+  await aimCamera(page, Math.PI / 2);
+  await stick.hold(0, 1);
+  await page.waitForFunction(() => (window as any).__strip.walk.player().x > 36, null, { timeout: 180_000 });
+  await stick.release();
+  await expect(title).toHaveText(/Downtown/i);
+  // Off the corridor Downtown is a reserve: pushing north stops at its edge.
+  await aimCamera(page, Math.PI);
+  await stick.hold(0, 0.8);
+  await expect.poll(async () => (await player(page)).z, { timeout: 60_000 }).toBeLessThan(0.3);
+  await page.waitForTimeout(1500);
+  expect((await player(page)).z).toBeGreaterThan(0.1); // corridor edge z -0.1, player radius 0.3
+  await stick.release();
+});
+
 test("pins point the way in walk mode; they never teleport the player", async ({ page }) => {
   test.setTimeout(300_000);
   await ready(page);

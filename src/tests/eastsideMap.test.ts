@@ -8,6 +8,7 @@ import { DOORS, STOREFRONTS, WALLS, WALK_BOUNDS } from "../strip/cityMap";
 import { STREETS } from "../strip/layout";
 import { anchorById } from "../strip/anchors";
 import { RESERVOIR_NAV_MAP } from "../strip/navMap";
+import { DEV_CONNECTORS, RESERVOIR_ASPHALT_END, RIO_ASPHALT_START } from "../strip/cityGeography";
 
 const inside = (x: number, z: number, r: { x0: number; x1: number; z0: number; z1: number }) =>
   x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
@@ -54,10 +55,17 @@ describe("Eastside map (generated from Gemini's public/assets/eastside/placement
       for (const w of EAST_WALLS) expect(overlaps(w, band), `${w.id} on ${a.street}`).toBe(false);
     }
   });
-  it("lines its streets up with the Reservoir's, so each road runs straight on", () => {
+  it("lines its streets up with the Reservoir's; a temporary connector across Downtown joins three", () => {
     const res = new Map(STREETS.slice(0, 5).map((s) => [s.z, s.name]));
     for (const s of EAST_STREETS) expect(res.get(s.z), s.name).toBeDefined();
-    for (const g of EAST_GRID) expect(g.x0).toBe(22); // where every Reservoir street's asphalt ends
+    for (const g of EAST_GRID) expect(g.x0).toBe(RIO_ASPHALT_START); // its west edge, east of Downtown
+    for (const c of DEV_CONNECTORS) {
+      const g = EAST_GRID.find((e) => e.street === c.east)!;
+      const w = STREETS.find((s) => s.name === c.west)!;
+      expect(g.zn, c.id).toBe(c.zn);
+      expect(Math.abs(w.z - (c.zn + 4.7)), c.id).toBeLessThan(0.1);
+      expect([c.x0, c.x1]).toEqual([RESERVOIR_ASPHALT_END, g.x0]);
+    }
   });
   it("is reachable on foot for NPCs from the Reservoir", () => {
     const M = RESERVOIR_NAV_MAP;

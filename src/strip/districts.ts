@@ -4,9 +4,10 @@
 // release one you've left, through `planStreets`, without changing the application lifecycle.
 import { STREETS, type Street } from "./layout";
 import { SOUTH_STREETS } from "./southsideMap";
-import { EAST_STREETS, EAST_BOUNDS } from "./eastsideMap";
+import { EAST_STREETS } from "./eastsideMap";
+import { DISTRICT_FRAMES, inBounds } from "./cityGeography";
 
-export type DistrictId = "reservoir" | "south" | "rio";
+export type DistrictId = "reservoir" | "downtown" | "south" | "rio";
 export interface District {
   id: DistrictId;
   /** Header title while you stand in it. */
@@ -20,11 +21,14 @@ export interface District {
 const southSet = new Set(SOUTH_STREETS);
 const eastSet = new Set(EAST_STREETS);
 
-/** Checked in order: the first that contains a point is the district you're in. */
+const F = DISTRICT_FRAMES;
+/** Checked in order: the first whose footprint (cityGeography.json) holds a point is the district
+ *  you're in. Downtown is reserved: it has no streets yet, only the temporary connectors. */
 export const DISTRICTS: readonly District[] = [
-  { id: "south", title: "Southside", side: "Southside", streets: SOUTH_STREETS, contains: (x, z) => z > 112 && x > -2 },
-  { id: "rio", title: "Rio Gabriel", side: "Eastside", streets: EAST_STREETS, contains: (x) => x > EAST_BOUNDS.x0 + 4 },
-  { id: "reservoir", title: "The Reservoir", side: "Westside", streets: STREETS.filter((s) => !southSet.has(s) && !eastSet.has(s)), contains: () => true },
+  { id: "south", title: F.south.name, side: F.south.side, streets: SOUTH_STREETS, contains: (x, z) => inBounds(F.south.bounds, x, z) },
+  { id: "rio", title: F.rio.name, side: F.rio.side, streets: EAST_STREETS, contains: (x) => x >= F.rio.bounds.x0 },
+  { id: "downtown", title: F.downtown.name, side: F.downtown.side, streets: [], contains: (x, z) => x >= F.downtown.bounds.x0 && x < F.downtown.bounds.x1 && z < F.downtown.bounds.z1 },
+  { id: "reservoir", title: F.reservoir.name, side: F.reservoir.side, streets: STREETS.filter((s) => !southSet.has(s) && !eastSet.has(s)), contains: () => true },
 ];
 
 export const districtAt = (x: number, z: number): District => DISTRICTS.find((d) => d.contains(x, z))!;

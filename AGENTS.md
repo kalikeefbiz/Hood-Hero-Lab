@@ -2,6 +2,44 @@
 
 These standing instructions apply to all coding agents working in **kalikeefbiz/Hood-Hero-Lab**. Read them before editing. They protect the shared playable Lab and coordinate Claude (world presentation), Codex (gameplay), and Gemini (NPC simulation). The project owner has final authority over scope and release decisions.
 
+## 000. Season 1 production realignment (Vesper for the owner, 2026-12-08; overrides conflicting sequencing anywhere below)
+
+**One objective:** a cohesive, visually acceptable, fully playable Season 1 pre-alpha on iPhone. No Season 2 expansion, no unrelated gameplay systems, no broad architectural refactors, no spawning extra agents.
+
+- **One active implementation deliverable per agent.** Everything else stays queued until the active one is completed, reviewed and integrated. Short integration reviews and handoffs are allowed without opening a second workstream.
+- **The tracker is `docs/INTEGRATION_MAP.md`.** It is the single authoritative list of active, queued, blocked and completed deliverables (id, agent, status, dependency, branch/PR, acceptance, deployment, remaining defects). Agents update their own rows; Claude keeps it consistent.
+- **Roles:**
+  - **Claude** keeps technical integration authority.
+  - **Vesper** (not a repo agent) does production sequencing, scope, canon reconciliation and independent review, and releases queued items.
+  - **The owner** decides scope and approves player experiences.
+  - Deviations go to Vesper as a `docs/questions/` brief (00G), not as scope growth.
+- **Queues** (released items only are active; the rest wait for Vesper):
+  - **Claude:**
+    - C1: integrate the likeness MC, #138.
+    - C2: the city geography correction, `docs/CITY_GEOGRAPHY.md`.
+    - C3: one production-quality NPC likeness, clothing and texturing benchmark, with a transferable workflow, acceptance criteria and mobile budgets; not the whole cast.
+    - C4: the player's arrest, custody, hospital, recovery and death presented in the city from authoritative state.
+    - C5: remaining Season 1 presentation as gameplay contracts land.
+  - **Codex:**
+    - D1: Rio Gabriel gameplay contracts: the seven `rio.*` places, `rio.homes`, approved robbery targets; ids, not coordinates.
+    - D2: audit and document the arrest, custody, injury, hospital, recovery and death contracts Claude consumes.
+    - D3: the real Week 1 flow: The Chains as the normal opening, bypass kept.
+    - D4: Weeks 2 to 4 sequencing.
+    - **Codex has no NPC asset assignment** until the C3 benchmark exists and Vesper releases one.
+  - **Gemini:**
+    - G1: finish the canonical body library: validation, reconcile the female body PR #124 with the merged library, document clip compatibility and duplicates. No new character pipeline.
+    - G2: validate the simulation on the corrected geography.
+    - G3: combat-behaviour ownership review.
+    - G4: NPC assets on Claude's C3 workflow when released.
+    - **No separate city build.**
+- **Released now (2026-12-08):** Claude C1, then C2. Codex D1. Gemini G1.
+- **Blocked work:** if a deliverable is blocked by another agent, record the dependency in the tracker and move to the next independently executable item in your own queue.
+- **Character production** follows one pipeline. The ten stages are listed in the tracker. Claude sets the benchmark; three permanent likeness methods are not allowed; approved bodies are not regenerated.
+- **Stixx City geography:** the Reservoir is west, Rio Gabriel east, Downtown central between them, Southside south, the Nawf north. Single source: `src/strip/cityGeography.json`, documented in `docs/CITY_GEOGRAPHY.md`.
+  - Downtown is a **reserved footprint**, crossed by temporary connector roads (development infrastructure, no ids). It gets no buildings, businesses, population or gameplay until it is scheduled.
+  - A district moves only by its origin in that file, never by offsets in code.
+- **Every deliverable needs** one accountable agent, explicit scope and files, a completion condition, current-main compatibility, automated validation, an iPhone link for player-facing changes, and a plain list of remaining defects. An open PR is not integrated; a merged PR is not an approved player experience.
+
 ## 00. Current direction (owner decision 2026-11-20; overrides anything below that conflicts)
 
 All production agents consult the [Hood Hero Canon Bible](docs/CANON_BIBLE.md) before planning or editing character, story, faction, neighborhood, property or gameplay lore. Use the [canon questions register](docs/questions/CANON_REVIEW.md) for open decisions, and record sourced owner decisions in the Bible before handing work to another agent. Treat runtime records and previews as evidence of implementation within their stated scope.
@@ -123,6 +161,7 @@ The Reservoir is built and locked. The next neighborhoods are built to one stand
 - **Codex** is unchanged: systems and BHWE. No neighborhood art or placement.
 - This is a limited access grant for one task. It does not change the division of work in 00A. Gemini's NPC simulation lane, and the "no repo edits yet" limit for everything outside this task, stand.
 - Old assignments elsewhere in this file that conflict with the neighborhood build (for example Claude-only ownership of `art/**` and `public/assets/**`) are read with this exception.
+- **Status 2026-12-08 (000):** the Eastside build is delivered and placed; Gemini's grant for it is closed and Gemini maintains no separate city build. Rio Gabriel now stands east of Downtown's reserved footprint (`docs/CITY_GEOGRAPHY.md`). Northside and Downtown are not scheduled.
 
 ## 00G. Owner availability: bug fixes merge, questions go to Vesper (owner decision 2026-12-03)
 
@@ -163,6 +202,7 @@ The owner has asked for the rest of the NPC cast to get bodies now, on the canon
 - **Who builds what** is in each agent's own brief, `docs/handoff/npc-bodies-gemini.md` and `docs/handoff/npc-bodies-codex.md`. Each brief holds only that agent's work. Deliveries follow 00C: only `art/incoming/<id>/`, never `public/assets/**`, `src/**` or `characterAssets.ts`.
 - **Who uses which body** is a registry line, set by Claude. The proposed assignments are in `docs/questions/NPC_BODIES_FOR_VESPER.md` and change when the owner answers.
 - **Every delivery comes back playable:** Claude reviews it, wires it into the city and sends the owner a preview he can play on his iPhone. A delivery without a preview behind it is not finished from the owner's side.
+- **Status 2026-12-08 (000):** Codex's NPC body assignment (`docs/handoff/npc-bodies-codex.md`) is paused until Claude's C3 benchmark exists and Vesper releases an asset assignment. Gemini's is narrowed to G1 (finish and reconcile the library). No likeness work starts outside C3.
 - **PR #120 (the five civilians) is not mergeable:** they were rigged on a Rigify game rig before 00C and fail `check-skeleton.ts`. They are re-rigged on the canonical skeleton (reusing their Meshy meshes, no new credits) once the owner confirms the looks.
 
 ## 00K. BHWE player information (permanent owner directive 2026-12-02)

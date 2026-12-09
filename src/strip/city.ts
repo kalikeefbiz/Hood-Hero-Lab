@@ -26,6 +26,7 @@ import { mountSimControls } from "./simControls";
 import { mountGearPanel } from "./gearPanel";
 import { PreviewSession, type PresenceSource } from "./previewSession";
 import { loadNeighborhood } from "./neighborhoodPreview";
+import { buildDevConnectors } from "./devConnectors";
 import { districtAt, filesOf, planStreets, type District } from "./districts";
 import { LoadError, type CityHandle, type Reporter, type StartChoice } from "./loading";
 
@@ -339,6 +340,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         if (title) title.textContent = n.name;
       }
     }
+    // Temporary connector roads across Downtown's reserved footprint (development infrastructure).
+    if (streets === STREETS) scene.add(buildDevConnectors());
 
     // ------------------------------------------------------------ stage: campaign
     report({ stage: "campaign" });
