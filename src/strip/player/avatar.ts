@@ -45,6 +45,11 @@ export interface AvatarSpec {
    * which swing the gun arm, are skipped.
    */
   armedClips?: { idle?: string; walk?: string; run?: string };
+  /**
+   * Standing fidgets: names from `actions`. After the player has stood still for a while, one plays
+   * (never the same twice running) and crossfades back to idle; moving off ends it at once.
+   */
+  fidgets?: string[];
   /** Replace every material with this colour: marks a stand-in so nobody mistakes it for final art. */
   mannequin?: number;
   /** Extra yaw if the model's forward isn't +Z. */
@@ -100,7 +105,68 @@ const WALK_IDLE_V2 = `${BODIES_DIR}/anim-walk-idle-v2.glb`;
 const MC_DIR = "assets/models/characters/protagonist-mc";
 
 /**
- * The playable MC (owner brief 2026-12-05; replaces the Round 5 prototype as the player avatar):
+ * The playable MC: the likeness MC (art/source/hood-hero/protagonist-mc/likeness-v1/), built on the
+ * approved male base body and its canonical skeleton (AGENTS.md 00C), in the game copy (82k
+ * triangles, c9_game_lod.py). Outfit: puffer, white tee, chain, dark jeans, white sneakers, each its
+ * own mesh (`mc_wardrobe` in the GLB; see `dressMC`). Clips are the shared library's (Idle, Walk at
+ * 1.58 m/s, Run at 4.2 m/s, both starting on the left heel strike; step turns; standing fidgets), a
+ * Stop run-out (run into walk into the idle stance, c12_combat.py) plus
+ * the combat set authored on the canonical skeleton (c12_combat.py) with the 5 December MC's timing:
+ * draws and holsters, armed loops, aims, recoils and reload. The Law-19 hangs from the
+ * `prop_weapon_r` socket and comes out and goes away at the same moments as before.
+ */
+const MC_FIDGETS = ["IdleLookAround", "IdleRubHead", "IdlePhone", "IdlePockets"] as const;
+export function protagonistMC(): AvatarSpec {
+  const model = `${MC_DIR}/protagonist-mc.glb`;
+  const at = (n: string) => `${model}#${n}`;
+  return {
+    model,
+    clips: { idle: at("Idle"), walk: at("Walk"), run: at("Run"), stop: at("Stop"), turnL: at("TurnLeft"), turnR: at("TurnRight") },
+    height: 1.848,
+    clipSpeed: { walk: 1.58, run: 4.2 },
+    phaseSync: true,
+    actions: {
+      drawOneHand: at("DrawOneHand"), drawTwoHand: at("DrawTwoHand"),
+      holster: at("Holster"), holsterTwoHand: at("HolsterTwoHand"),
+      aimOneHand: at("AimOneHand"), aimRaised: at("AimRaised"),
+      recoilOneHand: at("RecoilOneHand"), recoilRaised: at("RecoilRaised"), reload: at("Reload"),
+      ...Object.fromEntries(MC_FIDGETS.map((n) => [n, at(n)])),
+    },
+    fidgets: [...MC_FIDGETS],
+    armedClips: { idle: at("IdleArmed"), walk: at("WalkArmed"), run: at("RunArmed") },
+    prop: {
+      node: "Law19",
+      show: { drawOneHand: 1.033, drawTwoHand: 0.467 },
+      hide: { holster: 1.067, holsterTwoHand: 2.867 },
+    },
+  };
+}
+
+/**
+ * Dresses a model that carries its own wardrobe (`mc_wardrobe` in the GLB's scene extras: which
+ * mesh each garment is and which body regions it covers). Worn garments are drawn and the skin
+ * they cover is hidden, so it can't show through; everything else is hidden. Default: all of them.
+ * Returns the garments worn, or null when the model has no wardrobe.
+ */
+export function dressMC(model: THREE.Object3D, worn?: string[]): string[] | null {
+  const raw = model.userData?.mc_wardrobe;
+  if (!raw) return null;
+  const w = (typeof raw === "string" ? JSON.parse(raw) : raw) as { covers: Record<string, string[]>; meshes: Record<string, string> };
+  const on = worn ?? Object.keys(w.meshes);
+  const covered = new Set(on.flatMap((g) => w.covers[g] ?? []));
+  for (const [g, node] of Object.entries(w.meshes)) {
+    const o = model.getObjectByName(node);
+    if (o) o.visible = on.includes(g);
+  }
+  model.traverse((o) => {
+    if (o.name.startsWith("Body_")) o.visible = !covered.has(o.name.slice(5));
+  });
+  return on;
+}
+
+/**
+ * The 5 December MC (owner brief 2026-12-05), the player avatar until the likeness MC replaced it;
+ * kept for comparison (strip.html?avatar=mc-dec5):
  * one complete character in the approved outfit (black zip hoodie, white tee, chain, dark denim,
  * white sneakers), built from the approved A-pose (art/source/hood-hero/protagonist-mc/). Meshy
  * humanoid rig. Clips, all in place: Idle, Walk and Run (both loops start on the left foot), Stop
@@ -109,8 +175,8 @@ const MC_DIR = "assets/models/characters/protagonist-mc";
  * the model: gameplay's wardrobe state is unchanged but not drawn on him yet
  * (docs/questions/MC_OUTFIT_SYSTEM.md).
  */
-export function protagonistMC(): AvatarSpec {
-  const model = `${MC_DIR}/protagonist-mc.glb`;
+export function protagonistMCDec5(): AvatarSpec {
+  const model = `${MC_DIR}/protagonist-mc-2026-12-05.glb`;
   return {
     model,
     clips: {
@@ -138,17 +204,21 @@ export function protagonistMC(): AvatarSpec {
 /**
  * The male foundation body v1 (docs/character-foundation/BODY_MALE_V1.md): untextured base body on
  * the 82-bone game skeleton, for checking scale and movement in the real city. Developer
- * comparison only (strip.html?avatar=body-v1); not an approved player avatar. Walk is 100STYLE
- * motion capture (CC BY 4.0, captured at 0.83 m/s, so a full-tilt walk plays it about 1.9x fast);
- * Run is hand-keyed. Both start on the same foot contact. Height is its own (1.85 m at rest).
+ * comparison only (strip.html?avatar=body-v1); not an approved player avatar. Walk is the confident
+ * urban walk from the owner's video reference, authored at 1.58 m/s (the city's walk is 1.6 m/s);
+ * Run is hand-keyed. Both start on the left heel strike. Idle and the standing fidgets are Meshy
+ * text-to-motion retargeted onto this body (step3g_meshy_motion.py). Height is its own (1.85 m at rest).
  */
+const BODY_V1_FIDGETS = ["IdleLookAround", "IdleRubHead", "IdlePhone", "IdlePockets"] as const;
 export function bodyMaleV1(): AvatarSpec {
   const model = `${BODIES_DIR}/body-male-v1/body_male_v1.glb`;
   return {
     model,
-    clips: { idle: `${WALK_IDLE_V2}#Idle`, walk: `${WALK_IDLE_V2}#Walk`, run: `${model}#Run`, turnL: `${model}#TurnLeft`, turnR: `${model}#TurnRight` },
+    clips: { idle: `${model}#Idle`, walk: `${model}#Walk`, run: `${model}#Run`, turnL: `${model}#TurnLeft`, turnR: `${model}#TurnRight` },
+    actions: Object.fromEntries(BODY_V1_FIDGETS.map((n) => [n, `${model}#${n}`])),
+    fidgets: [...BODY_V1_FIDGETS],
     height: 1.852,
-    clipSpeed: { walk: 1.6, run: 4.2 },
+    clipSpeed: { walk: 1.58, run: 4.2 },
     phaseSync: true,
   };
 }
@@ -231,6 +301,8 @@ export class Avatar {
   private lastSpeed = 0;
   private sinceRun = Infinity;
   private standingFor = 0;
+  private nextFidget = 8 + Math.random() * 6;
+  private lastFidget = "";
   ready: Promise<void>;
   loaded = false;
   private wardrobe: Wardrobe | null = null;
@@ -328,6 +400,7 @@ export class Avatar {
     const armed = await Promise.all((["idle", "walk", "run"] as Loco[]).map(async (n) => [n, await pick(s.armedClips?.[n])] as const));
     const acts = await Promise.all(Object.entries(s.actions ?? {}).map(async ([n, ref]) => [n, await pick(ref)] as const));
     const model = g.scene;
+    dressMC(model);
     const body = firstSkinned(model);
     if (body && headFile) {
       const head = firstSkinned(headFile.scene);
@@ -602,6 +675,17 @@ export class Avatar {
     }
     this.lastSpeed = v;
     this.steerCombat(v);
+    // Fidgets: standing still a while, nothing else playing, not armed.
+    const fid = this.spec.fidgets ?? [];
+    if (v > 0.4) this.nextFidget = 8 + Math.random() * 6;
+    if (fid.length && !this.shot && !armed && this.weights.idle > 0.98 && this.standingFor > this.nextFidget) {
+      const pool = fid.length > 1 ? fid.filter((f) => f !== this.lastFidget) : fid;
+      const name = pool[Math.floor(Math.random() * pool.length)];
+      if (this.perform(name)) {
+        this.lastFidget = name;
+        this.nextFidget = this.standingFor + A[`act:${name}`]!.getClip().duration + 6 + Math.random() * 8;
+      }
+    }
     let shotW = 0;
     if (this.shot) {
       const sh = this.shot, a = A[sh.name]!, d = a.getClip().duration;
@@ -673,6 +757,8 @@ export class Avatar {
   get state() { return this.current; }
   /** The one-shot playing over locomotion (stop, turnL, turnR, or act:<name>), if any. */
   get oneShot() { return this.shot?.name ?? null; }
+  /** Seconds into the playing one-shot, in game time (tests wait on this, not the wall clock). */
+  get oneShotTime() { return this.shot?.t ?? null; }
   /** The current action has reached its last frame (a held aim is in place). */
   get actionDone() { const sh = this.shot; return !!sh && sh.name.startsWith("act:") && sh.t >= this.actions[sh.name]!.getClip().duration; }
   /** The hand prop (spec.prop) is out. */

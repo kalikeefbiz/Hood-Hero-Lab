@@ -33,9 +33,12 @@ controller.onLeave(anchor => …)
 
 ## Player avatar: the MC (default)
 
-The player is the playable protagonist (`protagonistMC()` in `src/strip/player/avatar.ts`): one complete character built from the owner-approved A-pose. It's one mesh, one material and 24 bones. Full notes are in `docs/handoff/protagonist-mc.md`.
-- **File:** `public/assets/models/characters/protagonist-mc/protagonist-mc.glb`, with clips `Idle`, `Walk`, `Run`, `Stop`, `TurnL` and `TurnR`, plus the actions `DrawOneHand`, `DrawTwoHand` and `Holster`.
-- **Blending:** idle, walk and run blend by ground speed. Walk and run share one stride phase (`phaseSync`), so the feet never cross mid-blend. Playback follows the real speed: walk is authored at 1.45 m/s and run at 4.18 m/s.
+The player is the playable protagonist (`protagonistMC()` in `src/strip/player/avatar.ts`): since 2026-12-08 the likeness MC on the canonical skeleton (82 bones and the `prop_weapon_r` socket). Each garment and the chain are separate meshes; `dressMC` wears them all and hides the skin they cover. Full notes are in `docs/handoff/protagonist-mc.md` and `art/source/hood-hero/protagonist-mc/likeness-v1/README.md`. The 5 December MC remains as `?avatar=mc-dec5`.
+- **File:** `public/assets/models/characters/protagonist-mc/protagonist-mc.glb`.
+  - **Clips:** `Idle`, `Walk`, `Run`, `Stop`, `TurnLeft` and `TurnRight`, plus the standing fidgets.
+  - **Actions:** `DrawOneHand`, `DrawTwoHand`, `Holster`, `HolsterTwoHand`, `AimOneHand`, `AimRaised`, `RecoilOneHand`, `RecoilRaised` and `Reload`.
+  - **Armed loops:** `IdleArmed`, `WalkArmed` and `RunArmed`.
+- **Blending:** idle, walk and run blend by ground speed. Walk and run share one stride phase (`phaseSync`), so the feet never cross mid-blend. Playback follows the real speed: walk is authored at 1.58 m/s and run at 4.2 m/s.
 - **One-shots:**
   - `Stop` plays when you release from a run.
   - `TurnL`/`TurnR` play when you set off from standing in a direction well behind you.

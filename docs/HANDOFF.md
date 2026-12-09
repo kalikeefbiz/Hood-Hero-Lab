@@ -2,6 +2,26 @@
 
 Last updated 2026-12-03. Start with [AGENTS.md](../AGENTS.md) for current ownership and the [Canon Bible](CANON_BIBLE.md) for story and world facts. The older status and plan below record the original strip handoff.
 
+## Character likeness handoff · 2026-12-07
+
+**Base bodies:** the owner approved both on 2026-12-07 (AGENTS.md 00C). They are frozen in `art/source/hood-hero/<body>/approved/`, and every character starts from a duplicate in its own folder.
+
+**Build order** (the owner's answers are in [character looks](questions/CHARACTER_LOOKS_FOR_VESPER.md#owner-answers-2026-12-07)):
+1. MC (Claude)
+2. Quanny, then Ty Ty from Quanny's head
+3. Mr. Lewis
+4. Flacco
+5. Dre, a Westside ordinary resident
+6. Reggie, the Westside mechanic
+
+**For Gemini (NPCs 2 to 6):**
+- **References:** each one is in `art/source/hood-hero/<id>/ref/*-2026-12-07.png`.
+- **How to build:** follow `docs/CHARACTER_PIPELINE.md` on a duplicate of the approved base body.
+- **Delivery:** to `art/incoming/<id>/`, passing `check-character.mjs` and `check-skeleton.ts`.
+- **Approval:** stop after each character for the owner's approval.
+- **Each reference's notes say what changes in the build.** For example: original sneakers with no real logos, and Reggie's patches reading "Reggie" and "No Refund Auto & Tires".
+- **Registration (Codex):** Dre (`dre-reservoir`) is a new ordinary resident and needs his record; Reggie's description gains his look.
+
 ## Season 1 handoff · 2026-12-03
 
 The owner approved the [Canon Bible](CANON_BIBLE.md) and [Season 1 story spine](design/SEASON_1.md). [PR #110](https://github.com/kalikeefbiz/Hood-Hero-Lab/pull/110) holds the consolidation. The [completion plan](SEASON_1_COMPLETION_PLAN.md) orders the follow-up work and identifies the remaining owner decisions.

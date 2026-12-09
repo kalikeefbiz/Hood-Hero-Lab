@@ -2,7 +2,7 @@
 
 **Its skeleton is the canonical skeleton for every human character (owner decision 2026-12-06):** `HUMANOID_SKELETON_STANDARD.md`.
 
-Status: **the skeleton is the approved canonical standard (2026-12-06). The body and its animations are still in progress (owner, 2026-12-07):** more custom animation from owner references comes first, starting with a confident urban walk (`docs/handoff/body-v1-next.md`). This is a body and skeleton foundation, not a finished character. Its likeness, clothing, hair and textures have not been started, and won't be until the body is finished.
+Status: **the owner approved this body on 2026-12-07** (frozen copy in `art/source/hood-hero/body-male-v1/approved/`; characters start from a duplicate). Earlier status: **the skeleton is the approved canonical standard (2026-12-06). The body and its animations are still in progress (owner, 2026-12-07):** more custom animation from owner references comes first, starting with a confident urban walk (`docs/handoff/body-v1-next.md`). This is a body and skeleton foundation, not a finished character. Its likeness, clothing, hair and textures have not been started, and won't be until the body is finished.
 
 - Test page (iPhone-sized): `body.html` (Lab, after merge: `/Hood-Hero-Lab/body.html`).
 - Game GLB: `public/assets/models/characters/body-male-v1/body_male_v1.glb`.
@@ -21,6 +21,7 @@ Status: **the skeleton is the approved canonical standard (2026-12-06). The body
 
 No paid tools and no subscriptions. MPFB's manifest asks for Blender 4.2 or newer. It installs and runs headless on Blender 5.3 as a user extension (`pipeline/mpfb_boot.py`), with no patches needed.
 
+| Meshy text-to-motion (prime) | `meshy-cli` 0.4.0, generated 2026-12-07 on the owner's Meshy account (10 credits a clip) | generated for the owner under Meshy's terms of service | Idle and the four standing fidgets, retargeted (§16) |
 | 100STYLE motion capture dataset | Zenodo record 8127870 (`Neutral_FW.bvh`, `Neutral_FR.bvh`, `Frame_Cuts.csv`) | **CC BY 4.0** (credit required) | the Walk and Jog clips, retargeted (§11) |
 
 **Network note:** at first this container reached GitHub only, so every validation clip was keyed by hand on the Rigify controls (see §5). On 2026-12-06 the owner allowed `zenodo.org`, and Walk and Jog now come from 100STYLE motion capture (§11).
@@ -74,13 +75,18 @@ The full bone table (parent, rest head position, length) is printed by `pipeline
 
 - File: one GLB with `GameRig` (skin, 82 joints) and `BodyGame` (one skinned mesh). Nothing else: no Rigify rig, controls, widgets, cameras or lights.
 - Skinning: linear blend, **at most 4 influences** per vertex, normalised. No B-bones (Rigify's 10-segment B-bones are set to 1 before weights are transferred, so Blender and Three.js deform identically). No preserve-volume, no shape keys.
-- Animation: 15 clips (actions mode), with translation and rotation on every bone, and scale on the leaf helpers only. Clips are sampled at 30 fps, except the fast ones (Run, RunWeaponLow and Sprint 4 times a frame, Jump twice), as linear keys: three.js interpolates joint angles in a straight line between samples, and at 30 fps a fast knee let the planted foot sink up to 2 cm between frames (§13). Locomotion clips play **in place**: the game moves the character (§6), and `root` never moves.
+- Animation: 20 clips (actions mode), with translation and rotation on every bone, and scale on the leaf helpers only. Clips are sampled at 30 fps, except the fast ones (Run, RunWeaponLow, Sprint and the urban Walk 4 times a frame, Jump twice), as linear keys: three.js interpolates joint angles in a straight line between samples, and at 30 fps a fast knee let the planted foot sink up to 2 cm between frames (§13). Locomotion clips play **in place**: the game moves the character (§6), and `root` never moves.
 - Compression: meshopt geometry and animation with quantization (`pipeline/compress.mjs`), 2.23 MB (5.2 MB raw). Animation is **not** resampled and keys are **not** dropped: Blender's "optimise animation size" did both and moved the feet by up to 1 cm between samples. Loaders need the Meshopt decoder (as every Lab character already does). No textures, so no KTX2.
 
 | Clip | Length | What it validates |
 | --- | --- | --- |
-| Idle | 4.00 s loop | standing with a slow breath; the city's player idle |
-| Walk | 1.40 s loop, 0.83 m/s, **motion capture** (100STYLE) | walking, foot contact |
+| Idle | 7.97 s loop, **generated** (Meshy, §16) | standing at ease: breathing, slow weight shifts, loose arms and hands; the city's player idle |
+| IdleLookAround | 5.97 s, generated (§16) | standing fidget: glances left, then right, then back |
+| IdleRubHead | 4.97 s, generated (§16) | standing fidget: rubs the back of his head |
+| IdlePhone | 7.97 s, generated (§16) | standing fidget: looks down at a phone in the left hand and scrolls with the right thumb (no phone prop yet) |
+| IdlePockets | 6.97 s, generated (§16) | standing fidget: hands into the front pockets, a stance shift, hands out |
+| Walk | 1.13 s loop, 1.58 m/s, **confident urban walk** from the owner's video reference (§15); waiting for owner review | the city walk |
+| WalkStroll | 1.40 s loop, 0.83 m/s, **motion capture** (100STYLE neutral; the previous Walk) | a slow stroll, for NPCs |
 | Jog | 0.80 s loop, 1.90 m/s, **motion capture** (100STYLE) | jogging, flight phase |
 | Run | 0.67 s loop, 4.2 m/s, hand-keyed after the owner's reference (§12) | running at game speed |
 | Sprint | 0.67 s loop, 6.2 m/s | sprinting |
@@ -98,7 +104,7 @@ The full bone table (parent, rest head position, length) is printed by `pipeline
 
 | Check | Result | How |
 | --- | --- | --- |
-| Skeleton integrity | 82 joints, 15 clips, every track binds | Three.js `PropertyBinding.findNode` on every channel (`tests/body-preview.spec.ts`) |
+| Skeleton integrity | 82 joints, 20 clips, every track binds | Three.js `PropertyBinding.findNode` on every channel (`tests/body-preview.spec.ts`) |
 | Scale | 1.85 m tall in Three.js (1.84 m standing) | bounding box after load; cast comparison in §9 |
 | Orientation | faces +Z, up +Y | test page plus captures |
 | Feet on the floor | lowest vertex −0.2 to −0.1 cm in every standing frame of every clip; foot joints never below rest once a cross-fade has finished (during one: within 3 cm, see §7) | Blender: lowest skinned vertex every 2nd frame. Three.js: lowest foot joint vs rest, checked per clip by the e2e |
@@ -135,7 +141,7 @@ The full bone table (parent, rest head position, length) is printed by `pipeline
 - **Neck crease at the full head turn** (35° neck plus 35° head, about 70° in total): a small fold under the jaw on the turning side. Fine up to about 50°.
 - **Cross-fades between unlike poses dip a foot briefly.** For example, Jump to Run over 0.3 s puts a foot joint up to about 1.5 cm low for a moment, because the blend is joint rotations with no foot IK. The clips themselves are clean. In the game, use foot IK or a shorter fade for such pairs.
 - **Linear skinning only.** Shoulders raised overhead and elbows bent past 120° lose a little volume, as any 4-influence linear-skinned body does. The MPFB helpers keep it within reason; no candy-wrapper twist was seen in the forearm or upper arm.
-- **No face rig or fingers-only clips.** The fingers are in the skeleton and curl in the weapon clips, but no hand poses were authored.
+- **No face rig.** The fingers curl in the weapon clips and move in the generated idle clips (§16); no other hand poses were authored.
 - **Foot contact is checked on the joints and the lowest vertex, not per-toe.** The `ball` joint carries all five toes.
 - **One body only** (when this document was written). NPC and female bodies are now authorised (`AGENTS.md` 00J, `NPC_BODY_LIBRARY.md`).
 
@@ -243,6 +249,79 @@ Every rule here applies to the player and to NPCs.
   - **The one-hand stance turns the chest side-on.** While moving, the hips follow the direction of travel and the chest stays on the target.
 - **Ownership:** speed is movement, not a combat rule (`docs/CCJ_01_INTEGRATION.md` leaves movement to the host). Claude applies it in the player controller. Gemini applies it in NPC locomotion. Whether moving lowers aim quality is a combat question for Codex, and is not decided here.
 - **Not built yet:** the layers, the strafe and backpedal clips and the moving one-hand aim are planned, waiting for the owner's OK on the held stances.
+
+## 15. Confident urban walk from the owner's video reference (2026-12-07)
+
+The owner judged the 100STYLE walk "slouched, like they are sad" and asked for a confident urban walk. The owner supplied four reference videos, and Claude chose the cleanest one to measure. The data and the reasons are in `art/reference/motion/README.md`.
+
+- **Source:** the male grid reference, with side and front views in sync. The female grid reference is saved frame by frame for a future female body; it is not used on this one.
+- **Feel:** the owner's street-walk video, used by eye for the urban style.
+- **Old walk:** the 100STYLE walk is kept as `WalkStroll`.
+
+**How (`pipeline/step3v_video_walk.py`, after step 3m, before step 4):**
+
+1. **Track.** MediaPipe Pose tracks both views of the reference (33 landmarks a frame).
+2. **One stride.** The walker's near (right) side is measured. The far side is the near side mirrored and shifted half a cycle. The stride closing best is fitted with a 6-harmonic periodic curve (`art/reference/motion/tools/`).
+3. **Fit to the body.** Every point is scaled to this body's hip height.
+   - Arms and legs point along the reference's joint-to-joint lines, rolled onto the measured elbow and knee bend planes (as step 3m does).
+   - The pelvis takes yaw from the hip line, and roll and sway from the front view.
+   - The chest takes yaw and roll from the shoulder line.
+   - The feet follow the heel-to-toe line, and the toes bend when the heel is up on a planted toe tip.
+4. **Timing from the feet, not the video clock.** The reference is slow motion. The period is set so the planted foot travels at the target speed, then checked on the posed body and retimed once.
+   - **Result:** 1.58 m/s. The city walks at 1.6 m/s, so the feet don't slide at full walk speed.
+5. **Urban style layer** (`STYLES["urban"]`, every value named in the script):
+   - **Posture:** a slight forward carriage over the rest spine (which already curves back), the clavicles back and down for an open chest, and the chin up.
+   - **Upper-body motion:** more shoulder roll (1.8×, plus 5°). The arms swing from the shoulder at 70% of the reference's swing, with under half its elbow pump over a relaxed 12° bend, carried 6° wide. The reference pumps its arms like a power walk.
+   - **Stance:** ankles 10 cm either side of the line of travel, toes out 7°.
+   - **Bounce and hands:** 80% of the reference's bounce, and loose hands.
+6. **Ground lock.** At every quarter frame the body is raised or lowered so its lowest point is on the floor; a walk always has a foot down. Keys go in at quarter frames, linear, and are baked 4 times a frame.
+
+**Defects found and fixed on the way, each with a check:**
+- **Feet on the centre line.** In the front view the rear leg hides behind the front one, and the tracker put it near the centre line, so each foot swung 20 cm sideways and landed on the line. Leg width now comes from the frames where each foot is forward and visible. The step's `leg_x_cm` output reports it.
+- **Too wide.** The forward foot is nearer the front camera and reads too wide. The step width is normalised.
+- **Leaning back.** The reference's landmark lean, stacked on the rig's own rest lean, leaned the trunk back about 10°. The body now keeps its own rest posture and takes only the reference's change in lean.
+- **Legs on IK in renders.** `render_views.py` now drives the legs on FK for motion clips, as step 4 bakes them; before, it rendered them on IK.
+- **Starting foot.** The walk starts on the left heel strike, like Run, because the city syncs walk and run by phase.
+
+**Checks:**
+- **Floor:** the lowest vertex over the loop is −2.4 to +3.4 mm in Blender. `tests/body-preview.spec.ts` (120 samples a second) passes.
+- **Skeleton:** `check-skeleton.ts` passes.
+- **Captures:** `previews/13_urban_walk.png`.
+
+**Waiting for the owner's review:** the style values are a first pass. A reference for each change (arm carriage, bounce, lean) can tune them, or a different reference can be put through the same step.
+
+## 16. Living idle and standing fidgets from Meshy text-to-motion (2026-12-07)
+
+The owner: "The idle needs motion… Humans don't stand in place still. We breathe, adjust our weight, use our arms for balance or place them in our pockets, rub our heads… look at our phones", and asked to try generating the motions with Meshy and moving them onto our rig. The hand-keyed Idle held the arms out in a relaxed A-pose.
+
+- **Generated:** six prime-mode clips, 60 credits in all (prompts in `pipeline/step3g_prompts.json`). Shipped: `Idle`, `IdleLookAround`, `IdleRubHead`, `IdlePhone`, `IdlePockets`. Dropped: a nose scratch, because raising the arm across the face tears the chest mesh (a skinning limit of the frozen body, not of the clip), and a first look-around that dropped into a crouch. It was regenerated with a calmer prompt (10 more credits; the account had 2,761 credits before).
+- **Skeleton:** Meshy returns FBX on the SMPL-H skeleton (52 bones with fingers, T-pose rest, 30 fps). Every joint maps onto a Body V1 FK control, so no converter beyond the retarget was needed.
+
+**How (`pipeline/step3g_meshy_motion.py`, after step 3v, before step 4):**
+1. **Spine, neck, collars:** each control turns by the source bone's world rotation, after swinging its rest direction onto the source's joint-to-child direction. The FBX bone axes don't point at the child joints, so directions come from joint positions.
+2. **Arms:** joint-to-joint lines rolled onto the elbow bend plane (as step 3m). This takes the arms from the A-pose rest to hanging naturally.
+3. **Hands:** the source wrist rotation, after the forearm's rest swing (T-pose against A-pose). **Head and feet:** the source's world rotation alone.
+4. **Fingers:** the curl of each joint, measured from the source's finger bends less its rest bend.
+5. **Collars at half:** a full SMPL collar raise tears the body's shoulder skinning.
+6. **Feet:**
+   - **Leg IK:** two-bone IK onto the source ankle paths, scaled to this body's hip height. The pelvis height makes the legs extend as much as the source's do.
+   - **Foot lock:** generated motion skates, 2–10 cm in these clips. Where a source foot is planted (slower than 0.15 m/s and near its lowest), its target is pinned at the plant's mean position, easing in and out over 0.2 s, and the foot is kept flat. Real steps (Pockets shifts its stance) still move.
+   - **Floor:** wherever the body still dips into the floor, the pelvis and foot targets lift by that key's dip.
+7. **Loop:** `Idle` loops (the end-against-start difference is spread over the clip). The fidgets start and end standing and crossfade.
+
+**In the city (`avatar.ts`, presentation only):** `bodyMaleV1()` lists the four fidgets. After the player has stood still for 8–14 s, one plays (never the same twice running) and crossfades back to Idle; moving off ends it. `body.html` lists all five clips.
+
+**Checks:**
+- **Feet:** the planted feet stay within 1–2 mm (the right foot's heel lifts 2 cm in Idle's weight shift, as a real one does). The lowest vertex is +1.0 to +7.1 mm across the five clips in Blender, and `tests/body-preview.spec.ts` (120 samples a second) passes.
+- **Skeleton:** `check-skeleton.ts` passes.
+- **City test:** `tests/strip-walk.spec.ts` checks that a fidget starts while standing and settles back to idle.
+- **Captures:** `previews/14_living_idle.png`.
+- **Size:** the GLB is 3.78 MB, up from 2.45 MB (about 35 s of new motion, baked every frame).
+
+**Limits:**
+- **No phone prop:** `IdlePhone` holds an empty hand. A `prop_` bone under the left hand can carry one later.
+- **Pockets on a bare body:** `IdlePockets` puts the hands at the front of the hips; check it with clothes on.
+- **Left over:** some generated hand jitter. The clips are a first pass for the owner's review.
 
 ## 10. Rebuilding
 

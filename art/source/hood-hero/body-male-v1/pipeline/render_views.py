@@ -17,6 +17,8 @@ rigify = bpy.data.objects.get("BodyRig")
 driver = rigify or bpy.data.objects.get("GameRig")   # the game .blend has only the baked GameRig
 if opt("--action") and driver:
     driver.animation_data_create(); driver.animation_data.action = bpy.data.actions[opt("--action")]
+    if rigify:   # motion-capture clips drive the legs through FK, as step 4 bakes them
+        for s_ in "LR": rigify.pose.bones[f"thigh_parent.{s_}"]["IK_FK"] = float(bpy.data.actions[opt("--action")].get("leg_fk", 0))
 bg = bpy.data.objects["BodyGame"]
 for o in sc.objects:
     o.hide_render = o is not bg

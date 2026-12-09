@@ -10,7 +10,7 @@ import { PLAYER_START } from "./cityMap";
 import { anchorById, isInteractive, type CityAnchor } from "./anchors";
 import { PlayerController } from "./player/controller";
 import { MAP_SOLIDS, type Circle } from "./player/collision";
-import { Avatar, PROTAGONIST_MALE_HEADS, protagonistMale, protagonistMC, bodyMaleV1, libraryBody, type AvatarSpec, type ProtagonistHead } from "./player/avatar";
+import { Avatar, PROTAGONIST_MALE_HEADS, protagonistMale, protagonistMC, protagonistMCDec5, bodyMaleV1, libraryBody, type AvatarSpec, type ProtagonistHead } from "./player/avatar";
 import { WARDROBE_CATALOG, wardrobeOf } from "../systems/Wardrobe";
 import { FollowCamera } from "./player/followCamera";
 import type { startPreview } from "./preview";
@@ -47,9 +47,9 @@ export function startWalk(host: WalkHost) {
     x: start.x, z: start.z, heading: start.heading, solids,
     arrivalKinds: ["place", "home", "storefront"],
   });
-  // The player is the MC (protagonistMC): one complete model in his approved outfit. Gameplay's
-  // wardrobe state is still read and passed on, but this model has no swappable garments, so it
-  // doesn't change his look yet (docs/questions/MC_OUTFIT_SYSTEM.md).
+  // The player is the MC (protagonistMC), the likeness MC on the canonical skeleton, in his outfit.
+  // His garments are separate meshes (dressMC wears all of them); wiring gameplay's wardrobe state to
+  // them is still open (docs/questions/MC_OUTFIT_SYSTEM.md). ?avatar=mc-dec5 shows the 5 December MC.
   // ?avatar=round5 brings back the Round 5 modular prototype for comparison: dressed from the
   // wardrobe, with ?face=face-02 … face-05 for its other heads. Nothing is saved either way.
   const q = new URLSearchParams(location.search);
@@ -59,6 +59,7 @@ export function startWalk(host: WalkHost) {
   // ?avatar=body-male-adult-lean (any library body, see LIBRARY_BODIES): the same, on the shared clips.
   const spec = host.avatar ?? (q.get("avatar") === "round5" ? protagonistMale(head, WARDROBE_CATALOG)
     : q.get("avatar") === "body-v1" ? bodyMaleV1()
+    : q.get("avatar") === "mc-dec5" ? protagonistMCDec5()
     : (libraryBody((q.get("avatar") ?? "").replace(/^body-/, "")) ?? protagonistMC()));
   const avatar = new Avatar(spec, host.loader, host.url);
   let worn = "";
@@ -388,6 +389,7 @@ export function startWalk(host: WalkHost) {
       avatarOutfit: () => avatar.outfit,
       avatarModel: () => spec.model,
       avatarOneShot: () => avatar.oneShot,
+      avatarOneShotTime: () => avatar.oneShotTime,
       avatarArmed: () => avatar.armed,
       /** Where a shot leaves the player's gun (world space). */
       avatarMuzzle: () => { const m = avatar.muzzleWorldPosition(new THREE.Vector3()); return { x: m.x, y: m.y, z: m.z }; },

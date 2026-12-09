@@ -1,0 +1,14 @@
+{
+  "note": "Meshy text-to-motion prompts behind Body V1's generated idle clips (2026-12-07, prime mode, 10 credits each). Generation is not deterministic: rerunning a prompt gives a new take. The FBX downloads (about 16 MB each, with Meshy's preview mesh) are not stored; the retargeted clips live in the rig and game .blend files and the GLB.",
+  "shipped": {
+    "Idle": { "duration_s": 8, "loop": true, "prompt": "A relaxed man standing idle on a street corner, breathing naturally, shifting his weight slowly from one leg to the other, arms hanging loosely at his sides, small natural hand movements, subtle head turns" },
+    "IdleLookAround": { "duration_s": 6, "prompt": "A relaxed man standing upright with feet planted and knees straight, calmly turns his head and shoulders to glance to his left, pauses, then glances to his right, pauses, then looks back to the front. Arms hang loosely at his sides the whole time. No stepping, no crouching." },
+    "IdleRubHead": { "duration_s": 5, "prompt": "A man standing relaxed raises his right hand and rubs the back of his head, then lowers his arm back to his side, weight shifting naturally" },
+    "IdlePhone": { "duration_s": 8, "prompt": "A man standing still holding a phone in his left hand at chest height, looking down at it and scrolling with his right thumb, then lowering the phone back to his side" },
+    "IdlePockets": { "duration_s": 7, "prompt": "A relaxed man standing, puts both hands in his front pants pockets, stands casually shifting weight, then takes his hands out of his pockets" }
+  },
+  "dropped": {
+    "IdleScratch": { "duration_s": 5, "prompt": "A relaxed man standing idle scratches his nose with his right hand, then stretches his neck side to side and settles back with arms at his sides", "why": "raising the arm across the face tears the frozen body's chest skinning" },
+    "IdleLookAround (first take)": { "duration_s": 6, "prompt": "A relaxed man standing in place, casually looking left then right over his shoulder, then back forward, weight shifting slightly, arms relaxed at his sides", "why": "dropped into a wide crouch with the arms out" }
+  }
+}

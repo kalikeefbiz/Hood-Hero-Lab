@@ -19,3 +19,14 @@ Should the MC's clothes change with gameplay's wardrobe?
 ## What happens meanwhile
 
 Claude continues on option 1: it's safe and reversible, and Round 5 stays available with `strip.html?avatar=round5` for the wardrobe work.
+
+## Owner decision, 2026-12-08: clothing stays changeable
+
+The owner wants the MC's clothes to be changeable eventually, so the clothing v2 MC (`art/source/hood-hero/protagonist-mc/likeness-v1/`) is exported as a dressed set, not one merged mesh (`pipeline/c8_export.py`):
+
+- **Every garment is its own skinned mesh** on the one canonical skeleton: tee, jeans, each sneaker, puffer.
+- **The body is split into regions** (`Body_torso`, `Body_upperarm_l`, and so on) by dominant bone, not cut.
+- **Each garment lists the regions it hides**, written into the GLB's scene extras as `mc_wardrobe`. Skin under clothing isn't drawn and comes back when the garment comes off.
+- **The Law-19** is a hidden `Law19` node on `hand_r`.
+
+This is closest to option 2, but on the approved body, so nothing is refitted to a new body. Hooking it to `Wardrobe.ts` is later work; until then the game would show the default outfit.

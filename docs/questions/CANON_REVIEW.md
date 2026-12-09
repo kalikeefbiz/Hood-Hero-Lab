@@ -31,7 +31,7 @@
 
 ## Follow-up questions raised during consolidation
 
-All twelve review items above are settled. These new questions are open. Each one has a safe default that production follows until the owner answers: [Studio venue](STUDIO_VENUE.md) · [Southside roots in play](SOUTHSIDE_ROOTS.md) · [Ty Ty's residence](TY_TY_RESIDENCE.md)
+All twelve review items above are settled. These new questions are open. Each one has a safe default that production follows until the owner answers: [Studio venue](STUDIO_VENUE.md) · [Southside roots in play](SOUTHSIDE_ROOTS.md) · [Ty Ty's residence](TY_TY_RESIDENCE.md) · [Character looks: likeness, outfits and NPC references](CHARACTER_LOOKS_FOR_VESPER.md)
 
 ## Separate property review
 

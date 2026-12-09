@@ -25,8 +25,8 @@ Facts below were checked against the repository on 2026-12-08 (branch heads, tri
 | Combat rules (CCJ-01A) | `src/systems/Combat.ts`, `docs/CCJ_01_INTEGRATION.md` | Yes (PR #116) | Authoritative, tested. |
 | Combat in the city (CCJ-01) | PR #117, merged onto current main on `claude/season-1-city-integration-75hc6g` (integration PR, see section 4) | **No**: waits for the owner's playtest | Conflicts resolved 2026-12-08. Runs on the 5 December MC (his draw, holster and armed clips and his Law-19), not Round 5. |
 | Eastside (Rio Gabriel) placed in the city, plus the main-menu-first lifecycle | PR #135 | **Yes**: merged 2026-12-08 (`934785d`), live on the Lab | Doors not live until Codex adds the `rio.*` locations. |
-| The 5 December MC (hoodie) | `public/assets/models/characters/protagonist-mc/` | Yes | The current in-game player. Legacy skeleton. |
-| The new MC (canonical skeleton, puffer, swappable clothing, Law-19) | `claude/one-hand-aim-stance-k9jt52` (`art/source/.../likeness-v1/`) | **No** | 20 clips; passes the skeleton check. Full export 151k triangles. **Game copy (`c9_game_lod.py`, 2026-12-08): 78k triangles, 10.4 MB with KTX2**, against 60k and 7.7 MB for the current MC. The chain is unfinished. |
+| The 5 December MC (hoodie) | `public/assets/models/characters/protagonist-mc/protagonist-mc-2026-12-05.glb` | Yes | Kept for comparison: `strip.html?avatar=mc-dec5`. Legacy skeleton. |
+| The new MC (canonical skeleton, puffer, swappable clothing, Law-19) | `public/assets/models/characters/protagonist-mc/protagonist-mc.glb`, source in `art/source/.../likeness-v1/` | PR #138 | The in-game player. 31 clips including combat; passes the skeleton check. Game copy 82k triangles, 11.9 MB. |
 | Canonical NPC bodies and five civilians | PRs #124 (female base), #126 (Batch A), #127 (Batch B), #133 (five civilians re-rigged on the canonical skeleton), #132 (Walk and Idle v2) | **No** | All five civilians in #133 pass both checkers. Registering them in `characterAssets.ts` is Claude's job. Under 00J, likeness work (faces, clothes) waits for the owner's approval of the benchmark outfit. |
 | Quanny, Mega, Mr. Lewis, Flacco models | `src/strip/characterAssets.ts` | Yes | Legacy skeleton. Every other NPC is a capsule stand-in. |
 | Event places (studio, station) | Questions in `docs/questions/` | — | **Studio venue unanswered (it blocks Week 3).** Nawf Ave Station has a place id; nothing is physically placed. |
@@ -35,16 +35,14 @@ Facts below were checked against the repository on 2026-12-08 (branch heads, tri
 
 ## 2. Gaps: what isn't built anywhere
 
-- **G1. Combat on the new MC.** CCJ-01's city code drives the avatar through five hooks: muzzle position, recoil, reload, the aim or carry pose, and showing the drawn weapon.
-  - **Done for the 5 December MC (2026-12-08):** the hooks now live in `Avatar` and use his DrawOneHand (its end pose held as the aim), Holster, armed loops and `Law19` node. Recoil and reload are a short procedural turn of the gun arm.
-  - Still open for the new MC: map the hooks to its own clips when it is swapped in (step 5).
-  - The new MC's AimOneHand, AimRaised and RunWeaponLow clips cover aim, carry and the run with a gun.
-  - It has no recoil or reload clips.
-  - Owner: Claude (avatar and clips).
-- **G2. The new MC in the game.**
-  - The game copy is done (78k triangles, 10.4 MB).
-  - Next: a `protagonistMC()` spec swap and clothing hidden by region from `mc_wardrobe`.
-  - Then a check that walk and run speeds match the controller.
+- **G1. Combat on the new MC.** CCJ-01's city code drives the avatar through five hooks in `Avatar`: muzzle position, recoil, reload, the aim or carry pose, and showing the drawn weapon.
+  - **Done (2026-12-08):** the hooks find the arm by canonical names (`upper_arm_r`, `forearm_r`, `hand_r`) and the gun under `prop_weapon_r`, and play the new MC's `drawOneHand` (end pose held as the aim) and `holster`, with the same prop times as the 5 December MC. They work on both MCs.
+  - **The new MC also has** `drawTwoHand`, `holsterTwoHand`, `aimOneHand`, `aimRaised`, `recoilOneHand`, `recoilRaised`, `reload` and armed idle, walk and run loops.
+  - **Still open:** recoil and reload in the hooks are still a short procedural turn of the gun arm; switching them to the new clips is a follow-up. Owner: Claude.
+- **G2. The new MC in the game: done (PR #138, 2026-12-08).**
+  - The game copy is 82k triangles and 11.9 MB, the necklace included. `protagonistMC()` loads it; `dressMC` wears every garment and hides the skin under them. `?avatar=mc-dec5` keeps the 5 December MC.
+  - **Speeds:** walk 1.58 m/s and run 4.2 m/s, against the controller's 1.6 and 4.2.
+  - **Open:** gameplay's wardrobe state is not yet wired to `dressMC`.
   - Owner: Claude.
 - **G3. The player's own consequences in the city.** Being arrested (custody days), hospitalized (recovery, bills) or killed changes campaign state, but the walkable city shows none of it: the player keeps walking.
   - It needs a presentation of the existing outcomes: a custody or recovery screen, time passing, release.

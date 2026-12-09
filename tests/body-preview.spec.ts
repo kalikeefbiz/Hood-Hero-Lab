@@ -16,8 +16,9 @@ test("body foundation: skeleton binds, every clip plays with feet on the floor, 
   expect(info.rest.foot_l).toBeGreaterThan(0.05);
   expect(info.rest.foot_l).toBeLessThan(0.11);
   expect(Math.abs(info.rest.skin)).toBeLessThan(0.01);
-  expect(info.clipNames.sort()).toEqual(["AimOneHand", "AimRaised", "Arms", "HeadNeck", "HipKnee", "Idle", "Jog", "Jump", "Run", "RunWeaponLow",
-    "Sprint", "Squat", "TurnLeft", "TurnRight", "Walk"]);
+  expect(info.clipNames.sort()).toEqual(["AimOneHand", "AimRaised", "Arms", "HeadNeck", "HipKnee", "Idle", "IdleLookAround", "IdlePhone",
+    "IdlePockets", "IdleRubHead", "Jog", "Jump", "Run", "RunWeaponLow",
+    "Sprint", "Squat", "TurnLeft", "TurnRight", "Walk", "WalkStroll"]);
 
   // Every clip alone, stepped at 120 samples a second: three.js interpolates between the baked samples,
   // and a fast clip's in-between poses are where a planted foot sinks. The feet's skin stays at or above
@@ -48,5 +49,31 @@ test("body foundation: skeleton binds, every clip plays with feet on the floor, 
     await expect(page.locator(id)).toHaveAttribute("aria-pressed", "true");
   }
   await page.waitForTimeout(500);
+  expect(errors).toEqual([]);
+});
+
+// body.html?body=female: the female foundation (body-female-v1) carries the same clip set, fitted to her.
+test("female body foundation: skeleton binds, the same clips play with feet on the floor", async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.goto("body.html?body=female");
+  await page.waitForFunction(() => (window as any).__body?.ready(), null, { timeout: 120_000 });
+  await expect(page.locator("h1")).toHaveText("Female body v1 · movement test");
+  const info = await page.evaluate(() => (window as any).__body.info());
+  expect(info.joints).toBe(82);
+  expect(info.unbound).toBe(0);
+  expect(info.height).toBeGreaterThan(1.68);
+  expect(info.height).toBeLessThan(1.72);
+  expect(Math.abs(info.rest.skin)).toBeLessThan(0.01);
+  expect(info.clipNames.sort()).toEqual(["AimOneHand", "AimRaised", "Arms", "HeadNeck", "HipKnee", "Idle", "IdleLookAround", "IdlePhone",
+    "IdlePockets", "IdleRubHead", "Jog", "Jump", "Run", "RunWeaponLow",
+    "Sprint", "Squat", "TurnLeft", "TurnRight", "Walk", "WalkStroll"]);
+  const sweep = await page.evaluate(() => (window as any).__body.sweep(4)) as Record<string, { min: number; t: number }>;
+  for (const [name, r] of Object.entries(sweep)) expect(r.min, `${name}: lowest foot skin at ${r.t} s`).toBeGreaterThan(-0.005);
+  // The switch back to the male body is a 44 px tap target.
+  const sw = page.locator("#bodyswitch");
+  await expect(sw).toHaveText("Show male body");
+  expect((await sw.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(errors).toEqual([]);
 });

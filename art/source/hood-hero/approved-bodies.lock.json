@@ -1,0 +1,32 @@
+{
+  "approved": "2026-12-07",
+  "approvedBy": "owner",
+  "commit": "45377fd",
+  "rule": "Frozen fallback copies of the owner-approved base bodies. Never edit, replace or delete these files. Likeness work starts from a duplicate (AGENTS.md 00C).",
+  "files": {
+    "art/source/hood-hero/body-male-v1/approved/body_male_v1.glb": {
+      "sha256": "1ddebe705002dd4697f93117928ac97f8de13aa71532fa4ed39ee0c2530c7f74",
+      "bytes": 3781496
+    },
+    "art/source/hood-hero/body-male-v1/approved/body_male_v1_game.blend": {
+      "sha256": "c4dd571dc9fb9e73c42ba22efb3c60b43579ccb10746f250a1c8e700616ed002",
+      "bytes": 18477172
+    },
+    "art/source/hood-hero/body-male-v1/approved/body_male_v1_rig.blend": {
+      "sha256": "3fdc49a4f7cf207636287ce8cf07bbb66e761e4534bd91c6210ae93d1662a1e4",
+      "bytes": 4519657
+    },
+    "art/source/hood-hero/body-female-v1/approved/body_female_v1.glb": {
+      "sha256": "1230ae49073814481b0c991a63700dc909bd82bb71a03a0a2997e24928cbb8d4",
+      "bytes": 3766776
+    },
+    "art/source/hood-hero/body-female-v1/approved/body_female_v1_game.blend": {
+      "sha256": "5e00c11084197e353849df012423b2c4ec73c62da3fffb6277e0d32688da090b",
+      "bytes": 18374626
+    },
+    "art/source/hood-hero/body-female-v1/approved/body_female_v1_rig.blend": {
+      "sha256": "6e13a41bdd52ed111b15c7c7705c1a1853d80b33b880de1356298ea23c8ce1ce",
+      "bytes": 4695845
+    }
+  }
+}

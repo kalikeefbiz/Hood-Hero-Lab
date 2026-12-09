@@ -1,4 +1,4 @@
-// body.html: movement test for the male body foundation (body-male-v1). Loads the untextured base
+// body.html: movement test for the body foundations (body-male-v1; ?body=female for body-female-v1). Loads the untextured base
 // body on its clean game skeleton, plays every baked validation clip with cross-fades, moves the body
 // over a striped floor at each locomotion clip's authored speed, prints a floor dot wherever a foot is
 // down (dot = planted, streak = sliding), and layers two independent overrides on top of any clip:
@@ -9,21 +9,35 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import "./bodyPreview.css";
 
-const MODEL = new URLSearchParams(location.search).get("m")
-  ?? (import.meta.env.VITE_BODY_MODEL as string | undefined)
-  ?? `${import.meta.env.BASE_URL}assets/models/characters/body-male-v1/body_male_v1.glb`;
+const params = new URLSearchParams(location.search);
+const FEMALE = params.get("body") === "female";
+const MODEL = params.get("m")
+  ?? (FEMALE ? import.meta.env.VITE_BODY_FEMALE_MODEL as string | undefined : import.meta.env.VITE_BODY_MODEL as string | undefined)
+  ?? `${import.meta.env.BASE_URL}assets/models/characters/${FEMALE ? "body-female-v1/body_female_v1.glb" : "body-male-v1/body_male_v1.glb"}`;
 const FPS = 30;
-/** Ground speed of each locomotion clip (m/s); everything else plays in place. Walk and Jog are
- * 100STYLE motion capture (CC BY 4.0) and move at the captured speed; the rest are hand-keyed. */
-const SPEED: Record<string, number> = { Walk: 0.83, Jog: 1.9, Run: 4.2, Sprint: 6.2, RunWeaponLow: 4.2 };
-const ORDER = ["Idle", "Walk", "Jog", "Run", "Sprint", "RunWeaponLow", "TurnLeft", "TurnRight", "Squat", "Jump",
+/** Ground speed of each locomotion clip (m/s); everything else plays in place. Walk is the confident urban
+ * walk from the owner's video reference (step 3v); WalkStroll and Jog are 100STYLE motion capture (CC BY 4.0)
+ * at the captured speed; the rest are hand-keyed. */
+const SPEED: Record<string, number> = FEMALE
+  // Female v1: the same clips fitted to her body. The captured and video clips are timed to their speed
+  // on her; the hand-keyed runs travel at her hip height over his (0.889).
+  ? { Walk: 1.5, WalkStroll: 0.73, Jog: 1.69, Run: 3.73, Sprint: 5.51, RunWeaponLow: 3.73 }
+  : { Walk: 1.58, WalkStroll: 0.83, Jog: 1.9, Run: 4.2, Sprint: 6.2, RunWeaponLow: 4.2 };
+const ORDER = ["Idle", "IdleLookAround", "IdleRubHead", "IdlePhone", "IdlePockets", "Walk", "WalkStroll", "Jog", "Run", "Sprint", "RunWeaponLow", "TurnLeft", "TurnRight", "Squat", "Jump",
   "HeadNeck", "Arms", "HipKnee", "AimRaised", "AimOneHand"];
-const LABEL: Record<string, string> = { RunWeaponLow: "Run · weapon low", AimRaised: "Aim raised", AimOneHand: "Aim one hand",
+const LABEL: Record<string, string> = { IdleLookAround: "Look around", IdleRubHead: "Rub head", IdlePhone: "Phone", IdlePockets: "Pockets", WalkStroll: "Stroll", RunWeaponLow: "Run · weapon low", AimRaised: "Aim raised", AimOneHand: "Aim one hand",
   TurnLeft: "Turn L", TurnRight: "Turn R", HeadNeck: "Head/neck", HipKnee: "Hip/knee" };
 const ARM_BONE = /^(clavicle|shoulder_helper|upperarm|elbow_helper|lowerarm|hand|metacarpal|thumb|index|middle|ring|pinky)/;
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const canvas = $<HTMLCanvasElement>("#view");
+$("h1").textContent = `${FEMALE ? "Female" : "Male"} body v1 · movement test`;
+{
+  const other = new URLSearchParams(params); other.delete("m");
+  if (FEMALE) other.delete("body"); else other.set("body", "female");
+  const sw = $<HTMLAnchorElement>("#bodyswitch");
+  sw.href = `?${other}`; sw.textContent = FEMALE ? "Show male body" : "Show female body";
+}
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio));
 renderer.outputColorSpace = THREE.SRGBColorSpace;

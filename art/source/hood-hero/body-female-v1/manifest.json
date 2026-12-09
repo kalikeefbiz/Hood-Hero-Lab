@@ -1,0 +1,60 @@
+{
+  "id": "body-female-v1",
+  "displayName": "Hood Hero Female Base Body (Foundation v1)",
+  "status": "approved base body (owner, 2026-12-07); frozen copy in approved/",
+  "profile": "foundation",
+  "heightM": 1.7,
+  "pelvisHeightM": 0.8,
+  "bindPose": "A",
+  "facing": "+Z",
+  "upAxis": "+Y",
+  "triangles": 26756,
+  "vertices": 13380,
+  "skeleton": "humanoid_v1",
+  "bones": 82,
+  "maxInfluences": 4,
+  "texture": null,
+  "material": "BodyClay",
+  "sourceAsset": {
+    "name": "MPFB (MakeHuman Plugin for Blender) 2.0.18 \u2014 hm08 base mesh (gender=0.0 female)",
+    "url": "https://github.com/makehumancommunity/mpfb2",
+    "commit": "3dd4b202ab5c2f1ac47e391d89302e0258ca3803",
+    "license": "CC0-1.0",
+    "macros": {
+      "gender": 0.0,
+      "age": 0.5,
+      "muscle": 0.45,
+      "weight": 0.48,
+      "height": 0.59,
+      "proportions": 0.5,
+      "african": 0.3333,
+      "asian": 0.3333,
+      "caucasian": 0.3334
+    }
+  },
+  "thirdParty": [
+    {
+      "name": "MPFB (MakeHuman Plugin for Blender) 2.0.18 base mesh, targets & rig templates",
+      "url": "https://github.com/makehumancommunity/mpfb2",
+      "license": "CC0-1.0",
+      "usedFor": "Neutral female humanoid base mesh (gender=0.0) and Rigify human_toes rig template"
+    },
+    {
+      "name": "100STYLE motion capture (Mason, Starke & Komura 2022)",
+      "url": "https://doi.org/10.5281/zenodo.8127870",
+      "license": "CC-BY-4.0",
+      "usedFor": "WalkStroll and Jog, fitted to this body"
+    },
+    {
+      "name": "Meshy text-to-motion (generated for the owner, 2026-12-07)",
+      "url": "https://www.meshy.ai",
+      "license": "Meshy terms of service",
+      "usedFor": "Idle and the four standing fidgets, retargeted to this body"
+    }
+  ],
+  "meshyCreditsSpent": 0,
+  "blender": "5.3",
+  "approvedBy": "owner, 2026-12-07",
+  "glb": "public/assets/models/characters/body-female-v1/body_female_v1.glb",
+  "clips": 20
+}
