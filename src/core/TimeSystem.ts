@@ -203,10 +203,17 @@ export function advanceDay(state: GameState, { inPlace = false } = {}): GameStat
         (s.danger.injuries.some((i) => !i.discharged && i.severity === "minor")
           ? 1
           : 0);
+  const dayUpdate = s.end
+    ? "This life has ended."
+    : p.status === "arrested"
+      ? "You’re still in custody."
+      : hospitalStay(s)
+        ? "You’re still recovering in the hospital."
+        : `${s.ap} AP to spend.`;
   record(
     s,
     "system",
-    `Day ${s.day}. ${hospitalStay(s) ? "You’re still recovering in the hospital." : s.end ? "This life has ended." : `${s.ap} AP to spend.`}`,
+    `Day ${s.day}. ${dayUpdate}`,
     [p.id],
     [p.id],
     { importance: "routine" },
