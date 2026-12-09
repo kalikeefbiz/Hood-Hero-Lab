@@ -123,6 +123,8 @@ It runs every step in order and stops at the first failed gate. `--from <step>` 
 | 9 | `compress` | `compress.mjs` | KTX2 textures, quantised meshopt geometry (one quantisation volume, so the file keeps one skin), giving `<id>.glb`. | File written. |
 | 8 | `skeleton` | `scripts/check-skeleton.ts` | The canonical skeleton: names, hierarchy, rest pose, axes, at most 4 influences, the clip contract. | PASS. |
 | 10 (prep) | `previews` | `ch4_previews.py`, `scripts/review-character.mjs` | Blender sheets (contact, head, motion poses) and the three.js face and body sheets the reviewer uses. | Sheets written. |
+
+To see which mesh is which in a defect, add `--debug meshes` to `review-character.mjs`: every mesh is drawn in one flat colour and the colours are listed under the sheet (for example, a band at the neck shows whether it is the head, the body's skin or a garment).
 | 9 | `check` | `scripts/check-character.mjs` | The delivery contract and the `npc` budget. | PASS. |
 
 The shared animation library (stage 8) needs nothing from you. The character is on the canonical skeleton, so every clip in the library plays on it in the city through `retargetClip()`. The delivery carries Idle, Walk and Run only, as the contract asks.

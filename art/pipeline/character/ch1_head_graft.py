@@ -350,8 +350,11 @@ if _fref is not None:
 SKIN_FROM = {"face_px": len(_face), "ring_px": int(len(_ring))}
 # The face's own skin sets the body's colour (the acceptance criterion: body skin matches the face). The neck
 # ring is only the fallback: on the dry run it read lighter than the face even after filtering.
-_lin = _fref if _fref is not None else np.median(_ring, 0)            # Blender buffer: linear
-BODY_RGB = np.where(_lin <= 0.0031308, _lin * 12.92, 1.055 * _lin ** (1 / 2.4) - 0.055)   # as the PNG stores it
+# Blender's pixel buffer of a byte (PNG) image holds the stored sRGB values, not linear ones (measured
+# 2026-12-09: buffer median 0.467 vs PNG 0.482). Reading it as linear made the body's neck and the seam
+# fade about 50% lighter than the face, the pale band at every grafted neck.
+BODY_RGB = _fref if _fref is not None else np.median(_ring, 0)        # sRGB, as the PNG stores it
+_lin = np.where(BODY_RGB <= 0.04045, BODY_RGB / 12.92, ((BODY_RGB + 0.055) / 1.055) ** 2.4)   # material: linear
 skin_mat = bpy.data.materials.new(f"{CID}_Skin"); skin_mat.use_nodes = True
 _b = next(n for n in skin_mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
 _b.inputs["Base Color"].default_value = (*_lin, 1.0); _b.inputs["Roughness"].default_value = 0.55
