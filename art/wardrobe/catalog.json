@@ -112,6 +112,34 @@
    "spread": 0,
    "clear_over": 0.002,
    "lod": 0.3
+  },
+  "cargo-pants-v1": {
+   "kind": "bottoms",
+   "layer": 1,
+   "clear": 0.004,
+   "objects": [
+    "CargoPants"
+   ],
+   "covers": [
+    "hips",
+    "thigh_l",
+    "thigh_r",
+    "shin_l",
+    "shin_r"
+   ],
+   "recolor": true,
+   "source": "art/wardrobe/cargo-pants-v1/build.py",
+   "notes": "Cuffed black cargo twill with bellows pockets, red topstitch and backed knee frays. A neutral tint also mutes the thread.",
+   "over": [
+    "shoes"
+   ],
+   "spread": 4,
+   "clear_over": 0.008,
+   "hem_follow_foot": [
+    0.08,
+    0.6
+   ],
+   "lod": 0.45
   }
  }
 }
