@@ -1,0 +1,111 @@
+{
+ "garment": "hoodie-pullover-v1",
+ "date": "2026-12-09",
+ "outfit": "sneaker-low-v1, cargo-pants-v1, tee-crew-v1, hoodie-pullover-v1 (#3a3430)",
+ "bodies": {
+  "body-male-young-lean-v1": {
+   "fit": {
+    "objects": [
+     "h-body-male-young-lean-v1_WD_HoodiePullover"
+    ],
+    "too_close_after": 0,
+    "inside_body": 0
+   },
+   "deform_fails": [],
+   "deform": {
+    "Idle": {},
+    "Walk": {
+     "ankles": {
+      "verts": 1,
+      "max_mm": 3.0
+     }
+    },
+    "Run": {},
+    "AimOneHand": {
+     "neckline": {
+      "verts": 1,
+      "max_mm": 5.6
+     }
+    },
+    "AimRaised": {
+     "neckline": {
+      "verts": 2,
+      "max_mm": 2.2
+     }
+    },
+    "IdleRubHead": {
+     "neckline": {
+      "verts": 4,
+      "max_mm": 9.6
+     }
+    }
+   }
+  },
+  "body-male-adult-heavy-v1": {
+   "fit": {
+    "objects": [
+     "h-body-male-adult-heavy-v1_WD_HoodiePullover"
+    ],
+    "too_close_after": 0,
+    "inside_body": 0
+   },
+   "deform_fails": [],
+   "deform": {
+    "Idle": {},
+    "Walk": {
+     "neckline": {
+      "verts": 1,
+      "max_mm": 1.6
+     }
+    },
+    "Run": {
+     "ankles": {
+      "verts": 4,
+      "max_mm": 9.2
+     }
+    },
+    "AimOneHand": {
+     "neckline": {
+      "verts": 1,
+      "max_mm": 1.6
+     }
+    },
+    "AimRaised": {
+     "neckline": {
+      "verts": 2,
+      "max_mm": 4.8
+     }
+    },
+    "IdleRubHead": {
+     "neckline": {
+      "verts": 3,
+      "max_mm": 10.5
+     }
+    }
+   }
+  },
+  "body-female-older-v1": {
+   "fit": {
+    "objects": [
+     "h-body-female-older-v1_WD_HoodiePullover"
+    ],
+    "too_close_after": 0,
+    "inside_body": 0
+   },
+   "deform_fails": [],
+   "deform": {
+    "Idle": {},
+    "Walk": {},
+    "Run": {},
+    "AimOneHand": {},
+    "AimRaised": {},
+    "IdleRubHead": {
+     "neckline": {
+      "verts": 5,
+      "max_mm": 7.6
+     }
+    }
+   }
+  }
+ }
+}

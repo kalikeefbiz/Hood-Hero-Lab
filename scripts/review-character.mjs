@@ -25,7 +25,7 @@ const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : undefined; };
 const flag = (name) => { const i = args.indexOf(name); if (i >= 0) args.splice(i, 1); return i >= 0; };
-const rawFile = opt("--raw"), yaw = opt("--yaw") ?? "0", outOpt = opt("--out"), bust = flag("--bust");
+const rawFile = opt("--raw"), yaw = opt("--yaw") ?? "0", outOpt = opt("--out"), bust = flag("--bust"), top = flag("--top"); // --top: a top garment on a full body (upper-body front, back, side)
 const debug = opt("--debug"); // e.g. --debug meshes: flat colour per mesh (see review-character.html)
 const dir = args[0] && resolve(args[0]);
 if (!rawFile && !dir) {
@@ -39,7 +39,7 @@ const fs = (p) => `/@fs${resolve(p)}`;
 if (rawFile) {
   const name = basename(rawFile, ".glb");
   const out = resolve(outOpt ?? join(dirname(rawFile), "review"));
-  const base = `raw=${encodeURIComponent(fs(rawFile))}&yaw=${yaw}${bust ? "&kind=bust" : ""}`;
+  const base = `raw=${encodeURIComponent(fs(rawFile))}&yaw=${yaw}${bust ? "&kind=bust" : top ? "&kind=top" : ""}`;
   jobs.push([join(out, `${name}_raw_face.png`), `${base}&sheet=face`], [join(out, `${name}_raw_body.png`), `${base}&sheet=body`]);
 } else {
   const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));

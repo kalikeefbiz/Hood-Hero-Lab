@@ -74,6 +74,7 @@ if (raw) {
   faceY = bust ? H * 0.62 : H * 0.925; faceDist = bust ? H * 1.1 : H * 0.32;
   neckY = bust ? H * 0.35 : H * 0.83; neckDist = bust ? H * 1.4 : H * 0.42;
   bodyY = H * 0.5; bodyDist = H * 2.7;
+  if (q.get("kind") === "top") { faceY = neckY = H * 0.8; faceDist = neckDist = H * 0.95; } // a top on a full body
   label = raw.split("/").pop() + " (raw)";
 } else {
   if (!dir) fail("pass ?dir= or ?raw=");
@@ -143,6 +144,7 @@ const views = sheet === "body"
   : [V("face · front", "face", 0), V("face · 3/4", "face", 40), V("face · night", "face", 15, "night"),
      V("neck · front", "neck", 0), V("neck · back 3/4", "neck", 145), V("neck · run frame", "neck", 30, "day", "Run", 0.3)];
 if (raw && sheet === "face") views[5] = V("neck · side", "neck", 90);
+if (raw && q.get("kind") === "top") { views[2] = V("back", "face", 180); views[3] = V("night · back", "neck", 160, "night"); }
 
 const cam = new THREE.PerspectiveCamera(sheet === "body" ? 32 : 24, 1, 0.01, 100);
 const labels = document.getElementById("labels");
