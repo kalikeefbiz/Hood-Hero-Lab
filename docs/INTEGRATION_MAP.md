@@ -98,6 +98,10 @@ Every human character goes through the same stages. C3 sets the benchmark and wr
 
 ## Verification log
 
+- **2026-12-09, shared character fixes (Claude).**
+  - #177 head graft: the face's skin colour was read as linear instead of sRGB, so body skin and the neck fade came out about 50% lighter than the face (the pale neck band, and pale hands on every grafted character). Rebuilt Dizzy's head locally; the neck now matches. Still open: glassy streaks on the back of the neck (likely bake misses) and chain ends at the collar.
+  - #180 hood: the pullover hoodie's hood is now dropped with the cloth solver (`wd_drape.py`). Fit and `check_deform` pass on the lean male, heavy male and older female (`checks.json`). Still open: pointed corners where the rim meets the collar, and the hood's top stands about 2 cm off the back.
+  - Gemini rebuilds Dizzy, Baby Canon and Joker on main to pick both up.
 - **2026-12-09, C1.** Main (#139) merged into #138: two conflicts, `avatar.ts` and `walk.ts`.
   - `npm test` 723/723; `npm run build` passes.
   - Mobile Chromium: `strip-walk`, `strip-combat`, `body-preview` and `strip-preview` give 19/20. "presence follows the simulation" timed out in a 4-worker software-rendering run and passed alone.
