@@ -52,6 +52,10 @@
 | **G2** Simulation on the corrected geography | Gemini | queued (dependency met; awaiting Vesper's release) | C2 merged to main: done 2026-12-09 | Navigation across the connectors. Destination resolution. Persistent routines. Off-view simulation. Territorial awareness. No stranded NPCs or invalid routes. Reviews the persistence check added in C2. |
 | **G3** Combat-behaviour integration review | Gemini | queued | — | NPC combat decisions, reaction timing and behavioural ownership audited. Host logic that belongs in the simulation is identified. The smallest correction through existing contracts is proposed. No new combat engine. |
 
+| **T1** City transportation: personal vehicles and public transit | TBD — Vesper to assign on release | queued (design approved; not released) | Current production priorities unchanged; scope and sequencing to be set before release | Own, purchase, customize and park personal vehicles at designated locations; enter an accessible vehicle to fast travel between neighborhoods, without manual driving or vehicle physics. Public transit provides a primary, affordable alternative through designated stops. Walking/running remains local exploration. Preserve the established vehicle economy and license-plate identity; no bicycle or scooter implementation. Fares, travel time, parking rules, customization depth, eligibility and restrictions remain design decisions. Validate authoritative costs, time, location and vehicle state through existing contracts, with an iPhone playtest on eventual release. |
+
+**T1 release hold (owner, 2026-12-08 Pacific):** record only; do not start implementation, reorder current work, or initiate Downtown construction. Agent ownership and any necessary phased handoffs will be decided by Vesper at release.
+
 ## Blocked
 
 | ID | Blocked on | Owner of the unblock |
