@@ -1,0 +1,112 @@
+{
+ "about": "Wardrobe library: garments built once and fitted to any hm08 library body by art/pipeline/character/wd_fit.py. layer: lower goes on first; clear: metres kept outside the body and the garment kinds listed in over; covers: body regions the garment hides (deleted from an NPC's export); recolor: whether a tint variant is allowed. New garment types are added by Claude (docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md, 'Adding a garment type'). spread: how widely a clearance push is shared across the garment (outer layers bridge, accessories stay local). clear_over: metres kept outside the garments it covers (more for a trouser hem over a shoe that flexes). hem_follow_foot: [rise m, share] of a stacked trouser hem moved onto the foot.",
+ "garments": {
+  "sneaker-low-v1": {
+   "kind": "shoes",
+   "layer": 0,
+   "clear": 0.003,
+   "objects": [
+    "MC_Shoe_L",
+    "MC_Shoe_R"
+   ],
+   "covers": [
+    "foot_l",
+    "foot_r"
+   ],
+   "recolor": true,
+   "source": "art/source/hood-hero/protagonist-mc/likeness-v1/pipeline/c5_sneakers.py",
+   "notes": "Original white leather court low-top, no logos.",
+   "over": [],
+   "spread": 0,
+   "clear_over": 0.002
+  },
+  "jeans-straight-v1": {
+   "kind": "bottoms",
+   "layer": 1,
+   "clear": 0.004,
+   "objects": [
+    "MC_Jeans"
+   ],
+   "covers": [
+    "hips",
+    "thigh_l",
+    "thigh_r",
+    "shin_l",
+    "shin_r"
+   ],
+   "recolor": true,
+   "source": "art/source/hood-hero/protagonist-mc/likeness-v1/pipeline/c2_jeans.py",
+   "notes": "Five-pocket straight jeans stacked over the shoe, copper topstitching; washed black.",
+   "over": [
+    "shoes"
+   ],
+   "spread": 4,
+   "clear_over": 0.008,
+   "hem_follow_foot": [
+    0.08,
+    0.6
+   ]
+  },
+  "tee-crew-v1": {
+   "kind": "top",
+   "layer": 2,
+   "clear": 0.005,
+   "objects": [
+    "MC_Tee"
+   ],
+   "covers": [
+    "torso",
+    "hips"
+   ],
+   "recolor": true,
+   "source": "art/source/hood-hero/protagonist-mc/likeness-v1/pipeline/c3_tee.py",
+   "notes": "Crew-neck short-sleeve jersey tee, worn over the waistband; white.",
+   "over": [
+    "bottoms"
+   ],
+   "spread": 6,
+   "clear_over": 0.002
+  },
+  "puffer-open-v1": {
+   "kind": "outer",
+   "layer": 3,
+   "clear": 0.008,
+   "objects": [
+    "MC_Puffer"
+   ],
+   "covers": [
+    "torso",
+    "upperarm_l",
+    "upperarm_r",
+    "forearm_l",
+    "forearm_r"
+   ],
+   "recolor": true,
+   "source": "art/source/hood-hero/protagonist-mc/likeness-v1/pipeline/c6_puffer.py",
+   "notes": "Boxy down puffer worn open, stand collar; black ripstop.",
+   "over": [
+    "bottoms",
+    "top"
+   ],
+   "spread": 20,
+   "clear_over": 0.002
+  },
+  "chain-curb-v1": {
+   "kind": "accessory",
+   "layer": 4,
+   "clear": 0.003,
+   "objects": [
+    "MC_Chain"
+   ],
+   "covers": [],
+   "recolor": true,
+   "source": "art/source/hood-hero/protagonist-mc/likeness-v1/pipeline/c7_chain.py",
+   "notes": "Silver chain of interlocking links, about 25 in.",
+   "over": [
+    "top"
+   ],
+   "spread": 0,
+   "clear_over": 0.002
+  }
+ }
+}
