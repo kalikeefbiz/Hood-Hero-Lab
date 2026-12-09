@@ -1,0 +1,230 @@
+# Character likeness process: from an approved reference to a playable character
+
+**Status:** the one way to build a human character's likeness in Hood Hero (AGENTS.md 000 C3, 00C, 00J). Written by Claude on 2026-12-09 from the method that built the approved likeness MC (`art/source/hood-hero/protagonist-mc/likeness-v1/`). The owner lifted the 00J likeness hold on 2026-12-09.
+
+**Who follows it:** Codex and Gemini, when Vesper releases a character to them (tracker: `docs/INTEGRATION_MAP.md`). Claude follows it too, for the benchmark and for its own characters.
+
+**Retired:** the whole-body Meshy route in `docs/CHARACTER_PIPELINE.md` steps 1 to 4 (a Meshy body, cleaned up, refitted to the skeleton). It gave torn faces, clothing fused to the body and no way to change clothes. Its delivery layout, checkers and review sheets are kept, and this process uses them.
+
+## The rules
+
+These protect the owner's review. A delivery that breaks one is sent back without review.
+
+1. **Run the steps, don't redo them.** Every Blender step is a script in `art/pipeline/character/`, run by one driver, `build_character.py`. You change a character by changing its `character.json` and running again. Don't:
+   - edit a `.blend` by hand between steps;
+   - sculpt, re-weight or move vertices;
+   - add a step of your own;
+   - re-run a step with different hidden settings.
+2. **A failed gate is a stop, not an obstacle.** When the driver prints `FAIL`, read the reason, then do one of two things:
+   - fix what `character.json` controls: the body, the height, a tint, the head scan, or a hem override from the table in stage 7;
+   - or stop and report the defect to Claude in your PR, with `previews/build_report.json` attached.
+
+   Never loosen a limit, edit a checker or catalogue, or hand-fix a mesh to get past a gate (00I).
+3. **Use only what is listed.** That means:
+   - bodies from the approved set and the library (`NPC_BODY_LIBRARY.md`);
+   - garments from `art/wardrobe/catalog.json`.
+
+   If the reference needs a garment the catalogue doesn't have, the request goes to Claude (stage 5). You don't make one.
+4. **Never edit:**
+   - the approved bodies (`art/source/hood-hero/<body>/approved/`);
+   - the library bodies' files;
+   - `art/wardrobe/`;
+   - `art/pipeline/`.
+
+   You read them; the driver copies what it needs into the character's own `work/` folder.
+5. **Write only to `art/incoming/<id>/`** (00C). Everything the process makes lands there.
+6. **Meshy credits need the owner's approval** before a new task (`CHARACTER_PIPELINE.md`, "Credits"). One character needs one head task, about 30 credits. Meshy's 4 free retries of the same task need no approval.
+
+## Setting up once
+
+From the repository root:
+```
+npm ci                                          # the checkers and the three.js review sheets
+npm ci --prefix art/pipeline/character          # compress.mjs
+```
+You also need one of these:
+- a Python with Blender 5.3's `bpy` module (`pip install bpy==5.3.*`), used by default or named in `$BLENDER_PY`;
+- Blender 5.3 itself, named in `$BLENDER`. The driver then runs `blender -b --python <step> -- …`.
+
+## The ten stages
+
+The tracker lists these stages (`INTEGRATION_MAP.md`, "Character production pipeline"). Stages 1 to 3 are inputs. The driver runs stages 4 to 9. Claude does stage 10.
+
+### 1. Approved character reference
+
+**Input:** the reference set in `art/reference/characters/<id>/`, with these images:
+- `-head-front`, `-head-side`;
+- `-front`, `-side`, `-back`;
+- `-garments`, when there is one.
+
+Read its `README.md`: the look, the body shape, and "do not copy" notes such as real sneaker models or lettering.
+
+**Gate:** the set is owner-approved canon. Vesper's proposals say "not yet owner-approved"; wait for the approval, and record it as `"approvedBy": "owner"` in `character.json` only once it is given.
+
+### 2. Assigned canonical body
+
+The character's body is a registry decision, made by Claude from the owner's answers (`docs/questions/NPC_BODIES_FOR_VESPER.md`). Use the body you were given, at the height the canon or the reference gives (`body.height_m`). Within the body you were given, you may change only the height. Stage 4 scales the whole body and every clip uniformly. Build changes come from choosing a different library body. You never sculpt one.
+
+### 3. Individual likeness: the Meshy head
+
+**Command:** one Meshy multi-image-to-3D task from the two head references, `-head-front` and `-head-side`.
+- **Settings:** as the MC's (task `01a24f03…`): the latest model, a textured head, no rigging.
+- **Output:** save it as `art/incoming/<id>/meshy/head.glb`, and record the task id in `head.meshyTaskIds`.
+
+**Before shot:**
+```
+node scripts/review-character.mjs --raw art/incoming/<id>/meshy/head.glb --bust --out art/incoming/<id>/previews/raw
+```
+
+**Gate, by eye:**
+- the face matches the reference: jaw, nose, lips, eyes, hairline, facial hair;
+- nothing is torn or smeared.
+
+If either fails, use a free retry. Only a head is used; a bust or a body is cut by the graft anyway, but costs detail.
+
+### 4 to 9. The driver
+
+Write `art/incoming/<id>/character.json` (schema below), then run:
+```
+python art/pipeline/character/build_character.py art/incoming/<id>/character.json
+```
+It runs every step in order and stops at the first failed gate. `--from <step>` resumes after you fix `character.json`, and `--only <step>` runs one step. Every step's result goes into `previews/build_report.json`; its log goes into `work/<step>.log`.
+
+| Stage | Step | Script | What it does | Gate |
+| --- | --- | --- | --- | --- |
+| 2 | `config` | (driver) | Checks `character.json`: an approved or library body, catalogue garments, a shoe, a bottom and a top, the references and the head scan exist, `approvedBy` is `owner`. | No errors. |
+| 2 | `body` | `ch0_body.py` | The character's copy of its body, scaled to `height_m`, every clip scaled with it. | Height within 1 cm. |
+| 3, 4 | `head` | `ch1_head_align.py`, `ch1_head_graft.py` | The head is lined up on the body's face by ICP, cut at the neck (from the skeleton) and grafted: the scan's neck is drawn onto the body's. Skin and hair are told apart by colours sampled on this head, so any complexion and any hair (or none) work. The body gets a skin material in the head's neck colour. Baked colour and normal maps; the face, hair and neck skin are skinned. | Alignment residual at most 4 mm. |
+| 5, 6 | `fit` | `wd_fit.py` | Each garment, in layer order, follows the change from its source body to this one, then clears the body and the layers under it. It is tinted (the texture's light and dark detail kept), and trouser hems follow the shoe. | 0 vertices too close. |
+| 7 | `deform` | `check_deform.py` | The character is posed through Idle, Walk, Run, AimOneHand, AimRaised and IdleRubHead. Inner layers showing through outer ones (the body or a lower garment) are measured at the neckline, shoulders, hems and ankles. | Each area within max(25 vertices, 1.5 × the MC's) and max(15 mm, 1.25 × the MC's) (`art/wardrobe/benchmark_deform.json`). |
+| 8, 9 | `export` | `ch3_export.py` | The body is split into regions; skin under the outfit is deleted. Each mesh is reduced to the budget (garments by their catalogue ratio, then all together). Idle, Walk and Run go in the game copy with speeds measured from the planted foot. Garment textures go to 512 px. The source scene and `manifest.json` are written. | Within the triangle budget. |
+| 9 | `compress` | `compress.mjs` | KTX2 textures, quantised meshopt geometry, giving `<id>.glb`. | File written. |
+| 8 | `skeleton` | `scripts/check-skeleton.ts` | The canonical skeleton: names, hierarchy, rest pose, axes, at most 4 influences, the clip contract. | PASS. |
+| 10 (prep) | `previews` | `ch4_previews.py`, `scripts/review-character.mjs` | Blender sheets (contact, head, motion poses) and the three.js face and body sheets the reviewer uses. | Sheets written. |
+| 9 | `check` | `scripts/check-character.mjs` | The delivery contract and the `npc` budget. | PASS. |
+
+The shared animation library (stage 8) needs nothing from you. The character is on the canonical skeleton, so every clip in the library plays on it in the city through `retargetClip()`. The delivery carries Idle, Walk and Run only, as the contract asks.
+
+### 10. In-game registration and review (Claude)
+
+Claude:
+- reviews the sheets and the report;
+- moves the delivery into `public/assets/`;
+- registers it in `src/strip/characterAssets.ts`;
+- checks it in the city in day and night light;
+- sends the owner an iPhone preview link (00J).
+
+A delivery isn't finished until the owner has played it.
+
+## `character.json`
+
+```json
+{
+  "id": "dizzy",
+  "displayName": "Dizzy",
+  "profile": "npc",
+  "body": {
+    "id": "body-male-young-lean-v1",
+    "file": "art/incoming/body-male-young-lean-v1/source/body-male-young-lean-v1_game.blend",
+    "height_m": 1.78
+  },
+  "head": {
+    "scan": "art/incoming/dizzy/meshy/head.glb",
+    "meshyTaskIds": ["01a2…"],
+    "credits": 30
+  },
+  "outfit": [
+    {"garment": "sneaker-low-v1", "tint": "#d9b21f"},
+    {"garment": "jeans-straight-v1", "tint": "#141414"},
+    {"garment": "tee-crew-v1"},
+    {"garment": "chain-curb-v1"}
+  ],
+  "sourceArt": [
+    "art/reference/characters/dizzy/dizzy-head-front.png",
+    "art/reference/characters/dizzy/dizzy-head-side.png",
+    "art/reference/characters/dizzy/dizzy-front.png"
+  ],
+  "approvedBy": "owner"
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The canonical character id. The folder must be `art/incoming/<id>/`. |
+| `profile` | `npc` (default) or `hero` (only when the owner says so). |
+| `body.id`, `body.file` | The assigned body and its own game `.blend`. For the approved bodies, use the `approved/` copy; for the library, use `art/incoming/body-*/source/*_game.blend`. Never a copy of your own. |
+| `body.height_m` | The standing height (1.4 to 2.1). Leave it out to keep the body's own height. |
+| `head.scan`, `head.meshyTaskIds`, `head.credits` | The Meshy head and its record. |
+| `head.max_residual_mm` | Leave it out (4 mm). Raising it needs Claude's agreement in the PR. |
+| `outfit[]` | Catalogue garments, any order (the catalogue sets the layers). |
+| `outfit[].tint` | `#rrggbb`, the garment's colour. The texture's own light and dark detail is kept. |
+| `outfit[].hem_follow_foot` | `[rise, share]`, only on trousers, and only for a heavy body whose Run fails at the ankles. Allowed values: `[0.10, 0.8]` (proved on `body-male-adult-heavy-v1`). |
+| `sourceArt` | The approved reference images used. |
+| `approvedBy` | `"owner"`, once the owner has approved the reference. |
+| `budget.tris`, `budget.garment_tex` | Leave them out (30,000 and 512 for `npc`). |
+| `fit.body_smooth` | Leave it out (30). |
+
+No other fields are accepted.
+
+## Stage 5 for Claude: adding a garment to the wardrobe
+
+The wardrobe holds the MC's five garments for now:
+
+| Garment | Kind |
+| --- | --- |
+| `sneaker-low-v1` | Generic white court low-top, tintable |
+| `jeans-straight-v1` | Straight jeans |
+| `tee-crew-v1` | Plain crew tee |
+| `puffer-open-v1` | Open puffer |
+| `chain-curb-v1` | Curb chain |
+
+Most references will need more:
+- hoodies, windbreakers and other jackets;
+- graphic tees;
+- shorts and skirts;
+- caps, durags and other headwear;
+- dresses.
+
+**A builder never makes a garment.** The request goes in the PR, or as a note in the tracker, naming the garment, the reference image and the character. Claude adds it once, and every character after that reuses it:
+1. **Build it:** on an approved body, with the MC's garment scripts (`art/source/hood-hero/protagonist-mc/likeness-v1/pipeline/garment_lib.py` and the `c2` to `c7` scripts) or a Meshy text-to-3D model fitted with them, with no logos, lettering or real-product shapes.
+2. **Bind it:** `wd_extract.py` binds it to the shared body topology and writes `art/wardrobe/<gid>/`.
+3. **Add it to the catalogue,** with all of these fields:
+   - kind, layer, clearance;
+   - `covers`, `over`;
+   - `lod`, `recolor`;
+   - source, notes.
+4. **Prove it:** fit it to at least three library bodies (a lean male, a heavy male, an older female) and pass `check_deform` on each, with renders in `art/wardrobe/previews/`.
+
+## Acceptance criteria (Claude's review, and what the owner sees)
+
+| Area | Accepted when |
+| --- | --- |
+| **Likeness** | From 3 m and from 1 m, the face reads as the reference: jaw, nose, lips, eyes, hairline, facial hair, skin tone. |
+| **Hair and skin** | No torn, smeared or shard-like texture, and no visible seam where the head meets the neck, in the three.js face sheet, by day and by night. The body's skin matches the neck. |
+| **Clothing** | Each garment reads as the reference's (shape, colour, layering), with no real logos or lettering, and nothing floating or fused. |
+| **Deformation** | `deform` passes. In the motion sheet, no skin or lower layer shows through at the neckline, shoulders, hems or ankles. Hems stay over the shoes when running. |
+| **Motion** | Idle, Walk and Run play in the city without foot sliding at the game's speed, and the shared clips play on the character. |
+| **Budget** | `check` passes on the `npc` profile. |
+| **Process** | `build_report.json` shows every step `ok`, from one unedited run. The PR lists the Meshy task and credits. |
+
+## Mobile budgets (`npc` profile, provisional)
+
+| Item | Budget | Why |
+| --- | --- | --- |
+| Triangles | 8,000 to 30,000 | Several share the street on an iPhone. The MC, the one hero, is about 82,000. |
+| Compressed file | at most 2.6 MB | First load on mobile data. The test build without a head measured 1.6 MB. |
+| Materials (draw calls) | at most 8 | Body skin, head skin, head hair and one per garment. |
+| Textures | garments 512 px, head 1024 px | KTX2 in GPU memory. |
+| Skin influences | at most 4 per vertex | The skeleton standard. |
+| Clips in the file | Idle, Walk, Run | Everything else comes from the shared library. |
+
+These budgets are provisional. They will be tightened from iPhone profiling of the C3 benchmark in the city, never loosened (00I).
+
+## What the process can't check yet
+
+Claude's review still has to catch these by eye:
+- **Likeness:** no automated face comparison.
+- **Texture tears** on the head: the three.js face sheet shows them.
+- **Puffer stretch under a raised arm, and the bicep:** these need corrective shapes, which the game doesn't play yet (AGENTS.md 00C, the MC's open items).
+- **Stand collars on short bodies:** the puffer's collar reads tall on the shortest library body.
+- **Clothing under the bust:** an outer layer follows the bust more closely than real cloth would.

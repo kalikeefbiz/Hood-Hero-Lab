@@ -2,6 +2,8 @@
 
 **Why this exists:** Hood Hero needs 100+ rigged, animated characters. Claude should not build them one by one. This is the route Codex and Gemini follow to produce a character Claude can drop into the city after a short review. It's also a test of whether that works, so follow it exactly and report every place it didn't.
 
+> **2026-12-09: likeness characters follow `docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md`.** A character is now built from an assigned library body, a Meshy head and wardrobe garments, by one driver (`art/pipeline/character/build_character.py`). The whole-body Meshy route in steps 1 to 4 below is **retired** for new characters; read them only as history. The delivery layout (section 7), `check-character.mjs`, `check-skeleton.ts`, `review-character.mjs`, the Meshy credit rules and the visual quality standard still apply.
+
 > **2026-12-06: every human character uses the canonical Hood Hero humanoid skeleton** (`docs/character-foundation/HUMANOID_SKELETON_STANDARD.md`, AGENTS.md §00C). Steps 3 and 4 below were rewritten for it, and a delivery must also pass `scripts/check-skeleton.ts`. The old route, a new Rigify game skeleton per character, is retired. Meshy and the Blender skills are still used for the mesh, the clean-up, the weights and the export.
 
 Owner decision 2026-11-23. You deliver **only** into `art/incoming/<id>/` (AGENTS.md 00C). The male protagonist is modular (body, swappable heads and complexions) and has its own contract on top of this one: `docs/handoff/protagonist-male.md`. Claude reviews, places the file in `public/assets/models/characters/` and wires it up.

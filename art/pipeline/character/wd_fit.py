@@ -23,7 +23,7 @@ import wardrobe_lib as W
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 body_blend, char_json, out = sys.argv[sys.argv.index("--") + 1:][:3]
 C = json.load(open(char_json)); CAT = json.load(open(os.path.join(ROOT, "art/wardrobe/catalog.json")))["garments"]
-cid = C["id"]; TEXDIR = os.path.join(os.path.dirname(os.path.abspath(char_json)), "textures"); os.makedirs(TEXDIR, exist_ok=True)
+cid = C["id"]; TEXDIR = os.path.join(os.path.dirname(os.path.abspath(char_json)), "work", "textures"); os.makedirs(TEXDIR, exist_ok=True)
 bpy.ops.wm.open_mainfile(filepath=body_blend)
 rig = bpy.data.objects["GameRig"]; rig.data.pose_position = "REST"; bpy.context.view_layer.update()
 body = bpy.data.objects["BodyGame"]
@@ -37,7 +37,7 @@ ref.name = "_HM08"
 assert len(ref.data.vertices) == W.HM08_VERTS
 mw = np.array(ref.matrix_world)
 P = W.mesh_arrays(ref) @ mw[:3, :3].T + mw[:3, 3]
-if "height_scale" in C["body"]: P = P * C["body"]["height_scale"]           # same scale as ch0_body.py
+P = P * float(bpy.context.scene.get("height_scale", 1.0))          # the same scale ch0_body.py applied
 Tall = W.triangles(ref); Ebody = W.edges(ref)
 BODY_SMOOTH = int(C.get("fit", {}).get("body_smooth", 30))
 

@@ -24,6 +24,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **D1** Rio Gabriel gameplay contracts | Codex | released | None: it works on ids, not coordinates | none yet (no `codex/*rio*` branch on 2026-12-09) | The seven `rio.*` places resolve through the location API. `rio.homes` is registered. Approved residential robbery targets exist. Ids are unchanged. No coordinate dependence. No invented households, prices or businesses. | — | Until it lands, Rio Gabriel's doors stand as scenery storefront anchors under their own ids (`cityMap.ts` `STOREFRONTS`). Claude moves them to `DOORS` once D1 merges: same ids, no geometry change. |
 | **G1** Canonical body library completion | Gemini | released | — | — | Outstanding foundation validation is finished. The female master body is reconciled with the merged library. Shared-clip compatibility is documented. Duplicated assets or clips are listed for later optimization. No new pipeline. | — | **#124 is already merged:** GitHub marks it merged because its commits reached main inside #138 (`public/assets/models/characters/body-female-v1/`). G1's reconciliation starts from that state, not from the open-PR state. |
+| **C3** Character likeness, clothing and texturing benchmark | Claude | active (released by the owner 2026-12-09, with the 00J likeness hold lifted) | Approved body library (on main); an owner-approved reference and Meshy credits for the benchmark head | `claude/npc-likeness-process` | One complete, production-quality NPC on a library body. A reproducible written workflow covering the ten pipeline stages below. Visual acceptance criteria. Mobile asset budgets. Transferable to Codex and Gemini. Not the whole cast. | — | **Workflow written:** `docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md`, run by `art/pipeline/character/build_character.py`, with the wardrobe in `art/wardrobe/`, the deformation check and an `npc` budget in `check-character.mjs`. A dry run (stand-in head) passed every gate. **Benchmark NPC not built yet:** needs an owner-approved reference set (Vesper's are proposals) and about 30 Meshy credits for its head. The wardrobe holds only the MC's five garments; most references need more (Claude adds them, stage 5). Budgets are provisional until the benchmark is profiled on an iPhone. |
 
 **C2 notes (done, #141):**
 - **What landed:**
@@ -42,7 +43,6 @@
 
 | ID | Agent | Status | Dependency | Acceptance criteria |
 | --- | --- | --- | --- | --- |
-| **C3** Character likeness, clothing and texturing benchmark | Claude | queued: next for Claude, awaiting Vesper's release | Approved body library (on main) | One complete, production-quality NPC on a library body. A reproducible written workflow covering the ten pipeline stages below. Visual acceptance criteria. Mobile asset budgets. Transferable to Codex and Gemini. Not the whole cast. |
 | **C4** Player consequences in the walkable city | Claude | queued | D2 for the authoritative fields | Arrest and custody, hospitalization and recovery, death and campaign end, presented from authoritative state. No duplicated rules. |
 | **C5** Remaining Season 1 presentation | Claude | queued | Gameplay contracts as they land (D3, D4); studio venue answer | Each presentation need from D3/D4 integrated with an iPhone link. |
 | **D2** Player consequence contract audit | Codex | queued after D1 | — | Documents the state fields, transitions and public APIs for arrest, custody, injury, hospitalization, recovery and death. Fixes only demonstrated defects. No second justice or injury system. |
@@ -50,7 +50,7 @@
 | **D4** Weeks 2 to 4 sequencing | Codex | queued | Studio venue (`docs/questions/STUDIO_VENUE.md`) for Week 3 | The Station Incident is validated. Studio eligibility and durable completion follow the approved script. Recruitment and delegation progress through existing systems. Open canon goes back to Vesper. |
 | **G2** Simulation on the corrected geography | Gemini | queued (dependency met; awaiting Vesper's release) | C2 merged to main: done 2026-12-09 | Navigation across the connectors. Destination resolution. Persistent routines. Off-view simulation. Territorial awareness. No stranded NPCs or invalid routes. Reviews the persistence check added in C2. |
 | **G3** Combat-behaviour integration review | Gemini | queued | — | NPC combat decisions, reaction timing and behavioural ownership audited. Host logic that belongs in the simulation is identified. The smallest correction through existing contracts is proposed. No new combat engine. |
-| **G4** NPC asset production | Gemini (and Codex if released) | queued | C3 benchmark and workflow; release by Vesper | Characters built on Claude's C3 workflow, in the order Vesper sets. |
+| **G4** NPC asset production | Gemini (and Codex if released) | queued | C3 benchmark (workflow written 2026-12-09: `docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md`); release by Vesper | Characters built on Claude's C3 workflow, in the order Vesper sets. |
 
 ## Blocked
 
@@ -76,7 +76,7 @@
 
 ## Character production pipeline (AGENTS.md 000)
 
-Every human character goes through the same stages. C3 sets the benchmark and writes the workflow; nobody keeps a parallel likeness method.
+Every human character goes through the same stages. C3 sets the benchmark and writes the workflow; nobody keeps a parallel likeness method. **The workflow:** `docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md` (each stage's command, output and gate).
 
 1. Approved character reference.
 2. Assigned canonical body (library, 00C/00J).
