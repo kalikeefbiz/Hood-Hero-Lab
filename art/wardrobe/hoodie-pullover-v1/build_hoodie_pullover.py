@@ -194,7 +194,7 @@ for _ in range(30):
 # instead of being drawn flat onto the back (the hood read as a flat V down the back before, 2026-12-09).
 import wd_drape as D
 HB, HT = B["head"]; Hc = HB + (HT - HB) * 0.45 + np.array([0.0, 0.012, 0.0])
-RX, RY, RZ = 0.105, 0.125, 0.140                 # hood-up ease round the head (half-widths, m)
+RX, RY, RZ = 0.120, 0.140, 0.160                 # hood-up ease round the head (half-widths, m)
 def on_ell(P, w):
     d = P - Hc; L = np.linalg.norm(d, axis=-1, keepdims=True); u = d / L
     r = 1.0 / np.sqrt((u[..., :1] / RX) ** 2 + (u[..., 1:2] / RY) ** 2 + (u[..., 2:] / RZ) ** 2)
@@ -266,7 +266,12 @@ dy, dz = HUP[:, 1] - piv[1], HUP[:, 2] - piv[2]
 START = HUP.copy(); START[:, 1] = piv[1] + dy * np.cos(th) + dz * np.sin(th); START[:, 2] = piv[2] - dy * np.sin(th) + dz * np.cos(th)
 # ...and pressed flat against the back (a hood lying down is two layers with the opening up, not a dome
 # standing off the back: swung back unflattened, the solver kept it as a sack, 2026-12-09)
-_fw = np.clip(tparam / 0.25, 0, 1); _y0 = piv[1] + 0.025
+# taken off: tipped back about 95 degrees so the crown hangs down the back and the opening faces up against
+# the back of the head (a neutral head-shaped collider: the library body file has no head); stiff fleece then
+# holds it as the rounded shape a real hood makes there (owner's reference, 2026-12-09)
+th = np.radians(float(os.environ.get("HOOD_SWING", 95))) * np.clip(tparam / 0.35, 0, 1) ** 1.5
+START = HUP.copy(); START[:, 1] = piv[1] + dy * np.cos(th) + dz * np.sin(th); START[:, 2] = piv[2] - dy * np.sin(th) + dz * np.cos(th)
+_fw = np.zeros_like(tparam); _y0 = piv[1] + 0.025
 START[:, 1] = _y0 + (START[:, 1] - _y0) * (1 - 0.65 * _fw); START[:, 0] *= 1 + 0.15 * _fw
 pin = np.where(tparam == 0, 1.0, np.where(tparam <= 1.5 / NT, 0.5, 0.0))
 # the neutral body only: a character's own hair must not shape a library garment
@@ -274,8 +279,12 @@ _cache = os.environ.get("HOOD_CACHE")                                          #
 if _cache and os.path.exists(_cache) and np.load(_cache).shape == HUP.shape:
     hood_ob.data.vertices.foreach_set("co", np.load(_cache).ravel()); hood_ob.data.update()
 else:
-    DR = D.drape(hood_ob, [body, hoodie], pin, start=START, frames=int(os.environ.get("HOOD_FRAMES", 90)))
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=1.0, location=(0.0, float(HB[1]) + 0.028, float(HB[2]) + 0.02))   # skull, from the head bone
+    headp = bpy.context.active_object; headp.scale = (0.078, 0.100, 0.120); bpy.ops.object.transform_apply(scale=True)
+    colliders = [body, hoodie, headp]
+    DR = D.drape(hood_ob, colliders, pin, start=START, frames=int(os.environ.get("HOOD_FRAMES", 90)))
     if _cache: np.save(_cache, DR)
+    bpy.data.objects.remove(headp)
 # a hood balanced on the spine rolls off to one side in the solver: the two panels are averaged with their
 # mirror images, so it hangs centred with the same folds on both sides
 MIR = np.arange(len(HUP))

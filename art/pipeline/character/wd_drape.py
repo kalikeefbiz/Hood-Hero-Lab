@@ -17,7 +17,7 @@ hoodie's hood (2026-12-09); see docs/character-foundation/CHARACTER_LIKENESS_PRO
 """
 import bpy, numpy as np
 
-FLEECE = dict(mass=0.35, tension=12.0, compression=12.0, shear=6.0, bending=0.15, air=8.0)
+FLEECE = dict(mass=0.5, tension=12.0, compression=12.0, shear=6.0, bending=float(__import__("os").environ.get("FLEECE_BEND", 2.0)), air=8.0)
 
 
 def drape(ob, colliders, pin, start=None, frames=90, fabric=FLEECE, thickness=0.004, self_collide=True):
