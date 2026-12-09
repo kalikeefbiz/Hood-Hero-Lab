@@ -1,6 +1,6 @@
 # Gameplay and world simulation integration
 
-This foundation extends World Clock V3 (#68) and the Gang System Foundation (#86). Campaign gameplay and Gemini's physical simulation share character IDs, campaign time and committed outcomes. The strip preview remains an isolated client. Wiring the live host is a separate integration step.
+This foundation extends World Clock V3 (#68) and the Gang System Foundation (#86). Campaign gameplay and Gemini's physical simulation share character IDs, campaign time and committed outcomes. The live Reservoir host landed in #92. The explicit sandbox and selector still use isolated campaigns.
 
 ## 1. Canonical Reservoir population
 
@@ -33,13 +33,13 @@ Import `queryGangWorld` and `GangWorldView` from `src/systems/gang`. Call `query
 | `events` | Existing observer-scoped feed for the selected actors |
 | `worldEvents`, `eventCursor` | Trusted structured events across the campaign and the latest campaign event ID. Pass that cursor as the third argument on the next read. Deduplicate using event IDs if a cursor is absent or unknown and history replays. |
 
-Player UI should use `queryGangMenu`, `visibleEvents` and its existing filters for disclosure. The trusted world feed can include incidents or causal references the player never observed.
+The trusted world feed includes private incidents and causal references. The [BHWE player-information contract](BHWE_0_1_INTEGRATION.md#permanent-player-information-contract) governs production display. `queryGangMenu`, `visibleEvents` and `PlayerInformation` provide existing disclosure tools. Observer filtering is required for witnessed events, and display copy still needs a player-facing disclosure decision.
 
 ## 3. Presence and street conversations
 
 `src/city/LocationInteractions.ts` uses verified `peopleHere` for ordinary mapped social actions. Quanny and Mr. Lewis can be ordinary targets away from Lil Jay's. The market still gates the mapped Quanny introduction/business and Lewis delivery commands. The gameplay encounter's authored location and participants still gate opening and responding to scenes. The integrated host includes current `time` with mapped observations. Existing untimed callers serve the isolated developer preview and headless fixtures.
 
-`src/city/StreetInteractions.ts` exports `StreetPresenceObservation`, `StreetConversationCommand`, `StreetConversationView`, `StreetConversationResult`, `queryStreetConversation` and `executeStreetConversationAction`. The query can identify a verified target and show why conversation is unavailable. It consumes no AP, money, time or relationship changes. It returns the registered and relevant existing actions using the engine's relationship, agency, resources and AP checks. Both this API and `queryLocation().characters` expose character-specific `authoredContent` inventories plus greet/contextual/conversation/business/encounter prompts with preferred prompt, availability, blocking reason and quoted commands. See [the character contract](CHARACTER_INTERACTION_CONTRACT.md) for mapped command delegation and free greetings.
+`src/city/StreetInteractions.ts` exports `StreetPresenceObservation`, `StreetConversationCommand`, `StreetConversationView`, `StreetConversationResult`, `queryStreetConversation` and `executeStreetConversationAction`. The query identifies a verified target and returns internal validation results. The player-facing projection must supply an appropriate reason when the player can know it. It consumes no AP, money, time or relationship changes. It returns the registered and relevant existing actions using the engine's relationship, agency, resources and AP checks. Both this API and `queryLocation().characters` expose character-specific `authoredContent` inventories plus greet/contextual/conversation/business/encounter prompts with preferred prompt, availability, blocking reason and quoted commands. See [the character contract](CHARACTER_INTERACTION_CONTRACT.md) for mapped command delegation and free greetings.
 
 ```ts
 const observation: StreetPresenceObservation = {

@@ -111,7 +111,7 @@ BlackHouse World Engine (BHWE) is the name for the shared runtime: Codex's gamep
 - **Default `strip.html` plays the Lab campaign.** It loads the Lab autosave (then the manual slot) through `SaveSystem`, or starts a fresh open-city campaign past The Chains, and autosaves with the simulation checkpoint attached. `?sandbox` and the `?select` developer selector keep the isolated throwaway campaign that never touches storage. `?dev` adds developer levers (time skip, engine arrest) and Gemini's inspector.
 - **One clock:** foreground play advances World Clock V3 (`advanceActiveTime`); the simulation reads `worldTime(state)` every frame and `queryGangWorld` after every committed change and dawn. Do not add another clock or settlement path.
 - **Character models** are registered in Claude's `src/strip/characterAssets.ts` (the `CharacterAssetRegistry` contract). Unregistered canonical NPCs render as plain stand-in figures (capsule body, tinted name tag; name tags show for the nearest three people only).
-- **People:** walking up to anyone (standing or mid-walk) asks Codex's street-conversation API what is possible; the card renders the returned prompts, costs, confirmations and results. The NPC pause/resume is Gemini's `begin/endPlayerConversation`.
+- **People:** walking up to anyone (standing or mid-walk) asks Codex's street-conversation API what is possible; the host must use the player-facing contract in 00K for prompts, costs, confirmations and results. The NPC pause/resume is Gemini's `begin/endPlayerConversation`.
 - Physical household assignments stay in `cityMap.ts` `HOUSEHOLDS` (Claude).
 
 ## 00F. Neighborhood build: Southside, Northside, Eastside (owner decision 2026-12-01)
@@ -164,6 +164,15 @@ The owner has asked for the rest of the NPC cast to get bodies now, on the canon
 - **Who uses which body** is a registry line, set by Claude. The proposed assignments are in `docs/questions/NPC_BODIES_FOR_VESPER.md` and change when the owner answers.
 - **Every delivery comes back playable:** Claude reviews it, wires it into the city and sends the owner a preview he can play on his iPhone. A delivery without a preview behind it is not finished from the owner's side.
 - **PR #120 (the five civilians) is not mergeable:** they were rigged on a Rigify game rig before 00C and fail `check-skeleton.ts`. They are re-rigged on the canonical skeleton (reusing their Meshy meshes, no new credits) once the owner confirms the looks.
+
+## 00K. BHWE player information (permanent owner directive 2026-12-02)
+
+**Engine truth is not player knowledge.** Production player surfaces consume an explicit player-facing projection of what the player observed, was told, discovered or is entitled to know about their own situation. Keep simulation decisions, internal scores and thresholds, NPC beliefs and intent, private events, eligibility inventories and counts, and technical identifiers in trusted gameplay, simulation and developer diagnostics.
+
+- Codex owns disclosure rules, player-facing content and consequences, and the shared contract across street and location queries and results. Claude renders that contract. Gemini supplies verified presence and observable world cues through the existing simulation and keeps decision traces in the inspector. Preserve the responsibilities in 00A.
+- Authored dialogue keeps its speaker and point of view. A refusal, departure, injury or interruption must agree with the current interaction phase and available actions. Outcome feedback reflects the settled action and its observable consequences. Event IDs, raw text, validation errors and simulation feeds alone never authorize display.
+- Keep actual prices, AP and time costs, receipts, agreed terms, witnessed consequences, and known injuries and restrictions understandable. Show a reason for a known blocked action only when the reason is available to the player. Give ordinary play safe recovery guidance and reserve technical detail for explicit developer surfaces.
+- Review touched paths from gameplay through projection to the player surface, including notifications, history and accessibility text. Check that changing private state alone cannot change the displayed view unless it produces a visible reaction, an available choice, or an earned disclosure. See [the BHWE contract](docs/BHWE_0_1_INTEGRATION.md#permanent-player-information-contract) and [the audit](docs/CODEBASE_AUDIT_2026-11-06.md#6-bhwe-player-information-audit-2-dec-2026).
 
 ## 0. The city comes first (read this before designing anything)
 
@@ -224,7 +233,7 @@ For every new feature:
 
 ## 3. Stable integration contracts
 
-- Prefer **data and persistent IDs** over duplicating renderer logic. Game rules own character records, state transitions, encounter eligibility, outcomes and save data. The board reads this state and renders it.
+- Prefer **data and persistent IDs** over duplicating renderer logic. Game rules own character records, state transitions, encounter eligibility, outcomes and save data. Production presentation renders the player-facing projection described in 00K.
 - Keep character and location IDs stable; coordinate new IDs before board hookup. Example: Quanny's canonical character ID is **quanny** and his contact location is **reservoir.lil-jays**. His model can be resolved from the same character ID without gameplay code loading GLBs.
 - Do not change a canonical ID, location registry key, dialogue choice ID or save-state field casually: other agents read them. Change one in a single coordinated PR that updates every reader. Existing Lab campaigns need not survive it (00B); document deliberate schema changes.
 - Respect the new walkable-City direction and real location/presence rules. The old 3D strategy board is frozen. Do not introduce a parallel UI, encounter engine, NPC placement system, or rendering pipeline.
@@ -248,6 +257,7 @@ Every Codex PR should answer:
 - What player-facing behavior was added or fixed? What was deliberately left out?
 - What stable IDs, state fields or save behavior changed? Does it wipe Lab saves (allowed, 00B), and can the owner still get past the opening?
 - Does Claude need to wire up a board location, visible NPC, model, animation, UI layout, camera or visual asset?
+- For any new or changed player-facing information, what lets the player know it, and where does its diagnostic evidence stay?
 - Which tests passed, which failed, and which failures are independently confirmed on main?
 - Is this ready to merge without breaking the current board, UI and existing encounters?
 - Is the work still unmerged and therefore not yet present on the public Lab?
