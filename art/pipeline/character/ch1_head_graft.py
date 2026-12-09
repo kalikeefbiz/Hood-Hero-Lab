@@ -8,8 +8,7 @@ library body) gets a skin material in the face's own skin colour (sampled round 
 character.json.
 
 Usage: python ch1_head_graft.py -- body.blend head_aligned.blend out.blend character.json
-Env: TRIS (head triangles, default character.json head.tris or 16000), SKIN_TRIS (of which skin,
-     default head.skin_tris or 9000), HEAD_TEX (bake size, default 1024).
+Env: TRIS (head triangles, default character.json head.tris or 16000), HEAD_TEX (bake size, default 1024).
 
 Why: the owner rejected the v1 face (built from the base head, shaped toward the scan) and asked to
 use a generated head instead. Facial animation is not planned (dialogue is on-screen text), so a
@@ -159,30 +158,38 @@ lo = hi.copy(); lo.data = hi.data.copy(); sc.collection.objects.link(lo); lo.nam
 bpy.context.view_layer.objects.active = lo; lo.select_set(True)
 TRIS = int(os.environ.get("TRIS", HCFG.get("tris", 16000)))
 ntri = sum(len(p.vertices) - 2 for p in lo.data.polygons)
-# Curls are dense and noisy, so one collapse over everything spends the budget on them and
-# flattens the face: skin and hair are decimated separately, each to its own budget.
-fsk = np.zeros(len(lo.data.polygons), np.int32); lo.data.attributes["is_skin"].data.foreach_get("value", fsk)
-skin_v = np.zeros(len(lo.data.vertices))
-for poly in lo.data.polygons:
-    if fsk[poly.index]:
-        for vi in poly.vertices: skin_v[vi] = 1.0
-# split into skin and hair, decimate each to its own budget, join back (hair overlaps the hairline)
-SKIN_T = int(os.environ.get("SKIN_TRIS", HCFG.get("skin_tris", 9000))); HAIR_T = TRIS - SKIN_T
-bm = bmesh.new(); bm.from_mesh(lo.data); bm.verts.ensure_lookup_table(); bm.faces.ensure_lookup_table()
-face_skin = [bool(fsk[f.index]) for f in bm.faces]
-bm.free()
+# Keep the classified skin and hair on one mesh during collapse. Splitting them first
+# let the two open boundaries move independently and produced gaps at the hairline.
+def face_classes(ob):
+    flags = np.zeros(len(ob.data.polygons), np.int32)
+    ob.data.attributes["is_skin"].data.foreach_get("value", flags)
+    return flags.astype(bool)
+
+def keep_faces(ob, want, classes):
+    cut = bmesh.new(); cut.from_mesh(ob.data); cut.faces.ensure_lookup_table()
+    bmesh.ops.delete(cut, geom=[f for f in cut.faces if classes[f.index] != want], context="FACES")
+    bmesh.ops.delete(cut, geom=[v for v in cut.verts if not v.link_faces], context="VERTS")
+    cut.to_mesh(ob.data); cut.free()
+
+source_classes = face_classes(hi)
+source_vertices = len(hi.data.vertices)
+skin_vertices = {index for poly in lo.data.polygons if source_classes[poly.index] for index in poly.vertices}
+hair_vertices = [v.index for v in lo.data.vertices if v.index not in skin_vertices]
+priority = lo.vertex_groups.new(name="DecimateHair")
+priority.add(hair_vertices, 1.0, "REPLACE")
+m = lo.modifiers.new("dec", "DECIMATE")
+m.ratio = min(1.0, TRIS / ntri)
+m.use_collapse_triangulate = True
+m.vertex_group = priority.name
+m.vertex_group_factor = 3.0
+bpy.ops.object.modifier_apply(modifier="dec")
+priority = lo.vertex_groups.get("DecimateHair")
+if priority is not None: lo.vertex_groups.remove(priority)
+game_classes = face_classes(lo)
 hair = lo.copy(); hair.data = lo.data.copy(); sc.collection.objects.link(hair)
-def keep_faces(ob, want):
-    b2 = bmesh.new(); b2.from_mesh(ob.data); b2.faces.ensure_lookup_table()
-    bmesh.ops.delete(b2, geom=[f for f in b2.faces if face_skin[f.index] != want], context="FACES")
-    bmesh.ops.delete(b2, geom=[v for v in b2.verts if not v.link_faces], context="VERTS")
-    b2.to_mesh(ob.data); b2.free()
-keep_faces(lo, True); keep_faces(hair, False)
-for ob, budget in ((lo, SKIN_T), (hair, HAIR_T)):
-    nt_ = sum(len(p.vertices) - 2 for p in ob.data.polygons)
-    bpy.ops.object.select_all(action="DESELECT"); bpy.context.view_layer.objects.active = ob; ob.select_set(True)
-    m = ob.modifiers.new("dec", "DECIMATE"); m.ratio = min(1.0, budget / nt_); m.use_collapse_triangulate = True
-    bpy.ops.object.modifier_apply(modifier="dec")
+keep_faces(lo, True, game_classes)
+keep_faces(hair, False, game_classes)
+for ob in (lo, hair):
     # all triangles (the plane cut leaves quads and n-gons on the ring; the seam fade paints triangles)
     b3 = bmesh.new(); b3.from_mesh(ob.data); bmesh.ops.triangulate(b3, faces=b3.faces[:]); b3.to_mesh(ob.data); b3.free()
     # glTF import marks Meshy's old normal splits as sharp edges; after welding they facet the skin
@@ -205,8 +212,8 @@ for v in lo.data.vertices:            # re-seat the ring after decimation, which
         r_v = math.hypot(v.co.x, v.co.y - NECK_Y); r_q = math.hypot(q.x, q.y - NECK_Y)
         # the ring sits on the body; just above it nothing may stay inside the body's neck top
         if v.co.z < Z_CUT + 0.006 or r_v < r_q: v.co = q
-hi_skin = hi.copy(); hi_skin.data = hi.data.copy(); sc.collection.objects.link(hi_skin); keep_faces(hi_skin, True)
-hi_hair = hi.copy(); hi_hair.data = hi.data.copy(); sc.collection.objects.link(hi_hair); keep_faces(hi_hair, False)
+hi_skin = hi.copy(); hi_skin.data = hi.data.copy(); sc.collection.objects.link(hi_skin); keep_faces(hi_skin, True, source_classes)
+hi_hair = hi.copy(); hi_hair.data = hi.data.copy(); sc.collection.objects.link(hi_hair); keep_faces(hi_hair, False, source_classes)
 RESB = int(os.environ.get("HEAD_TEX", 1024))
 sc.render.engine = "CYCLES"; sc.cycles.samples = 1; sc.cycles.device = "CPU"
 sc.render.bake.use_pass_direct = False; sc.render.bake.use_pass_indirect = False; sc.render.bake.use_pass_color = True
@@ -347,5 +354,5 @@ bpy.ops.object.vertex_group_limit_total(limit=4); bpy.ops.object.vertex_group_no
 rig.data.pose_position = "POSE"
 INVALID = lo.data.validate(clean_customdata=False)     # degenerate faces from decimation, removed
 bpy.ops.wm.save_as_mainfile(filepath=a[2])
-print("HEAD", json.dumps({"z_cut": round(Z_CUT, 4), "skin_ref": np.round(SKIN_REF, 3).tolist(), "hair_ref": np.round(HAIR_REF, 3).tolist(), "bald": bool(BALD), "painted": NPAINT[:2], "nontri": len(NPAINT) - 2, "lo_name": lo.name, "zmin": round(min(v.co.z for v in lo.data.vertices), 4), "body_ring_rgb": np.round(BODY_RGB, 3).tolist(), "skin_from": {**SKIN_FROM, "ring_all": _n_ring}, "skin_vert_share": round(float(skin_v.mean()), 3), "tris": sum(len(p.vertices) - 2 for p in lo.data.polygons), "verts": len(lo.data.vertices),
+print("HEAD", json.dumps({"z_cut": round(Z_CUT, 4), "skin_ref": np.round(SKIN_REF, 3).tolist(), "hair_ref": np.round(HAIR_REF, 3).tolist(), "bald": bool(BALD), "painted": NPAINT[:2], "nontri": len(NPAINT) - 2, "lo_name": lo.name, "zmin": round(min(v.co.z for v in lo.data.vertices), 4), "body_ring_rgb": np.round(BODY_RGB, 3).tolist(), "skin_from": {**SKIN_FROM, "ring_all": _n_ring}, "skin_vert_share": round(len(skin_vertices) / source_vertices, 3), "tris": sum(len(p.vertices) - 2 for p in lo.data.polygons), "verts": len(lo.data.vertices),
                           "head_only_verts": headed, "mesh_fixed": bool(INVALID), "unweighted_verts": sum(1 for v in lo.data.vertices if not any(g.weight > 0 for g in v.groups)), "body_verts_left": len(body.data.vertices), "tex": RESB}))
