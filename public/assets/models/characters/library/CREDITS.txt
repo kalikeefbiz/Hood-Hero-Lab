@@ -1,0 +1,2 @@
+NPC library bodies: MPFB 2 (MakeHuman Community), CC0-1.0. Built by Claude, Gemini and Codex; see art/incoming/<id>/CREDITS.md.
+anim-walk-idle-v2.glb (Walk, Idle, WalkWeaponLow): hand-keyed, CC0. See art/incoming/anim-walk-idle-v2/CREDITS.md.
