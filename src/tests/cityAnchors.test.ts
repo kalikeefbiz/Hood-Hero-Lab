@@ -4,6 +4,7 @@ import { HOUSES, HOUSEHOLDS, NPC_SPOTS, WALLS, DOORS, GATHERING_SPOTS } from "..
 import { resolveReservoirLocation } from "../city/LocationInteractions";
 import { PreviewSession } from "../strip/previewSession";
 import { newGame } from "../core/Simulation";
+import { propertyDesignation } from "../content/properties";
 
 const inWall = (x: number, z: number) => WALLS.some((w) => x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1);
 
@@ -23,6 +24,20 @@ describe("city anchors", () => {
       expect(loc, a.id).not.toBeNull();
       if (a.propertyId) expect(loc!.properties.map((p) => p.id)).toContain(a.propertyId);
     }
+  });
+
+  it("place Rio Gabriel's six homes, with the map's targets matching the engine's designations", () => {
+    const rio = HOUSES.filter((h) => h.locationId === "rio.homes");
+    expect(rio.map((h) => h.id).sort()).toEqual(
+      ["rio-home-01", "rio-home-02", "rio-home-03", "rio-home-04", "rio-home-05", "rio-home-06"]);
+    for (const h of HOUSES) {
+      const d = propertyDesignation(h.id);
+      if (h.targetId) expect(d, h.id).toEqual({ role: "robbery", robberyTargetId: h.targetId });
+      else expect(d.role, h.id).not.toBe("robbery");
+    }
+    for (const id of ["rio-home-04", "rio-home-05", "rio-home-06"])
+      expect(propertyDesignation(id).role).toBe("private");
+    for (const h of rio) expect(anchorById(h.id)?.kind).toBe("home");
   });
 
   it("stand on open ground, never inside a building", () => {

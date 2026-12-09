@@ -20,9 +20,10 @@ const ang = (a) => (Math.abs(a) < 1e-6 ? "0" : Math.abs(a - Math.PI) < 1e-4 ? "P
 const q = (s) => JSON.stringify(s);
 const fail = (m) => { console.error(m); process.exit(1); };
 
-// Engine robbery targets the manifest names that the engine doesn't have yet are dropped here and
-// listed as a Codex request (the map never invents engine ids).
-const KNOWN_TARGETS = new Set();
+// Engine robbery targets the manifest may name. Any other id is dropped here and listed as a Codex
+// request (the map never invents engine ids). home.rio.1..3 were registered at rio.homes by D1 (#179);
+// src/tests/cityMap.test.ts checks that the map and the engine's property designations agree.
+const KNOWN_TARGETS = new Set(["home.rio.1", "home.rio.2", "home.rio.3"]);
 
 const streets = [], walls = [], fences = [], places = [], stores = [], homes = [];
 for (const s of P.streets) {
@@ -82,8 +83,8 @@ const L = [
   "export const EAST_PLACES: Door[] = [", ...places, "];",
   "/** Eastside buildings that are scenery for now. */",
   "export const EAST_STOREFRONTS: Storefront[] = [", ...stores, "];",
-  "/** Eastside houses, by stable id. They join cityMap HOUSES once the engine registers rio.homes",
-  " *  (a Codex request); engine robbery targets attach then. */",
+  "/** Rio Gabriel houses (rio.homes), by stable id, part of cityMap HOUSES since D1 (#179). Santa Rosa St",
+  " *  carries the approved robbery targets; the Lorena Rd homes' private role is gameplay state (Codex). */",
   "export const EAST_HOMES: HomeProperty[] = [", ...homes, "];",
   "/** Lamp heads on the south side of each street (art/eastside/streets.json lights_s). */",
   "export const EAST_LAMPS: [number, number, number][] = [", "  " + lamps.join(", ") + ",", "];",

@@ -119,15 +119,15 @@ export const EAST_STOREFRONTS: Storefront[] = [
   { id: "east-store-rio-duplex-1508-se", locationId: null, label: "Santa Rosa Duplex (East)", x: 277.2, z: -80.8, radius: 2, facing: PI },
   { id: "east-store-rio-warehouse", locationId: null, label: "Rio Gabriel Freight Warehouse", x: 228.95, z: 89.6, radius: 2.4, facing: 0 },
 ];
-/** Eastside houses, by stable id. They join cityMap HOUSES once the engine registers rio.homes
- *  (a Codex request); engine robbery targets attach then. */
+/** Rio Gabriel houses (rio.homes), by stable id, part of cityMap HOUSES since D1 (#179). Santa Rosa St
+ *  carries the approved robbery targets; the Lorena Rd homes' private role is gameplay state (Codex). */
 export const EAST_HOMES: HomeProperty[] = [
   { id: "rio-home-04", street: "Lorena Rd", look: "corner bungalow", targetId: null, locationId: "rio.homes", label: "Lorena Rd, stucco bungalow", x: 246.5, z: 59.6, radius: 1.8, facing: PI },
   { id: "rio-home-05", street: "Lorena Rd", look: "blue stucco", targetId: null, locationId: "rio.homes", label: "Lorena Rd, blue stucco house", x: 273.45, z: 59.6, radius: 1.8, facing: PI },
   { id: "rio-home-06", street: "Lorena Rd", look: "courtyard end", targetId: null, locationId: "rio.homes", label: "Lorena Rd, terracotta stucco house", x: 280.85, z: 59.6, radius: 1.8, facing: PI },
-  { id: "rio-home-01", street: "Santa Rosa St", look: "blue stucco", targetId: null, locationId: "rio.homes", label: "Santa Rosa St, blue stucco", x: 210.65, z: -94.2, radius: 1.8, facing: 0 },
-  { id: "rio-home-02", street: "Santa Rosa St", look: "corner bungalow", targetId: null, locationId: "rio.homes", label: "Santa Rosa St, corner bungalow", x: 223, z: -94.2, radius: 1.8, facing: 0 },
-  { id: "rio-home-03", street: "Santa Rosa St", look: "courtyard end", targetId: null, locationId: "rio.homes", label: "Santa Rosa St, courtyard end house", x: 235.45, z: -94.2, radius: 1.8, facing: 0 },
+  { id: "rio-home-01", street: "Santa Rosa St", look: "blue stucco", targetId: "home.rio.1", locationId: "rio.homes", label: "Santa Rosa St, blue stucco", x: 210.65, z: -94.2, radius: 1.8, facing: 0 },
+  { id: "rio-home-02", street: "Santa Rosa St", look: "corner bungalow", targetId: "home.rio.2", locationId: "rio.homes", label: "Santa Rosa St, corner bungalow", x: 223, z: -94.2, radius: 1.8, facing: 0 },
+  { id: "rio-home-03", street: "Santa Rosa St", look: "courtyard end", targetId: "home.rio.3", locationId: "rio.homes", label: "Santa Rosa St, courtyard end house", x: 235.45, z: -94.2, radius: 1.8, facing: 0 },
 ];
 /** Lamp heads on the south side of each street (art/eastside/streets.json lights_s). */
 export const EAST_LAMPS: [number, number, number][] = [

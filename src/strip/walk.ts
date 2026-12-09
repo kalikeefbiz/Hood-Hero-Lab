@@ -398,6 +398,9 @@ export function startWalk(host: WalkHost) {
       avatarRelease: () => avatar.release(),
       offered: () => offered?.id ?? null,
       offeredPerson: () => offeredPerson,
+      /** Developer check only (city.ts exposes it in ?sandbox&dev): stand the avatar in front of an
+       *  anchor. Moves the presentation; the engine sees the player arrive as if they had walked. */
+      standAt: (a: CityAnchor) => player.place(a.x + Math.sin(a.facing) * 1.2, a.z + Math.cos(a.facing) * 1.2, a.facing + Math.PI),
       people,
       combat,
       camera: () => ({ yaw: cam.yaw, distance: cam.distance, shown: cam.shown, x: camera.position.x, y: camera.position.y, z: camera.position.z }),

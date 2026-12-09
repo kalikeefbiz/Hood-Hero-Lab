@@ -673,6 +673,13 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       dev: dev ? {
         arrest: (id: string) => session.devApply((s) => arrest(s, id, "Developer check", 1)),
         skip: (minutes: number) => session.skip(minutes),
+        /** Throwaway sandbox only (never a real save): stand the player at an anchor, by id. */
+        standAt: (id: string) => {
+          const a = anchorById(id);
+          if (session.mode !== "sandbox" || !walk || !a) return false;
+          walk.api.standAt(a);
+          return true;
+        },
       } : null,
     };
     (window as unknown as { __strip: unknown }).__strip = api;
