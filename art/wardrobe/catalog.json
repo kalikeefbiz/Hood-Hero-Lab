@@ -1,6 +1,24 @@
 {
  "about": "Wardrobe library: garments built once and fitted to any hm08 library body by art/pipeline/character/wd_fit.py. layer: lower goes on first; clear: metres kept outside the body and the garment kinds listed in over; covers: body regions the garment hides (deleted from an NPC's export); recolor: whether a tint variant is allowed. New garment types are added by Claude (docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md, 'Adding a garment type'). spread: how widely a clearance push is shared across the garment (outer layers bridge, accessories stay local). clear_over: metres kept outside the garments it covers (more for a trouser hem over a shoe that flexes). hem_follow_foot: [rise m, share] of a stacked trouser hem moved onto the foot. lod: the garment's collapse-decimation ratio in the game copy (ch3_export.py scales all ratios together if the character is still over budget).",
  "garments": {
+  "boxers-plaid-v1": {
+   "kind": "underwear",
+   "layer": 0,
+   "clear": 0.003,
+   "objects": [
+    "PlaidBoxers"
+   ],
+   "covers": [
+    "hips"
+   ],
+   "recolor": true,
+   "source": "art/wardrobe/boxers-plaid-v1/build.py",
+   "notes": "Blue plaid cotton boxer briefs with an exposed elastic waist band.",
+   "over": [],
+   "spread": 0,
+   "clear_over": 0.002,
+   "lod": 0.65
+  },
   "sneaker-low-v1": {
    "kind": "shoes",
    "layer": 0,
@@ -48,7 +66,10 @@
     0.08,
     0.6
    ],
-   "lod": 0.45
+   "lod": 0.45,
+   "clear_over_by_kind": {
+    "underwear": 0.018
+   }
   },
   "jeans-straight-v1": {
    "kind": "bottoms",
