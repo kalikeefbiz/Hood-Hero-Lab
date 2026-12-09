@@ -189,6 +189,25 @@
     0.6
    ],
    "lod": 0.45
+  },
+  "belt-leather-v1": {
+   "kind": "accessory",
+   "layer": 4,
+   "clear": 0.003,
+   "objects": [
+    "LeatherBelt"
+   ],
+   "covers": [],
+   "recolor": true,
+   "source": "art/wardrobe/belt-leather-v1/build.py",
+   "notes": "Black leather belt with a plain pewter buckle.",
+   "over": [
+    "bottoms",
+    "underwear"
+   ],
+   "spread": 1,
+   "clear_over": 0.002,
+   "lod": 0.8
   }
  }
 }
