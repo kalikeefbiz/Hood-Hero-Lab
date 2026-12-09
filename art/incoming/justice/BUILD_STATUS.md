@@ -19,3 +19,7 @@ The approved library bodies carry five of the six required fit poses. The old de
 ## Retry inputs
 
 The [retry input sheet](previews/retry-inputs/review.jpg) shows the same two approved Justice views with jacket and chain pixels masked out. The crops retain the eyes, face, curls, goatee, studs and exposed neck. Both PNGs are included as inputs for the owner-approved retry. They have not been sent to Meshy.
+
+## Outfit proof on the assigned body
+
+The [outfit fit sheet](previews/outfit-proof/fit-sheet.png) uses Justice's older-average library body and its neutral head. It shows the high-tops, cargo pants, black tee, bomber and silver chain before the faction graphics and skin ink. The [gate results](previews/outfit-proof/checks.json) record zero rest-clearance failures and all six deformation clips passing.
