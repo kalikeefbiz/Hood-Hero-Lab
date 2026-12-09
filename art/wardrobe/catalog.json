@@ -323,6 +323,22 @@
    "spread": 2,
    "clear_over": 0.006,
    "lod": 0.55
+  },
+  "bandana-head-v1": {
+   "kind": "accessory",
+   "layer": 4,
+   "clear": 0.005,
+   "objects": [
+    "WD_Bandana_Head"
+   ],
+   "covers": [],
+   "recolor": true,
+   "source": "art/wardrobe/bandana-face-v1/build_bandanas.py",
+   "notes": "Folded paisley cotton headband wrapped around forehead and temples above the ears, smoothly knotted at the back; default yellow, tintable.",
+   "over": [],
+   "spread": 2,
+   "clear_over": 0.004,
+   "lod": 0.55
   }
  }
 }

@@ -195,59 +195,145 @@ def transfer_weights_from_body(obj, body, rig):
     obj.parent = rig
 
 
+def _smooth_circular_radius(R_raw, min_clear, u_passes=8, v_passes=3):
+    """Smooth a (nu, nv) radius grid circularly along u and linearly along v while preserving >= R_raw + min_clear."""
+    R = R_raw + min_clear
+    for _ in range(u_passes):
+        R_sm = 0.25 * np.roll(R, -1, axis=0) + 0.50 * R + 0.25 * np.roll(R, 1, axis=0)
+        R = np.maximum(R_raw + min_clear, R_sm)
+    for _ in range(v_passes):
+        R_sm = R.copy()
+        R_sm[:, 1:-1] = 0.25 * R[:, :-2] + 0.50 * R[:, 1:-1] + 0.25 * R[:, 2:]
+        R = np.maximum(R_raw + min_clear, R_sm)
+    return R
+
+
 def build_face_bandana(body, rig, mat):
-    """Triangular paisley bandana over nose/mouth/chin, wrapping behind the neck."""
+    """Triangular paisley bandana over nose/mouth/chin, ending at top of sternum, smooth knot at occiput."""
     dg = bpy.context.evaluated_depsgraph_get()
     bvh = BVHTree.FromObject(body, dg)
     bn = rig.data.bones
     hz = bn["head"].head_local.z
     nz = bn["neck_01"].head_local.z
     V = np.array([v.co[:] for v in body.data.vertices])
-    # Center of head/neck column
     nk = V[(V[:, 2] > nz) & (V[:, 2] < hz + 0.04) & (np.abs(V[:, 0]) < 0.09)]
     cy = float(0.5 * (nk[:, 1].min() + nk[:, 1].max()))
 
-    nu, nv = 48, 20
-    verts = np.zeros((nu, nv, 3), np.float64)
+    nu, nv = 48, 18
+    R_raw = np.zeros((nu, nv), np.float64)
+    Z_grid = np.zeros((nu, nv), np.float64)
+    TH = np.zeros(nu, np.float64)
+    FRONT = np.zeros(nu, np.float64)
+    BACK = np.zeros(nu, np.float64)
     uvs = np.zeros((nu, nv, 2), np.float64)
-    # u goes around the head: u=0.5 is front (-Y, centered on paisley motif), u=0/1 seam hidden at back knot (+Y)
+
     for i in range(nu):
         u = i / nu
-        theta = 0.5 * math.pi + u * 2.0 * math.pi    # u=0.5 -> theta=1.5*pi (-Y front)
-        front_fac = max(0.0, -math.sin(theta))       # 1 at nose/front, 0 at sides/back
-        # Upper edge: sits across nose bridge below the eyes (hz + 0.030), slopes cleanly to occiput at back (hz + 0.020)
-        z_top = (hz + 0.020) + 0.012 * (front_fac ** 1.2)
-        # Lower edge: classic triangle point at upper throat (nz + 0.035), narrow tie band at occiput (hz - 0.004)
-        # Stays cleanly above pullover hoodie and windbreaker collars!
-        z_bot = (hz - 0.004) - (hz - nz - 0.039) * (front_fac ** 1.55)
+        theta = 0.5 * math.pi + u * 2.0 * math.pi    # u=0.5 -> front (-Y), seam hidden at back (+Y)
+        TH[i] = theta
+        front_fac = max(0.0, -math.sin(theta))
+        back_fac = max(0.0, math.sin(theta))
+        FRONT[i] = front_fac
+        BACK[i] = back_fac
+        # Upper edge: sits cleanly across nose bridge below the eyes (hz + 0.026), slopes gently to occiput (hz + 0.018)
+        z_top = (hz + 0.018) + 0.008 * (front_fac ** 1.2)
+        # Lower edge: shortened triangular point ending at upper throat / top of sternum (hz - 0.082), narrow tie at occiput (hz - 0.004)
+        z_bot = (hz - 0.004) - 0.078 * (front_fac ** 1.55)
         dx, dy = math.cos(theta), math.sin(theta)
         for j in range(nv):
             v = j / (nv - 1)
             z = z_bot + v * (z_top - z_bot)
-            # Raycast outward from head/neck axis to body surface
+            Z_grid[i, j] = z
             origin = Vector((0.0, cy, z))
             direction = Vector((dx, dy, 0.0))
-            # Cast from outside inward so we hit the outermost surface (nose/jaw/cheeks)
             hit, _, _, _ = bvh.ray_cast(origin + direction * 0.25, -direction, 0.25)
-            if hit is not None:
-                r = math.hypot(hit.x, hit.y - cy)
-            else:
-                r = 0.075
-            # Keep nose/chin draped smoothly with generous clearance (11 mm front, 8 mm sides/back)
-            fold = 0.0022 * math.sin(v * 5.0 * math.pi) * (0.3 + 0.7 * front_fac)
-            ease = 0.011 * front_fac + 0.008 * (1.0 - front_fac)
+            r = math.hypot(hit.x, hit.y - cy) if hit is not None else 0.075
+            # Cap sudden ear-tip spikes on the sides so the band wraps smoothly over the cheek/jawline
+            if front_fac < 0.35 and back_fac < 0.35:
+                r = min(r, 0.088)
             if front_fac > 0.35 and v < 0.65:
-                r = max(r, 0.112 * front_fac + 0.068 * (1.0 - front_fac))
-            back_fac = max(0.0, math.sin(theta))
-            if back_fac > 0.85:
-                ease += 0.009 * ((back_fac - 0.85) / 0.15) * math.sin(v * math.pi)
-            r_final = r + ease + fold
-            verts[i, j] = (dx * r_final, cy + dy * r_final, z)
+                r = max(r, 0.108 * front_fac + 0.068 * (1.0 - front_fac))
+            R_raw[i, j] = r
             uvs[i, j] = (0.08 + 0.84 * u, 0.08 + 0.84 * v)
+
+    # Smooth circularly so ear transitions and back knot are 100% shard-free
+    R_smooth = _smooth_circular_radius(R_raw, min_clear=0.009, u_passes=10, v_passes=4)
+    verts = np.zeros((nu, nv, 3), np.float64)
+    for i in range(nu):
+        dx, dy = math.cos(TH[i]), math.sin(TH[i])
+        for j in range(nv):
+            v = j / (nv - 1)
+            fold = 0.0018 * math.sin(v * 4.0 * math.pi) * (0.2 + 0.8 * FRONT[i])
+            # Smooth rounded knot cushion at back (C2 cosine bell, no sharp edges)
+            knot = 0.007 * (BACK[i] ** 6) * math.sin(v * math.pi)
+            r_final = R_smooth[i, j] + fold + knot
+            verts[i, j] = (dx * r_final, cy + dy * r_final, Z_grid[i, j])
 
     obj = make_grid_mesh("WD_Bandana_Face", verts, uvs, wrap_u=True, thickness=0.0025)
     obj.data.materials.append(mat)
-    # 100% head-weighted so the face mask stays locked to the face/chin in all clips (incl. IdleRubHead)
+    vg_h = obj.vertex_groups.new(name="head")
+    for vert in obj.data.vertices:
+        vg_h.add([vert.index], 1.0, "REPLACE")
+    bpy.context.view_layer.objects.active = obj; obj.select_set(True)
+    bpy.ops.object.vertex_group_normalize_all(lock_active=False)
+    arm = obj.modifiers.new("Armature", "ARMATURE"); arm.object = rig
+    obj.parent = rig
+    return obj
+
+
+def build_head_bandana(body, rig, mat):
+    """Folded paisley headband around forehead & temples above the ears, smoothly knotted at back (Quanny)."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    bvh = BVHTree.FromObject(body, dg)
+    bn = rig.data.bones
+    hz = bn["head"].head_local.z
+    V = np.array([v.co[:] for v in body.data.vertices])
+    hd = V[(V[:, 2] > hz + 0.04) & (V[:, 2] < hz + 0.15) & (np.abs(V[:, 0]) < 0.12)]
+    cy = float(0.5 * (hd[:, 1].min() + hd[:, 1].max()))
+
+    nu, nv = 48, 12
+    R_raw = np.zeros((nu, nv), np.float64)
+    Z_grid = np.zeros((nu, nv), np.float64)
+    TH = np.zeros(nu, np.float64)
+    BACK = np.zeros(nu, np.float64)
+    uvs = np.zeros((nu, nv, 2), np.float64)
+
+    for i in range(nu):
+        u = i / nu
+        theta = 0.5 * math.pi + u * 2.0 * math.pi    # u=0.5 -> forehead (-Y), seam hidden at back knot (+Y)
+        TH[i] = theta
+        front_fac = max(0.0, -math.sin(theta))
+        back_fac = max(0.0, math.sin(theta))
+        BACK[i] = back_fac
+        # Sits cleanly across forehead above brows (hz + 0.088..0.130), sloping slightly down at back occiput (hz + 0.058..0.094)
+        z_bot = (hz + 0.062) + 0.026 * front_fac - 0.008 * back_fac
+        z_top = z_bot + 0.044 - 0.008 * back_fac
+        dx, dy = math.cos(theta), math.sin(theta)
+        for j in range(nv):
+            v = j / (nv - 1)
+            z = z_bot + v * (z_top - z_bot)
+            Z_grid[i, j] = z
+            origin = Vector((0.0, cy, z))
+            direction = Vector((dx, dy, 0.0))
+            hit, _, _, _ = bvh.ray_cast(origin + direction * 0.25, -direction, 0.25)
+            r = math.hypot(hit.x, hit.y - cy) if hit is not None else 0.095
+            R_raw[i, j] = r
+            uvs[i, j] = (0.08 + 0.84 * u, 0.15 + 0.70 * v)
+
+    R_smooth = _smooth_circular_radius(R_raw, min_clear=0.008, u_passes=10, v_passes=3)
+    verts = np.zeros((nu, nv, 3), np.float64)
+    for i in range(nu):
+        dx, dy = math.cos(TH[i]), math.sin(TH[i])
+        for j in range(nv):
+            v = j / (nv - 1)
+            # Subtle folded headband ridge + smooth rounded knot at back
+            fold = 0.0014 * math.sin(v * 3.0 * math.pi)
+            knot = 0.008 * (BACK[i] ** 6) * math.sin(v * math.pi)
+            r_final = R_smooth[i, j] + fold + knot
+            verts[i, j] = (dx * r_final, cy + dy * r_final, Z_grid[i, j])
+
+    obj = make_grid_mesh("WD_Bandana_Head", verts, uvs, wrap_u=True, thickness=0.0025)
+    obj.data.materials.append(mat)
     vg_h = obj.vertex_groups.new(name="head")
     for vert in obj.data.vertices:
         vg_h.add([vert.index], 1.0, "REPLACE")
@@ -346,5 +432,6 @@ def save_single(mode_id, obj_name, build_fn):
 
 
 save_single("bandana-face-v1", "WD_Bandana_Face", build_face_bandana)
+save_single("bandana-head-v1", "WD_Bandana_Head", build_head_bandana)
 save_single("bandana-waist-v1", "WD_Bandana_Waist", lambda b, r, m: build_hanging_bandana(b, r, m, "WD_Bandana_Waist", "waist"))
 save_single("bandana-pocket-v1", "WD_Bandana_Pocket", lambda b, r, m: build_hanging_bandana(b, r, m, "WD_Bandana_Pocket", "pocket"))

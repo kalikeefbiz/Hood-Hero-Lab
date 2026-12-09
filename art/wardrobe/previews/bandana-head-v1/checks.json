@@ -1,0 +1,196 @@
+{
+  "body-male-young-lean-v1": {
+    "fit": {
+      "sneaker-low-v1": {
+        "objects": [
+          "body-male-young-lean-v1_Shoe_L",
+          "body-male-young-lean-v1_Shoe_R"
+        ],
+        "too_close_after": 0
+      },
+      "jeans-straight-v1": {
+        "objects": [
+          "body-male-young-lean-v1_Jeans"
+        ],
+        "too_close_after": 0
+      },
+      "tee-crew-v1": {
+        "objects": [
+          "body-male-young-lean-v1_Tee"
+        ],
+        "too_close_after": 0
+      },
+      "bandana-head-v1": {
+        "objects": [
+          "body-male-young-lean-v1_WD_Bandana_Head"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {
+        "ankles": {
+          "verts": 13,
+          "max_mm": 17.3
+        }
+      },
+      "Run": {
+        "ankles": {
+          "verts": 17,
+          "max_mm": 8.5
+        }
+      },
+      "AimOneHand": {
+        "ankles": {
+          "verts": 9,
+          "max_mm": 7.7
+        }
+      },
+      "AimRaised": {
+        "ankles": {
+          "verts": 12,
+          "max_mm": 11.7
+        }
+      },
+      "IdleRubHead": {
+        "ankles": {
+          "verts": 16,
+          "max_mm": 12.1
+        }
+      }
+    },
+    "fails": []
+  },
+  "body-male-adult-heavy-v1": {
+    "fit": {
+      "sneaker-low-v1": {
+        "objects": [
+          "body-male-adult-heavy-v1_Shoe_L",
+          "body-male-adult-heavy-v1_Shoe_R"
+        ],
+        "too_close_after": 0
+      },
+      "jeans-straight-v1": {
+        "objects": [
+          "body-male-adult-heavy-v1_Jeans"
+        ],
+        "too_close_after": 0
+      },
+      "tee-crew-v1": {
+        "objects": [
+          "body-male-adult-heavy-v1_Tee"
+        ],
+        "too_close_after": 0
+      },
+      "bandana-head-v1": {
+        "objects": [
+          "body-male-adult-heavy-v1_WD_Bandana_Head"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {
+        "ankles": {
+          "verts": 1,
+          "max_mm": 1.6
+        }
+      },
+      "Run": {
+        "ankles": {
+          "verts": 23,
+          "max_mm": 13.8
+        }
+      },
+      "AimOneHand": {
+        "ankles": {
+          "verts": 5,
+          "max_mm": 3.4
+        }
+      },
+      "AimRaised": {
+        "ankles": {
+          "verts": 4,
+          "max_mm": 4.2
+        }
+      },
+      "IdleRubHead": {
+        "ankles": {
+          "verts": 2,
+          "max_mm": 4.4
+        }
+      }
+    },
+    "fails": []
+  },
+  "body-female-older-v1": {
+    "fit": {
+      "sneaker-low-v1": {
+        "objects": [
+          "body-female-older-v1_Shoe_L",
+          "body-female-older-v1_Shoe_R"
+        ],
+        "too_close_after": 0
+      },
+      "jeans-straight-v1": {
+        "objects": [
+          "body-female-older-v1_Jeans"
+        ],
+        "too_close_after": 0
+      },
+      "tee-crew-v1": {
+        "objects": [
+          "body-female-older-v1_Tee"
+        ],
+        "too_close_after": 0
+      },
+      "bandana-head-v1": {
+        "objects": [
+          "body-female-older-v1_WD_Bandana_Head"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {
+        "ankles": {
+          "verts": 1,
+          "max_mm": 1.4
+        }
+      },
+      "Walk": {
+        "ankles": {
+          "verts": 15,
+          "max_mm": 11.6
+        }
+      },
+      "Run": {
+        "ankles": {
+          "verts": 11,
+          "max_mm": 9.0
+        }
+      },
+      "AimOneHand": {
+        "ankles": {
+          "verts": 9,
+          "max_mm": 6.1
+        }
+      },
+      "AimRaised": {
+        "ankles": {
+          "verts": 13,
+          "max_mm": 12.1
+        }
+      },
+      "IdleRubHead": {
+        "ankles": {
+          "verts": 9,
+          "max_mm": 9.6
+        }
+      }
+    },
+    "fails": []
+  }
+}

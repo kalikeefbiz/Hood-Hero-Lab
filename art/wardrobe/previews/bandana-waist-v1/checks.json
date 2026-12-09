@@ -1,0 +1,126 @@
+{
+  "body-male-young-lean-v1": {
+    "fit": {
+      "sneaker-low-v1": {
+        "objects": [
+          "body-male-young-lean-v1_Shoe_L",
+          "body-male-young-lean-v1_Shoe_R"
+        ],
+        "too_close_after": 0
+      },
+      "cargo-pants-v1": {
+        "objects": [
+          "body-male-young-lean-v1_CargoPants"
+        ],
+        "too_close_after": 0
+      },
+      "tee-crew-v1": {
+        "objects": [
+          "body-male-young-lean-v1_Tee"
+        ],
+        "too_close_after": 0
+      },
+      "bandana-waist-v1": {
+        "objects": [
+          "body-male-young-lean-v1_WD_Bandana_Waist"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {
+        "ankles": {
+          "verts": 1,
+          "max_mm": 3.0
+        }
+      },
+      "Run": {},
+      "AimOneHand": {},
+      "AimRaised": {},
+      "IdleRubHead": {}
+    },
+    "fails": []
+  },
+  "body-male-adult-heavy-v1": {
+    "fit": {
+      "sneaker-low-v1": {
+        "objects": [
+          "body-male-adult-heavy-v1_Shoe_L",
+          "body-male-adult-heavy-v1_Shoe_R"
+        ],
+        "too_close_after": 0
+      },
+      "cargo-pants-v1": {
+        "objects": [
+          "body-male-adult-heavy-v1_CargoPants"
+        ],
+        "too_close_after": 0
+      },
+      "tee-crew-v1": {
+        "objects": [
+          "body-male-adult-heavy-v1_Tee"
+        ],
+        "too_close_after": 0
+      },
+      "bandana-waist-v1": {
+        "objects": [
+          "body-male-adult-heavy-v1_WD_Bandana_Waist"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {},
+      "Run": {
+        "ankles": {
+          "verts": 4,
+          "max_mm": 9.2
+        }
+      },
+      "AimOneHand": {},
+      "AimRaised": {},
+      "IdleRubHead": {}
+    },
+    "fails": []
+  },
+  "body-female-older-v1": {
+    "fit": {
+      "sneaker-low-v1": {
+        "objects": [
+          "body-female-older-v1_Shoe_L",
+          "body-female-older-v1_Shoe_R"
+        ],
+        "too_close_after": 0
+      },
+      "cargo-pants-v1": {
+        "objects": [
+          "body-female-older-v1_CargoPants"
+        ],
+        "too_close_after": 0
+      },
+      "tee-crew-v1": {
+        "objects": [
+          "body-female-older-v1_Tee"
+        ],
+        "too_close_after": 0
+      },
+      "bandana-waist-v1": {
+        "objects": [
+          "body-female-older-v1_WD_Bandana_Waist"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {},
+      "Run": {},
+      "AimOneHand": {},
+      "AimRaised": {},
+      "IdleRubHead": {}
+    },
+    "fails": []
+  }
+}
