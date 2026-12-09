@@ -1,8 +1,8 @@
-# bs-male-01 (reference crops)
+# Justice (justice): reference crops
 
 Source: one turnaround sheet from Vesper, cropped into five files:
-`bs-male-01-front|side|back|head-front|head-side.png`.
-The id is a placeholder. Rename the folder and files once the character is named.
+`justice-front|side|back|head-front|head-side.png`.
+Character: Justice, leader of BS (the red gothic "BS" on the jacket is the group's mark). Body shape from the brief proposal: older average.
 
 Status: proposal, not yet approved canon. Used as REFERENCE only: the agent fixes the 3D model to match
 (head tilt and camera angle in the head panels are not to be copied).
@@ -14,4 +14,4 @@ What the images show (visual notes):
 - Black tee, black distressed cargo pants with red stitching and ripped knees, black and red high-top sneakers.
 
 Do not copy: the sneaker shape (it reads as a real model: build a generic high-top in black and red).
-Check before use: that "BS" is our own faction mark, and that the face is not a lookalike of a real person.
+Check before use: that the face is not a lookalike of a real person.
