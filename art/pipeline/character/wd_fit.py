@@ -56,6 +56,14 @@ def tint_image(img, rgb, name):
     out.filepath_raw = os.path.join(TEXDIR, name + ".png"); out.file_format = "PNG"; out.save(); out.pack()
     return out
 
+def clear_garment(garment, obstacles, gap, **limits):
+    left = W.push_clear(garment, obstacles, gap, **limits)
+    if left:
+        # Give crowded seams a second solve at the same separation distance.
+        left = W.push_clear(garment, obstacles, gap, iters=28, spread=5, **limits)
+    return left
+
+
 placed = []; report = {}; FIELDS = {}
 BONES = [b.name for b in rig.data.bones]; BODY_FW = W.face_weights(body, BONES)
 outfit = sorted(C["outfit"], key=lambda o: CAT[o["garment"]]["layer"])
@@ -89,8 +97,8 @@ for item in outfit:
     left = 0
     under = [o for o in placed if CAT[o["garment"]]["kind"] in meta["over"]]
     for g in (objs if not os.environ.get("NOPUSH") else []):
-        left += W.push_clear(g, [body], meta["clear"], compat=(W.weight_matrix(g, BONES), [BODY_FW]))  # clear of the skin
-        if under: left += W.push_clear(g, under, meta.get("clear_over", 0.002), faces_ok=[W.outward_faces(u, body) for u in under])              # and just outside what it covers
+        left += clear_garment(g, [body], meta["clear"], compat=(W.weight_matrix(g, BONES), [BODY_FW]))  # clear of the skin
+        if under: left += clear_garment(g, under, meta.get("clear_over", 0.002), faces_ok=[W.outward_faces(u, body) for u in under])              # and just outside what it covers
     hf = item.get("hem_follow_foot", meta.get("hem_follow_foot"))      # a character may override it
     if meta["kind"] == "bottoms" and hf:
         for g in objs: W.hem_follow_foot(g, rig, *hf)

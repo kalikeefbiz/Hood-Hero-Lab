@@ -1,0 +1,160 @@
+{
+  "body-male-young-lean-v1": {
+    "fit": {
+      "sneaker-low-v1": {
+        "objects": [
+          "bomber-male-young-lean_Shoe_L",
+          "bomber-male-young-lean_Shoe_R"
+        ],
+        "too_close_after": 0
+      },
+      "cargo-pants-v1": {
+        "objects": [
+          "bomber-male-young-lean_CargoPants"
+        ],
+        "too_close_after": 0
+      },
+      "bomber-leather-v1": {
+        "objects": [
+          "bomber-male-young-lean_BomberJacket"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {
+        "ankles": {
+          "verts": 1,
+          "max_mm": 3.0
+        }
+      },
+      "Run": {},
+      "AimOneHand": {},
+      "AimRaised": {},
+      "IdleRubHead": {
+        "hems": {
+          "verts": 1,
+          "max_mm": 1.2
+        }
+      }
+    }
+  },
+  "body-male-adult-heavy-v1": {
+    "fit": {
+      "sneaker-low-v1": {
+        "objects": [
+          "bomber-male-adult-heavy_Shoe_L",
+          "bomber-male-adult-heavy_Shoe_R"
+        ],
+        "too_close_after": 0
+      },
+      "jeans-straight-v1": {
+        "objects": [
+          "bomber-male-adult-heavy_Jeans"
+        ],
+        "too_close_after": 0
+      },
+      "bomber-leather-v1": {
+        "objects": [
+          "bomber-male-adult-heavy_BomberJacket"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {
+        "ankles": {
+          "verts": 1,
+          "max_mm": 1.6
+        }
+      },
+      "Run": {
+        "ankles": {
+          "verts": 23,
+          "max_mm": 13.8
+        }
+      },
+      "AimOneHand": {
+        "ankles": {
+          "verts": 5,
+          "max_mm": 3.4
+        }
+      },
+      "AimRaised": {
+        "ankles": {
+          "verts": 4,
+          "max_mm": 4.2
+        }
+      },
+      "IdleRubHead": {
+        "ankles": {
+          "verts": 2,
+          "max_mm": 4.4
+        }
+      }
+    }
+  },
+  "body-female-older-v1": {
+    "fit": {
+      "sneaker-low-v1": {
+        "objects": [
+          "bomber-female-older_Shoe_L",
+          "bomber-female-older_Shoe_R"
+        ],
+        "too_close_after": 0
+      },
+      "jeans-straight-v1": {
+        "objects": [
+          "bomber-female-older_Jeans"
+        ],
+        "too_close_after": 0
+      },
+      "bomber-leather-v1": {
+        "objects": [
+          "bomber-female-older_BomberJacket"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {
+        "ankles": {
+          "verts": 1,
+          "max_mm": 1.4
+        }
+      },
+      "Walk": {
+        "ankles": {
+          "verts": 15,
+          "max_mm": 11.6
+        }
+      },
+      "Run": {
+        "ankles": {
+          "verts": 11,
+          "max_mm": 9.0
+        }
+      },
+      "AimOneHand": {
+        "ankles": {
+          "verts": 9,
+          "max_mm": 6.1
+        }
+      },
+      "AimRaised": {
+        "ankles": {
+          "verts": 13,
+          "max_mm": 12.1
+        }
+      },
+      "IdleRubHead": {
+        "ankles": {
+          "verts": 9,
+          "max_mm": 9.6
+        }
+      }
+    }
+  }
+}
