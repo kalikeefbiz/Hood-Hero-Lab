@@ -270,6 +270,31 @@
    "spread": 0,
    "clear_over": 0.002,
    "lod": 0.65
+  },
+  "windbreaker-hooded-v1": {
+   "kind": "outer",
+   "layer": 3,
+   "clear": 0.01,
+   "objects": [
+    "WD_Windbreaker"
+   ],
+   "covers": [
+    "torso",
+    "upperarm_l",
+    "upperarm_r",
+    "forearm_l",
+    "forearm_r"
+   ],
+   "recolor": true,
+   "source": "art/wardrobe/windbreaker-hooded-v1/build_windbreaker.py",
+   "notes": "Open hooded nylon ripstop windbreaker, mustard yellow with black outer sleeve stripes, black zip tape and drawcords, rib hem and cuffs; no logos.",
+   "over": [
+    "bottoms",
+    "top"
+   ],
+   "spread": 18,
+   "clear_over": 0.008,
+   "lod": 0.5
   }
  }
 }
