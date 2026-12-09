@@ -1,8 +1,9 @@
 """Deformation check: plays clips on a dressed character and measures poke-through.
 
 Usage: python check_deform.py -- dressed.blend [--json out.json] [--baseline baseline.json]
-Env: CLIPS (comma list, default Idle,Walk,Run,AimOneHand,AimRaised,IdleRubHead; missing clips are
-     skipped), SAMPLES (frames per clip, default 6).
+Env: CLIPS (comma list, default Idle,Walk,Run,AimOneHand,AimRaised,IdleRubHead), SAMPLES (frames
+     per clip, default 6). Library bodies get IdleRubHead from the benchmark rig when needed.
+Missing requested clips fail the check.
 
 **What counts as poke-through.** For each pair (inner, outer) — skin under a garment, or a garment under
 a garment over it (catalogue `over`) — the inner vertices the outer one covers at rest are found first:
@@ -40,6 +41,33 @@ CLIPS = os.environ.get("CLIPS", "Idle,Walk,Run,AimOneHand,AimRaised,IdleRubHead"
 SAMPLES = int(os.environ.get("SAMPLES", 6))
 bpy.ops.wm.open_mainfile(filepath=src); sc = bpy.context.scene
 rig = bpy.data.objects["GameRig"]
+
+
+def load_idle_rub_head():
+    clip = "IdleRubHead"
+    if clip not in CLIPS or clip in bpy.data.actions:
+        return
+    benchmark = os.path.join(ROOT, "art/source/hood-hero/protagonist-mc/likeness-v1/mc_outfit_stack_v2.blend")
+    with bpy.data.libraries.load(benchmark) as (source, loaded):
+        if clip not in source.actions:
+            return
+        loaded.actions = [clip]
+    scale = float(sc.get("height_scale", 1.0))
+    if scale == 1.0:
+        return
+    for layer in loaded.actions[0].layers:
+        for strip in layer.strips:
+            for channel in strip.channelbags:
+                for curve in channel.fcurves:
+                    if curve.data_path.endswith(".location"):
+                        for key in curve.keyframe_points:
+                            key.co.y *= scale
+                            key.handle_left.y *= scale
+                            key.handle_right.y *= scale
+                        curve.update()
+
+
+load_idle_rub_head()
 
 def place(bone):
     b = bone.lower()
@@ -155,7 +183,7 @@ for clip in CLIPS:
     result[clip] = {k: {"verts": len(v["verts"]), "max_mm": round(v["max_mm"], 1)} for k, v in tally.items()}
 
 base = json.load(open(opt["--baseline"]))["clips"] if "--baseline" in opt else {}
-fails = []
+fails = [f"missing clip: {clip}" for clip in CLIPS if clip not in result]
 for clip, places in result.items():
     for k, v in places.items():
         b_ = base.get(clip, {}).get(k, {})

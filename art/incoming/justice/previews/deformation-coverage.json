@@ -1,0 +1,25 @@
+{
+  "before": {
+    "file": "body-male-young-lean-v1_game.blend",
+    "clipPresentInBody": false,
+    "previousResult": "IdleRubHead was silently skipped when absent."
+  },
+  "after": {
+    "file": "body-male-young-lean-v1_game.blend",
+    "clips": {
+      "IdleRubHead": {}
+    },
+    "fails": [],
+    "pairs": 0,
+    "by_pair": {}
+  },
+  "missingClipGate": {
+    "file": "body-male-young-lean-v1_game.blend",
+    "clips": {},
+    "fails": [
+      "missing clip: MissingProofClip"
+    ],
+    "pairs": 0,
+    "by_pair": {}
+  }
+}
