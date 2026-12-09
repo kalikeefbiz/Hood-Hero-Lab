@@ -100,7 +100,7 @@ Every human character goes through the same stages. C3 sets the benchmark and wr
   - An owner-side session pushed an equivalent merge first and merged #138. Its resolution keeps Body V1's own walk and idle and is the one on main.
 - **2026-12-09, C2** (branch `claude/hood-hero-s1-realignment-elaqb6`):
   - `tsc` clean; `npm test` 735/735 (new `cityGeography.test.ts`); `npm run build` passes.
-  - Mobile Chromium: the new connector walk test passes. The `strip-walk`, `strip-combat`, `strip-preview`, `street-life`, `player-information` and `strip-news` runs are recorded in the PR.
+  - Mobile Chromium, `strip-walk`, `strip-combat`, `strip-preview`, `street-life`, `player-information` and `strip-news` (3 workers, software rendering): 25 of 26 pass, including the new connector walk test. "presence follows the simulation" timed out under load, as it did on C1's run, and passed alone.
   - WebKit not run.
 - **2026-12-08, earlier runs** (#135 and #117 integration): see git history of this file before 2026-12-09.
 
