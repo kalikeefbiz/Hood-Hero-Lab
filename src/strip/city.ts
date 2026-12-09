@@ -341,7 +341,11 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       }
     }
     // Temporary connector roads across Downtown's reserved footprint (development infrastructure).
-    if (streets === STREETS) scene.add(buildDevConnectors());
+    if (streets === STREETS) {
+      const connectors = buildDevConnectors();
+      scene.add(connectors);
+      emissiveMats.push({ m: connectors.userData.lampLens, night: 6, dusk: 2.5 });
+    }
 
     // ------------------------------------------------------------ stage: campaign
     report({ stage: "campaign" });

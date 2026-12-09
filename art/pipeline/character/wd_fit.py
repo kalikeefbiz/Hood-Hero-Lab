@@ -56,10 +56,18 @@ def tint_image(img, rgb, name):
     out.filepath_raw = os.path.join(TEXDIR, name + ".png"); out.file_format = "PNG"; out.save(); out.pack()
     return out
 
+def clear_garment(garment, obstacles, gap, **limits):
+    left = W.push_clear(garment, obstacles, gap, **limits)
+    if left:
+        # Give crowded seams a second solve at the same separation distance.
+        left = W.push_clear(garment, obstacles, gap, iters=28, spread=5, **limits)
+    return left
+
+
 placed = []; report = {}; FIELDS = {}
 BONES = [b.name for b in rig.data.bones]; BODY_FW = W.face_weights(body, BONES)
-outfit = sorted(C["outfit"], key=lambda o: CAT[o["garment"]]["layer"])
-for item in outfit:
+outfit = sorted(enumerate(C["outfit"]), key=lambda entry: CAT[entry[1]["garment"]]["layer"])
+for index, item in outfit:
     gid = item["garment"]; meta = CAT[gid]; folder = os.path.join(ROOT, "art/wardrobe", gid)
     B = np.load(os.path.join(folder, "binding.npz"))
     with bpy.data.libraries.load(os.path.join(folder, f"{gid}.blend")) as (s, d): d.objects = list(meta["objects"])
@@ -88,15 +96,30 @@ for item in outfit:
                 g.data.materials[mi] = done[key]
     left = 0
     under = [o for o in placed if CAT[o["garment"]]["kind"] in meta["over"]]
+    clear_by_kind = meta.get("clear_over_by_kind", {})
+    lower_layers = {}
+    for obstacle in under:
+        kind = CAT[obstacle["garment"]]["kind"]
+        gap = clear_by_kind.get(kind, meta.get("clear_over", 0.002))
+        lower_layers.setdefault(gap, []).append(obstacle)
     for g in (objs if not os.environ.get("NOPUSH") else []):
-        left += W.push_clear(g, [body], meta["clear"], compat=(W.weight_matrix(g, BONES), [BODY_FW]))  # clear of the skin
-        if under: left += W.push_clear(g, under, meta.get("clear_over", 0.002), faces_ok=[W.outward_faces(u, body) for u in under])              # and just outside what it covers
+        left += clear_garment(g, [body], meta["clear"], compat=(W.weight_matrix(g, BONES), [BODY_FW]))
+        for gap, obstacles in lower_layers.items():
+            left += clear_garment(g, obstacles, gap, faces_ok=[W.outward_faces(o, body) for o in obstacles])
     hf = item.get("hem_follow_foot", meta.get("hem_follow_foot"))      # a character may override it
     if meta["kind"] == "bottoms" and hf:
         for g in objs: W.hem_follow_foot(g, rig, *hf)
-    for g in objs:
+    if meta["kind"] == "bottoms":
+        for layer in under:
+            if CAT[layer["garment"]]["kind"] == "underwear":
+                for g in objs:
+                    W.follow_covering_layer(layer, g, BONES)
+    for source_name, g in zip(meta["objects"], objs):
         g.parent = rig; m = g.modifiers.new("Armature", "ARMATURE"); m.object = rig
         g["garment"] = gid; g["covers"] = json.dumps(meta["covers"])
+        if item.get("prints"):
+            g["print_outfit_entry"] = index
+            g["print_source_object"] = source_name
     placed += objs
     report[gid] = {"objects": [g.name for g in objs], "too_close_after": left}
 bpy.data.objects.remove(ref)
