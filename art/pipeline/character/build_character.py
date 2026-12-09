@@ -80,8 +80,16 @@ def step_config():
         extra = set(g) - {"garment", "tint", "hem_follow_foot", "note"}
         if extra: e.append(f"garment {g.get('garment')}: unknown fields {sorted(extra)}")
     kinds = [cat[g["garment"]]["kind"] for g in out if g.get("garment") in cat]
-    for k in ("shoes", "bottoms", "top"):
+    for k in ("shoes", "bottoms"):
         if k not in kinds: e.append(f"outfit has no {k}")
+    shirtless = C.get("shirtless", False)
+    if type(shirtless) is not bool:
+        e.append("shirtless must be a boolean")
+    elif shirtless:
+        if any(kind in kinds for kind in ("top", "outer")):
+            e.append("shirtless outfit cannot contain a top or outer garment")
+    elif "top" not in kinds:
+        e.append("outfit has no top")
     if not C.get("sourceArt"): e.append("sourceArt must list the approved reference images used")
     for s in C.get("sourceArt", []):
         if not os.path.exists(os.path.join(ROOT, s)): e.append(f"sourceArt {s!r} not found")
@@ -90,7 +98,7 @@ def step_config():
     if not h.get("scan") or not os.path.exists(os.path.join(ROOT, h["scan"])): e.append(f"head.scan {h.get('scan')!r} not found (the Meshy head GLB)")
     if not h.get("meshyTaskIds"): e.append("head.meshyTaskIds must record the Meshy task")
     if C.get("profile", "npc") not in ("npc", "hero"): e.append('profile must be "npc" or "hero"')
-    known = {"id", "displayName", "profile", "body", "head", "outfit", "sourceArt", "approvedBy", "budget", "fit", "thirdParty", "notes"}
+    known = {"id", "displayName", "profile", "body", "head", "outfit", "shirtless", "sourceArt", "approvedBy", "budget", "fit", "thirdParty", "notes"}
     if set(C) - known: e.append(f"unknown top-level fields {sorted(set(C) - known)}")
     if e: fail("config", "; ".join(e))
     return {"garments": [g["garment"] for g in out]}

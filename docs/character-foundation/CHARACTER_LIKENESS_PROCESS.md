@@ -112,7 +112,7 @@ It runs every step in order and stops at the first failed gate. `--from <step>` 
 
 | Stage | Step | Script | What it does | Gate |
 | --- | --- | --- | --- | --- |
-| 2 | `config` | (driver) | Checks `character.json`: an approved or library body, catalogue garments, a shoe, a bottom and a top, the references and the head scan exist, `approvedBy` is `owner`. | No errors. |
+| 2 | `config` | (driver) | Checks `character.json`: an approved or library body, catalogue garments, shoes, bottoms, a top unless the outfit declares `shirtless`, the references and the head scan exist, `approvedBy` is `owner`. | No errors. |
 | 2 | `body` | `ch0_body.py` | The character's copy of its body, scaled to `height_m`, every clip scaled with it. | Height within 1 cm. |
 | 3, 4 | `head` | `ch1_head_align.py`, `ch1_head_graft.py` | The head is lined up on the body's face by ICP, cut at the neck (from the skeleton) and grafted: the scan's neck is drawn onto the body's. Skin and hair are told apart by colours sampled on this head, so any complexion and any hair (or none) work. Anything of the scan below the cut (a collar, shoulders) is removed unless `head.long_hair` is set. The body gets a skin material in the face's own colour. Baked colour and normal maps; the face, hair and neck skin are skinned. | Alignment residual at most 4 mm. |
 | 5, 6 | `fit` | `wd_fit.py` | Each garment, in layer order, follows the change from its source body to this one, then clears the body and the layers under it. It is tinted (the texture's light and dark detail kept), and trouser hems follow the shoe. | 0 vertices too close. |
@@ -179,6 +179,7 @@ A delivery isn't finished until the owner has played it.
 | `head.bald` | `true` for a shaved or bald head when the skin and crown colours are too close to tell apart automatically. |
 | `head.max_residual_mm` | Leave it out (4 mm). Raising it needs Claude's agreement in the PR. |
 | `outfit[]` | Catalogue garments, any order (the catalogue sets the layers). |
+| `shirtless` | Optional boolean, default `false`. Set `true` for an approved outfit with a bare torso. A shirtless outfit cannot contain a top or outer garment and still requires shoes and bottoms. |
 | `outfit[].tint` | `#rrggbb`, the garment's colour. The texture's own light and dark detail is kept. |
 | `outfit[].hem_follow_foot` | `[rise, share]`, only on trousers, and only for a heavy body whose Run fails at the ankles. Allowed values: `[0.10, 0.8]` (proved on `body-male-adult-heavy-v1`). |
 | `sourceArt` | The approved reference images used. |
