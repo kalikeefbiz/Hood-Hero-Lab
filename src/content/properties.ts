@@ -7,9 +7,11 @@ export type MarketKind = "sale" | "rental";
 export const TOWERS_APARTMENT_ID = "south-tower-a-0201";
 export const PRIVATE_ROWHOUSE_ID = "south-row-04";
 
-const rioProperties = EAST_HOMES.map(({ id, street, locationId }): PropertyRecord => ({
-  id, kind: "house", building: id, street, locationId, anchorId: id,
-}));
+const rioProperties = EAST_HOMES.flatMap(({ id, street, locationId }): PropertyRecord[] =>
+  locationId === "rio.homes"
+    ? [{ id, kind: "house", building: id, street, locationId, anchorId: id }]
+    : [],
+);
 const propertiesById = new Map(
   [...PROPERTIES, ...rioProperties].map((property) => [property.id, property]),
 );
