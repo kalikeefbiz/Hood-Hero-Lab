@@ -18,10 +18,14 @@ import { createSharedTextures } from "./sharedTextures";
 import { WALLS, FENCES, DOORS, STOREFRONTS, HOUSES, PLAYER_START, GATHERING_SPOTS } from "./cityMap";
 import { anchorById } from "./anchors";
 import { arrest } from "../systems/Incarceration";
+import { hospitalize } from "../systems/Danger";
+import { finalizeEnding } from "../systems/EndConditions";
+import { record } from "../core/EventLog";
 import { startPreview } from "./preview";
 import { startWalk } from "./walk";
 import { startLiving } from "./living";
 import { mountNewsPanel } from "./newsPanel";
+import { mountConditionPanel } from "./conditionPanel";
 import { mountSimControls } from "./simControls";
 import { mountGearPanel } from "./gearPanel";
 import { PreviewSession, type PresenceSource } from "./previewSession";
@@ -516,6 +520,13 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       sunFollows = walk.focus();
     }
     cleanups.push(() => document.body.classList.remove("in-combat"));
+    // Custody, a hospital stay or a death: the condition card over the city (C4).
+    const condition = walk ? mountConditionPanel({
+      session,
+      combatOutcomeOpen: () => walk!.api.combat.outcomeOpen(),
+      onMenu: () => opts.onMenu(),
+    }) : null;
+    if (condition) cleanups.push(() => condition.dispose());
     const simUi = mountSimControls({
       sim: living.sim, session, speed, dev, save: () => save("manual"), signal,
       where: () => (walk ? walk.focus() : controls!.target),
@@ -631,6 +642,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       sky.position.copy(camera.position);   // keep the dome inside the far plane anywhere in the city
       living.update(dt, here, camera);
       walk?.updateCombat(dt);
+      condition?.update();
       saveTimer += dt;
       if (saveDue || saveTimer > 30) { saveDue = false; saveTimer = 0; save(); }
       simUi.update(dt);
@@ -666,13 +678,25 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
 
     api = {
       scene, camera, controls, renderer: r, view, preview: preview.api, walk: walk?.api ?? null, sim: living.sim,
-      session, living, save, combat: walk?.combat ?? null, gear, setMode: (m: Mode) => { mode = m; applyMode(); },
+      session, living, save, combat: walk?.combat ?? null, gear, condition, setMode: (m: Mode) => { mode = m; applyMode(); },
       /** Sandbox clock speed (the campaign always runs at 1×). */
       setSpeed: (n: number) => { if (session.mode === "sandbox") speed.value = n; },
       // Developer levers for checking the world reacts to real engine outcomes (?dev only).
       dev: dev ? {
         arrest: (id: string) => session.devApply((s) => arrest(s, id, "Developer check", 1)),
         skip: (minutes: number) => session.skip(minutes),
+        /** Throwaway sandbox only: the engine's hospital admission after a developer-check assault (C4). */
+        hospitalize: (kind: "assault" | "shooting" = "assault") => session.mode === "sandbox" && (session.devApply((s) => {
+          const e = record(s, "risk", "Developer check: you were hurt.", [s.playerId], [s.playerId]);
+          hospitalize(s, kind, e.id);
+        }), true),
+        /** Throwaway sandbox only: the player's death as the engine finalizes it (killPlayer's steps). */
+        kill: () => session.mode === "sandbox" && (session.devApply((s) => {
+          record(s, "risk", "Developer check: you were killed.", [s.playerId], [s.playerId], { importance: "critical", title: "Killed" });
+          s.characters[s.playerId].status = "dead";
+          s.ap = 0;
+          finalizeEnding(s);
+        }), true),
         /** Throwaway sandbox only (never a real save): stand the player at an anchor, by id. */
         standAt: (id: string) => {
           const a = anchorById(id);

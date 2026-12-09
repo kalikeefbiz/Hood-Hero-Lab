@@ -954,25 +954,10 @@ export function startCombatHost(deps: CombatHostDeps) {
       handleEncounterClosed(lastEncounterId);
     }
 
-    // If player loaded directly into a hospitalized or dead state, show the outcome screen.
+    // Loading into custody, a hospital stay or a death is shown by the condition card
+    // (conditionPanel.ts, C4); this only keeps ambushes off an incapacitated player.
     const pStatus = worldCharacterStatus(st, pChar);
-    const stay = hospitalStay(st);
-    const playerIncapacitated = pStatus === "dead" || st.end === "killed" || Boolean(stay) || pStatus === "hospitalized";
-    if (playerIncapacitated && !active && !ui.outcomeOpen && shownTerminalFor !== `status:${st.day}:${pStatus}`) {
-      shownTerminalFor = `status:${st.day}:${pStatus}`;
-      ui.showOutcome({
-        title: pStatus === "dead" || st.end === "killed" ? "Fatal Injury" : "Admitted to Hospital",
-        subtitle: stay
-          ? `Recovery: ${Math.max(1, stay.releaseDay - st.day)} day(s) · Hospital bill: $${stay.bill}`
-          : pStatus === "dead"
-            ? "You did not survive."
-            : "You are recovering in the hospital.",
-        details: ["Movement is disabled while incapacitated."],
-        severity: "bad",
-        playerStatus: pStatus === "dead" || st.end === "killed" ? "dead" : "hospitalized",
-        canResetSandbox: session.mode === "sandbox",
-      });
-    }
+    const playerIncapacitated = pStatus === "dead" || st.end === "killed" || Boolean(hospitalStay(st)) || pStatus === "hospitalized";
 
     if (active) {
       const enc = active.encounter;
@@ -1065,6 +1050,8 @@ export function startCombatHost(deps: CombatHostDeps) {
 
   return {
     update,
+    /** The encounter's outcome card is open (the condition card waits for it). */
+    outcomeOpen: () => ui.outcomeOpen,
     buildFrame,
     startOffensiveEncounter,
     offensiveErrorFor,

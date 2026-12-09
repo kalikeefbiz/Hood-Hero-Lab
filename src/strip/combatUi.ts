@@ -240,17 +240,14 @@ export class CombatUi {
       const closeBtn = el(
         "button",
         "cbtn cbtn-secondary",
-        view.playerStatus === "dead" ? "Reload Page" : "Acknowledge",
+        view.playerStatus === "dead" ? "Continue" : "Acknowledge",
       ) as HTMLButtonElement;
       closeBtn.type = "button";
       closeBtn.dataset.outcome = "ack";
       closeBtn.onclick = () => {
-        if (view.playerStatus === "dead") {
-          location.reload();
-        } else {
-          this.hideOutcome();
-          this.cb.onDismissOutcome();
-        }
+        // Hospital or death: the condition card (conditionPanel.ts) takes over from here.
+        this.hideOutcome();
+        this.cb.onDismissOutcome();
       };
       actions.append(closeBtn);
     }
