@@ -70,6 +70,31 @@
    "clear_over": 0.002,
    "lod": 0.5
   },
+  "hoodie-pullover-v1": {
+   "kind": "top",
+   "layer": 2,
+   "clear": 0.008,
+   "objects": [
+    "WD_HoodiePullover"
+   ],
+   "covers": [
+    "torso",
+    "hips",
+    "upperarm_l",
+    "upperarm_r",
+    "forearm_l",
+    "forearm_r"
+   ],
+   "recolor": true,
+   "source": "art/wardrobe/hoodie-pullover-v1/build_hoodie_pullover.py",
+   "notes": "Pullover brushed-fleece hoodie with intact kangaroo pocket, hood down, flat drawcords with metal aglets, rib hem and cuffs; neutral charcoal base, tintable.",
+   "over": [
+    "bottoms"
+   ],
+   "spread": 14,
+   "clear_over": 0.004,
+   "lod": 0.5
+  },
   "puffer-open-v1": {
    "kind": "outer",
    "layer": 3,
