@@ -1,0 +1,231 @@
+{
+  "config": {
+    "ok": true,
+    "garments": [
+      "sneaker-low-v1",
+      "jeans-straight-v1",
+      "tee-crew-v1",
+      "chain-curb-v1"
+    ]
+  },
+  "body": {
+    "ok": true,
+    "body": "body-male-young-lean-v1",
+    "from_m": 1.7997,
+    "to_m": 1.78,
+    "scale": 0.98906,
+    "clips": 14
+  },
+  "head": {
+    "ok": true,
+    "align": {
+      "scale_body_per_scan": 0.49614,
+      "rotation_deg": 7.56,
+      "face_points": 2256,
+      "median_residual_mm": 1.74,
+      "scan_faces": 16827
+    },
+    "graft": {
+      "z_cut": 1.5095,
+      "skin_ref": [
+        0.5960000157356262,
+        0.37599998712539673,
+        0.2709999978542328
+      ],
+      "hair_ref": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bald": false,
+      "painted": [
+        294,
+        96273
+      ],
+      "nontri": 0,
+      "lo_name": "t-pipeline-dryrun_Head",
+      "zmin": 1.4666,
+      "body_ring_rgb": [
+        0.7910000085830688,
+        0.6439999938011169,
+        0.5640000104904175
+      ],
+      "skin_from": {
+        "face_px": 1383,
+        "ring_px": 316,
+        "ring_all": 768
+      },
+      "skin_vert_share": 0.325,
+      "tris": 12257,
+      "verts": 6381,
+      "head_only_verts": 6116,
+      "mesh_fixed": false,
+      "unweighted_verts": 0,
+      "body_verts_left": 9153,
+      "tex": 1024
+    }
+  },
+  "fit": {
+    "ok": true,
+    "sneaker-low-v1": {
+      "objects": [
+        "t-pipeline-dryrun_Shoe_L",
+        "t-pipeline-dryrun_Shoe_R"
+      ],
+      "too_close_after": 0
+    },
+    "jeans-straight-v1": {
+      "objects": [
+        "t-pipeline-dryrun_Jeans"
+      ],
+      "too_close_after": 0
+    },
+    "tee-crew-v1": {
+      "objects": [
+        "t-pipeline-dryrun_Tee"
+      ],
+      "too_close_after": 0
+    },
+    "chain-curb-v1": {
+      "objects": [
+        "t-pipeline-dryrun_Chain"
+      ],
+      "too_close_after": 0
+    }
+  },
+  "deform": {
+    "ok": true,
+    "clips": {
+      "Idle": {},
+      "Walk": {
+        "ankles": {
+          "verts": 14,
+          "max_mm": 17.5
+        }
+      },
+      "Run": {
+        "ankles": {
+          "verts": 18,
+          "max_mm": 8.6
+        }
+      },
+      "AimOneHand": {
+        "ankles": {
+          "verts": 7,
+          "max_mm": 7.2
+        }
+      },
+      "AimRaised": {
+        "ankles": {
+          "verts": 12,
+          "max_mm": 11.7
+        }
+      }
+    },
+    "seconds": 6.2
+  },
+  "export": {
+    "ok": true,
+    "glb": "/home/user/Hood-Hero-Lab/art/incoming/t-pipeline-dryrun/t-pipeline-dryrun_uncompressed.glb",
+    "tris_before": 85189,
+    "tris": 29997,
+    "budget": 30000,
+    "scale": 0.5,
+    "removed": [
+      "foot_l",
+      "foot_r",
+      "hips",
+      "shin_l",
+      "shin_r",
+      "thigh_l",
+      "thigh_r",
+      "torso"
+    ],
+    "kept": [
+      "forearm_l",
+      "forearm_r",
+      "hand_l",
+      "hand_r",
+      "neck",
+      "upperarm_l",
+      "upperarm_r"
+    ],
+    "materials": 7,
+    "clips": {
+      "Idle": {
+        "seconds": 4.0,
+        "frames": 120,
+        "speedMps": 0.0
+      },
+      "Walk": {
+        "seconds": 1.067,
+        "frames": 32,
+        "speedMps": 1.36
+      },
+      "Run": {
+        "seconds": 0.667,
+        "frames": 20,
+        "speedMps": 3.95
+      }
+    },
+    "parts": {
+      "t-pipeline-dryrun_Body": [
+        8296,
+        3120
+      ],
+      "t-pipeline-dryrun_Chain": [
+        13056,
+        3742
+      ],
+      "t-pipeline-dryrun_Head": [
+        12257,
+        12257
+      ],
+      "t-pipeline-dryrun_Jeans": [
+        20792,
+        4397
+      ],
+      "t-pipeline-dryrun_Shoe_L": [
+        7998,
+        1502
+      ],
+      "t-pipeline-dryrun_Shoe_R": [
+        7998,
+        1502
+      ],
+      "t-pipeline-dryrun_Tee": [
+        14792,
+        3477
+      ]
+    }
+  },
+  "compress": {
+    "ok": true,
+    "bytes": 2144472,
+    "materials": [
+      "material \"t-pipeline-dryrun_Skin\": no textures | metallic 0 roughness 0.550000011920929",
+      "material \"MC_Silver\": no textures | metallic 1 roughness 0.2199999988079071",
+      "material \"t-pipeline-dryrun_HeadSkin\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.550000011920929",
+      "material \"t-pipeline-dryrun_HeadHair\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.800000011920929",
+      "material \"t-pipeline-dryrun_jeans-straight-v1_MC_Jeans\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1",
+      "material \"MC_Sneaker\": baseColor 512x512, normal 512x512 | metallic 0 roughness 0.5",
+      "material \"t-pipeline-dryrun_tee-crew-v1_MC_Tee\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1"
+    ]
+  },
+  "skeleton": {
+    "ok": true,
+    "result": "PASS /home/user/Hood-Hero-Lab/art/incoming/t-pipeline-dryrun/t-pipeline-dryrun.glb: Hood Hero humanoid skeleton v1"
+  },
+  "previews": {
+    "ok": true,
+    "sheets": [
+      "/home/user/Hood-Hero-Lab/art/incoming/t-pipeline-dryrun/previews/t-pipeline-dryrun_contact.png",
+      "/home/user/Hood-Hero-Lab/art/incoming/t-pipeline-dryrun/previews/t-pipeline-dryrun_head.png",
+      "/home/user/Hood-Hero-Lab/art/incoming/t-pipeline-dryrun/previews/t-pipeline-dryrun_motion.png"
+    ]
+  },
+  "check": {
+    "ok": true,
+    "result": "PASS  t-pipeline-dryrun: 0 problems"
+  }
+}

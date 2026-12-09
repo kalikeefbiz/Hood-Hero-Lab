@@ -2,7 +2,7 @@
 
 The process that built `body-male-v1`. Everything is a script, and nothing needs the Blender UI or a paid tool. Read `BODY_MALE_V1.md` first for the skeleton and export rules.
 
-**Scope today (owner decision 2026-12-07, `AGENTS.md` 00J):** base bodies for the NPC cast, from the library in `NPC_BODY_LIBRARY.md`. The steps are written so that a new body is only a change of macros, not a new pipeline. Likeness and clothing still wait for the body and its animations to be finished.
+**Scope today (owner decision 2026-12-07, `AGENTS.md` 00J):** base bodies for the NPC cast, from the library in `NPC_BODY_LIBRARY.md`. The steps are written so that a new body is only a change of macros, not a new pipeline. Likeness and clothing: since 2026-12-09 (owner lifted the hold) they follow `CHARACTER_LIKENESS_PROCESS.md`, on a finished library body; this document stays the process for bodies.
 
 ## Set-up (once per machine)
 

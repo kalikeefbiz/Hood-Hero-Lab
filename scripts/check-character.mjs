@@ -10,8 +10,8 @@
 // Bones are recognised by body part, so Rigify game-skeleton names (thigh.L, upper_arm.L...) and
 // Mixamo-style names (LeftUpLeg, LeftArm...) both pass.
 //
-// Quality profile: manifest.profile is "standard" (default; the original budgets, unchanged) or
-// "hero" (flagship characters: PBR maps required, 2K textures, higher ceilings). The hero numbers
+// Quality profile: manifest.profile is "standard" (default; the original budgets, unchanged), "npc"
+// (likeness NPCs on a library body, see PROFILES.npc) or "hero" (flagship characters: PBR maps required, 2K textures, higher ceilings). The hero numbers
 // are PROVISIONAL ceilings, not measured budgets: tighten them from device profiling once the
 // benchmark outfit is approved (docs/CHARACTER_PIPELINE.md, "Visual quality standard").
 //
@@ -22,6 +22,14 @@ import { join, basename } from "node:path";
 const PROFILES = {
   standard: {
     modelBytes: 1_400_000, modelBytesSplit: 1_100_000, tris: [8000, 40000], materials: 2, tex: 1024,
+    headBytes: 350_000, headTris: [1000, 8000], headMaterials: 1, skinBytes: 300_000, skinTex: 1024, requirePbr: false,
+  },
+  // Likeness NPCs from docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md: a library body, a grafted
+  // head and separate garment meshes, so more materials (one per garment) but a tighter triangle and size
+  // ceiling than hero, because several share the street. PROVISIONAL like hero: tighten from iPhone profiling
+  // of the C3 benchmark. Garment textures are 512 (ch3_export.py), the head's 1024.
+  npc: {
+    modelBytes: 2_600_000, modelBytesSplit: 2_600_000, tris: [8000, 30000], materials: 8, tex: 1024,
     headBytes: 350_000, headTris: [1000, 8000], headMaterials: 1, skinBytes: 300_000, skinTex: 1024, requirePbr: false,
   },
   hero: {
@@ -120,7 +128,7 @@ function main(dir) {
     }
   }
   const profileName = manifest.profile ?? "standard";
-  ok(!!PROFILES[profileName], `manifest.profile is "standard" or "hero" (got "${profileName}")`);
+  ok(!!PROFILES[profileName], `manifest.profile is "standard", "npc" or "hero" (got "${profileName}")`);
   const P = PROFILES[profileName] ?? PROFILES.standard;
   console.log(`      profile: ${PROFILES[profileName] ? profileName : "standard"}`);
 
