@@ -118,7 +118,7 @@ export const ROBBERY_TARGETS: RobberyTarget[] = street.map(
 const blocks = [
   [
     "rio",
-    "rio.courtyard",
+    "rio.homes",
     ["Blue stucco", "Corner bungalow", "Courtyard end house"],
   ],
   [

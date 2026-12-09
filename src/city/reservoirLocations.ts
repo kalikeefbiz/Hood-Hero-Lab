@@ -1,4 +1,5 @@
 import { locationById } from "../board/locations";
+import { housesAtLocation } from "../content/properties";
 import { DOORS, HOUSES } from "../strip/cityMap";
 
 export const RESERVOIR_LOCATION_IDS = Object.freeze([
@@ -31,6 +32,7 @@ export const CITY_LOCATION_IDS = Object.freeze([
   "rio.angels-mural",
   "rio.courtyard",
   "rio.mission",
+  "rio.homes",
 ]);
 
 /** Resolves supported city places using the registry's gameplay links and mapped properties. */
@@ -44,8 +46,6 @@ export function resolveReservoirLocation(id: string) {
     name: location.name,
     zone: location.zone,
     links: structuredClone(location.links),
-    properties: HOUSES.filter((home) => home.locationId === id).map(
-      ({ id, label, street, targetId }) => ({ id, label, street, targetId }),
-    ),
+    properties: housesAtLocation(id),
   };
 }

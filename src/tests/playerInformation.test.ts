@@ -84,8 +84,9 @@ function crewEncounter(s: GameState): EncounterInstance {
 describe("player information boundary", () => {
   it("does not hand target loot tables, risk calculations or cooldown records to cards", () => {
     const s = base();
-    at(s, "rio.courtyard");
-    const view = robberyPlaceView(s, "rio.courtyard");
+    at(s, "rio.homes");
+    expect(robberyPlaceView(s, "rio.courtyard").targets.map((t) => t.kind)).toEqual(["strong-arm"]);
+    const view = robberyPlaceView(s, "rio.homes");
     expect(view.targets.filter((t) => t.kind === "home")).toHaveLength(3);
     for (const t of view.targets) {
       expect(t).not.toHaveProperty("pool");
@@ -93,7 +94,7 @@ describe("player information boundary", () => {
       expect(t).not.toHaveProperty("cooldown");
     }
     const html = text(
-      render(CareerPlace, { s, location: "rio.courtyard", change: noop }),
+      render(CareerPlace, { s, location: "rio.homes", change: noop }),
     );
     expect(html).toContain("electronics or personal valuables");
     expect(html).not.toMatch(
