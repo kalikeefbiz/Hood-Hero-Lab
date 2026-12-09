@@ -2,7 +2,7 @@ import { newGame } from "./legacyGame";
 import { type GameState, player } from "../core/GameState";
 import { presenceOf } from "../board/presence";
 import { boardPeople } from "../board/people";
-import { LOCATIONS } from "../board/locations";
+import { locationById } from "../board/locations";
 import { connect } from "../systems/Relationships";
 import { ROBBERY_TARGETS } from "../content/robberyCareer";
 import { offerTarget, inviteRobbery } from "../systems/RobberyCareer";
@@ -19,7 +19,7 @@ export const ok = (r: GameState | string): GameState => {
   return r;
 };
 export function at(s: GameState, location: string) {
-  const l = LOCATIONS.find((l) => l.id === location)!;
+  const l = locationById(location)!;
   s.presence = {
     ...presenceOf(s),
     location,
