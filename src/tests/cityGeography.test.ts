@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  CITY_BUILT_BOUNDS, DEV_CONNECTORS, DISTRICT_FRAMES, RIO_ASPHALT_START, inBounds, reserveWalls, toLocal, toWorld,
+  CITY_BUILT_BOUNDS, CONNECTOR_LAMPS, DEV_CONNECTORS, DISTRICT_FRAMES, RIO_ASPHALT_START, inBounds, reserveWalls, toLocal, toWorld,
   type Bounds,
 } from "../strip/cityGeography";
-import { STREETS } from "../strip/layout";
+import { STREETS, STREET_LAMPS } from "../strip/layout";
 import { DOORS, FENCES, GATHERING_SPOTS, HOUSES, NPC_SPOTS, PLAYER_START, STOREFRONTS, WALLS, WALK_BOUNDS } from "../strip/cityMap";
 import { EAST_BOUNDS, EAST_HOMES, EAST_OFFSET_X, EAST_PLACES, EAST_STREETS } from "../strip/eastsideMap";
 import { SOUTH_STREETS } from "../strip/southsideMap";
@@ -148,5 +148,19 @@ describe("Lab saves across a district move", () => {
     const oldPath = structuredClone(snap);
     oldPath.npcs[0] = { ...oldPath.npcs[0], path: ["sw:east-cerveza-blvd-n:84.00,2.20"] };
     expect(reconcileSimFromCampaign(deserialize(serialize(withSimulationSnapshot(state, oldPath))), { seed: 1 }).restoredFromSnapshot).toBe(false);
+  });
+});
+
+describe("temporary connectors: lamps and levels (C2 defects)", () => {
+  it("every connector is lit along its length, over its own road, and the lamps join the night light pool", () => {
+    const dt = DISTRICT_FRAMES.downtown.bounds;
+    for (const c of DEV_CONNECTORS) {
+      const mine = CONNECTOR_LAMPS.filter(([, , z]) => z > c.zn && z < c.zn + 9.4);
+      expect(mine.length).toBeGreaterThanOrEqual(6);
+      for (const [x] of mine) expect(x > dt.x0 && x < dt.x1).toBe(true);
+      const xs = mine.map(([x]) => x).sort((a, b) => a - b);
+      for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeLessThanOrEqual(26);
+    }
+    for (const l of CONNECTOR_LAMPS) expect(STREET_LAMPS).toContainEqual(l);
   });
 });

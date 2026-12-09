@@ -1,0 +1,116 @@
+{
+  "body-male-young-lean-v1": {
+    "fit": {
+      "sneaker-low-v1": {
+        "objects": [
+          "plaid-boxers-male-young-lean_Shoe_L",
+          "plaid-boxers-male-young-lean_Shoe_R"
+        ],
+        "too_close_after": 0
+      },
+      "boxers-plaid-v1": {
+        "objects": [
+          "plaid-boxers-male-young-lean_PlaidBoxers"
+        ],
+        "too_close_after": 0
+      },
+      "jeans-baggy-v1": {
+        "objects": [
+          "plaid-boxers-male-young-lean_BaggyJeans"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {
+        "ankles": {
+          "verts": 13,
+          "max_mm": 17.3
+        },
+        "hems": {
+          "verts": 8,
+          "max_mm": 6.6
+        }
+      },
+      "Run": {
+        "ankles": {
+          "verts": 16,
+          "max_mm": 8.5
+        },
+        "hems": {
+          "verts": 15,
+          "max_mm": 10.0
+        }
+      },
+      "AimOneHand": {
+        "ankles": {
+          "verts": 9,
+          "max_mm": 7.7
+        }
+      },
+      "AimRaised": {
+        "ankles": {
+          "verts": 12,
+          "max_mm": 11.7
+        }
+      },
+      "IdleRubHead": {
+        "ankles": {
+          "verts": 16,
+          "max_mm": 12.1
+        }
+      }
+    }
+  },
+  "body-male-adult-heavy-v1": {
+    "fit": {
+      "sneaker-low-v1": {
+        "objects": [
+          "plaid-boxers-male-adult-heavy_Shoe_L",
+          "plaid-boxers-male-adult-heavy_Shoe_R"
+        ],
+        "too_close_after": 0
+      },
+      "boxers-plaid-v1": {
+        "objects": [
+          "plaid-boxers-male-adult-heavy_PlaidBoxers"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {},
+      "Run": {},
+      "AimOneHand": {},
+      "AimRaised": {},
+      "IdleRubHead": {}
+    }
+  },
+  "body-female-older-v1": {
+    "fit": {
+      "sneaker-low-v1": {
+        "objects": [
+          "plaid-boxers-female-older_Shoe_L",
+          "plaid-boxers-female-older_Shoe_R"
+        ],
+        "too_close_after": 0
+      },
+      "boxers-plaid-v1": {
+        "objects": [
+          "plaid-boxers-female-older_PlaidBoxers"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {},
+      "Run": {},
+      "AimOneHand": {},
+      "AimRaised": {},
+      "IdleRubHead": {}
+    }
+  }
+}

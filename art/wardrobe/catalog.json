@@ -229,7 +229,10 @@
     0.08,
     0.6
    ],
-   "lod": 0.45
+   "lod": 0.45,
+   "clear_over_by_kind": {
+    "underwear": 0.018
+   }
   },
   "belt-leather-v1": {
    "kind": "accessory",
@@ -249,6 +252,24 @@
    "spread": 1,
    "clear_over": 0.002,
    "lod": 0.8
+  },
+  "boxers-plaid-v1": {
+   "kind": "underwear",
+   "layer": 0,
+   "clear": 0.003,
+   "objects": [
+    "PlaidBoxers"
+   ],
+   "covers": [
+    "hips"
+   ],
+   "recolor": true,
+   "source": "art/wardrobe/boxers-plaid-v1/build.py",
+   "notes": "Blue plaid cotton boxer briefs with an exposed elastic waist band.",
+   "over": [],
+   "spread": 0,
+   "clear_over": 0.002,
+   "lod": 0.65
   },
   "bomber-leather-v1": {
    "kind": "outer",
