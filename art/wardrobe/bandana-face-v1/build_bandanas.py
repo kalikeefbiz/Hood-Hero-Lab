@@ -210,16 +210,16 @@ def build_face_bandana(body, rig, mat):
     nu, nv = 48, 20
     verts = np.zeros((nu, nv, 3), np.float64)
     uvs = np.zeros((nu, nv, 2), np.float64)
-    # u goes around the head: theta = -pi/2 is front (-Y), +pi/2 is back (+Y)
+    # u goes around the head: u=0.5 is front (-Y, centered on paisley motif), u=0/1 seam hidden at back knot (+Y)
     for i in range(nu):
         u = i / nu
-        theta = -0.5 * math.pi + u * 2.0 * math.pi   # 0 at front (-Y)
+        theta = 0.5 * math.pi + u * 2.0 * math.pi    # u=0.5 -> theta=1.5*pi (-Y front)
         front_fac = max(0.0, -math.sin(theta))       # 1 at nose/front, 0 at sides/back
-        # Upper edge: sits on nose bridge at front (hz + 0.052), slopes cleanly to occiput at back (hz + 0.030)
-        z_top = (hz + 0.030) + 0.022 * (front_fac ** 1.2)
-        # Lower edge: classic triangle point at upper throat (nz + 0.035), narrow tie band at occiput (hz + 0.002)
+        # Upper edge: sits across nose bridge below the eyes (hz + 0.030), slopes cleanly to occiput at back (hz + 0.020)
+        z_top = (hz + 0.020) + 0.012 * (front_fac ** 1.2)
+        # Lower edge: classic triangle point at upper throat (nz + 0.035), narrow tie band at occiput (hz - 0.004)
         # Stays cleanly above pullover hoodie and windbreaker collars!
-        z_bot = (hz + 0.002) - (hz - nz - 0.033) * (front_fac ** 1.55)
+        z_bot = (hz - 0.004) - (hz - nz - 0.039) * (front_fac ** 1.55)
         dx, dy = math.cos(theta), math.sin(theta)
         for j in range(nv):
             v = j / (nv - 1)
