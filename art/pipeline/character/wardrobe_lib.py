@@ -193,6 +193,42 @@ def face_weights(ob, bones):
     return np.array([Wv[list(p.vertices)].mean(0) for p in me.polygons], np.float32)
 
 
+def follow_covering_layer(inner, outer, bones, max_gap=0.07):
+    """Make covered underwear follow the trousers where the two pieces move together."""
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    surface = BVHTree.FromObject(outer, depsgraph)
+    outer_weights = face_weights(outer, bones)
+    original = weight_matrix(inner, bones)
+    target = original.copy()
+    covered = np.zeros(len(original), bool)
+    for vertex in inner.data.vertices:
+        normal = vertex.normal
+        hit, outer_normal, face, _ = surface.ray_cast(vertex.co + normal * 0.001, normal, max_gap)
+        if hit is not None and normal.dot(outer_normal) > 0.25:
+            target[vertex.index] = outer_weights[face]
+            covered[vertex.index] = True
+    if not covered.any():
+        return
+    change = smooth_field(target - original, edges(inner), len(original), 3, 0.35, pin=~covered)
+    weights = np.maximum(original + change, 0)
+    groups = {group.name: group for group in inner.vertex_groups}
+    for index in np.flatnonzero(covered):
+        active = np.argsort(weights[index])[-4:]
+        selected = weights[index, active]
+        if selected.sum() <= 0:
+            continue
+        existing = [entry.group for entry in inner.data.vertices[index].groups]
+        for group_index in existing:
+            inner.vertex_groups[group_index].remove([int(index)])
+        for bone_index, weight in zip(active, selected / selected.sum()):
+            if weight <= 0:
+                continue
+            name = bones[bone_index]
+            if name not in groups:
+                groups[name] = inner.vertex_groups.new(name=name)
+            groups[name].add([int(index)], float(weight), "REPLACE")
+
+
 def outward_faces(ob, body):
     """Per face of a garment: True where its normal points away from the body (the outside of the cloth),
     False for turned-in hems, facings and linings, which must never push an outer layer inward."""

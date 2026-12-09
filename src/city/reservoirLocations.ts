@@ -24,12 +24,19 @@ export const CITY_LOCATION_IDS = Object.freeze([
   "south.liquor",
   "south.auto-repair",
   "south.gym",
+  "rio.bodega",
+  "rio.liquor",
+  "rio.auto",
+  "rio.taqueria",
+  "rio.angels-mural",
+  "rio.courtyard",
+  "rio.mission",
 ]);
 
 /** Resolves supported city places using the registry's gameplay links and mapped properties. */
 export function resolveReservoirLocation(id: string) {
   const location = CITY_LOCATION_IDS.includes(id) && locationById(id);
-  if (!location || (location.zone !== "reservoir" && location.zone !== "south")) {
+  if (!location) {
     return null;
   }
   return {
