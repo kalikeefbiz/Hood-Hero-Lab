@@ -25,9 +25,9 @@ Hood Hero Lab now has: a new MC on the shared game skeleton, ten bare NPC body s
 ## B. Looks to make: one card plus images per character
 Already approved, nothing to make: MC, Quanny, Ty Ty (from Quanny's face, no gang colours, different cut, glasses), Mr. Lewis, Flacco, Dre, Reggie, Mega.
 
-**Round 1 (heroes, make these first):** Dizzy, Baby Canon, Joker, Pablo, Loco, Justice, Mookie.
+**Round 1 (heroes):** Dizzy, Baby Canon, Joker, Justice: DONE (sheets received). Splash Gang sheet (Quanny alt look, Mookie, Lil Deuce): received. **Deferred by the owner for now:** Pablo, Loco. (Mookie is done: he came back on the Splash Gang sheet.)
 **Round 2 (stewards):** Miss Denise, Unc Ray, Ms. Tonya, Nell Price, Mr. Harris.
-**Round 3 (residents):** Big Riq, Dooda, J-Money, Bam, Trell, Boogie, Nook, Baby Reek, Tay Savage, Lil Deuce, K3, Keisha, Miss Pat, Shay, Ramirez.
+**Round 3 (residents):** Big Riq, Dooda, J-Money, Bam, Trell, Boogie, Nook, Baby Reek, Tay Savage, K3, Keisha, Miss Pat, Shay, Ramirez.
 
 **For each character, give this card (text):**
 - id; sex; age; height; build; the body shape from A3
