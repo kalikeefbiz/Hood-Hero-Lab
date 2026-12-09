@@ -160,6 +160,35 @@
     0.6
    ],
    "lod": 0.45
+  },
+  "jeans-baggy-v1": {
+   "kind": "bottoms",
+   "layer": 1,
+   "clear": 0.004,
+   "objects": [
+    "BaggyJeans"
+   ],
+   "covers": [
+    "hips",
+    "thigh_l",
+    "thigh_r",
+    "shin_l",
+    "shin_r"
+   ],
+   "recolor": true,
+   "source": "art/wardrobe/jeans-baggy-v1/build.py",
+   "notes": "Low-rise, loose washed blue jeans with backed frays. Tint to faded black for Quanny.",
+   "over": [
+    "shoes",
+    "underwear"
+   ],
+   "spread": 4,
+   "clear_over": 0.008,
+   "hem_follow_foot": [
+    0.08,
+    0.6
+   ],
+   "lod": 0.45
   }
  }
 }
