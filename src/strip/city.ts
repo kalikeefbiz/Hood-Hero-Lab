@@ -676,35 +676,49 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       });
     } else progress.remove();
 
+    // Developer levers for checking the world reacts to real engine outcomes (?dev only). The
+    // throwaway-sandbox ones refuse a real campaign.
+    const levers = {
+      arrest: (id: string) => session.devApply((s) => arrest(s, id, "Developer check", 1)),
+      skip: (minutes: number) => session.skip(minutes),
+      /** Throwaway sandbox only: the engine's hospital admission after a developer-check assault (C4). */
+      hospitalize: (kind: "assault" | "shooting" = "assault") => session.mode === "sandbox" && (session.devApply((s) => {
+        const e = record(s, "risk", "Developer check: you were hurt.", [s.playerId], [s.playerId]);
+        hospitalize(s, kind, e.id);
+      }), true),
+      /** Throwaway sandbox only: the player's death as the engine finalizes it (killPlayer's steps). */
+      kill: () => session.mode === "sandbox" && (session.devApply((s) => {
+        record(s, "risk", "Developer check: you were killed.", [s.playerId], [s.playerId], { importance: "critical", title: "Killed" });
+        s.characters[s.playerId].status = "dead";
+        s.ap = 0;
+        finalizeEnding(s);
+      }), true),
+      /** Throwaway sandbox only (never a real save): stand the player at an anchor, by id. */
+      standAt: (id: string) => {
+        const a = anchorById(id);
+        if (session.mode !== "sandbox" || !walk || !a) return false;
+        walk.api.standAt(a);
+        return true;
+      },
+    };
+    // iPhone previews without a console, throwaway sandbox only:
+    // ?sandbox&at=<anchor id> stands the player there; ?sandbox&condition=custody|hospital|dead
+    // puts the player through the engine's arrest, admission or death (C4).
+    if (session.mode === "sandbox" && walk) {
+      const at = params.get("at");
+      if (at) levers.standAt(at);
+      const cond = params.get("condition");
+      if (cond === "custody") levers.arrest(session.state.playerId);
+      else if (cond === "hospital") levers.hospitalize("shooting");
+      else if (cond === "dead") levers.kill();
+    }
+
     api = {
       scene, camera, controls, renderer: r, view, preview: preview.api, walk: walk?.api ?? null, sim: living.sim,
       session, living, save, combat: walk?.combat ?? null, gear, condition, setMode: (m: Mode) => { mode = m; applyMode(); },
       /** Sandbox clock speed (the campaign always runs at 1×). */
       setSpeed: (n: number) => { if (session.mode === "sandbox") speed.value = n; },
-      // Developer levers for checking the world reacts to real engine outcomes (?dev only).
-      dev: dev ? {
-        arrest: (id: string) => session.devApply((s) => arrest(s, id, "Developer check", 1)),
-        skip: (minutes: number) => session.skip(minutes),
-        /** Throwaway sandbox only: the engine's hospital admission after a developer-check assault (C4). */
-        hospitalize: (kind: "assault" | "shooting" = "assault") => session.mode === "sandbox" && (session.devApply((s) => {
-          const e = record(s, "risk", "Developer check: you were hurt.", [s.playerId], [s.playerId]);
-          hospitalize(s, kind, e.id);
-        }), true),
-        /** Throwaway sandbox only: the player's death as the engine finalizes it (killPlayer's steps). */
-        kill: () => session.mode === "sandbox" && (session.devApply((s) => {
-          record(s, "risk", "Developer check: you were killed.", [s.playerId], [s.playerId], { importance: "critical", title: "Killed" });
-          s.characters[s.playerId].status = "dead";
-          s.ap = 0;
-          finalizeEnding(s);
-        }), true),
-        /** Throwaway sandbox only (never a real save): stand the player at an anchor, by id. */
-        standAt: (id: string) => {
-          const a = anchorById(id);
-          if (session.mode !== "sandbox" || !walk || !a) return false;
-          walk.api.standAt(a);
-          return true;
-        },
-      } : null,
+      dev: dev ? levers : null,
     };
     (window as unknown as { __strip: unknown }).__strip = api;
 

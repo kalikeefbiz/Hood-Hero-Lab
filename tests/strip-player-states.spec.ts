@@ -68,3 +68,12 @@ test("custody, a hospital stay and a death show in the city and resolve through 
   await card.locator('[data-condition="menu"]').click();
   await page.waitForFunction(() => (window as any).__app.phase === "menu", null, { timeout: 30_000 });
 });
+
+test("iPhone preview URLs open each condition in the sandbox", async ({ page }) => {
+  test.setTimeout(400_000);
+  for (const [cond, title] of [["custody", "In custody"], ["hospital", "In the hospital"], ["dead", "This life has ended"]] as const) {
+    await page.goto(`strip.html?sandbox&condition=${cond}`);
+    await page.waitForFunction(() => (window as any).__app?.phase === "playing" && !document.querySelector("#progress"), null, { timeout: 180_000 });
+    await expect(page.locator(".condition h2")).toHaveText(title);
+  }
+});
