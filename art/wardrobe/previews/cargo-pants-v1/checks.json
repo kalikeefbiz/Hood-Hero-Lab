@@ -1,0 +1,105 @@
+{
+  "body-male-young-lean-v1": {
+    "fit": {
+      "sneaker-low-v1": {
+        "objects": [
+          "cargo-male-young-lean_Shoe_L",
+          "cargo-male-young-lean_Shoe_R"
+        ],
+        "too_close_after": 0
+      },
+      "cargo-pants-v1": {
+        "objects": [
+          "cargo-male-young-lean_CargoPants"
+        ],
+        "too_close_after": 0
+      },
+      "tee-crew-v1": {
+        "objects": [
+          "cargo-male-young-lean_Tee"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {
+        "ankles": {
+          "verts": 1,
+          "max_mm": 3.0
+        }
+      },
+      "Run": {},
+      "AimOneHand": {},
+      "AimRaised": {},
+      "IdleRubHead": {}
+    }
+  },
+  "body-male-adult-heavy-v1": {
+    "fit": {
+      "sneaker-low-v1": {
+        "objects": [
+          "cargo-male-adult-heavy_Shoe_L",
+          "cargo-male-adult-heavy_Shoe_R"
+        ],
+        "too_close_after": 0
+      },
+      "cargo-pants-v1": {
+        "objects": [
+          "cargo-male-adult-heavy_CargoPants"
+        ],
+        "too_close_after": 0
+      },
+      "tee-crew-v1": {
+        "objects": [
+          "cargo-male-adult-heavy_Tee"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {},
+      "Run": {
+        "ankles": {
+          "verts": 4,
+          "max_mm": 9.2
+        }
+      },
+      "AimOneHand": {},
+      "AimRaised": {},
+      "IdleRubHead": {}
+    }
+  },
+  "body-female-older-v1": {
+    "fit": {
+      "sneaker-low-v1": {
+        "objects": [
+          "cargo-female-older_Shoe_L",
+          "cargo-female-older_Shoe_R"
+        ],
+        "too_close_after": 0
+      },
+      "cargo-pants-v1": {
+        "objects": [
+          "cargo-female-older_CargoPants"
+        ],
+        "too_close_after": 0
+      },
+      "tee-crew-v1": {
+        "objects": [
+          "cargo-female-older_Tee"
+        ],
+        "too_close_after": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {},
+      "Run": {},
+      "AimOneHand": {},
+      "AimRaised": {},
+      "IdleRubHead": {}
+    }
+  }
+}
