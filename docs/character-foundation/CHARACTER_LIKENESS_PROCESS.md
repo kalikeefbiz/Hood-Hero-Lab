@@ -116,6 +116,7 @@ It runs every step in order and stops at the first failed gate. `--from <step>` 
 | 2 | `body` | `ch0_body.py` | The character's copy of its body, scaled to `height_m`, every clip scaled with it. | Height within 1 cm. |
 | 3, 4 | `head` | `ch1_head_align.py`, `ch1_head_graft.py` | The head is lined up on the body's face by ICP, cut at the neck (from the skeleton) and grafted: the scan's neck is drawn onto the body's. Skin and hair are told apart by colours sampled on this head, so any complexion and any hair (or none) work. Anything of the scan below the cut (a collar, shoulders) is removed unless `head.long_hair` is set. The body gets a skin material in the face's own colour. Baked colour and normal maps; the face, hair and neck skin are skinned. | Alignment residual at most 4 mm. |
 | 5, 6 | `fit` | `wd_fit.py` | Each garment, in layer order, follows the change from its source body to this one, then clears the body and the layers under it. It is tinted (the texture's light and dark detail kept), and trouser hems follow the shoe. | 0 vertices too close. |
+| 6 | `prints` | `wd_print.py` | Bakes optional transparent graphics into the fitted garment's existing base-color atlas. It keeps the garment's material count and applies ink after tint. | Each graphic lands on its selected garment surface. |
 | 7 | `deform` | `check_deform.py` | The character is posed through Idle, Walk, Run, AimOneHand, AimRaised and IdleRubHead. Inner layers showing through outer ones (the body or a lower garment) are measured at the neckline, shoulders, hems and ankles. | Each area within max(25 vertices, 1.5 × the MC's) and max(15 mm, 1.25 × the MC's) (`art/wardrobe/benchmark_deform.json`). |
 | 8, 9 | `export` | `ch3_export.py` | The body is split into regions; skin under the outfit is deleted. Each mesh is reduced to the budget (garments by their catalogue ratio, then all together). Idle, Walk and Run go in the game copy with speeds measured from the planted foot. Garment textures and the head's normal maps go to 512 px. The source scene and `manifest.json` are written. | Within the triangle budget. |
 | 9 | `compress` | `compress.mjs` | KTX2 textures, quantised meshopt geometry (one quantisation volume, so the file keeps one skin), giving `<id>.glb`. | File written. |
@@ -180,6 +181,7 @@ A delivery isn't finished until the owner has played it.
 | `head.max_residual_mm` | Leave it out (4 mm). Raising it needs Claude's agreement in the PR. |
 | `outfit[]` | Catalogue garments, any order (the catalogue sets the layers). |
 | `outfit[].tint` | `#rrggbb`, the garment's colour. The texture's own light and dark detail is kept. |
+| `outfit[].prints` | Optional list of flat graphics on a garment with one base-color atlas. Each entry supplies `image` (a repository-relative transparent PNG), `view` (`front`, `back`, `left`, or `right`), `center_m` (`[horizontal, height]`) and `size_m` (`[width, height]`). Coordinates are in metres on the wardrobe source garment, with positive horizontal to the right in the chosen view and height measured from the floor. Left and right refer to the wearer's sides. |
 | `outfit[].hem_follow_foot` | `[rise, share]`, only on trousers, and only for a heavy body whose Run fails at the ankles. Allowed values: `[0.10, 0.8]` (proved on `body-male-adult-heavy-v1`). |
 | `sourceArt` | The approved reference images used. |
 | `approvedBy` | `"owner"`, once the owner has approved the reference. |
@@ -190,15 +192,21 @@ No other fields are accepted.
 
 ## Stage 5: adding a garment to the wardrobe
 
-The wardrobe holds the MC's five garments for now:
+The wardrobe (`art/wardrobe/catalog.json`) holds, on 2026-12-09:
 
-| Garment | Kind |
-| --- | --- |
-| `sneaker-low-v1` | Generic white court low-top, tintable |
-| `jeans-straight-v1` | Straight jeans |
-| `tee-crew-v1` | Plain crew tee |
-| `puffer-open-v1` | Open puffer |
-| `chain-curb-v1` | Curb chain |
+| Garment | Kind | Added by |
+| --- | --- | --- |
+| `sneaker-low-v1` | Generic white court low-top, tintable | Claude (the MC) |
+| `sneaker-high-v1` | Unbranded high-top, tintable | Codex, #154 |
+| `jeans-straight-v1` | Straight jeans | Claude (the MC) |
+| `jeans-baggy-v1` | Low-rise loose jeans | Codex, #157 |
+| `cargo-pants-v1` | Cuffed cargo pants | Codex, #151 |
+| `tee-crew-v1` | Plain crew tee (prints via `outfit[].prints`) | Claude (the MC) |
+| `hoodie-pullover-v1` | Pullover fleece hoodie, hood down | Gemini, #156 |
+| `puffer-open-v1` | Open puffer | Claude (the MC) |
+| `belt-leather-v1` | Leather belt | Codex, #158 |
+| `cap-fitted-v1` | Fitted cap, curved brim | Codex, #159 |
+| `chain-curb-v1` | Curb chain | Claude (the MC) |
 
 Most references will need more:
 - hoodies, windbreakers and other jackets;

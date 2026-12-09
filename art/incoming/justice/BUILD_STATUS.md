@@ -1,0 +1,17 @@
+# Justice likeness build
+
+Justice uses `body-male-older-average-v1`. The owner released Vesper's reference for production on 2026-12-09. Canon remains provisional.
+
+## Head gate
+
+Meshy task `01a25931-6747-72d5-aaf2-9491111751c8` ran with the two Justice head panels on the latest textured multi-image route and used 30 credits. The face, hair and facial hair are recognizable from the card. The scan includes the leather collar, shoulders and necklace. The collar rises around the back of the neck, so the raw scan fails the bare-neck gate.
+
+The rejected [face sheet](previews/rejected-01a25931/head_raw_face.png) and [body sheet](previews/rejected-01a25931/head_raw_body.png) record the defect at the generation step. The existing task needs a free retry with bare-neck head crops, or a separately approved generation. The supported Meshy connector and CLI do not expose the Studio retry for this task.
+
+## Outfit
+
+Cargo pants and print settings have independent review PRs. The fitted bomber and original high-tops are still in production. The forearm ink depends on Gemini's skin-tattoo step. The in-city preview follows Claude's review and integration.
+
+## Deformation gate coverage
+
+The approved library bodies carry five of the six required fit poses. The old deformation check silently skipped the absent IdleRubHead clip. The checker now loads that exact clip from the benchmark and fails for any requested clip it cannot load. The [coverage report](previews/deformation-coverage.json) records both cases. The pose limits stay tied to the existing benchmark.

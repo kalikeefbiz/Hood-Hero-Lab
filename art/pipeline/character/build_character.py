@@ -13,6 +13,7 @@ The steps and their gates (docs/character-foundation/CHARACTER_LIKENESS_PROCESS.
   body     ch0_body.py: the character's copy of its library body, at its height        gate: height within 1 cm
   head     ch1_head_align.py then ch1_head_graft.py: the Meshy head lined up and grafted gate: alignment residual
   fit      wd_fit.py: the outfit fitted from the wardrobe                             gate: 0 vertices too close
+  prints   wd_print.py: optional flat graphics baked into garment textures            gate: every print applied
   deform   check_deform.py against art/wardrobe/benchmark_deform.json                  gate: PASS
   export   ch3_export.py: regions, hidden skin removed, budget, clips, manifest        gate: within budget
   compress compress.mjs: KTX2 textures, meshopt geometry -> <id>.glb                   gate: file written
@@ -23,8 +24,10 @@ Working files go to art/incoming/<id>/work/ (not committed). The report of every
 art/incoming/<id>/previews/build_report.json. When a step gives a wrong result, fix that step (its script or a
 character.json setting) and run again, so the next character gets the fix; list the change in your PR. Never loosen a gate."""
 import sys, os, json, subprocess, re, time
+from wd_print import validate_prints
+
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-STEPS = ["config", "body", "head", "fit", "deform", "export", "compress", "skeleton", "previews", "check"]
+STEPS = ["config", "body", "head", "fit", "prints", "deform", "export", "compress", "skeleton", "previews", "check"]
 LIBRARY = os.path.join(ROOT, "docs/character-foundation/NPC_BODY_LIBRARY.md")
 APPROVED = {"body-male-v1": "art/source/hood-hero/body-male-v1/approved", "body-female-v1": "art/source/hood-hero/body-female-v1/approved"}
 
@@ -39,6 +42,8 @@ only = opt("--only")
 REPORT_P = os.path.join(PREV, "build_report.json")
 report = json.load(open(REPORT_P)) if os.path.exists(REPORT_P) and (first or only) else {}
 f = lambda name: os.path.join(WORK, f"{CID}_{name}.blend")
+has_prints = any(item.get("prints") for item in C.get("outfit") or [])
+dressed = f("printed" if has_prints else "dressed")
 
 def fail(step, msg):
     report[step] = {"ok": False, "error": msg}; save(); print(f"FAIL  {step}: {msg}"); sys.exit(1)
@@ -77,8 +82,9 @@ def step_config():
     for g in out:
         if g.get("garment") not in cat: e.append(f"garment {g.get('garment')!r} is not in art/wardrobe/catalog.json (add it by the process, stage 5, or ask Claude)")
         if g.get("tint") and not re.fullmatch(r"#[0-9a-fA-F]{6}", g["tint"]): e.append(f"tint {g['tint']!r} must be #rrggbb")
-        extra = set(g) - {"garment", "tint", "hem_follow_foot", "note"}
+        extra = set(g) - {"garment", "tint", "hem_follow_foot", "note", "prints"}
         if extra: e.append(f"garment {g.get('garment')}: unknown fields {sorted(extra)}")
+        if "prints" in g: e.extend(validate_prints(g["prints"], f"garment {g.get('garment')}"))
     kinds = [cat[g["garment"]]["kind"] for g in out if g.get("garment") in cat]
     for k in ("shoes", "bottoms", "top"):
         if k not in kinds: e.append(f"outfit has no {k}")
@@ -113,15 +119,21 @@ def step_fit():
     if bad: fail("fit", f"vertices still too close after clearing: {bad}")
     return o
 
+def step_prints():
+    if not has_prints:
+        return {"garments": {}}
+    o, *_ = run(bpy("wd_print.py", f("dressed"), cj, dressed), "prints", "PRINTS")
+    return {"garments": o}
+
 def step_deform():
     j = os.path.join(PREV, "deform.json")
-    _, log, t, code = run(bpy("check_deform.py", f("dressed"), "--json", j, "--baseline", os.path.join(ROOT, "art/wardrobe/benchmark_deform.json")), "deform", ok_codes=(0, 1))
+    _, log, t, code = run(bpy("check_deform.py", dressed, "--json", j, "--baseline", os.path.join(ROOT, "art/wardrobe/benchmark_deform.json")), "deform", ok_codes=(0, 1))
     d = json.load(open(j))
     if code != 0 or d.get("fails"): fail("deform", "poke-through over the limit: " + "; ".join(d.get("fails", [])) + " (previews/deform.json)")
     return {"clips": d.get("clips"), "seconds": t}
 
 def step_export():
-    o, *_ = run(bpy("ch3_export.py", f("dressed"), cj, DIR), "export", "EXPORT")
+    o, *_ = run(bpy("ch3_export.py", dressed, cj, DIR), "export", "EXPORT")
     return o
 
 def step_compress():
