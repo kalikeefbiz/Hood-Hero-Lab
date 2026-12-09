@@ -194,7 +194,7 @@ No other fields are accepted.
 
 ## Stage 5: adding a garment to the wardrobe
 
-The wardrobe (`art/wardrobe/catalog.json`) holds, on 2026-12-09 (13 garments):
+The wardrobe (`art/wardrobe/catalog.json`) holds, on 2026-12-09 (17 garments):
 
 | Garment | Kind | Added by |
 | --- | --- | --- |
@@ -210,6 +210,7 @@ The wardrobe (`art/wardrobe/catalog.json`) holds, on 2026-12-09 (13 garments):
 | `cap-fitted-v1` | Fitted cap, curved brim | Codex, #159 |
 | `chain-curb-v1` | Curb chain | Claude (the MC) |
 | `windbreaker-hooded-v1` | Hooded nylon windbreaker, open, hood down | Gemini, #160 |
+| `bandana-face-v1`, `bandana-head-v1`, `bandana-waist-v1`, `bandana-pocket-v1` | Paisley bandana: over the nose and mouth, as a headband, at the hip, from the back pocket; tintable | Gemini, #167 |
 | `boxers-plaid-v1` | Plaid boxer briefs, kind `underwear` (layer 0): trousers listing `underwear` in `over` keep `clear_over_by_kind` clear of them, and the covered part follows the trousers' weights (`wardrobe_lib.follow_covering_layer`) | Codex, #163 |
 
 Most references will need more:
