@@ -1,4 +1,5 @@
-// Runtime compression for character GLBs: KTX2 textures, quantized + meshopt geometry.
+// Runtime compression for character GLBs: KTX2 textures, quantized + meshopt geometry, one skin.
+// (art/pipeline/character copy of art/source/hood-hero/quanny/pipeline/compress.mjs, plus the skin merge.)
 //
 //   node compress.mjs <in.glb> <out.glb> [texSize=1024] [keepNormal=1] [--flat]
 //
@@ -45,7 +46,24 @@ await doc.transform(
   ktx2({ slots: /baseColorTexture|emissiveTexture/, isUASTC: false, qualityLevel: 200, generateMipmap: true, isPerceptual: true, imageDecoder }),
   ktx2({ slots: /normalTexture/, isUASTC: true, isNormalMap: true, needSupercompression: true, generateMipmap: true, isPerceptual: false, imageDecoder }),
   ktx2({ slots: /metallicRoughnessTexture|occlusionTexture/, isUASTC: true, needSupercompression: true, generateMipmap: true, isPerceptual: false, imageDecoder }),
-  quantize(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+  quantize({ quantizationVolume: 'scene' }), meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizationVolume: 'scene' }));
+// quantize() gives each skinned mesh its own copy of the skin. With one quantization volume for the whole
+// character ('scene') the copies are identical (same joints, same inverse bind matrices): merge them into
+// one, as the delivery contract (check-character.mjs) asks.
+{
+  const skins = root.listSkins(); const keep = [];
+  const same = (a, b) => {
+    const ja = a.listJoints(), jb = b.listJoints();
+    if (ja.length !== jb.length || ja.some((j, i) => j !== jb[i])) return false;
+    const ma = a.getInverseBindMatrices()?.getArray(), mb = b.getInverseBindMatrices()?.getArray();
+    return !!ma && !!mb && ma.length === mb.length && ma.every((v, i) => Math.abs(v - mb[i]) < 1e-5);
+  };
+  const merged = new Map();
+  for (const sk of skins) { const k = keep.find((x) => same(x, sk)); if (k) merged.set(sk, k); else keep.push(sk); }
+  for (const n of root.listNodes()) { const sk = n.getSkin(); if (sk && merged.has(sk)) n.setSkin(merged.get(sk)); }
+  for (const sk of merged.keys()) sk.dispose();
+  if (merged.size) console.log(`skins: merged ${skins.length} into ${keep.length}`);
+}
 await io.write(dst, doc);
 
 // Report what survived, per material, so a lost slot is visible rather than silent.

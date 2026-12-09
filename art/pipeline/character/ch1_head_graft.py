@@ -4,7 +4,7 @@ Generalised from the MC's mh1_meshy_head.py (owner direction 2026-12-07, the met
 MC head). Changes for any character: the neck cut is placed from the skeleton, not a fixed height; skin
 and hair are told apart by colours sampled on this head (face centre, crown), not fixed thresholds, so
 dark and light skin and any hair colour work, and a bald head stays all skin; the body (an untextured
-library body) gets a skin material in the head's own neck colour; names and texture paths come from
+library body) gets a skin material in the face's own skin colour (sampled round the nose); names and texture paths come from
 character.json.
 
 Usage: python ch1_head_graft.py -- body.blend head_aligned.blend out.blend character.json
@@ -16,8 +16,9 @@ use a generated head instead. Facial animation is not planned (dialogue is on-sc
 head with fixed eyes and mouth is fine. The Meshy head made from the owner's two photos already
 carries the jaw, lips, curls, ponytail and ear studs.
 
-1. **Cut:** the scan's neck is cut at Z_CUT, only near the body's neck surface, so the ponytail
-   behind it is kept.
+1. **Cut:** the scan's neck is cut at Z_CUT. Below it only long hair is kept, and only when
+   character.json sets `head.long_hair` (the MC's ponytail); otherwise everything Meshy put under the
+   head (collar, hood, shoulders) is removed.
 2. **Join:** the scan's lowest 2.5 cm of neck is drawn onto the body's neck surface (+1 mm), with
    a smooth falloff. The body keeps its neck up to 1 cm above the cut, hidden inside the scan;
    everything of the body's head above that is removed (face, eyes, mouth, scalp).
@@ -130,6 +131,11 @@ for f in bm.faces:
 skin_geom = [f for f in bm.faces if f[lay] == 1]
 skin_geom = skin_geom + list({e for f in skin_geom for e in f.edges}) + list({v for f in skin_geom for v in f.verts})
 bmesh.ops.bisect_plane(bm, geom=skin_geom, dist=1e-7, plane_co=(0, 0, Z_CUT), plane_no=(0, 0, 1), clear_inner=True)
+# Below the cut only long hair may stay (head.long_hair, e.g. the MC's ponytail). Anything else down there is
+# what Meshy put under the head (a collar, a hood, shoulders) and would hang over the outfit.
+LONG_HAIR = bool(HCFG.get("long_hair", False))
+if not LONG_HAIR:
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z < Z_CUT], context="FACES")
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
 
 # ---- 2. draw the lowest band of the head's neck onto the body's neck (exactly on it at the ring,
@@ -233,12 +239,24 @@ for o in (hi_skin, hi_hair): bpy.data.objects.remove(o)
 # skin colour at the ring (painted into the head's colour texture, triangle by triangle)
 def img_arr(img):
     w_, h_ = img.size; a_ = np.empty(w_ * h_ * 4, np.float32); img.pixels.foreach_get(a_); return a_.reshape(h_, w_, 4)
-# the body's skin is this head's own neck colour (library bodies are untextured): read from the baked
+# the body's skin is this face's own colour (library bodies are untextured): read from the baked
 # skin texture just above the cut, and given to the body as a flat skin material
 _HI0 = img_arr(bpy.data.images[f"{CID}_HeadSkin_BaseColor"]); _hh0, _hw0 = _HI0.shape[:2]; _huv0 = lo.data.uv_layers.active.data
 _ring = [_HI0[min(_hh0 - 1, int(_huv0[li].uv[1] * _hh0)), min(_hw0 - 1, int(_huv0[li].uv[0] * _hw0)), :3]
          for poly in lo.data.polygons if Z_CUT + 0.01 < poly.center.z < Z_CUT + 0.04 for li in poly.loop_indices]
-_lin = np.median(np.array(_ring), 0)                                  # Blender buffer: linear
+# only ring pixels that look like this face's skin count (a collar or hair at the ring must not set the
+# body's colour): the reference is the baked skin round the nose
+_face = [_HI0[min(_hh0 - 1, int(_huv0[li].uv[1] * _hh0)), min(_hw0 - 1, int(_huv0[li].uv[0] * _hw0)), :3]
+         for poly in lo.data.polygons if (poly.center - Vector(_nose)).length < 0.035 for li in poly.loop_indices]
+_fref = np.median(np.array(_face), 0) if _face else None
+_ring = np.array(_ring); _n_ring = len(_ring)
+if _fref is not None:
+    _ok = np.linalg.norm(_ring - _fref, axis=1) < max(0.06, 0.35 * float(np.linalg.norm(_fref)))
+    _ring = _ring[_ok] if _ok.mean() > 0.2 else np.array([_fref])
+SKIN_FROM = {"face_px": len(_face), "ring_px": int(len(_ring))}
+# The face's own skin sets the body's colour (the acceptance criterion: body skin matches the face). The neck
+# ring is only the fallback: on the dry run it read lighter than the face even after filtering.
+_lin = _fref if _fref is not None else np.median(_ring, 0)            # Blender buffer: linear
 BODY_RGB = np.where(_lin <= 0.0031308, _lin * 12.92, 1.055 * _lin ** (1 / 2.4) - 0.055)   # as the PNG stores it
 skin_mat = bpy.data.materials.new(f"{CID}_Skin"); skin_mat.use_nodes = True
 _b = next(n for n in skin_mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
@@ -329,5 +347,5 @@ bpy.ops.object.vertex_group_limit_total(limit=4); bpy.ops.object.vertex_group_no
 rig.data.pose_position = "POSE"
 INVALID = lo.data.validate(clean_customdata=False)     # degenerate faces from decimation, removed
 bpy.ops.wm.save_as_mainfile(filepath=a[2])
-print("HEAD", json.dumps({"z_cut": round(Z_CUT, 4), "skin_ref": np.round(SKIN_REF, 3).tolist(), "hair_ref": np.round(HAIR_REF, 3).tolist(), "bald": bool(BALD), "painted": NPAINT[:2], "nontri": len(NPAINT) - 2, "lo_name": lo.name, "zmin": round(min(v.co.z for v in lo.data.vertices), 4), "body_ring_rgb": np.round(BODY_RGB, 3).tolist(), "skin_vert_share": round(float(skin_v.mean()), 3), "tris": sum(len(p.vertices) - 2 for p in lo.data.polygons), "verts": len(lo.data.vertices),
+print("HEAD", json.dumps({"z_cut": round(Z_CUT, 4), "skin_ref": np.round(SKIN_REF, 3).tolist(), "hair_ref": np.round(HAIR_REF, 3).tolist(), "bald": bool(BALD), "painted": NPAINT[:2], "nontri": len(NPAINT) - 2, "lo_name": lo.name, "zmin": round(min(v.co.z for v in lo.data.vertices), 4), "body_ring_rgb": np.round(BODY_RGB, 3).tolist(), "skin_from": {**SKIN_FROM, "ring_all": _n_ring}, "skin_vert_share": round(float(skin_v.mean()), 3), "tris": sum(len(p.vertices) - 2 for p in lo.data.polygons), "verts": len(lo.data.vertices),
                           "head_only_verts": headed, "mesh_fixed": bool(INVALID), "unweighted_verts": sum(1 for v in lo.data.vertices if not any(g.weight > 0 for g in v.groups)), "body_verts_left": len(body.data.vertices), "tex": RESB}))

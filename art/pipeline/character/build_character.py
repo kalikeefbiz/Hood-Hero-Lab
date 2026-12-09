@@ -126,10 +126,11 @@ def step_export():
 
 def step_compress():
     src = os.path.join(DIR, f"{CID}_uncompressed.glb"); dst = os.path.join(DIR, f"{CID}.glb")
+    if not os.path.exists(src): fail("compress", "no uncompressed export (it is deleted after compressing): run with --from export")
     _, log, t, _ = run(["node", os.path.join(HERE, "compress.mjs"), src, dst, "1024"], "compress")
     if not os.path.exists(dst): fail("compress", "no output")
     os.remove(src)
-    return {"bytes": os.path.getsize(dst), "materials": [l for l in log.splitlines() if l.startswith("material")]}
+    return {"bytes": os.path.getsize(dst), "materials": [l for l in log.splitlines() if l.startswith(("material", "skins"))]}
 
 def step_skeleton():
     _, log, *_ = run(["node", "--experimental-strip-types", "scripts/check-skeleton.ts", os.path.join(DIR, f"{CID}.glb")], "skeleton")

@@ -80,7 +80,7 @@ node scripts/review-character.mjs --raw art/incoming/<id>/meshy/head.glb --bust 
 - the face matches the reference: jaw, nose, lips, eyes, hairline, facial hair;
 - nothing is torn or smeared.
 
-If either fails, use a free retry. Only a head is used; a bust or a body is cut by the graft anyway, but costs detail.
+If either fails, use a free retry. Only a head is used: a bust or a body costs face detail, and **a collar, hood or shoulders that rise above the neck at the back survive the cut** (the dry run's did). Retry until the head ends at bare neck all round.
 
 ### 4 to 9. The driver
 
@@ -88,17 +88,17 @@ Write `art/incoming/<id>/character.json` (schema below), then run:
 ```
 python art/pipeline/character/build_character.py art/incoming/<id>/character.json
 ```
-It runs every step in order and stops at the first failed gate. `--from <step>` resumes after you fix `character.json`, and `--only <step>` runs one step. Every step's result goes into `previews/build_report.json`; its log goes into `work/<step>.log`.
+It runs every step in order and stops at the first failed gate. `--from <step>` resumes after you fix `character.json` (resume from `export` or earlier, not `compress`: the uncompressed export is deleted once compressed), and `--only <step>` runs one step. Every step's result goes into `previews/build_report.json`; its log goes into `work/<step>.log`.
 
 | Stage | Step | Script | What it does | Gate |
 | --- | --- | --- | --- | --- |
 | 2 | `config` | (driver) | Checks `character.json`: an approved or library body, catalogue garments, a shoe, a bottom and a top, the references and the head scan exist, `approvedBy` is `owner`. | No errors. |
 | 2 | `body` | `ch0_body.py` | The character's copy of its body, scaled to `height_m`, every clip scaled with it. | Height within 1 cm. |
-| 3, 4 | `head` | `ch1_head_align.py`, `ch1_head_graft.py` | The head is lined up on the body's face by ICP, cut at the neck (from the skeleton) and grafted: the scan's neck is drawn onto the body's. Skin and hair are told apart by colours sampled on this head, so any complexion and any hair (or none) work. The body gets a skin material in the head's neck colour. Baked colour and normal maps; the face, hair and neck skin are skinned. | Alignment residual at most 4 mm. |
+| 3, 4 | `head` | `ch1_head_align.py`, `ch1_head_graft.py` | The head is lined up on the body's face by ICP, cut at the neck (from the skeleton) and grafted: the scan's neck is drawn onto the body's. Skin and hair are told apart by colours sampled on this head, so any complexion and any hair (or none) work. Anything of the scan below the cut (a collar, shoulders) is removed unless `head.long_hair` is set. The body gets a skin material in the face's own colour. Baked colour and normal maps; the face, hair and neck skin are skinned. | Alignment residual at most 4 mm. |
 | 5, 6 | `fit` | `wd_fit.py` | Each garment, in layer order, follows the change from its source body to this one, then clears the body and the layers under it. It is tinted (the texture's light and dark detail kept), and trouser hems follow the shoe. | 0 vertices too close. |
 | 7 | `deform` | `check_deform.py` | The character is posed through Idle, Walk, Run, AimOneHand, AimRaised and IdleRubHead. Inner layers showing through outer ones (the body or a lower garment) are measured at the neckline, shoulders, hems and ankles. | Each area within max(25 vertices, 1.5 × the MC's) and max(15 mm, 1.25 × the MC's) (`art/wardrobe/benchmark_deform.json`). |
-| 8, 9 | `export` | `ch3_export.py` | The body is split into regions; skin under the outfit is deleted. Each mesh is reduced to the budget (garments by their catalogue ratio, then all together). Idle, Walk and Run go in the game copy with speeds measured from the planted foot. Garment textures go to 512 px. The source scene and `manifest.json` are written. | Within the triangle budget. |
-| 9 | `compress` | `compress.mjs` | KTX2 textures, quantised meshopt geometry, giving `<id>.glb`. | File written. |
+| 8, 9 | `export` | `ch3_export.py` | The body is split into regions; skin under the outfit is deleted. Each mesh is reduced to the budget (garments by their catalogue ratio, then all together). Idle, Walk and Run go in the game copy with speeds measured from the planted foot. Garment textures and the head's normal maps go to 512 px. The source scene and `manifest.json` are written. | Within the triangle budget. |
+| 9 | `compress` | `compress.mjs` | KTX2 textures, quantised meshopt geometry (one quantisation volume, so the file keeps one skin), giving `<id>.glb`. | File written. |
 | 8 | `skeleton` | `scripts/check-skeleton.ts` | The canonical skeleton: names, hierarchy, rest pose, axes, at most 4 influences, the clip contract. | PASS. |
 | 10 (prep) | `previews` | `ch4_previews.py`, `scripts/review-character.mjs` | Blender sheets (contact, head, motion poses) and the three.js face and body sheets the reviewer uses. | Sheets written. |
 | 9 | `check` | `scripts/check-character.mjs` | The delivery contract and the `npc` budget. | PASS. |
@@ -155,6 +155,8 @@ A delivery isn't finished until the owner has played it.
 | `body.id`, `body.file` | The assigned body and its own game `.blend`. For the approved bodies, use the `approved/` copy; for the library, use `art/incoming/body-*/source/*_game.blend`. Never a copy of your own. |
 | `body.height_m` | The standing height (1.4 to 2.1). Leave it out to keep the body's own height. |
 | `head.scan`, `head.meshyTaskIds`, `head.credits` | The Meshy head and its record. |
+| `head.long_hair` | `true` only when the reference's hair hangs below the neck (locs, a ponytail, long hair). Everything of the scan below the neck cut is removed otherwise, so a collar or shoulders Meshy added never reach the outfit. |
+| `head.bald` | `true` for a shaved or bald head when the skin and crown colours are too close to tell apart automatically. |
 | `head.max_residual_mm` | Leave it out (4 mm). Raising it needs Claude's agreement in the PR. |
 | `outfit[]` | Catalogue garments, any order (the catalogue sets the layers). |
 | `outfit[].tint` | `#rrggbb`, the garment's colour. The texture's own light and dark detail is kept. |
@@ -214,11 +216,21 @@ Most references will need more:
 | Triangles | 8,000 to 30,000 | Several share the street on an iPhone. The MC, the one hero, is about 82,000. |
 | Compressed file | at most 2.6 MB | First load on mobile data. The test build without a head measured 1.6 MB. |
 | Materials (draw calls) | at most 8 | Body skin, head skin, head hair and one per garment. |
-| Textures | garments 512 px, head 1024 px | KTX2 in GPU memory. |
+| Textures | garments 512 px, head colour 1024 px, head normal 512 px | KTX2 in GPU memory. The dry run's head normals at 1024 px were 2 MB of a 3.6 MB file. |
 | Skin influences | at most 4 per vertex | The skeleton standard. |
 | Clips in the file | Idle, Walk, Run | Everything else comes from the shared library. |
 
 These budgets are provisional. They will be tightened from iPhone profiling of the C3 benchmark in the city, never loosened (00I).
+
+## Proof run (2026-12-09)
+
+The driver was run end to end on a stand-in: `body-male-young-lean-v1` at 1.78 m, a head cut from the Meshy civilian `civ-reservoir-m-01`, sneakers, tinted jeans, a tinted tee and the chain. Every step passed: 29,997 triangles, 2.1 MB, one skin, the skeleton check and `check-character` on the `npc` profile. Sheets: `art/pipeline/character/previews/`. The run fixed four defects in the template before anyone else could meet them:
+- head normal maps at 1024 px pushed the file to 3.6 MB;
+- compression split the one skin into seven;
+- the body's skin colour came from the neck, not the face;
+- scan geometry below the neck cut was kept.
+
+The face is torn because the stand-in is a whole-body Meshy face, which is the defect a dedicated Meshy head avoids. It proves the mechanics, not the likeness. The C3 benchmark needs a real, owner-approved head.
 
 ## What the process can't check yet
 
@@ -226,5 +238,6 @@ Claude's review still has to catch these by eye:
 - **Likeness:** no automated face comparison.
 - **Texture tears** on the head: the three.js face sheet shows them.
 - **Puffer stretch under a raised arm, and the bicep:** these need corrective shapes, which the game doesn't play yet (AGENTS.md 00C, the MC's open items).
+- **Clothing on the Meshy head** above the neck cut at the back (a collar or hood): stage 3's by-eye gate and the three.js neck sheet catch it.
 - **Stand collars on short bodies:** the puffer's collar reads tall on the shortest library body.
 - **Clothing under the bust:** an outer layer follows the bust more closely than real cloth would.
