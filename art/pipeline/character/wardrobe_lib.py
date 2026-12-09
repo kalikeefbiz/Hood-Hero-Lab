@@ -229,6 +229,19 @@ def follow_covering_layer(inner, outer, bones, max_gap=0.07):
             groups[name].add([int(index)], float(weight), "REPLACE")
 
 
+def inside_count(ob, body, tol=0.010):
+    """Garment vertices deep inside the body (more than `tol` metres behind its nearest surface), measured on
+    their own, independent of push_clear's filters. The fit gate requires 0. 1 cm: a shoe's sole legitimately
+    sits up to ~8 mm into the sole of the foot (sneaker-high-v1, skin deleted at export); a garment that sank
+    (an upper crushed into the foot) goes 25 mm and more."""
+    dg = bpy.context.evaluated_depsgraph_get(); t = BVHTree.FromObject(body, dg)
+    mw = ob.matrix_world; n = 0
+    for v in ob.data.vertices:
+        p = mw @ v.co; q, nrm, _, _ = t.find_nearest(p)
+        if q is not None and (p - q).dot(nrm) < -tol: n += 1
+    return n
+
+
 def outward_faces(ob, body):
     """Per face of a garment: True where its normal points away from the body (the outside of the cloth),
     False for turned-in hems, facings and linings, which must never push an outer layer inward."""
@@ -265,10 +278,13 @@ def push_clear(ob, obstacles, clear, iters=12, smooth=3, spread=0, compat=None, 
                 if Wf is not None and float(compat[0][i] @ Wf[hit[2]]) < 0.15: continue
                 if faces_ok is not None and faces_ok[ti] is not None and not faces_ok[ti][hit[2]]: continue
                 q, nrm = np.array(hit[0]), np.array(hit[1])
-                if float(G_nrm[i] @ nrm) < 0.35: continue
+                # Lower garments only (faces_ok is set), never the body: skipping a body hit lets the garment sink
+                # into the skin unseen (tested 2026-12-09: 241 shoe vertices inside a heavy male's foot).
+                if faces_ok is not None and float(G_nrm[i] @ nrm) < 0.35: continue
                 need = clear - (p - q) @ nrm                          # signed distance along the normal
-                # Ignore bogus opposite-facing inner-wall hits (e.g. turned-in collar/sleeve hem of a lower layer)
-                if need > 0.045: continue
+                # Ignore bogus opposite-facing inner-wall hits (a turned-in collar or sleeve hem of a lower layer); again
+                # lower garments only.
+                if faces_ok is not None and need > 0.045: continue
                 if need > worst[i]: worst[i] = need; D[i] = nrm * need
         return D, worst
     for it in range(iters):
