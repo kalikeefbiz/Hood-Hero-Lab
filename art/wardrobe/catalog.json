@@ -115,6 +115,22 @@
    "clear_over": 0.002,
    "lod": 0.5
   },
+  "cap-fitted-v1": {
+   "kind": "accessory",
+   "layer": 4,
+   "clear": 0.003,
+   "objects": [
+    "FittedCap"
+   ],
+   "covers": [],
+   "recolor": true,
+   "source": "art/wardrobe/cap-fitted-v1/build.py",
+   "notes": "Original royal-blue twill fitted cap with curved brim. Print the BB mark separately.",
+   "over": [],
+   "spread": 0,
+   "clear_over": 0.002,
+   "lod": 0.3
+  },
   "chain-curb-v1": {
    "kind": "accessory",
    "layer": 4,
