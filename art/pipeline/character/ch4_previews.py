@@ -14,7 +14,9 @@ src, out = sys.argv[sys.argv.index("--") + 1:][:2]
 os.makedirs(out, exist_ok=True); tmp = tempfile.mkdtemp(prefix="ch4_")
 bpy.ops.wm.open_mainfile(filepath=src); sc = bpy.context.scene; rig = bpy.data.objects["GameRig"]
 CID = sc.get("character") or os.path.basename(src).replace("_source.blend", "")
-sc.render.engine = "BLENDER_EEVEE"; S = 600; sc.render.resolution_x = sc.render.resolution_y = S
+sc.render.engine = os.environ.get("PREVIEW_ENGINE", "BLENDER_EEVEE"); S = 600; sc.render.resolution_x = sc.render.resolution_y = S
+if sc.render.engine == "BLENDER_WORKBENCH":
+    sc.display.shading.light = "STUDIO"; sc.display.shading.color_type = "TEXTURE"
 w = sc.world or bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True
 w.node_tree.nodes["Background"].inputs[0].default_value = (0.42, 0.42, 0.44, 1)
 for i, (rx, rz, e) in enumerate([(55, 20, 3.0), (60, -120, 1.5), (40, 120, 1.2)]):

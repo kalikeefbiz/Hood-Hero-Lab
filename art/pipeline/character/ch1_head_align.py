@@ -30,10 +30,14 @@ bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 # the pieces apart and leaves cracks and shards (seen on the head graft, 2026-12-07)
 import bmesh
 bm = bmesh.new(); bm.from_mesh(scan.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6); bm.to_mesh(scan.data); bm.free()
-mod = scan.modifiers.new("dec", "DECIMATE"); mod.ratio = 400000 / len(scan.data.polygons)
-bpy.ops.object.modifier_apply(modifier="dec")
+if len(scan.data.polygons) > 400000:
+    mod = scan.modifiers.new("dec", "DECIMATE"); mod.ratio = 400000 / len(scan.data.polygons)
+    bpy.ops.object.modifier_apply(modifier="dec")
 S = np.array([v.co[:] for v in scan.data.vertices])
-nose_s = S[np.argmin(S[:, 1])]
+z_min, z_max = S[:, 2].min(), S[:, 2].max()
+x_mid = 0.5 * (S[:, 0].min() + S[:, 0].max()); x_span = S[:, 0].max() - S[:, 0].min()
+head_band = (S[:, 2] > z_min + 0.45 * (z_max - z_min)) & (np.abs(S[:, 0] - x_mid) < 0.20 * x_span)
+nose_s = S[head_band][np.argmin(S[head_band, 1])] if head_band.any() else S[np.argmin(S[:, 1])]
 bvh = BVHTree.FromObject(scan, bpy.context.evaluated_depsgraph_get())
 
 def umeyama(src, dst):
@@ -51,7 +55,7 @@ def icp(s0):
         s, R, t = umeyama(face[keep], Q[keep])
     P = (s * (R @ face.T)).T + t; Q = np.array([bvh.find_nearest(p)[0][:] for p in P])
     return s, R, t, float(np.median(np.linalg.norm(P - Q, axis=1)) / s)
-best = min((icp(s0) for s0 in np.linspace(3, 7, 9)), key=lambda r: r[3])
+best = min((icp(s0) for s0 in np.linspace(2.0, 8.0, 13)), key=lambda r: r[3])
 s, R, t, res = best
 # Move the scan into body space: x_body = R^T (x_scan - t) / s
 M = np.eye(4); M[:3, :3] = R.T / s; M[:3, 3] = -R.T @ t / s

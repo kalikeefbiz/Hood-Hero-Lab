@@ -26,6 +26,7 @@ const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : undefined; };
 const flag = (name) => { const i = args.indexOf(name); if (i >= 0) args.splice(i, 1); return i >= 0; };
 const rawFile = opt("--raw"), yaw = opt("--yaw") ?? "0", outOpt = opt("--out"), bust = flag("--bust");
+const debug = opt("--debug"); // e.g. --debug meshes: flat colour per mesh (see review-character.html)
 const dir = args[0] && resolve(args[0]);
 if (!rawFile && !dir) {
   console.error("usage: node scripts/review-character.mjs art/incoming/<id>\n       node scripts/review-character.mjs --raw <file.glb> [--bust] [--yaw deg] [--out dir]");
@@ -43,7 +44,7 @@ if (rawFile) {
 } else {
   const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
   const out = resolve(outOpt ?? join(dir, "previews", "threejs"));
-  const base = `dir=${encodeURIComponent(fs(dir))}`;
+  const base = `dir=${encodeURIComponent(fs(dir))}${debug ? `&debug=${debug}` : ""}`;
   const heads = manifest.modular ? Object.keys(manifest.modular.heads) : [null];
   for (const h of heads) {
     const tag = h ? `${manifest.id}_${h}` : manifest.id, hq = h ? `&head=${h}` : "";

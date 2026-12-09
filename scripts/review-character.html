@@ -106,6 +106,19 @@ if (raw) {
     bodyMesh.material.map = tex; bodyMesh.material.needsUpdate = true;
     label += ` · ${headId} · ${skinId}`;
   }
+  // ?debug=meshes: every mesh (and every material of a multi-material mesh) in its own flat colour,
+  // to tell which piece a defect belongs to. Colours and names are listed in the title.
+  if (q.get("debug") === "meshes") {
+    const pal = [0xe6194b, 0x3cb44b, 0xffe119, 0x4363d8, 0xf58231, 0x911eb4, 0x46f0f0, 0xf032e6, 0xbcf60c, 0x008080, 0x9a6324, 0x800000];
+    const names = []; let k = 0;
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      const flat = mats.map((m) => { const c = pal[k++ % pal.length]; names.push(`${o.name}/${m.name}=#${c.toString(16).padStart(6, "0")}`); return new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }); });
+      o.material = Array.isArray(o.material) ? flat : flat[0];
+    });
+    label += " · " + names.join("  ");
+  }
   H = manifest.heightM;
   faceY = H * 0.925; faceDist = 0.55 * H / 1.78;
   neckY = H * 0.83; neckDist = 0.75 * H / 1.78;

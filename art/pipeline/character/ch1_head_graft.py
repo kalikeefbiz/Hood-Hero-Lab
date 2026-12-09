@@ -41,7 +41,7 @@ with bpy.data.libraries.load(a[1]) as (src, dst): dst.objects = ["SCAN"]
 hi = dst.objects[0]; sc.collection.objects.link(hi); hi.name = f"{CID}_HeadHi"
 # the cut, from the skeleton: 61% of the way from neck_01 to head (the MC's approved 1.555 m on his rig)
 _bn = rig.data.bones; _n1, _hd = _bn["neck_01"].head_local.z, _bn["head"].head_local.z
-Z_CUT, BAND = float(os.environ.get("Z_CUT", _n1 + 0.611 * (_hd - _n1))), 0.025
+Z_CUT, BAND = float(os.environ.get("Z_CUT", _n1 + 0.611 * (_hd - _n1) + float(HCFG.get("z_cut_offset", 0.0)))), 0.025
 dg = bpy.context.evaluated_depsgraph_get()
 bvb = BVHTree.FromObject(body, dg)
 # an uncut copy of the body: the head's skin takes its weights from it (the cut body ends at the
@@ -135,7 +135,16 @@ bmesh.ops.bisect_plane(bm, geom=skin_geom, dist=1e-7, plane_co=(0, 0, Z_CUT), pl
 # what Meshy put under the head (a collar, a hood, shoulders) and would hang over the outfit.
 LONG_HAIR = bool(HCFG.get("long_hair", False))
 if not LONG_HAIR:
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z < Z_CUT], context="FACES")
+    collar = []
+    for f in bm.faces:
+        c = f.calc_center_median()
+        if c.z < Z_CUT:
+            collar.append(f)
+        elif c.z < _hd - 0.005 and c.y > NECK_Y - 0.01:
+            q = seat(c, off=0.0)
+            if q is not None and (math.hypot(c.x, c.y - NECK_Y) - math.hypot(q.x, q.y - NECK_Y)) > 0.018:
+                collar.append(f)
+    bmesh.ops.delete(bm, geom=collar, context="FACES")
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
 
 # ---- 2. draw the lowest band of the head's neck onto the body's neck (exactly on it at the ring,
@@ -170,28 +179,113 @@ for poly in lo.data.polygons:
 SKIN_T = int(os.environ.get("SKIN_TRIS", HCFG.get("skin_tris", 9000))); HAIR_T = TRIS - SKIN_T
 bm = bmesh.new(); bm.from_mesh(lo.data); bm.verts.ensure_lookup_table(); bm.faces.ensure_lookup_table()
 face_skin = [bool(fsk[f.index]) for f in bm.faces]
+# Expand skin 2 topological rings under the hairline (above head bone) so separate skin/hair decimation
+# never opens triangular sky-slits or temple shards between the skin and hair boundaries.
+skin_expand = list(face_skin)
+for _ in range(2):
+    edge_v = {v.index for f in bm.faces if skin_expand[f.index] for v in f.verts}
+    for f in bm.faces:
+        if not skin_expand[f.index] and f.calc_center_median().z > _hd + 0.015:
+            if any(v.index in edge_v for v in f.verts):
+                skin_expand[f.index] = True
 bm.free()
 hair = lo.copy(); hair.data = lo.data.copy(); sc.collection.objects.link(hair)
-def keep_faces(ob, want):
+def keep_faces(ob, want, mask=None):
+    m_ = face_skin if mask is None else mask
     b2 = bmesh.new(); b2.from_mesh(ob.data); b2.faces.ensure_lookup_table()
-    bmesh.ops.delete(b2, geom=[f for f in b2.faces if face_skin[f.index] != want], context="FACES")
+    bmesh.ops.delete(b2, geom=[f for f in b2.faces if m_[f.index] != want], context="FACES")
     bmesh.ops.delete(b2, geom=[v for v in b2.verts if not v.link_faces], context="VERTS")
     b2.to_mesh(ob.data); b2.free()
-keep_faces(lo, True); keep_faces(hair, False)
+keep_faces(lo, True, mask=skin_expand); keep_faces(hair, False, mask=face_skin)
+# Clean stray hair scraps before decimation: drop low nape/behind-ear specks when not long_hair,
+# and drop small disconnected islands (<250 faces) that otherwise create shards at temples and ears.
+if len(hair.data.polygons):
+    bh = bmesh.new(); bh.from_mesh(hair.data); bh.faces.ensure_lookup_table()
+    if not LONG_HAIR:
+        low_h = [f for f in bh.faces if f.calc_center_median().z < _hd - 0.010]
+        if low_h: bmesh.ops.delete(bh, geom=low_h, context="FACES")
+    bh.faces.ensure_lookup_table()
+    seen_h = set(); drop_h = []
+    for f0 in bh.faces:
+        if f0.index in seen_h: continue
+        comp = [f0]; st = [f0]; seen_h.add(f0.index)
+        while st:
+            f = st.pop()
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g.index not in seen_h: seen_h.add(g.index); st.append(g); comp.append(g)
+        if len(comp) < 250: drop_h.extend(comp)
+    if drop_h: bmesh.ops.delete(bh, geom=drop_h, context="FACES")
+    bmesh.ops.delete(bh, geom=[v for v in bh.verts if not v.link_faces], context="VERTS")
+    bh.to_mesh(hair.data); bh.free()
 for ob, budget in ((lo, SKIN_T), (hair, HAIR_T)):
     nt_ = sum(len(p.vertices) - 2 for p in ob.data.polygons)
+    if nt_ == 0: continue
     bpy.ops.object.select_all(action="DESELECT"); bpy.context.view_layer.objects.active = ob; ob.select_set(True)
     m = ob.modifiers.new("dec", "DECIMATE"); m.ratio = min(1.0, budget / nt_); m.use_collapse_triangulate = True
     bpy.ops.object.modifier_apply(modifier="dec")
+    # Dense Meshy curl shells have many non-manifold seams/islands that stall collapse well above budget.
+    # Gently weld close curl vertices and re-decimate; if still over budget, voxel-remesh into a clean
+    # manifold curl cap (color + normals are baked from hi_hair right below) and decimate to exact budget.
+    remeshed_hair = False
+    if ob is hair:
+        for weld_d in (0.0015, 0.0025):
+            nt_now = sum(len(p.vertices) - 2 for p in ob.data.polygons)
+            if nt_now <= int(budget * 1.08): break
+            b_w = bmesh.new(); b_w.from_mesh(ob.data)
+            bmesh.ops.remove_doubles(b_w, verts=b_w.verts, dist=weld_d)
+            b_w.to_mesh(ob.data); b_w.free()
+            nt_now = sum(len(p.vertices) - 2 for p in ob.data.polygons)
+            if nt_now > int(budget * 1.05):
+                m2 = ob.modifiers.new("dec2", "DECIMATE"); m2.ratio = min(1.0, budget / nt_now); m2.use_collapse_triangulate = True
+                bpy.ops.object.modifier_apply(modifier="dec2")
+        nt_now = sum(len(p.vertices) - 2 for p in ob.data.polygons)
+        if nt_now > int(budget * 1.15):
+            rm = ob.modifiers.new("rm", "REMESH"); rm.mode = "VOXEL"; rm.voxel_size = 0.004; rm.use_smooth_shade = True
+            bpy.ops.object.modifier_apply(modifier="rm")
+            remeshed_hair = True
+            nt_now = sum(len(p.vertices) - 2 for p in ob.data.polygons)
+            if nt_now > budget:
+                m3 = ob.modifiers.new("dec3", "DECIMATE"); m3.ratio = min(1.0, budget / nt_now); m3.use_collapse_triangulate = True
+                bpy.ops.object.modifier_apply(modifier="dec3")
+        # Drop any tiny stray islands left after decimation/remesh (clean hairline & temple edges)
+        bh2 = bmesh.new(); bh2.from_mesh(ob.data); bh2.faces.ensure_lookup_table()
+        seen2 = set(); drop2 = []
+        for f0 in bh2.faces:
+            if f0.index in seen2: continue
+            comp = [f0]; st = [f0]; seen2.add(f0.index)
+            while st:
+                f = st.pop()
+                for e in f.edges:
+                    for g in e.link_faces:
+                        if g.index not in seen2: seen2.add(g.index); st.append(g); comp.append(g)
+            if len(comp) < 40: drop2.extend(comp)
+        if drop2:
+            bmesh.ops.delete(bh2, geom=drop2, context="FACES")
+            bmesh.ops.delete(bh2, geom=[v for v in bh2.verts if not v.link_faces], context="VERTS")
+        bh2.to_mesh(ob.data); bh2.free()
     # all triangles (the plane cut leaves quads and n-gons on the ring; the seam fade paints triangles)
-    b3 = bmesh.new(); b3.from_mesh(ob.data); bmesh.ops.triangulate(b3, faces=b3.faces[:]); b3.to_mesh(ob.data); b3.free()
+    b3 = bmesh.new(); b3.from_mesh(ob.data); bmesh.ops.triangulate(b3, faces=b3.faces[:])
+    if ob is lo:
+        # Remove needle-like boundary sliver triangles above the neck seam (prevents nape/ear shards)
+        slivers = []
+        for f in b3.faces:
+            if any(e.is_boundary for e in f.edges) and f.calc_center_median().z > Z_CUT + 0.015:
+                lens = [e.calc_length() for e in f.edges]
+                if max(lens) > 4.5 * max(min(lens), 1e-6):
+                    slivers.append(f)
+        if slivers:
+            bmesh.ops.delete(b3, geom=slivers, context="FACES")
+            bmesh.ops.delete(b3, geom=[v for v in b3.verts if not v.link_faces], context="VERTS")
+    b3.to_mesh(ob.data); b3.free()
     # glTF import marks Meshy's old normal splits as sharp edges; after welding they facet the skin
     for at in ("sharp_edge", "sharp_face"):
         if at in ob.data.attributes: ob.data.attributes.remove(ob.data.attributes[at])
-    if ob is hair and float(os.environ.get("HAIR_SMOOTH", 0)) > 0:
+    hs = float(os.environ.get("HAIR_SMOOTH", 0.45 if remeshed_hair else 0.0))
+    if ob is hair and hs > 0:
         # decimated curls are thin, sharp-edged sheets (read as shards): rounded off, volume kept;
         # the curl detail comes back from the baked normal map
-        sm = ob.modifiers.new("sm", "LAPLACIANSMOOTH"); sm.lambda_factor = float(os.environ.get("HAIR_SMOOTH", 0))
+        sm = ob.modifiers.new("sm", "LAPLACIANSMOOTH"); sm.lambda_factor = hs
         sm.iterations = 3; sm.use_volume_preserve = True; sm.use_normalized = True
         bpy.ops.object.modifier_apply(modifier="sm")
 # Meshy's UV atlas is a mass of small islands; collapsing across them smears the colour into flat
@@ -256,8 +350,11 @@ if _fref is not None:
 SKIN_FROM = {"face_px": len(_face), "ring_px": int(len(_ring))}
 # The face's own skin sets the body's colour (the acceptance criterion: body skin matches the face). The neck
 # ring is only the fallback: on the dry run it read lighter than the face even after filtering.
-_lin = _fref if _fref is not None else np.median(_ring, 0)            # Blender buffer: linear
-BODY_RGB = np.where(_lin <= 0.0031308, _lin * 12.92, 1.055 * _lin ** (1 / 2.4) - 0.055)   # as the PNG stores it
+# Blender's pixel buffer of a byte (PNG) image holds the stored sRGB values, not linear ones (measured
+# 2026-12-09: buffer median 0.467 vs PNG 0.482). Reading it as linear made the body's neck and the seam
+# fade about 50% lighter than the face, the pale band at every grafted neck.
+BODY_RGB = _fref if _fref is not None else np.median(_ring, 0)        # sRGB, as the PNG stores it
+_lin = np.where(BODY_RGB <= 0.04045, BODY_RGB / 12.92, ((BODY_RGB + 0.055) / 1.055) ** 2.4)   # material: linear
 skin_mat = bpy.data.materials.new(f"{CID}_Skin"); skin_mat.use_nodes = True
 _b = next(n for n in skin_mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
 _b.inputs["Base Color"].default_value = (*_lin, 1.0); _b.inputs["Roughness"].default_value = 0.55
