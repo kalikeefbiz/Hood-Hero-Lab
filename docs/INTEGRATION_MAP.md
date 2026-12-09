@@ -22,12 +22,11 @@
 
 | ID | Agent | Status | Dependency | Branch / PR | Acceptance criteria | Deployment | Remaining defects |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **C2** City geography correction | Claude | in review | — | `claude/hood-hero-s1-realignment-elaqb6` (PR to open) | Downtown has a documented, reserved central footprint. The Reservoir and Rio Gabriel share no boundary. All three developed districts stay reachable. Doors, interactions, NPC routes and combat still work. No permanent Downtown assets or gameplay. Downtown can be built in place without moving another district. | Not deployed: deploys on merge. | See C2 notes below. |
 | **D1** Rio Gabriel gameplay contracts | Codex | released | None: it works on ids, not coordinates | none yet (no `codex/*rio*` branch on 2026-12-09) | The seven `rio.*` places resolve through the location API. `rio.homes` is registered. Approved residential robbery targets exist. Ids are unchanged. No coordinate dependence. No invented households, prices or businesses. | — | Until it lands, Rio Gabriel's doors stand as scenery storefront anchors under their own ids (`cityMap.ts` `STOREFRONTS`). Claude moves them to `DOORS` once D1 merges: same ids, no geometry change. |
 | **G1** Canonical body library completion | Gemini | released | — | — | Outstanding foundation validation is finished. The female master body is reconciled with the merged library. Shared-clip compatibility is documented. Duplicated assets or clips are listed for later optimization. No new pipeline. | — | **#124 is already merged:** GitHub marks it merged because its commits reached main inside #138 (`public/assets/models/characters/body-female-v1/`). G1's reconciliation starts from that state, not from the open-PR state. |
 
-**C2 notes:**
-- **Done on the branch:**
+**C2 notes (done, #141):**
+- **What landed:**
   - The single-source geography is `src/strip/cityGeography.json` and `.ts`, documented in `docs/CITY_GEOGRAPHY.md`.
   - Rio Gabriel moved 166 m east through its district origin and was regenerated. Its geometry and ids are unchanged.
   - Downtown is reserved at x 28..184, solid except three temporary connector roads drawn as development infrastructure.
@@ -43,13 +42,13 @@
 
 | ID | Agent | Status | Dependency | Acceptance criteria |
 | --- | --- | --- | --- | --- |
-| **C3** Character likeness, clothing and texturing benchmark | Claude | queued after C2 | Approved body library (on main) | One complete, production-quality NPC on a library body. A reproducible written workflow covering the ten pipeline stages below. Visual acceptance criteria. Mobile asset budgets. Transferable to Codex and Gemini. Not the whole cast. |
+| **C3** Character likeness, clothing and texturing benchmark | Claude | queued: next for Claude, awaiting Vesper's release | Approved body library (on main) | One complete, production-quality NPC on a library body. A reproducible written workflow covering the ten pipeline stages below. Visual acceptance criteria. Mobile asset budgets. Transferable to Codex and Gemini. Not the whole cast. |
 | **C4** Player consequences in the walkable city | Claude | queued | D2 for the authoritative fields | Arrest and custody, hospitalization and recovery, death and campaign end, presented from authoritative state. No duplicated rules. |
 | **C5** Remaining Season 1 presentation | Claude | queued | Gameplay contracts as they land (D3, D4); studio venue answer | Each presentation need from D3/D4 integrated with an iPhone link. |
 | **D2** Player consequence contract audit | Codex | queued after D1 | — | Documents the state fields, transitions and public APIs for arrest, custody, injury, hospitalization, recovery and death. Fixes only demonstrated defects. No second justice or injury system. |
 | **D3** Week 1 campaign flow | Codex | queued | — | The Chains is the normal opening again, with the post-opening developer bypass kept (00B). Mega's request, participant presence, deadline and resolution are validated. The approved Quanny introduction is kept. Exact presentation dependencies for Claude are listed. |
 | **D4** Weeks 2 to 4 sequencing | Codex | queued | Studio venue (`docs/questions/STUDIO_VENUE.md`) for Week 3 | The Station Incident is validated. Studio eligibility and durable completion follow the approved script. Recruitment and delegation progress through existing systems. Open canon goes back to Vesper. |
-| **G2** Simulation on the corrected geography | Gemini | queued | C2 merged to main | Navigation across the connectors. Destination resolution. Persistent routines. Off-view simulation. Territorial awareness. No stranded NPCs or invalid routes. Reviews the persistence check added in C2. |
+| **G2** Simulation on the corrected geography | Gemini | queued (dependency met; awaiting Vesper's release) | C2 merged to main: done 2026-12-09 | Navigation across the connectors. Destination resolution. Persistent routines. Off-view simulation. Territorial awareness. No stranded NPCs or invalid routes. Reviews the persistence check added in C2. |
 | **G3** Combat-behaviour integration review | Gemini | queued | — | NPC combat decisions, reaction timing and behavioural ownership audited. Host logic that belongs in the simulation is identified. The smallest correction through existing contracts is proposed. No new combat engine. |
 | **G4** NPC asset production | Gemini (and Codex if released) | queued | C3 benchmark and workflow; release by Vesper | Characters built on Claude's C3 workflow, in the order Vesper sets. |
 
@@ -58,7 +57,6 @@
 | ID | Blocked on | Owner of the unblock |
 | --- | --- | --- |
 | D4 (Week 3) | Studio venue: `docs/questions/STUDIO_VENUE.md` | Owner / Vesper |
-| G2 | C2 merged to main | Claude |
 | G4 | C3 benchmark | Claude, then Vesper's release |
 | C4 | D2 contract audit (Claude can design the screens, but builds against D2's fields) | Codex |
 | NPC body assignments in the city | `docs/questions/NPC_BODIES_FOR_VESPER.md` | Owner / Vesper |
@@ -67,6 +65,7 @@
 
 | ID | Agent | Branch / PR | Deployment | Remaining defects |
 | --- | --- | --- | --- | --- |
+| **C2** City geography correction | Claude | #141, merged 2026-12-09 (`69c35df`) | **Live:** Lab deploy for `69c35df` succeeded; the live bundle carries the connectors. | No street lamps on the connectors (dark at night). The connector sidewalk is slightly wider than the Reservoir's at the x 22 join. The persistence check in `src/sim/persistence.ts` awaits Gemini's G2 review. Owner playtest pending. |
 | **C1** Likeness MC is the player | Claude | #138, merged 2026-12-08 (`9962b53`) after main (#139) was merged into it | **Live:** Lab deploy for `17f7f0d` succeeded (the `9962b53` run was superseded by the next push). | From the PR: a short web under a near-vertical arm, and the bicep corrective (both need runtime corrective shapes). Recoil and reload in the combat hooks are still procedural, not the new clips. Gameplay's wardrobe state is not wired to `dressMC`. Walk clip authored at 1.58 m/s vs the controller's 1.6. |
 | Combat in the city (CCJ-01, #117) | Claude (integration) / Codex (rules) | #137, merged 2026-12-08 | Live | Owner playtest pending. |
 | Library bodies playable on Walk and Idle v2 | Claude | #139, merged 2026-12-08 | Live | Untextured; developer comparison only (`?avatar=body-<id>`). |
