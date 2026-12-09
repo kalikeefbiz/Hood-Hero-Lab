@@ -274,7 +274,7 @@
   "windbreaker-hooded-v1": {
    "kind": "outer",
    "layer": 3,
-   "clear": 0.01,
+   "clear": 0.013,
    "objects": [
     "WD_Windbreaker"
    ],
@@ -292,8 +292,8 @@
     "bottoms",
     "top"
    ],
-   "spread": 18,
-   "clear_over": 0.008,
+   "spread": 20,
+   "clear_over": 0.014,
    "lod": 0.5
   }
  }

@@ -28,11 +28,14 @@ OUTDIR = os.environ.get("TEX_OUT", "/home/antigravity/g4_work/wardrobe_windbreak
 os.makedirs(OUTDIR, exist_ok=True)
 
 body, rig = G.open_base(a[0]); B = G.bones(rig)
+for _o in list(bpy.data.objects):
+    if _o.name.startswith("WD_Windbreaker"):
+        bpy.data.objects.remove(_o, do_unlink=True)
 jeans = bpy.data.objects["MC_Jeans"]; tee = bpy.data.objects["MC_Tee"]
 V = np.array([v.co[:] for v in body.data.vertices]); x, y, z = V.T
 side = np.where(x >= 0, 1.0, -1.0); Vl = V * np.c_[side, np.ones(len(V)), np.ones(len(V))]
 SH, EL, WR = B["upperarm_l"][0], B["lowerarm_l"][0], B["hand_l"][0]
-fw = (WR - EL) / np.linalg.norm(WR - EL); hand = (Vl[:, 0] > 0.30) & (((Vl - WR) @ fw) > -0.005)
+fw = (WR - EL) / np.linalg.norm(WR - EL); hand = (Vl[:, 0] > 0.28) & (((Vl - WR) @ fw) > -0.025)
 nth = np.arctan2(y + 0.01, x); nr = np.hypot(x, y + 0.01); sn = np.sin(nth)
 collar = (nr < 0.115) & (z > 1.555 - np.where(sn < 0, 0.06, 0.02) * np.abs(sn))
 region = ~collar & (z > 0.90) & (z < 1.64) & ~hand
@@ -40,9 +43,9 @@ HEM_Z = 0.945; BAND = 0.055
 def yc(zz): return np.full(np.shape(zz), -0.025) if np.ndim(zz) else -0.025
 def gap(zz):
     # Open windbreaker front showing the graphic tee cleanly
-    return 0.060 - 0.018 * np.clip((np.asarray(zz) - HEM_Z) / (1.42 - HEM_Z), 0, 1)
+    return 0.072 - 0.018 * np.clip((np.asarray(zz) - HEM_Z) / (1.42 - HEM_Z), 0, 1)
 
-bm, src = G.shell(body, region, ease=0.018, smooth_iters=30, name="windbreaker")
+bm, src = G.shell(body, region, ease=0.023, smooth_iters=30, name="windbreaker")
 dg = bpy.context.evaluated_depsgraph_get()
 body_bvh = BVHTree.FromObject(body, dg); jeans_bvh = BVHTree.FromObject(jeans, dg); tee_bvh = BVHTree.FromObject(tee, dg)
 
@@ -60,7 +63,7 @@ def chain_foot(Pl):
 P = np.array([v.co[:] for v in bm.verts]); sg = np.where(P[:, 0] >= 0, 1.0, -1.0); M3 = np.c_[sg, np.ones(len(P)), np.ones(len(P))]
 Pl = P * M3; foot, s_, dch = chain_foot(Pl)
 sl_w = np.clip((s_ - 0.97) / 0.12, 0, 1) * np.clip((0.12 - dch) / 0.02, 0, 1) * (Pl[:, 0] > 0.15)
-Rs = np.interp(s_, [1.0, 2.0, 2.62, 2.74, 2.76, 3.2], [0.078, 0.072, 0.068, 0.056, 0.042, 0.042])
+Rs = np.interp(s_, [1.0, 2.0, 2.62, 2.74, 2.76, 3.2], [0.078, 0.072, 0.068, 0.058, 0.048, 0.048])
 r_ = dch; newr = r_ + (np.maximum(np.where(s_ > 2.74, 0, r_), Rs) - r_) * sl_w
 newr = np.where((s_ > 2.74) & (sl_w > 0), np.maximum(Rs * sl_w + r_ * (1 - sl_w), r_ + 0.004), newr)
 Pl2 = foot + (Pl - foot) / np.maximum(r_, 1e-6)[:, None] * newr[:, None]
@@ -85,7 +88,7 @@ def reach(zz, th):
     return max([far] + cloth)
 
 TH = (np.arange(NB) + 0.5) / NB * 2 * np.pi - np.pi
-REQ = np.array([[reach(zb, th) + 0.009 for th in TH] for zb in ZB])
+REQ = np.array([[reach(zb, th) + 0.013 for th in TH] for zb in ZB])
 tor = (sl_w < 0.01) & (P[:, 2] < ZB[-1])
 thv = np.arctan2(P[:, 1] - yc(P[:, 2]), P[:, 0]); rv = np.hypot(P[:, 0], P[:, 1] - yc(P[:, 2]))
 ki = np.clip(np.round((P[:, 2] - ZB[0]) / 0.005).astype(int), 0, len(ZB) - 1)
@@ -206,7 +209,7 @@ base = np.c_[[np.interp(ph_u, ph_s, NPh[:, k]) for k in range(3)]].T
 for _ in range(30): base[1:-1] = 0.5 * base[1:-1] + 0.25 * (base[:-2] + base[2:])
 span = ph_u[-1] - ph_u[0]
 bm2 = bmesh.new(); part2 = bm2.faces.layers.int.new("part")
-PROF = [(0.001, -0.014), (0.005, 0.012), (0.006, 0.028), (0.010, 0.038), (0.017, 0.041), (0.023, 0.035), (0.027, 0.025)]
+PROF = [(0.007, 0.000), (0.008, 0.015), (0.009, 0.028), (0.012, 0.036), (0.016, 0.036), (0.019, 0.028), (0.020, 0.018)]
 KF = 8
 grid = []; eyelet = {}
 for i, (b_, ph) in enumerate(zip(base, ph_u)):
@@ -228,7 +231,7 @@ for i, (b_, ph) in enumerate(zip(base, ph_u)):
         hit, nrm, _, _ = jacket_bvh.ray_cast(Vector(C), dirv, 0.5)
         if hit is None: q = prev
         else:
-            th_ = (0.005 + 0.014 * (1 - t) ** 1.3 * hb) * e + 0.004
+            th_ = (0.003 + 0.008 * (1 - t) ** 1.3 * hb) * e + 0.003
             q = np.array(hit + nrm * th_) if nrm.dot(dirv) > 0 else np.array(hit - nrm * th_)
         row.append(q); prev = q
     hit, nrm, _, _ = jacket_bvh.ray_cast(Vector(C), Vector((d[0] * math.cos(ph0 - L * 1.04), d[1] * math.cos(ph0 - L * 1.04), math.sin(ph0 - L * 1.04))), 0.5)
@@ -418,15 +421,12 @@ me.materials.clear(); me.materials.append(mat)
 def remap(Q):
     Q = Q.copy(); zz = Q[:, 2]
     zz = np.where((np.abs(Q[:, 0]) < 0.25) & (zz < 1.06), np.minimum(0.90 + (np.maximum(zz, 0.90) - 0.90) * 2.0 + 0.01, 1.06), zz)
-    zz = np.where((np.abs(Q[:, 0]) < 0.17) & (zz > 1.47), 1.47, zz)
+    zz = np.where((np.abs(Q[:, 0]) < 0.10) & (zz > 1.50), 1.50, zz)
     Q[:, 2] = zz
-    sgq = np.where(Q[:, 0] >= 0, 1.0, -1.0); Mq = np.c_[sgq, np.ones(len(Q)), np.ones(len(Q))]; Ql = Q * Mq
-    f_, s_q, d_q = chain_foot(Ql); cuff_m = (Ql[:, 0] > 0.28) & (s_q > 2.80) & (d_q < 0.10)
-    Ql[cuff_m] -= ((s_q[cuff_m] - 2.80)[:, None]) * (WR - EL)
-    return Ql * Mq
+    return Q
 
 unw = G.weights_from_body(jacket, body, rig, remap=remap)
-zt = np.array([v.co.z for v in jacket.data.vertices]); keep = 1 - 0.6 * np.clip((zt - 1.40) / 0.06, 0, 1)
+zt = np.array([v.co.z for v in jacket.data.vertices]); keep = 1 - 0.15 * np.clip((zt - 1.44) / 0.06, 0, 1)
 gi = {g.index: g for g in jacket.vertex_groups}; neckish = {g.index for g in jacket.vertex_groups if g.name.startswith(("neck", "head"))}
 for v in jacket.data.vertices:
     ws = {e_.group: e_.weight * (keep[v.index] if e_.group in neckish else 1.0) for e_ in v.groups}
