@@ -15,3 +15,7 @@ Cargo pants and print settings have independent review PRs. The fitted bomber an
 ## Deformation gate coverage
 
 The approved library bodies carry five of the six required fit poses. The old deformation check silently skipped the absent IdleRubHead clip. The checker now loads that exact clip from the benchmark and fails for any requested clip it cannot load. The [coverage report](previews/deformation-coverage.json) records both cases. The pose limits stay tied to the existing benchmark.
+
+## Retry inputs
+
+The [retry input sheet](previews/retry-inputs/review.jpg) shows the same two approved Justice views with jacket and chain pixels masked out. The crops retain the eyes, face, curls, goatee, studs and exposed neck. Both PNGs are included as inputs for the owner-approved retry. They have not been sent to Meshy.
