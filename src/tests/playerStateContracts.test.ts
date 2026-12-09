@@ -47,7 +47,7 @@ describe("player consequences", () => {
     expect(released.day).toBe(held.releaseDay);
     expect(released.street.custody.find((r) => r.id === held.id)?.status).toBe("released");
     expect(player(released).status).toBe("active");
-    expect(released.street.arrears).toBeGreaterThan(s.street.arrears);
+    expect(released.ledger.filter((entry) => entry.reason === "Daily living expenses")).toHaveLength(3);
     const releaseEvent = released.events.find((e) => e.world?.transition === "custody-end")!;
     expect(releaseEvent.world?.sourceEventId).toBe(held.eventId);
     expect(eventView(released, releaseEvent)?.text).toContain("was released");
