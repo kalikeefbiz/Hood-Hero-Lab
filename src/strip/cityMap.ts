@@ -81,6 +81,8 @@ const S = Math.PI; // facing -Z (north-facing fronts on a street's south side)
 export const DOORS: Door[] = [
   // Southside places (generated, src/strip/southsideMap.ts); gameplay resolves them since #105.
   ...SOUTH_DOORS,
+  // Rio Gabriel's places (generated, src/strip/eastsideMap.ts); the location API resolves rio.* since #150.
+  ...EAST_PLACES,
   { locationId: "reservoir.lil-jays", label: "Lil Jay's Market", x: 0.0, z: 1.9, radius: 2.2, facing: 0 },
   { locationId: "reservoir.pawn", label: "Reservoir Pawn & Resale", x: 0.52, z: 46.2, radius: 2.0, facing: 0 },
   { locationId: "reservoir.warehouse", label: "Westside Warehouse", x: -33.85, z: 91.2, radius: 2.4, facing: 0 },
@@ -97,9 +99,7 @@ export const STOREFRONTS: Storefront[] = [
   { id: "res-store-liquor-deli", locationId: null, label: "Reservoir Liquor & Deli", x: -14.6, z: 46.4, radius: 2.0, facing: 0 },
   { id: "res-store-beauty-supply", locationId: null, label: "Reservoir Beauty Supply", x: -6.95, z: 46.2, radius: 2.0, facing: 0 },
   { id: "res-store-auto", locationId: null, label: "No Refund Auto & Tires", x: -2.32, z: 90.9, radius: 2.0, facing: 0 },
-  // Eastside (generated, src/strip/eastsideMap.ts). Rio Gabriel's places stand here under their own
-  // location id until the location API resolves rio.* (Codex); then they move to DOORS, same id.
-  ...EAST_PLACES.map((d): Storefront => ({ ...d, id: d.locationId!, locationId: null })),
+  // Eastside (generated, src/strip/eastsideMap.ts). Rio Gabriel's seven places are DOORS since #150.
   ...EAST_STOREFRONTS,
 ];
 
