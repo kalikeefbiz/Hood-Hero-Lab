@@ -224,6 +224,8 @@ Most references will need more:
 
 A garment is made once and every character after that reuses it. Claude or the builder makes it, by this route, in a PR that Claude reviews:
 1. **Build it:** on an approved body, with the MC's garment scripts (`art/source/hood-hero/protagonist-mc/likeness-v1/pipeline/garment_lib.py` and the `c2` to `c7` scripts) or a Meshy text-to-3D model fitted with them, with no logos, lettering or real-product shapes.
+   - **Loose parts** (a hood down, and next a hood up, a scarf, a loose tail or strap) are not drawn into shape by formula. Model the part in its sewn shape, pin the seam where it is attached, and let `art/pipeline/character/wd_drape.py` (Blender's cloth solver) drop it against the body and the garment it hangs on, before UVs and textures are made. The pullover hoodie's hood is the worked example (`build_hoodie_pullover.py`, 2026-12-09): the hood is built up round the head, swung back and pressed flat as its start pose, dropped, and mirrored left to right so it hangs centred. Anything that must stand off the skin in motion (a collar, a neckline) stays a fitted part: the hood is sewn to the hoodie's collar roll, not to the neck.
+   - To look at a top on its own, render the built garment on the body with `node scripts/review-character.mjs --raw <file.glb> --top` (front, back, side, night).
 2. **Bind it:** `wd_extract.py` binds it to the shared body topology and writes `art/wardrobe/<gid>/`.
 3. **Add it to the catalogue,** with all of these fields:
    - kind, layer, clearance;
