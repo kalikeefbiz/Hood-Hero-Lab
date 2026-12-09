@@ -27,9 +27,9 @@ describe("Eastside map (generated from Gemini's public/assets/eastside/placement
     expect(ids.sort()).toEqual(["rio.angels-mural", "rio.auto", "rio.bodega", "rio.courtyard", "rio.liquor", "rio.mission", "rio.taqueria"]);
     for (const id of ids) {
       expect(locationById(id)?.zone).toBe("rio");
-      // Not a live door until the location API resolves rio.* (Codex); an anchor under the same id.
-      expect(DOORS.some((d) => d.locationId === id)).toBe(false);
-      expect(anchorById(id)?.kind).toBe("storefront");
+      // A live door since the location API resolves rio.* (#150), under the same id.
+      expect(DOORS.filter((d) => d.locationId === id)).toHaveLength(1);
+      expect(anchorById(id)?.kind).toBe("place");
       expect(RESERVOIR_NAV_MAP.nodes.some((n) => n.id === `door:${id}`)).toBe(true);
     }
   });

@@ -85,6 +85,19 @@ export const DEV_CONNECTORS: readonly DevConnector[] = geo.connectors.map((c) =>
   corridor: { x0: RESERVOIR_ASPHALT_END, x1: RIO_ASPHALT_START, z0: c.zn - SIDEWALK - 0.2, z1: c.zn + ROAD_WIDTH + SIDEWALK + 0.2 },
 }));
 
+/** Spacing of the connectors' street lamps, and the first lamp's x (Downtown's reserve is x 28..184). */
+const CONNECTOR_LAMP_STEP = 24, CONNECTOR_LAMP_X0 = 34;
+/**
+ * Lamp heads on the connectors, on the south side over the road like Rio Gabriel's (eastsideMap.ts
+ * EAST_LAMPS: z = zn + 8.2). `layout.ts` adds them to STREET_LAMPS (the moving light pool);
+ * `devConnectors.ts` draws the posts. Development infrastructure, gone with the connectors.
+ */
+export const CONNECTOR_LAMPS: [number, number, number][] = DEV_CONNECTORS.flatMap((c) => {
+  const out: [number, number, number][] = [];
+  for (let x = CONNECTOR_LAMP_X0; x < DISTRICT_FRAMES.downtown.bounds.x1; x += CONNECTOR_LAMP_STEP) out.push([x, 6.1, c.zn + 8.2]);
+  return out;
+});
+
 /**
  * The reserved Downtown footprint, made solid around the connectors: one wall per band between
  * them. Ids `downtown-reserve-N` are development infrastructure, not map anchors.
