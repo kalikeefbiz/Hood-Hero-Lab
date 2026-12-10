@@ -8,7 +8,7 @@
 // - "sandbox" (?sandbox, and the ?select developer selector): a throwaway campaign that lives only
 //   in this tab's memory. Nothing here reads or writes localStorage.
 import { newCampaign } from "../core/Simulation";
-import { advanceActiveTime, advanceDay, advanceWorldTime, worldTime } from "../core/TimeSystem";
+import { advanceActiveTime, advanceDay, advanceWorldTime, recoverInHospital, serveSentence, worldTime } from "../core/TimeSystem";
 import type { GameState } from "../core/GameState";
 import type { DayEndDecision } from "../core/ActionTiming";
 import { moveTo, presenceOf } from "../board/presence";
@@ -205,6 +205,19 @@ export class PreviewSession {
   acknowledge(feedIds: readonly string[]) {
     const next = acknowledgeActivityFeed(this.state, feedIds);
     if (next !== this.state) this.commit(next, "read");
+  }
+
+  /**
+   * The player's way through custody or a hospital stay (C4): the engine's own serveSentence and
+   * recoverInHospital run ordinary days, with every world, debt and living-cost tick, to the release
+   * or discharge it set. Returns false when the engine had nothing to do (not held, not admitted).
+   */
+  serveSentence(): boolean { return this.passTime(serveSentence(this.state)); }
+  recoverInHospital(): boolean { return this.passTime(recoverInHospital(this.state)); }
+  private passTime(next: GameState) {
+    if (next === this.state) return false;
+    this.commit(next, "action");
+    return true;
   }
 
   /** Developer time skip (?dev): advances the campaign clock by in-world minutes. */

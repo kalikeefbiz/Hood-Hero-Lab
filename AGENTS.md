@@ -171,6 +171,7 @@ The owner is often at work and reviews by playtesting later. Do not stall produc
 - **A bug the owner reported (or acknowledged) and that an agent fixed is merged to main once tests and build pass**, without waiting for a separate "merge it". Claude merges its own fixes and reviewed Codex fixes. Say in the PR what was fixed and how it was verified. Features and new content still wait for owner approval after playtest (unchanged).
 - **Questions for the owner are written as a self-contained brief the owner can paste to Vesper**, who holds the canon and usually has the answer. Put it in `docs/questions/`, one file per topic, with the decision needed, the options, and a recommended default. Continue on the default where it is safe and reversible; say so in the brief.
 - Report outcomes plainly (what changed, what was verified, what was not) so the owner can trust a summary without reviewing it.
+- **Claude merges without asking (owner decision 2026-12-10).** The owner no longer confirms each merge. Claude merges any PR, its own included, once it has reviewed the change, confirmed it is safe for main, and tests, build and CI pass. Claude then reports what was merged and what went live. This covers Claude's integration work and reviewed agent PRs. It does not cover changes the owner must approve as a player experience or look (00I): those still go to the owner, though an approved change merges without a second ask. Codex still never merges its own PRs (section 1).
 
 ## 00H. BHWE Property & Residence System (Vesper approval for the owner, 2026-12-03)
 

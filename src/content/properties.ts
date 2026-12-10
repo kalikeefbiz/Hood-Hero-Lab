@@ -1,5 +1,4 @@
 import { HOUSES, HOUSEHOLDS, PROPERTIES, type PropertyRecord } from "../strip/cityMap";
-import { EAST_HOMES } from "../strip/eastsideMap";
 
 export type PropertyGroup = "blocks" | "splash-gang";
 export type MarketKind = "sale" | "rental";
@@ -7,15 +6,11 @@ export type MarketKind = "sale" | "rental";
 export const TOWERS_APARTMENT_ID = "south-tower-a-0201";
 export const PRIVATE_ROWHOUSE_ID = "south-row-04";
 
-const rioProperties = EAST_HOMES.flatMap(({ id, street, locationId }): PropertyRecord[] =>
-  locationId === "rio.homes"
-    ? [{ id, kind: "house", building: id, street, locationId, anchorId: id }]
-    : [],
-);
+// Rio Gabriel's homes (rio.homes) are part of HOUSES and PROPERTIES since the map wired them.
 const propertiesById = new Map(
-  [...PROPERTIES, ...rioProperties].map((property) => [property.id, property]),
+  PROPERTIES.map((property) => [property.id, property]),
 );
-const housesById = new Map([...HOUSES, ...EAST_HOMES].map((house) => [house.id, house]));
+const housesById = new Map(HOUSES.map((house) => [house.id, house]));
 const householdsByProperty = new Map(
   HOUSEHOLDS.map((household) => [household.propertyId, household]),
 );

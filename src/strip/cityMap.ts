@@ -1,5 +1,5 @@
 import { SOUTH_WALLS, SOUTH_FENCES, SOUTH_DOORS, SOUTH_HOMES } from "./southsideMap";
-import { EAST_WALLS, EAST_FENCES, EAST_PLACES, EAST_STOREFRONTS, EAST_BOUNDS } from "./eastsideMap";
+import { EAST_WALLS, EAST_FENCES, EAST_PLACES, EAST_STOREFRONTS, EAST_HOMES, EAST_BOUNDS } from "./eastsideMap";
 import { reserveWalls, CITY_BUILT_BOUNDS, DISTRICT_FRAMES } from "./cityGeography";
 // Walkable map of the Reservoir for gameplay wiring (Claude owns this file; Codex reads it).
 // Units: metres, three.js world coords (x east, z south, y up), same as layout.ts.
@@ -145,6 +145,8 @@ export const HOUSES: HomeProperty[] = [
   { id: "res-home-16", street: "Dirty Money Dr", look: "tan bungalow", targetId: null, locationId: HOME, label: "Dirty Money Dr, tan bungalow (south)", x: -47.1, z: -79.9, radius: 1.8, facing: S },
   // Southside: the four No Love Lane rowhouse units, each at its own stoop (generated, southsideMap.ts)
   ...SOUTH_HOMES,
+  // Rio Gabriel: Santa Rosa St and Lorena Rd (rio.homes, generated, eastsideMap.ts)
+  ...EAST_HOMES,
 ];
 
 /**

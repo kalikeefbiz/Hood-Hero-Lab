@@ -19,11 +19,16 @@ describe("city properties", () => {
     expect(units.every((u) => u.kind === "apartment" && u.floor! >= 2 && u.unit)).toBe(true);
     expect(units.map((u) => u.id)).toContain("south-tower-a-0201");
   });
-  it("keep all six residential robbery targets, each at exactly one house", () => {
+  it("keep all nine residential robbery targets, each at exactly one house", () => {
     const targets = HOUSES.flatMap((h) => (h.targetId ? [h.targetId] : [])).sort();
-    expect(targets).toEqual(["home.reservoir.1", "home.reservoir.2", "home.reservoir.3", "home.south.1", "home.south.2", "home.south.3"]);
+    expect(targets).toEqual([
+      "home.reservoir.1", "home.reservoir.2", "home.reservoir.3",
+      "home.rio.1", "home.rio.2", "home.rio.3",
+      "home.south.1", "home.south.2", "home.south.3",
+    ]);
     for (const h of HOUSES.filter((x) => x.targetId)) {
-      const s = newGame("T", h.locationId!.startsWith("south") ? "south" : "reservoir", 42);
+      const zone = h.locationId!.startsWith("south") ? "south" : h.locationId!.startsWith("rio") ? "rio" : "reservoir";
+      const s = newGame("T", zone, 42);
       s.encounters.forEach((e) => (e.status = "closed"));
       at(s, h.locationId!);
       const view = queryLocation(s, { actorId: "player", locationId: h.locationId!, propertyId: h.id, peopleHere: [] });
