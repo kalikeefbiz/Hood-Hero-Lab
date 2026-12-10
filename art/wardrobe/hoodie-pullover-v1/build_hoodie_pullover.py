@@ -189,20 +189,6 @@ base = np.c_[[np.interp(ph_u, ph_w, NP_w[:, k]) for k in range(3)]].T
 for _ in range(30):
     base = 0.5 * base + 0.25 * (np.roll(base, 1, 0) + np.roll(base, -1, 0))
 
-# The hood is modelled as a real two-panel hood up round the head (the rest shape), swung back off the
-# head and dropped with the cloth solver (wd_drape.py) onto the hoodie's back, so it folds like fleece
-# instead of being drawn flat onto the back (the hood read as a flat V down the back before, 2026-12-09).
-import wd_drape as D
-HB, HT = B["head"]; Hc = HB + (HT - HB) * 0.45 + np.array([0.0, 0.012, 0.0])
-RX, RY, RZ = 0.105, 0.125, 0.140                 # hood-up ease round the head (half-widths, m)
-def on_ell(P, w):
-    d = P - Hc; L = np.linalg.norm(d, axis=-1, keepdims=True); u = d / L
-    r = 1.0 / np.sqrt((u[..., :1] / RX) ** 2 + (u[..., 1:2] / RY) ** 2 + (u[..., 2:] / RZ) ** 2)
-    return Hc + u * (L + (r - L) * w[..., None])
-def mid(al):                                      # mid-plane direction: 0 back, 90 up, 180 front (deg)
-    a_ = math.radians(al); return np.array([0.0, math.cos(a_), math.sin(a_)])
-def ell_pt(d):
-    d = d / np.linalg.norm(d); return Hc + d / math.sqrt((d[0] / RX) ** 2 + (d[1] / RY) ** 2 + (d[2] / RZ) ** 2)
 # the collar roll round the neckline is kept from the previous build (it stands off the neck and passed
 # check_deform on three bodies); the hood is sewn to its top edge
 PROF = [(-0.004, -0.014), (0.000, 0.012), (0.001, 0.028), (0.005, 0.038), (0.012, 0.041), (0.018, 0.035), (0.022, 0.025)]
@@ -214,11 +200,22 @@ crow = np.array(crow)
 for k in range(crow.shape[1]):
     for _ in range(4): crow[:, k] = 0.5 * crow[:, k] + 0.25 * (np.roll(crow[:, k], 1, 0) + np.roll(crow[:, k], -1, 0))
 ring = crow[:, -1]
-NS, NT = 22, 26
-ring_y = ring[:, 1]; bk_i = int(np.argmax(ring_y)); fr_i = int(np.argmin(ring_y))
-CB = ell_pt(mid(32)); PK = ell_pt(mid(128))
-def side_arc(sg):
-    # neckline half from back centre to front centre on side sg, resampled by arc length
+
+# ---- the hood, down, as a real one lies (owner's reference photos, 2026-12-10)
+# Each side of the hood is laid down the back in two layers: the half next to the back seam is the inner
+# layer, against the back; the half next to the top seam is the outer layer, over it. So the crown is the
+# bottom of the hood, the outer fabric faces out, the centre seam runs down the middle and the opening is up
+# against the back of the neck. The layers meet along a rounded outline (the hood's sides and bottom); near
+# the throat the inner layer follows the neckline and the face rim lies over the collar round to the chin.
+# The mesh is gridded along that fold (a fan from the nape for the inner layer, a fan from the peak for the
+# outer), so the fold is a clean row of vertices; the cloth solver (wd_drape.py) then settles it onto the back.
+# (Before, 2026-12-09: the hood was built up round the head and swung back as a whole, so it hung open and
+# showed its inside; built on a grid crossing the fold, its edge came out torn.)
+import wd_drape as D
+NU_R = 40                                                                      # neckline points per side
+ring_y = ring[:, 1]; bk_i = int(np.argmax(ring_y)); fr_i = int(np.argmin(ring_y)); piv = ring[bk_i]
+def side_arc(sg, n):
+    # the neckline half from the back centre to the front centre on side sg, resampled by arc length
     order = [(bk_i + k * (1 if (ring[(bk_i + 1) % NU, 0] * sg) > 0 else -1)) % NU for k in range(NU)]
     pts = [ring[order[0]]]
     for j in order[1:]:
@@ -226,71 +223,124 @@ def side_arc(sg):
         if j == fr_i: break
     pts = np.array(pts); pts[0, 0] = 0.0; pts[-1, 0] = 0.0
     L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
-    return np.c_[[np.interp(np.linspace(0, L[-1], NS + 1), L, pts[:, k]) for k in range(3)]].T
-def panel_pts(sg):
-    s_ = np.linspace(0, 1, NS + 1)[:, None]; t_ = np.linspace(0, 1, NT + 1)[:, None]
-    Bt = side_arc(sg)                                                        # bottom, s: back -> front
-    Tp = np.array([ell_pt(mid(32 + 96 * s)) for s in s_[:, 0]])              # top seam, crown-back -> peak
-    Lf = Bt[0] + (CB - Bt[0]) * t_                                           # back seam, neck -> crown-back
-    SD = ell_pt(np.array([sg * 1.0, -0.30, 0.05])) + np.array([sg * 0.006, -0.01, 0])
-    Rr = ((1 - t_) ** 2) * Bt[-1] + 2 * (1 - t_) * t_ * SD + (t_ ** 2) * PK  # face rim, chin -> peak
-    S, Tt = np.meshgrid(s_[:, 0], t_[:, 0], indexing="ij")
-    P = ((1 - Tt)[..., None] * Bt[:, None] + Tt[..., None] * Tp[:, None] + (1 - S)[..., None] * Lf[None] + S[..., None] * Rr[None]
-         - ((1 - S) * (1 - Tt))[..., None] * Bt[0] - (S * (1 - Tt))[..., None] * Bt[-1]
-         - ((1 - S) * Tt)[..., None] * Tp[0] - (S * Tt)[..., None] * Tp[-1])
-    w = np.clip(Tt / 0.4, 0, 1); w = w * w * (3 - 2 * w); w[:, 0] = 0
-    return on_ell(P, w)
+    return np.c_[[np.interp(np.linspace(0, L[-1], n + 1), L, pts[:, k]) for k in range(3)]].T
+RING = {sg: side_arc(sg, NU_R) for sg in (1.0, -1.0)}
+def ring_at(sg, q):                                                            # q 0 back .. 1 front
+    f_ = np.clip(q, 0, 1) * NU_R; i0 = int(min(NU_R - 1, f_)); w_ = f_ - i0; return RING[sg][i0] * (1 - w_) + RING[sg][i0 + 1] * w_
+sstep = lambda u: (lambda v: v * v * (3 - 2 * v))(np.clip(u, 0, 1))
+H, V_PK, W_ = 0.27, 0.012, 1.10                                               # depth; peak below the collar top; width
+D_IN, D_OUT, PUFF = 0.007, 0.030, 0.022                                       # stand-off of the layers (m)
+# the outline, (lateral u, drop v): from the crown at the bottom up the side to the top corner by the neck
+# (a U: narrower at the neck, widest about a third of the way down, a round bottom; owner's reference)
+OL = np.array([[0.0, H], [0.055, H - 0.008], [0.100, H - 0.035], [0.130, H - 0.080], [0.142, H - 0.140], [0.138, 0.075], [0.118, 0.035], [0.092, 0.010]]) * np.array([W_, 1.0])
+_ol_l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(OL, axis=0), axis=1))]; _ol_l /= _ol_l[-1]
+def outline(r):                                                                # r 0..1 (crown .. top corner; held to the chin)
+    r = min(r / 0.8, 1.0); return np.array([np.interp(r, _ol_l, OL[:, 0]), np.interp(r, _ol_l, OL[:, 1])])
+_col = bmesh.new(); _rows = [[_col.verts.new(Vector(crow[i, k])) for k in range(crow.shape[1])] for i in range(NU)]
+for i in range(NU):
+    for k in range(crow.shape[1] - 1): _col.faces.new((_rows[i][k], _rows[(i + 1) % NU][k], _rows[(i + 1) % NU][k + 1], _rows[i][k + 1]))
+collar = G.to_object(_col, "_Collar"); _col.free()
+dg = bpy.context.evaluated_depsgraph_get(); _bk = [BVHTree.FromObject(o_, dg) for o_ in (hoodie, collar)]
+def back_y(x_, z_):                                                            # the outermost back surface, seen from behind
+    best = None
+    for bv in _bk:
+        h_ = bv.ray_cast(Vector((x_, 0.5, z_)), Vector((0, -1, 0)), 0.8)[0]
+        if h_ is not None and (best is None or h_.y > best): best = h_.y
+    return best if best is not None else piv[1]
+def out_dir(P_):
+    d_ = np.array([P_[0], P_[1] - nc[1], 0.0]); return d_ / max(np.linalg.norm(d_), 1e-6)
+D_MID = 0.5 * (D_IN + D_OUT)
+# where the hood's top corner meets the neckline: near the throat the hood follows the neckline from there
+# round to the chin (blending straight to the chin cut through the neck and left a flap at the shoulder)
+_corner = np.array([OL[-1, 0], 0.0, piv[2] - OL[-1, 1]]); _corner[1] = back_y(_corner[0], _corner[2])
+RHO_C = float(np.linspace(0, 1, 101)[np.argmin([np.linalg.norm(ring_at(1.0, f_) - _corner) for f_ in np.linspace(0, 1, 101)])])
+def hood_pt(layer, q, r, sg):
+    """layer 0 inner (q from the nape), 1 outer (q from the peak); q = 1 is the fold; r 0 centre seam .. 1 throat."""
+    rho = q * (RHO_C + (1 - RHO_C) * sstep((r - 0.55) / 0.45))                # position along the neckline
+    R_ = ring_at(sg, rho); o_ = out_dir(R_)
+    if layer == 0:
+        uv = q * outline(r); d_ = D_IN + (D_MID - D_IN) * sstep((q - 0.75) / 0.25)
+        t_ = q * (1 - r)
+        Pr = R_ + o_ * (0.004 + 0.02 * t_) + np.array([0, 0, -0.05 * t_])
+    else:
+        C_ = np.array([0.0, V_PK]); uv = C_ + q * (outline(r) - C_)
+        d_ = D_OUT + PUFF * math.sin(math.pi * q) * (1 - r) + (D_MID - D_OUT) * sstep((q - 0.75) / 0.25)
+        # the face rim lies down over the collar and the shoulders, not standing up round the neck
+        Pr = R_ + o_ * (0.012 + 0.004 * math.sin(math.pi * q)) + np.array([0, 0, -0.015 * math.sin(math.pi * q) ** 0.7])
+    x_ = sg * uv[0]; z_ = piv[2] - uv[1]; Pb = np.array([x_, back_y(x_, z_) + d_, z_])
+    w_ = sstep((r - 0.55) / 0.45)
+    return Pb * (1 - w_) + Pr * w_
+NQ, NR = 14, 22
 hb = bmesh.new(); vid = {}
+def key(layer, sg, a_, b_):
+    if a_ == 0: return ("pole", layer)                                         # the nape (inner), the peak (outer)
+    if a_ == NQ: return ("fold", 0.0 if b_ == 0 else sg, b_)                   # shared by both layers
+    return (layer, 0.0 if b_ == 0 else sg, a_, b_)                             # the centre seam is shared by both sides
 for sg in (1.0, -1.0):
-    P = panel_pts(sg)
-    for i in range(NS + 1):
-        for k in range(NT + 1):
-            key = (0.0, i, k) if (i == 0 or k == NT) else (sg, i, k)       # back and top seams are shared
-            if key not in vid: vid[key] = hb.verts.new(Vector(P[i, k]))
-    for i in range(NS):
-        for k in range(NT):
-            q_ = [vid[(0.0, a_, c_) if (a_ == 0 or c_ == NT) else (sg, a_, c_)] for a_, c_ in ((i, k), (i + 1, k), (i + 1, k + 1), (i, k + 1))]
-            if sg < 0: q_ = q_[::-1]
-            try: hb.faces.new(q_)
-            except ValueError: pass
+    for layer in (0, 1):
+        for a_ in range(NQ + 1):
+            for b_ in range(NR + 1):
+                k_ = key(layer, sg, a_, b_)
+                if k_ not in vid:
+                    P_ = ring_at(sg, 0.0) if k_ == ("pole", 0) else hood_pt(layer, a_ / NQ, b_ / NR, sg)
+                    vid[k_] = hb.verts.new(Vector(P_))
+        for a_ in range(NQ):
+            for b_ in range(NR):
+                q_ = [vid[key(layer, sg, aa, bb)] for aa, bb in ((a_, b_), (a_ + 1, b_), (a_ + 1, b_ + 1), (a_, b_ + 1))]
+                q_ = list(dict.fromkeys(q_))
+                if (sg < 0) != (layer == 1): q_ = q_[::-1]
+                if len(q_) >= 3:
+                    try: hb.faces.new(q_)
+                    except ValueError: pass
 hb.verts.index_update(); hb.normal_update()
-HUP = np.array([v.co[:] for v in hb.verts])
-tparam = np.zeros(len(HUP)); sparam = np.zeros(len(HUP)); sside = np.zeros(len(HUP))
-for (sg, i, k), v in vid.items(): tparam[v.index] = k / NT; sparam[v.index] = i / NS; sside[v.index] = sg
-VIDX = {key: v.index for key, v in vid.items()}
-EYE = {sg: vid[(float(sg), NS, max(1, round(0.12 * NT)))].index for sg in (1, -1)}
+VIDX = {k_: v.index for k_, v in vid.items()}
+START = np.array([v.co[:] for v in hb.verts])
+pin = np.zeros(len(START))
+for k_, j in VIDX.items():                                                     # the neckline seam (inner layer, r = 1)
+    if k_ == ("pole", 0) or (k_[0] == 0 and k_[3] == NR) or (k_[0] == "fold" and k_[2] == NR): pin[j] = 1.0
 hood_ob = G.to_object(hb, "WD_HoodTmp"); hb.free()
-# start: swung back about the back of the neckline, more the further from the neckline
-piv = ring[bk_i]; th = np.radians(float(os.environ.get("HOOD_SWING", 130))) * np.clip(tparam / 0.35, 0, 1) ** 1.5
-dy, dz = HUP[:, 1] - piv[1], HUP[:, 2] - piv[2]
-START = HUP.copy(); START[:, 1] = piv[1] + dy * np.cos(th) + dz * np.sin(th); START[:, 2] = piv[2] - dy * np.sin(th) + dz * np.cos(th)
-# ...and pressed flat against the back (a hood lying down is two layers with the opening up, not a dome
-# standing off the back: swung back unflattened, the solver kept it as a sack, 2026-12-09)
-_fw = np.clip(tparam / 0.25, 0, 1); _y0 = piv[1] + 0.025
-START[:, 1] = _y0 + (START[:, 1] - _y0) * (1 - 0.65 * _fw); START[:, 0] *= 1 + 0.15 * _fw
-pin = np.where(tparam == 0, 1.0, np.where(tparam <= 1.5 / NT, 0.5, 0.0))
-# the neutral body only: a character's own hair must not shape a library garment
 _cache = os.environ.get("HOOD_CACHE")                                          # dev: reuse a drape while tuning
-if _cache and os.path.exists(_cache) and np.load(_cache).shape == HUP.shape:
+if _cache and os.path.exists(_cache) and np.load(_cache).shape == START.shape:
     hood_ob.data.vertices.foreach_set("co", np.load(_cache).ravel()); hood_ob.data.update()
 else:
-    DR = D.drape(hood_ob, [body, hoodie], pin, start=START, frames=int(os.environ.get("HOOD_FRAMES", 90)))
+    FAB = dict(D.FLEECE, bending=2.0)                                          # fleece holds a soft roll at the fold
+    DR = D.drape(hood_ob, [body, hoodie, collar], pin, start=START, frames=30, fabric=FAB)
     if _cache: np.save(_cache, DR)
-# a hood balanced on the spine rolls off to one side in the solver: the two panels are averaged with their
-# mirror images, so it hangs centred with the same folds on both sides
-MIR = np.arange(len(HUP))
-for (sg, i, k), ix in VIDX.items():
-    if sg != 0.0: MIR[ix] = VIDX[(-sg, i, k)]
+bpy.data.objects.remove(collar)
+# the solver can roll a hood balanced on the spine to one side: the two sides are averaged with their
+# mirror images, so it lies centred with the same folds on both sides
+MIR = np.arange(len(START))
+for k_, ix in VIDX.items():
+    m_ = None
+    if k_[0] in (0, 1) and k_[1] != 0.0: m_ = (k_[0], -k_[1], k_[2], k_[3])
+    elif k_[0] == "fold" and k_[1] != 0.0: m_ = ("fold", -k_[1], k_[2])
+    if m_ is not None: MIR[ix] = VIDX[m_]
 _co = np.array([v.co[:] for v in hood_ob.data.vertices]); _m = _co[MIR] * np.array([-1.0, 1.0, 1.0])
 _co = 0.5 * (_co + _m)
-# the hood's lower part stands off the neck like the old collar roll did (the throat poked through the
+# the hood's part round the neck stands off it like the collar roll does (the throat poked through the
 # hood's front edges in Walk and Run, 39 mm, check_deform 2026-12-09)
 NECK_CLR = 0.018
-for j in np.nonzero(tparam < 0.4)[0]:
+for j in np.nonzero(_co[:, 2] > piv[2] - 0.08)[0]:
+    if pin[j]: continue
     q = body_bvh.find_nearest(Vector(_co[j]))
     if q[0] is None: continue
     d_ = Vector(_co[j]) - q[0]; sgn = 1.0 if d_.dot(q[1]) >= 0 else -1.0; dist = d_.length * sgn
     if dist < NECK_CLR: _co[j] = np.array(q[0] + q[1] * NECK_CLR)
+# ...and off the hoodie it lies on: where the hood wraps over the shoulders beside the neck its lower part
+# sank into the hoodie (127 vertices, up to 19 mm) and showed as dark slits
+HOODIE_CLR = 0.004
+for j in range(len(_co)):
+    if pin[j]: continue
+    q = hoodie_bvh.find_nearest(Vector(_co[j]))
+    if q[0] is None or q[3] > 0.04: continue
+    if (Vector(_co[j]) - q[0]).dot(q[1]) < HOODIE_CLR: _co[j] = np.array(q[0] + q[1] * HOODIE_CLR)
+def _inside(bvh, P_, lim=0.04):
+    n_ = 0
+    for p_ in P_:
+        q = bvh.find_nearest(Vector(p_))
+        if q[0] is not None and q[3] < lim and (Vector(p_) - q[0]).dot(q[1]) < -0.001: n_ += 1
+    return n_
+HOOD_INSIDE = {"hoodie": _inside(hoodie_bvh, _co[pin == 0]), "body": _inside(body_bvh, _co[pin == 0])}
 hood_ob.data.vertices.foreach_set("co", _co.ravel()); hood_ob.data.update()
 # thickness: a fleece double layer, so the opening shows its lining
 sol = hood_ob.modifiers.new("sol", "SOLIDIFY"); sol.thickness = 0.005; sol.offset = 1.0; sol.use_even_offset = False; sol.thickness_clamp = 1.0   # even offset spiked creases
@@ -520,4 +570,5 @@ print("HOODIE_PULLOVER", json.dumps({
     "tris": sum(len(p.vertices) - 2 for p in me.polygons),
     "unweighted": unw,
     "texel_coverage": round(float(M.mean()), 3),
+    "hood_verts_inside": HOOD_INSIDE,
 }))

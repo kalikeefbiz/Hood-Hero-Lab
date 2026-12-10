@@ -206,7 +206,7 @@ The wardrobe (`art/wardrobe/catalog.json`) holds, on 2026-12-09 (17 garments):
 | `jeans-baggy-v1` | Low-rise loose jeans | Codex, #157 |
 | `cargo-pants-v1` | Cuffed cargo pants | Codex, #151 |
 | `tee-crew-v1` | Plain crew tee (prints via `outfit[].prints`) | Claude (the MC) |
-| `hoodie-pullover-v1` | Pullover fleece hoodie, hood down | Gemini, #156 |
+| `hoodie-pullover-v1` | Pullover fleece hoodie, hood down (folded flat on the back, 2026-12-10) | Gemini, #156; hood by Claude, #180 and #183 |
 | `puffer-open-v1` | Open puffer | Claude (the MC) |
 | `belt-leather-v1` | Leather belt | Codex, #158 |
 | `cap-fitted-v1` | Fitted cap, curved brim | Codex, #159 |
@@ -224,7 +224,18 @@ Most references will need more:
 
 A garment is made once and every character after that reuses it. Claude or the builder makes it, by this route, in a PR that Claude reviews:
 1. **Build it:** on an approved body, with the MC's garment scripts (`art/source/hood-hero/protagonist-mc/likeness-v1/pipeline/garment_lib.py` and the `c2` to `c7` scripts) or a Meshy text-to-3D model fitted with them, with no logos, lettering or real-product shapes.
-   - **Loose parts** (a hood down, and next a hood up, a scarf, a loose tail or strap) are not drawn into shape by formula. Model the part in its sewn shape, pin the seam where it is attached, and let `art/pipeline/character/wd_drape.py` (Blender's cloth solver) drop it against the body and the garment it hangs on, before UVs and textures are made. The pullover hoodie's hood is the worked example (`build_hoodie_pullover.py`, 2026-12-09): the hood is built up round the head, swung back and pressed flat as its start pose, dropped, and mirrored left to right so it hangs centred. Anything that must stand off the skin in motion (a collar, a neckline) stays a fitted part: the hood is sewn to the hoodie's collar roll, not to the neck.
+   - **Loose parts** (a hood down, and next a hood up, a scarf, a loose tail or strap) are not drawn into shape by formula alone. Build the part in the shape it really lies in, pin the seam where it is attached, and let `art/pipeline/character/wd_drape.py` (Blender's cloth solver) settle it against the body and the garment it hangs on, before UVs and textures are made. Check it against a photo of the real garment from the angle the player sees.
+     - **The worked example** is the pullover hoodie's hood (`build_hoodie_pullover.py`, 2026-12-10, against the owner's photos of a hoodie from behind). A hood down is two layers folded at the crown:
+       - the back of the hood lies against the back;
+       - the top of the hood lies over it, outer fabric out;
+       - the crown is at the bottom, and the opening is up against the back of the neck.
+
+       Each side of the hood is built that way, and gridded along the fold (a fan from the nape for the inner layer, a fan from the peak for the outer layer), so the fold is a clean row of vertices. The solver then settles it for 30 frames. The hood is mirrored left to right, and pushed off the body (18 mm at the neck) and off the hoodie (4 mm). The build prints `hood_verts_inside`, which must be 0 for both.
+     - **What didn't work** (so nobody repeats it):
+       - a hood built up round the head and swung back hangs open and shows its inside;
+       - a hood pulled down over the head inside the solver crumples into a knot at the collar;
+       - a grid that crosses the fold tears the hood's edge.
+     - **Fitted parts:** anything that must stand off the skin in motion (a collar, a neckline) stays a fitted part. The hood is sewn to the hoodie's collar roll, not to the neck.
    - To look at a top on its own, render the built garment on the body with `node scripts/review-character.mjs --raw <file.glb> --top` (front, back, side, night).
 2. **Bind it:** `wd_extract.py` binds it to the shared body topology and writes `art/wardrobe/<gid>/`.
 3. **Add it to the catalogue,** with all of these fields:

@@ -1,6 +1,6 @@
 {
  "garment": "hoodie-pullover-v1",
- "date": "2026-12-09",
+ "date": "2026-12-10",
  "outfit": "sneaker-low-v1, cargo-pants-v1, tee-crew-v1, hoodie-pullover-v1 (#3a3430)",
  "bodies": {
   "body-male-young-lean-v1": {
@@ -21,24 +21,9 @@
      }
     },
     "Run": {},
-    "AimOneHand": {
-     "neckline": {
-      "verts": 1,
-      "max_mm": 5.6
-     }
-    },
-    "AimRaised": {
-     "neckline": {
-      "verts": 2,
-      "max_mm": 2.2
-     }
-    },
-    "IdleRubHead": {
-     "neckline": {
-      "verts": 4,
-      "max_mm": 9.6
-     }
-    }
+    "AimOneHand": {},
+    "AimRaised": {},
+    "IdleRubHead": {}
    }
   },
   "body-male-adult-heavy-v1": {
@@ -52,36 +37,16 @@
    "deform_fails": [],
    "deform": {
     "Idle": {},
-    "Walk": {
-     "neckline": {
-      "verts": 1,
-      "max_mm": 1.6
-     }
-    },
+    "Walk": {},
     "Run": {
      "ankles": {
       "verts": 4,
       "max_mm": 9.2
      }
     },
-    "AimOneHand": {
-     "neckline": {
-      "verts": 1,
-      "max_mm": 1.6
-     }
-    },
-    "AimRaised": {
-     "neckline": {
-      "verts": 2,
-      "max_mm": 4.8
-     }
-    },
-    "IdleRubHead": {
-     "neckline": {
-      "verts": 3,
-      "max_mm": 10.5
-     }
-    }
+    "AimOneHand": {},
+    "AimRaised": {},
+    "IdleRubHead": {}
    }
   },
   "body-female-older-v1": {
@@ -99,12 +64,7 @@
     "Run": {},
     "AimOneHand": {},
     "AimRaised": {},
-    "IdleRubHead": {
-     "neckline": {
-      "verts": 5,
-      "max_mm": 7.6
-     }
-    }
+    "IdleRubHead": {}
    }
   }
  }
