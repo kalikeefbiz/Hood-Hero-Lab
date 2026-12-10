@@ -206,7 +206,7 @@ The wardrobe (`art/wardrobe/catalog.json`) holds, on 2026-12-09 (17 garments):
 | `jeans-baggy-v1` | Low-rise loose jeans | Codex, #157 |
 | `cargo-pants-v1` | Cuffed cargo pants | Codex, #151 |
 | `tee-crew-v1` | Plain crew tee (prints via `outfit[].prints`) | Claude (the MC) |
-| `hoodie-pullover-v1` | Pullover fleece hoodie, hood down (folded flat on the back, 2026-12-10) | Gemini, #156; hood by Claude, #180 and this one |
+| `hoodie-pullover-v1` | Pullover fleece hoodie, hood down (folded flat on the back, 2026-12-10) | Gemini, #156; hood by Claude, #180 and #183 |
 | `puffer-open-v1` | Open puffer | Claude (the MC) |
 | `belt-leather-v1` | Leather belt | Codex, #158 |
 | `cap-fitted-v1` | Fitted cap, curved brim | Codex, #159 |
