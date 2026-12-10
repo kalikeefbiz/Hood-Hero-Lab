@@ -306,7 +306,7 @@
    "covers": [],
    "recolor": true,
    "source": "art/wardrobe/bandana-face-v1/build_bandanas.py",
-   "notes": "Folded triangular paisley cotton bandana worn over the nose and mouth, knotted behind the neck; default Gabriel’s Angels yellow, tintable.",
+   "notes": "Folded triangular paisley cotton bandana worn over the nose and mouth, knotted behind the neck; default Gabriel\u2019s Angels yellow, tintable.",
    "over": [],
    "spread": 2,
    "clear_over": 0.004,
@@ -364,6 +364,26 @@
    "spread": 2,
    "clear_over": 0.004,
    "lod": 0.55
+  },
+  "tank-ribbed-v1": {
+   "kind": "top",
+   "layer": 2,
+   "clear": 0.005,
+   "objects": [
+    "WD_TankRibbed"
+   ],
+   "covers": [
+    "hips"
+   ],
+   "recolor": true,
+   "source": "art/wardrobe/tank-ribbed-v1/build_tank_ribbed.py",
+   "notes": "White 2x2 ribbed cotton athletic tank top with scoop neckline and deep armholes; tintable.",
+   "over": [
+    "bottoms"
+   ],
+   "spread": 6,
+   "clear_over": 0.008,
+   "lod": 0.5
   }
  }
 }
