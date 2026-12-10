@@ -8,24 +8,21 @@ Meshy task `01a25931-6747-72d5-aaf2-9491111751c8` ran with the two Justice head 
 
 The rejected [face sheet](previews/rejected-01a25931/head_raw_face.png) and [body sheet](previews/rejected-01a25931/head_raw_body.png) record the defect at the generation step. The owner approved a replacement task. Meshy task `01a259c2-77c0-736d-bbd2-48a080f20eec` used 30 additional credits and passed the bare-neck inspection. The [replacement face sheet](previews/raw/head_raw_face.png) and [replacement neck sheet](previews/raw/head_raw_body.png) show the result. Justice used 60 Meshy credits across both scans.
 
-## Outfit
+## Build (Claude, 2026-12-10)
 
-Cargo pants, high-tops, bomber and garment printing are ready for Claude review in #151, #154, #165 and #152. The skin-tattoo step from #169 applies the forearm ink. The replacement scan preserves the neck ink from the reference. Claude owns the in-city preview after review.
+The owner moved Justice to Claude on 2026-12-10. Claude built him from this paid head (no new scan) with `build_character.py`, in #184, which supersedes #173 and the bomber's #165.
 
-## Deformation gate coverage
+- **Result:** `PASS`. Head alignment 2.38 mm (limit 4); fit 0/0 for every garment; every deformation clip within limits; 29,997 triangles (budget 30,000); 8 materials; model 2,466 KB (`npc` limit 2,539); skeleton check passes. Full report: [build_report.json](previews/build_report.json).
+- **Outfit:** high-tops, cargo pants, black crew tee (`#151516`), the leather bomber (rebuilt by Claude on the MC puffer's construction) with the BS chest and back marks and the sleeve cross, the curb chain, forearm blackwork.
+- **Head:** Codex's pitch search for the alignment is kept (`ch1_head_align.py`). The graft fix in Codex's branch was not taken: main already carries Gemini's hairline fix (#166).
+- **Neck:** this scan was made chin-up, so once lined up Meshy's neck cap rose across the back of the neck to the hairline. The graft read it as a nape: a hole with a dark, shard-edged patch. `ch1_head_graft.py` now removes the cap and extends the neck down onto the body in plain face skin, for every character.
+- **Sheets:** [contact](previews/justice_contact.png), [head](previews/justice_head.png), [motion](previews/justice_motion.png), [three.js body](previews/threejs/justice_body.png) and [face](previews/threejs/justice_face.png).
 
-The approved library bodies carry five of the six required fit poses. The old deformation check silently skipped the absent IdleRubHead clip. The checker now loads that exact clip from the benchmark and fails for any requested clip it cannot load. The [coverage report](previews/deformation-coverage.json) records both cases. The pose limits stay tied to the existing benchmark.
+## Still open
 
-## Retry inputs
-
-The [retry input sheet](previews/retry-inputs/review.jpg) shows the same two approved Justice views with jacket and chain pixels masked out. The crops retain the eyes, face, curls, goatee, studs and exposed neck. Both PNGs were used for the replacement task.
-
-## Outfit proof on the assigned body
-
-The [outfit fit sheet](previews/outfit-proof/fit-sheet.png) uses Justice's older-average library body and its neutral head. It shows the high-tops, cargo pants, black tee, bomber and silver chain before the faction graphics and skin ink. The [gate results](previews/outfit-proof/checks.json) record zero rest-clearance failures and all six deformation clips passing.
-
-The [printed outfit sheet](previews/outfit-proof/printed-fit-sheet.png) shows the BS chest and back marks and the cross on the left sleeve. The [print placements](previews/outfit-proof/print-settings.json) record the applied graphics for the eventual Justice build.
-
-## Head graft corrections
-
-Head-relative initialization reduced the alignment residual from 4.07 mm to 3.91 mm. The 4 mm gate stays in force. The graft now reduces the combined mesh before splitting skin and hair. That preserves the temple boundary through decimation. See the [original hairline](previews/fixes/hairline-before.png) and [repaired hairline](previews/fixes/hairline-after.png).
+- The neck's added strip is plain skin, with faceted shading at the back (mostly under the collar). The throat carries less ink than the reference.
+- Chain ends poke through the collar (shared defect).
+- Garments look shell-fitted (shared defect).
+- The curls read faceted, as in the paid scan itself.
+- No watch: the wardrobe has none yet.
+- Not yet in the city: wiring and the iPhone preview belong to the city chat.

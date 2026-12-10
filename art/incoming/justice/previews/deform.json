@@ -1,0 +1,36 @@
+{
+ "file": "justice_tattooed.blend",
+ "clips": {
+  "Idle": {},
+  "Walk": {},
+  "Run": {
+   "ankles": {
+    "verts": 1,
+    "max_mm": 2.9
+   }
+  },
+  "AimOneHand": {},
+  "AimRaised": {},
+  "IdleRubHead": {
+   "hems": {
+    "verts": 2,
+    "max_mm": 8.2
+   },
+   "neckline": {
+    "verts": 1,
+    "max_mm": 2.8
+   }
+  }
+ },
+ "fails": [],
+ "pairs": 12,
+ "by_pair": {
+  "Run": {
+   "justice_HighTopLeft>justice_CargoPants": 1
+  },
+  "IdleRubHead": {
+   "BodyGame>justice_BomberJacket": 2,
+   "BodyGame>justice_Chain": 1
+  }
+ }
+}

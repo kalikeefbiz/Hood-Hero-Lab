@@ -238,7 +238,7 @@ rb = np.interp(ang_b, ang_b[okb], rb[okb] / cntb[okb], period=2 * np.pi)
 for _ in range(6): rb = 0.5 * rb + 0.25 * (np.roll(rb, 1) + np.roll(rb, -1))
 rband = np.interp(thP, ang_b, rb, period=2 * np.pi)
 tz = np.clip((zt - P[:, 2]) / 0.012, 0, 1)
-rn_ = np.maximum(rband - 0.010 * tz, grid_at(REQP, P[:, 2], thP) + 0.004)       # drawn in, 12 mm clear of the tee and jeans (it moves over them)
+rn_ = np.maximum(rband - 0.010 * tz, grid_at(REQP, P[:, 2], thP) + 0.008)       # drawn in, 16 mm clear of the tee and jeans (it moves over them; 12 let the tee hem out at the older female's hip in IdleRubHead)
 on_seam = ((np.abs(P[:, 2] - zt) < 0.0015) & (slw < 0.5)) | ((np.abs(sv_ - CUFF_S) < 0.004) & (slw > 0.5))
 P = lap(P, 4, keep=on_seam | bnd)
 P[hemband, 0] = np.cos(thP[hemband]) * rn_[hemband]; P[hemband, 1] = yc(P[hemband, 2]) + np.sin(thP[hemband]) * rn_[hemband]
@@ -470,7 +470,7 @@ def weights():
     return unw
 
 def follow_tee(jacket, tee, PWl):
-    """Round the armhole and over the chest, the jacket takes on the weights of the tee under it, so the two
+    """Round the armhole, over the chest and at the hem band, the jacket takes on the weights of the tee under it, so the two
     layers move as one where they lie close (Codex's step from the first bomber, #165, widened to the chest:
     the arm weights alone carried the front of the armhole through the tee in every clip)."""
     inner_points = np.array([v.co[:] for v in tee.data.vertices])
@@ -478,6 +478,11 @@ def follow_tee(jacket, tee, PWl):
     ax, _, az = np.abs(PWl).T
     region = np.clip((ax - 0.05) / 0.05, 0, 1) * np.clip((0.34 - ax) / 0.07, 0, 1)
     region *= np.clip((az - 1.12) / 0.10, 0, 1) * np.clip((1.64 - az) / 0.08, 0, 1)        # up to the collarbone
+    # the waist and the ribbed hem band below the chest region follow it too (the two overlap from 1.12
+    # to 1.17 m): on the hip weights alone the waist crossed the tee's side when the older female raised
+    # an arm (IdleRubHead, 15.3 mm, limit 15)
+    hem = np.clip((1.17 - az) / 0.05, 0, 1) * np.clip((0.34 - ax) / 0.07, 0, 1)
+    region = np.maximum(region, hem)
     blend = region * np.clip((0.090 - distances[:, 0]) / 0.040, 0, 1)        # full within 5 cm (the body hangs off the tee)
     groups = {gr.name: gr for gr in jacket.vertex_groups}
     for index in np.flatnonzero(blend > 0.01):
@@ -579,8 +584,7 @@ band_h = np.where(hemb, BAND, float(arc_of(np.array(CUFF_END)) - arc_of(np.array
 for fr in (0.42, 0.58):
     RED = np.maximum(RED, np.where(rib, np.clip(1 - np.abs(yb - fr * band_h) / 0.0032, 0, 1) ** 0.5, 0))
 # ---- leather: pebble grain, soft creases, wear at the edges, seams and elbows, a little distressing
-grain = T.voronoi_crackle(P3, 0.0016, seed=11)
-H += np.where(hide, -0.00006 * g(grain, 0.00012), 0)
+# (no pebble grain in the normal map: at the game's 512 px it is noise, and it cost the map 40% of its size)
 crease_n = 1 - 2 * np.abs(T.value_noise(P3 * np.array([1.0, 1.0, 2.6]), 0.022, seed=5, octaves=3) - 0.5)
 on_elbow = on_sl & (np.abs(sT.reshape(X.shape) - 2.0) < 0.22)
 cre = crease_n ** 6 * (0.5 + 1.2 * on_elbow + 0.6 * (body_t & (LZ < HEM_Z + BAND + 0.08)))
@@ -597,7 +601,8 @@ tape = M & (PT == 2)
 teeth_band = tape & (np.abs(X) < gap(Z) - 0.002)
 tooth = (np.mod(Z / 0.0030 + np.where(X > 0, 0.5, 0.0), 1.0) < 0.55)
 H += np.where(teeth_band & tooth, 0.0005, 0) + np.where(tape, -0.0001, 0)
-MET = np.maximum(MET, (teeth_band & tooth).astype(np.float32)); MET = np.maximum(MET, (M & (PT == 4)).astype(np.float32))
+MET = np.maximum(MET, (M & (PT == 4)).astype(np.float32))            # the slider; the teeth are silver in colour only (a
+# per-tooth metal mask is fine noise that made the packed roughness/metal map hard to compress)
 # ---- colour and roughness
 mt = T.value_noise(P3, 0.05, seed=41, octaves=3) - 0.5
 base_c = np.array([0.026, 0.023, 0.023])
@@ -608,26 +613,27 @@ col = np.where(rib[..., None], np.array([0.020, 0.020, 0.021]) * (0.75 + 0.5 * r
 red_c = np.array([0.42, 0.035, 0.045]) * (1 - 0.35 * wear)[..., None] + np.array([0.20, 0.06, 0.06]) * (0.35 * wear)[..., None]
 col = col * (1 - RED[..., None]) + red_c * RED[..., None]
 col = np.where(tape[..., None] & ~(teeth_band & tooth)[..., None], np.array([0.018, 0.018, 0.019]), col)
+col = np.where((teeth_band & tooth)[..., None], np.array([0.50, 0.50, 0.52]), col)
 col = col * (1 - MET[..., None]) + np.array([0.62, 0.62, 0.64]) * MET[..., None]
-rough = 0.46 + 0.08 * mt + 0.20 * wear + 0.08 * cre
-rough = np.where(rib, 0.80, rough); rough = np.where(tape, 0.6, rough); rough = np.where(RED > 0.5, 0.45, rough)
-rough = np.where(MET > 0.5, 0.25, rough); rough = np.clip(rough, 0.2, 0.9)
+# no roughness/metal map: one roughness for the whole jacket. A varied map was the jacket's heaviest texture
+# once compressed (110-275 KB of a 2.6 MB NPC, even piecewise) for differences the game's 512 px barely shows;
+# wear and creases read through the colour and the normal map, the zip through its colour
+ROUGH = 0.52
 nrm = T.height_to_normal(H, mpp, M)
 if os.environ.get("DEBUG_MAPS"):
     for nm_, arr in [(f"pipe{i}", c_) for i, c_ in enumerate(PIPES)] + [("red", RED), ("wear", wear), ("dark", np.clip(dark, 0, 1)), ("part", (PT + 1) / 6.0)]:
         T.save_png(os.path.join(OUTDIR, f"debug_{nm_}.png"), np.dstack([arr] * 3).astype(np.float32), M)
-paths = {k: os.path.join(OUTDIR, f"bomber-leather-v1_{k}.png") for k in ("basecolor", "normal", "orm")}
+paths = {k: os.path.join(OUTDIR, f"bomber-leather-v1_{k}.png") for k in ("basecolor", "normal")}
 T.save_png(paths["basecolor"], np.clip(col, 0, 1), M)
 T.save_png(paths["normal"], nrm * 0.5 + 0.5, M)
-T.save_png(paths["orm"], np.dstack([np.ones_like(rough), rough, MET]), M)
 mat = bpy.data.materials.new("Bomber leather"); mat.use_nodes = True; nt = mat.node_tree; bs = nt.nodes["Principled BSDF"]
 def img(path, nonc):
     im = bpy.data.images.load(path); im.colorspace_settings.name = "Non-Color" if nonc else "sRGB"; im.pack(); n_ = nt.nodes.new("ShaderNodeTexImage"); n_.image = im; return n_
-tc = img(paths["basecolor"], False); tn = img(paths["normal"], True); to = img(paths["orm"], True)
-nm = nt.nodes.new("ShaderNodeNormalMap"); sp = nt.nodes.new("ShaderNodeSeparateColor")
+tc = img(paths["basecolor"], False); tn = img(paths["normal"], True)
+nm = nt.nodes.new("ShaderNodeNormalMap")
 nt.links.new(tc.outputs["Color"], bs.inputs["Base Color"]); nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
-nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"]); nt.links.new(to.outputs["Color"], sp.inputs["Color"])
-nt.links.new(sp.outputs["Green"], bs.inputs["Roughness"]); nt.links.new(sp.outputs["Blue"], bs.inputs["Metallic"])
+nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"])
+bs.inputs["Roughness"].default_value = ROUGH; bs.inputs["Metallic"].default_value = 0.0
 me.materials.clear(); me.materials.append(mat)
 unweighted = weights()
 assert unweighted == 0, "unweighted vertices"

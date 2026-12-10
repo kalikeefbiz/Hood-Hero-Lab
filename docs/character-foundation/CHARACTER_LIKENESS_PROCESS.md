@@ -102,6 +102,8 @@ node scripts/review-character.mjs --raw art/incoming/<id>/meshy/head.glb --bust 
 
 If either fails, use a free retry. Only a head is used: a bust or a body costs face detail, and **a collar, hood or shoulders that rise above the neck at the back survive the cut** (the dry run's did). Retry until the head ends at bare neck all round.
 
+**A head made chin-up is not a retry.** Meshy closes the neck with a cap. Once the face is lined up with the body's, a chin-up scan's cap tilts and rises across the back of the neck, up to the hairline (Justice, 2026-12-10). The graft (`ch1_head_graft.py`) handles it: it removes the cap and extends the neck's rim down onto the body in plain face skin (`neck_extended` in the HEAD report). It also keeps a thick neck's real nape, which stands up to 5 cm off the library body's neck. Read the back view of the neck sheet all the same.
+
 ### 4 to 9. The driver
 
 Write `art/incoming/<id>/character.json` (schema below), then run:
@@ -196,7 +198,7 @@ No other fields are accepted.
 
 ## Stage 5: adding a garment to the wardrobe
 
-The wardrobe (`art/wardrobe/catalog.json`) holds, on 2026-12-09 (17 garments):
+The wardrobe (`art/wardrobe/catalog.json`) holds, on 2026-12-10 (18 garments):
 
 | Garment | Kind | Added by |
 | --- | --- | --- |
@@ -208,6 +210,7 @@ The wardrobe (`art/wardrobe/catalog.json`) holds, on 2026-12-09 (17 garments):
 | `tee-crew-v1` | Plain crew tee (prints via `outfit[].prints`) | Claude (the MC) |
 | `hoodie-pullover-v1` | Pullover fleece hoodie, hood down (folded flat on the back, 2026-12-10) | Gemini, #156; hood by Claude, #180 and #183 |
 | `puffer-open-v1` | Open puffer | Claude (the MC) |
+| `bomber-leather-v1` | Open leather bomber: shirt collar, ribbed hem and cuffs, red piping, blank panels for prints | Codex, #165; rebuilt by Claude, #184 |
 | `belt-leather-v1` | Leather belt | Codex, #158 |
 | `cap-fitted-v1` | Fitted cap, curved brim | Codex, #159 |
 | `chain-curb-v1` | Curb chain | Claude (the MC) |

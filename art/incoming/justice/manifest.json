@@ -1,0 +1,59 @@
+{
+  "id": "justice",
+  "displayName": "Justice",
+  "profile": "npc",
+  "heightM": 1.78,
+  "bindPose": "A",
+  "skeleton": "humanoid_v1",
+  "facing": "+Z",
+  "body": "body-male-older-average-v1",
+  "outfit": [
+    "sneaker-high-v1",
+    "cargo-pants-v1",
+    "tee-crew-v1",
+    "bomber-leather-v1",
+    "chain-curb-v1"
+  ],
+  "sourceArt": [
+    "art/reference/characters/justice/justice-head-front.png",
+    "art/reference/characters/justice/justice-head-side.png",
+    "art/reference/characters/justice/justice-front.png",
+    "art/reference/characters/justice/justice-back.png",
+    "art/reference/characters/justice/justice-side.png"
+  ],
+  "approvedBy": "owner",
+  "meshyTaskIds": [
+    "01a259c2-77c0-736d-bbd2-48a080f20eec"
+  ],
+  "meshyCreditsSpent": 30,
+  "clips": {
+    "Idle": {
+      "seconds": 4.0,
+      "frames": 120,
+      "speedMps": 0.0
+    },
+    "Walk": {
+      "seconds": 1.4,
+      "frames": 42,
+      "speedMps": 0.76
+    },
+    "Run": {
+      "seconds": 0.667,
+      "frames": 20,
+      "speedMps": 3.96
+    }
+  },
+  "triangles": 29997,
+  "materials": [
+    "Bomber leather.002",
+    "Cargo twill",
+    "High-top black leather and red rubber",
+    "MC_Silver",
+    "justice_HeadHair",
+    "justice_HeadSkin",
+    "justice_SkinTattoo",
+    "justice_tee-crew-v1_MC_Tee"
+  ],
+  "process": "docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md",
+  "thirdParty": []
+}
