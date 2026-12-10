@@ -1,0 +1,97 @@
+{
+  "id": "justice",
+  "displayName": "Justice",
+  "profile": "npc",
+  "body": {
+    "id": "body-male-older-average-v1",
+    "file": "art/incoming/body-male-older-average-v1/source/body-male-older-average-v1_game.blend"
+  },
+  "head": {
+    "scan": "art/incoming/justice/meshy/head.glb",
+    "meshyTaskIds": [
+      "01a259c2-77c0-736d-bbd2-48a080f20eec"
+    ],
+    "credits": 30
+  },
+  "outfit": [
+    {
+      "garment": "sneaker-high-v1"
+    },
+    {
+      "garment": "cargo-pants-v1"
+    },
+    {
+      "garment": "tee-crew-v1",
+      "tint": "#151516"
+    },
+    {
+      "garment": "bomber-leather-v1",
+      "prints": [
+        {
+          "image": "art/wardrobe/prints/bs-blackletter.png",
+          "view": "front",
+          "center_m": [
+            0.1,
+            1.397
+          ],
+          "size_m": [
+            0.08,
+            0.078
+          ]
+        },
+        {
+          "image": "art/wardrobe/prints/bs-blackletter.png",
+          "view": "back",
+          "center_m": [
+            0,
+            1.34
+          ],
+          "size_m": [
+            0.27,
+            0.242
+          ]
+        },
+        {
+          "image": "art/wardrobe/prints/bs-cross.png",
+          "view": "left",
+          "center_m": [
+            0.047,
+            1.412
+          ],
+          "size_m": [
+            0.102,
+            0.143
+          ]
+        }
+      ]
+    },
+    {
+      "garment": "chain-curb-v1"
+    }
+  ],
+  "tattoos": [
+    {
+      "target": "body",
+      "region": "forearm_l",
+      "style": "blackwork_sleeve",
+      "opacity": 0.68,
+      "ink": "#262126"
+    },
+    {
+      "target": "body",
+      "region": "forearm_r",
+      "style": "blackwork_sleeve",
+      "opacity": 0.68,
+      "ink": "#262126"
+    }
+  ],
+  "sourceArt": [
+    "art/reference/characters/justice/justice-head-front.png",
+    "art/reference/characters/justice/justice-head-side.png",
+    "art/reference/characters/justice/justice-front.png",
+    "art/reference/characters/justice/justice-back.png",
+    "art/reference/characters/justice/justice-side.png"
+  ],
+  "approvedBy": "owner",
+  "notes": "Built from Vesper's proposal on the owner's instruction, 2026-12-09; canon not final."
+}

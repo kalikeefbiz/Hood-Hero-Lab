@@ -46,8 +46,9 @@ def umeyama(src, dst):
     E = np.diag([1, 1, d]); R = U @ E @ Vt; s = (D * np.diag(E)).sum() / xs.var(0).sum()
     return s, R, md - s * R @ ms
 
-def icp(s0):
-    s, R, t = s0, np.eye(3), nose_s - s0 * nose_b      # body -> scan
+def icp(s0, pitch):
+    R = np.array(Matrix.Rotation(pitch, 3, "X"))
+    s, t = s0, nose_s - s0 * (R @ nose_b)              # body -> scan
     for it in range(60):
         P = (s * (R @ face.T)).T + t
         Q = np.array([bvh.find_nearest(p)[0][:] for p in P])
@@ -55,7 +56,12 @@ def icp(s0):
         s, R, t = umeyama(face[keep], Q[keep])
     P = (s * (R @ face.T)).T + t; Q = np.array([bvh.find_nearest(p)[0][:] for p in P])
     return s, R, t, float(np.median(np.linalg.norm(P - Q, axis=1)) / s)
-best = min((icp(s0) for s0 in np.linspace(2.0, 8.0, 13)), key=lambda r: r[3])
+# scale search: Gemini's wider band (#166) plus Codex's head-width estimate, each at three pitches (#173)
+head_band = B[(B[:, 2] > HZ) & (B[:, 2] < HZ + 0.12)]
+width_ratio = np.ptp(S[:, 0]) / max(np.ptp(head_band[:, 0]), 1e-6)
+scales = np.unique(np.r_[np.linspace(2.0, 8.0, 13), width_ratio * np.array([0.8, 1.0, 1.2])])
+pitches = np.radians([-16, 0, 16])
+best = min((icp(s0, pitch) for s0 in scales for pitch in pitches), key=lambda r: r[3])
 s, R, t, res = best
 # Move the scan into body space: x_body = R^T (x_scan - t) / s
 M = np.eye(4); M[:3, :3] = R.T / s; M[:3, 3] = -R.T @ t / s

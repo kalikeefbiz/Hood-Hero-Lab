@@ -364,6 +364,29 @@
    "spread": 2,
    "clear_over": 0.004,
    "lod": 0.55
+  },
+  "bomber-leather-v1": {
+   "kind": "outer",
+   "layer": 3,
+   "clear": 0.008,
+   "objects": [
+    "BomberJacket"
+   ],
+   "covers": [
+    "torso",
+    "upperarm_l",
+    "upperarm_r"
+   ],
+   "recolor": true,
+   "source": "art/wardrobe/bomber-leather-v1/build.py",
+   "notes": "Original open leather bomber with ribbing, red piping and blank chest, back and sleeves for prints.",
+   "over": [
+    "bottoms",
+    "top"
+   ],
+   "spread": 20,
+   "clear_over": 0.016,
+   "lod": 0.5
   }
  }
 }
