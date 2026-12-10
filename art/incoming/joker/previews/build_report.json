@@ -1,0 +1,281 @@
+{
+  "config": {
+    "ok": true,
+    "garments": [
+      "sneaker-low-v1",
+      "cargo-pants-v1",
+      "tank-ribbed-v1",
+      "bandana-waist-v1",
+      "chain-curb-v1"
+    ]
+  },
+  "body": {
+    "ok": true,
+    "body": "body-male-young-athletic-v1",
+    "from_m": 1.8392,
+    "to_m": 1.8392,
+    "scale": 1.0,
+    "clips": 14
+  },
+  "head": {
+    "ok": true,
+    "align": {
+      "scale_body_per_scan": 0.25505,
+      "rotation_deg": 18.91,
+      "face_points": 2196,
+      "median_residual_mm": 2.51,
+      "scan_faces": 249752
+    },
+    "graft": {
+      "z_cut": 1.5615,
+      "skin_ref": [
+        0.3630000054836273,
+        0.2199999988079071,
+        0.13500000536441803
+      ],
+      "hair_ref": [
+        0.03500000014901161,
+        0.03500000014901161,
+        0.03500000014901161
+      ],
+      "bald": false,
+      "painted": [
+        1171,
+        70927
+      ],
+      "nontri": 0,
+      "lo_name": "joker_Head",
+      "zmin": 1.5615,
+      "body_ring_rgb": [
+        0.3799999952316284,
+        0.23499999940395355,
+        0.14499999582767487
+      ],
+      "skin_from": {
+        "face_px": 1137,
+        "ring_px": 1191,
+        "ring_all": 3786
+      },
+      "skin_vert_share": 0.062,
+      "tris": 14465,
+      "verts": 6491,
+      "head_only_verts": 5945,
+      "mesh_fixed": true,
+      "unweighted_verts": 0,
+      "body_verts_left": 9151,
+      "tex": 1024
+    }
+  },
+  "fit": {
+    "ok": true,
+    "sneaker-low-v1": {
+      "objects": [
+        "joker_Shoe_L",
+        "joker_Shoe_R"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "cargo-pants-v1": {
+      "objects": [
+        "joker_CargoPants"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "tank-ribbed-v1": {
+      "objects": [
+        "joker_WD_TankRibbed"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "bandana-waist-v1": {
+      "objects": [
+        "joker_WD_Bandana_Waist"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "chain-curb-v1": {
+      "objects": [
+        "joker_Chain"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    }
+  },
+  "prints": {
+    "ok": true,
+    "garments": {}
+  },
+  "tattoos": {
+    "ok": true,
+    "applied": 6,
+    "targets": {
+      "body": [
+        {
+          "index": 0,
+          "pixels": 24966,
+          "region": "sleeve_l"
+        },
+        {
+          "index": 1,
+          "pixels": 24655,
+          "region": "sleeve_r"
+        },
+        {
+          "index": 2,
+          "pixels": 2870,
+          "region": "hand_l"
+        },
+        {
+          "index": 3,
+          "pixels": 2920,
+          "region": "hand_r"
+        },
+        {
+          "index": 4,
+          "pixels": 2217,
+          "region": "neck"
+        },
+        {
+          "index": 5,
+          "pixels": 5702,
+          "region": "chest"
+        }
+      ]
+    }
+  },
+  "deform": {
+    "ok": true,
+    "clips": {
+      "Idle": {},
+      "Walk": {
+        "ankles": {
+          "verts": 1,
+          "max_mm": 3.3
+        }
+      },
+      "Run": {},
+      "AimOneHand": {},
+      "AimRaised": {},
+      "IdleRubHead": {
+        "neckline": {
+          "verts": 2,
+          "max_mm": 4.1
+        }
+      }
+    },
+    "seconds": 19.1
+  },
+  "export": {
+    "ok": true,
+    "glb": "/home/antigravity/kalikeefbiz/Hood-Hero-Lab/art/incoming/joker/joker_uncompressed.glb",
+    "tris_before": 96505,
+    "tris": 29996,
+    "budget": 30000,
+    "scale": 0.373,
+    "removed": [
+      "foot_l",
+      "foot_r",
+      "hips",
+      "shin_l",
+      "shin_r",
+      "thigh_l",
+      "thigh_r"
+    ],
+    "kept": [
+      "forearm_l",
+      "forearm_r",
+      "hand_l",
+      "hand_r",
+      "neck",
+      "torso",
+      "upperarm_l",
+      "upperarm_r"
+    ],
+    "materials": 8,
+    "clips": {
+      "Idle": {
+        "seconds": 4.0,
+        "frames": 120,
+        "speedMps": 0.0
+      },
+      "Walk": {
+        "seconds": 1.067,
+        "frames": 32,
+        "speedMps": 1.37
+      },
+      "Run": {
+        "seconds": 0.667,
+        "frames": 20,
+        "speedMps": 3.99
+      }
+    },
+    "parts": {
+      "joker_Body": [
+        11156,
+        2988
+      ],
+      "joker_CargoPants": [
+        20792,
+        3133
+      ],
+      "joker_Chain": [
+        13056,
+        3724
+      ],
+      "joker_Head": [
+        14465,
+        14465
+      ],
+      "joker_Shoe_L": [
+        7998,
+        1066
+      ],
+      "joker_Shoe_R": [
+        7998,
+        1066
+      ],
+      "joker_WD_Bandana_Waist": [
+        2012,
+        368
+      ],
+      "joker_WD_TankRibbed": [
+        19028,
+        3186
+      ]
+    }
+  },
+  "compress": {
+    "ok": true,
+    "bytes": 2354140,
+    "materials": [
+      "material \"joker_SkinTattoo\": baseColor 1024x1024 | metallic 0 roughness 0.550000011920929",
+      "material \"joker_cargo-pants-v1_Cargo twill\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1",
+      "material \"joker_chain-curb-v1_MC_Silver\": no textures | metallic 1 roughness 0.2199999988079071",
+      "material \"joker_HeadSkin\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.550000011920929",
+      "material \"joker_HeadHair\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.800000011920929",
+      "material \"joker_sneaker-low-v1_MC_Sneaker\": baseColor 512x512, normal 512x512 | metallic 0 roughness 0.5",
+      "material \"WD_bandana-waist-v1_Paisley\": baseColor 512x512, normal 512x512 | metallic 0 roughness 0.8600000143051147",
+      "material \"WD_TankRibbed_Mat\": baseColor 512x512, normal 512x512 | metallic 0 roughness 0.8500000238418579"
+    ]
+  },
+  "skeleton": {
+    "ok": true,
+    "result": "PASS /home/antigravity/kalikeefbiz/Hood-Hero-Lab/art/incoming/joker/joker.glb: Hood Hero humanoid skeleton v1"
+  },
+  "previews": {
+    "ok": true,
+    "sheets": [
+      "/home/antigravity/kalikeefbiz/Hood-Hero-Lab/art/incoming/joker/previews/joker_contact.png",
+      "/home/antigravity/kalikeefbiz/Hood-Hero-Lab/art/incoming/joker/previews/joker_head.png",
+      "/home/antigravity/kalikeefbiz/Hood-Hero-Lab/art/incoming/joker/previews/joker_motion.png"
+    ]
+  },
+  "check": {
+    "ok": true,
+    "result": "PASS  joker: 0 problems"
+  }
+}
