@@ -257,3 +257,9 @@ Owner: arms, chest, abs and legs read "basic", "a body that wasn't sculpted to h
 - **Known:**
   - **Separate skins:** the exporter writes one skin per garment (22). They share one joint list, and the test checks that.
   - **Size:** the file is 11.9 MB, against the 5 December MC's 6.9 MB, so a first load over a phone connection takes longer.
+
+## Runtime copy recompressed (2026-12-10, city integration, owner-approved)
+- **The problem:** the `protagonist-mc.glb` merged in C1 still carried 20 plain JPEG textures, 16 of them 2048². That is about 350 MB of GPU texture memory, more than twice the whole city, and iPhone Safari kept killing and reloading the tab.
+- **The fix:** it was rerun through `art/pipeline/character/compress.mjs <live glb> <out> 1024`: KTX2 textures, about 25 MB on the GPU, 10.9 MB on disk.
+- **Checks:** 31 clips kept; `check-skeleton` passes.
+- **Known look change, accepted by the owner:** the puffer reads glossier after compression. Fix it in the compress step at the next rebuild. Evidence: `docs/handoff/mc-mobile-memory.md`.

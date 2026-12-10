@@ -4,6 +4,7 @@
 // up to a person, standing or mid-walk, offers whatever gameplay says you can do with them
 // (Greet, Talk, Talk business, Continue conversation) through the street-conversation API.
 import { uiRoot } from "./uiRoot";
+import { playerCondition } from "./playerCondition";
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { PLAYER_START } from "./cityMap";
@@ -353,7 +354,15 @@ export function startWalk(host: WalkHost) {
 
   document.body.classList.add("walking");
 
+  // Held, admitted or dead (C4): the player is off the street, so the avatar is too. The condition
+  // card (conditionPanel.ts) says where they are; this reads the same engine view, once per change.
+  let conditionRev = -1, offStreet = false;
   function update(dt: number) {
+    if (conditionRev !== preview.session.revision) {
+      conditionRev = preview.session.revision;
+      offStreet = playerCondition(preview.session.state) !== null;
+      avatar.root.visible = !offStreet;
+    }
     const blocked = combat.isPlayerMovementBlocked();
     const kx = blocked ? 0 : (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
     const ky = blocked ? 0 : (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
@@ -398,6 +407,9 @@ export function startWalk(host: WalkHost) {
       avatarRelease: () => avatar.release(),
       offered: () => offered?.id ?? null,
       offeredPerson: () => offeredPerson,
+      /** Developer check only (city.ts exposes it in ?sandbox&dev): stand the avatar in front of an
+       *  anchor. Moves the presentation; the engine sees the player arrive as if they had walked. */
+      standAt: (a: CityAnchor) => player.place(a.x + Math.sin(a.facing) * 1.2, a.z + Math.cos(a.facing) * 1.2, a.facing + Math.PI),
       people,
       combat,
       camera: () => ({ yaw: cam.yaw, distance: cam.distance, shown: cam.shown, x: camera.position.x, y: camera.position.y, z: camera.position.z }),
