@@ -1,0 +1,156 @@
+{
+  "body-male-young-lean-v1": {
+    "outfit": [
+      "sneaker-high-v1",
+      "cargo-pants-v1",
+      "tee-crew-v1 #151516",
+      "bomber-leather-v1"
+    ],
+    "fit": {
+      "sneaker-high-v1": {
+        "too_close_after": 0,
+        "inside_body": 0
+      },
+      "cargo-pants-v1": {
+        "too_close_after": 0,
+        "inside_body": 0
+      },
+      "tee-crew-v1": {
+        "too_close_after": 0,
+        "inside_body": 0
+      },
+      "bomber-leather-v1": {
+        "too_close_after": 0,
+        "inside_body": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {},
+      "Run": {
+        "ankles": {
+          "verts": 5,
+          "max_mm": 5.9
+        }
+      },
+      "AimOneHand": {},
+      "AimRaised": {},
+      "IdleRubHead": {
+        "hems": {
+          "verts": 2,
+          "max_mm": 8.4
+        }
+      }
+    },
+    "fails": []
+  },
+  "body-male-adult-heavy-v1": {
+    "outfit": [
+      "sneaker-high-v1",
+      "cargo-pants-v1",
+      "tee-crew-v1 #151516",
+      "bomber-leather-v1"
+    ],
+    "fit": {
+      "sneaker-high-v1": {
+        "too_close_after": 0,
+        "inside_body": 0
+      },
+      "cargo-pants-v1": {
+        "too_close_after": 0,
+        "inside_body": 0
+      },
+      "tee-crew-v1": {
+        "too_close_after": 0,
+        "inside_body": 0
+      },
+      "bomber-leather-v1": {
+        "too_close_after": 0,
+        "inside_body": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {},
+      "Run": {
+        "ankles": {
+          "verts": 1,
+          "max_mm": 2.2
+        }
+      },
+      "AimOneHand": {},
+      "AimRaised": {
+        "hems": {
+          "verts": 2,
+          "max_mm": 4.5
+        }
+      },
+      "IdleRubHead": {
+        "hems": {
+          "verts": 3,
+          "max_mm": 9.7
+        }
+      }
+    },
+    "fails": []
+  },
+  "body-female-older-v1": {
+    "outfit": [
+      "sneaker-high-v1",
+      "cargo-pants-v1",
+      "tee-crew-v1 #151516",
+      "bomber-leather-v1"
+    ],
+    "fit": {
+      "sneaker-high-v1": {
+        "too_close_after": 0,
+        "inside_body": 0
+      },
+      "cargo-pants-v1": {
+        "too_close_after": 0,
+        "inside_body": 0
+      },
+      "tee-crew-v1": {
+        "too_close_after": 0,
+        "inside_body": 0
+      },
+      "bomber-leather-v1": {
+        "too_close_after": 0,
+        "inside_body": 0
+      }
+    },
+    "deform": {
+      "Idle": {},
+      "Walk": {
+        "hems": {
+          "verts": 2,
+          "max_mm": 4.0
+        }
+      },
+      "Run": {},
+      "AimOneHand": {
+        "hems": {
+          "verts": 1,
+          "max_mm": 1.3
+        }
+      },
+      "AimRaised": {
+        "hems": {
+          "verts": 1,
+          "max_mm": 2.0
+        },
+        "shoulders": {
+          "verts": 1,
+          "max_mm": 11.2
+        }
+      },
+      "IdleRubHead": {
+        "hems": {
+          "verts": 2,
+          "max_mm": 10.0
+        }
+      }
+    },
+    "fails": []
+  }
+}

@@ -364,6 +364,29 @@
    "spread": 2,
    "clear_over": 0.004,
    "lod": 0.55
+  },
+  "bomber-leather-v1": {
+   "kind": "outer",
+   "layer": 3,
+   "clear": 0.008,
+   "objects": [
+    "BomberJacket"
+   ],
+   "covers": [
+    "torso",
+    "upperarm_l",
+    "upperarm_r"
+   ],
+   "recolor": true,
+   "source": "art/wardrobe/bomber-leather-v1/build.py",
+   "notes": "Open leather bomber (Codex #165, rebuilt by Claude 2026-12-10 on the MC puffer's construction): shirt collar, three-quarter sleeves ending above the wrist, ribbed hem and cuffs with two red stripes, red piping on the front edges, raglan seams, sleeve tops, collar and slanted pocket welts, a silver zip open at the front. Blank chest, back and sleeves for prints. One roughness value, no metal map, to keep a character inside the NPC model budget.",
+   "over": [
+    "bottoms",
+    "top"
+   ],
+   "spread": 20,
+   "clear_over": 0.016,
+   "lod": 0.5
   }
  }
 }

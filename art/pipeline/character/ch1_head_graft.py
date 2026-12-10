@@ -128,6 +128,93 @@ def face_is_skin(f): return f[lay] == 1
 for f in bm.faces:
     c = f.calc_center_median()
     if f[lay] == 0 and c.z < Z_CUT + BAND + 0.01 and bvb.find_nearest(c)[3] < 0.012: f[lay] = 1
+# A scan made chin-up ends its neck high at the back once its face is lined up with the body's
+# (Justice, 2026-12-10: 5-10 cm above the cut), which left an open hole between the nape and the body.
+# Every stretch of the neck's lower rim above the cut is extended straight down onto the body's neck,
+# to just below the cut, in plain face skin (its UVs on a skin texel by the nose); the cut, the seam band
+# and the seam colour then treat it like the rest of the neck. A rim that already reaches the cut is untouched.
+_ZEND = Z_CUT - 0.010
+bm.faces.ensure_lookup_table()      # (face indices of _near still hold: nothing deleted yet)
+_uv_skin = min((bm.faces[i] for i in _near), key=lambda f: float(np.linalg.norm(_col(f) - SKIN_REF)))
+_uv_skin = tuple(sum((l[uvk].uv for l in _uv_skin.loops), Vector((0.0, 0.0))) / len(_uv_skin.loops))
+# Meshy closes the neck with a cap. Tilted, the cap rises across the back of the neck and is all there is
+# below the hairline (it carries a skin and ink texture, so it read as a nape: the dark patch and shards
+# at the nape). The cap is a plane through the neck's middle: fitted to the downward-facing faces near
+# the neck's axis, then every downward-facing face on that plane is removed, which opens the rim.
+_cand = [f for f in bm.faces if f.normal.z < -0.25 and f.calc_center_median().z < _hd - 0.03
+         and math.hypot(f.calc_center_median().x, f.calc_center_median().y - NECK_Y) < 0.045]
+NECK_CAP = 0
+if len(_cand) >= 8:
+    # the cap's plane from its faces' own normals (area-weighted, the outliers dropped twice): a fit
+    # to positions alone is skewed by the throat end, where most small faces sit
+    _N = np.array([f.normal[:] for f in _cand]); _A = np.array([f.calc_area() for f in _cand])
+    _P = np.array([f.calc_center_median()[:] for f in _cand])
+    _w = np.ones(len(_cand), bool)
+    for _ in range(3):
+        _nrm = (_N[_w] * _A[_w, None]).sum(0); _nrm /= np.linalg.norm(_nrm)
+        _w = _N @ _nrm > 0.85
+    _c0 = (_P[_w] * _A[_w, None]).sum(0) / _A[_w].sum()
+    if _nrm[2] < -0.5:                                    # facing down (tilted at most 60 degrees)
+        _cap = [f for f in bm.faces if f.calc_center_median().z < _hd - 0.02
+                and abs(float(np.dot(np.array(f.calc_center_median()[:]) - _c0, _nrm))) < 0.008
+                and float(np.dot(np.array(f.normal[:]), _nrm)) > 0.8]
+        # the cap is not quite flat (it bends down behind the chin): grown from the plane over its
+        # neighbours that still face down and lie inside the neck's column, never out to the chin
+        _cs = set(_cap); _st = list(_cap)
+        while _st:
+            for e in _st.pop().edges:
+                for g in e.link_faces:
+                    if g in _cs or g.normal.z > -0.2: continue
+                    gc = g.calc_center_median()
+                    if gc.z > _hd - 0.03 or gc.y < NECK_Y - 0.05 or math.hypot(gc.x, gc.y - NECK_Y) > 0.07: continue
+                    _cs.add(g); _st.append(g)
+        _cap = list(_cs)
+        NECK_CAP = len(_cap)
+        bmesh.ops.delete(bm, geom=_cap, context="FACES")
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+        bm.faces.ensure_lookup_table(); bm.verts.ensure_lookup_table()
+_rim = []
+for e in bm.edges:
+    if not e.is_boundary: continue
+    v0, v1 = e.verts
+    if max(v0.co.z, v1.co.z) > _hd + 0.02 or max(v0.co.z, v1.co.z) < Z_CUT + 0.004: continue
+    if max(math.hypot(v.co.x, v.co.y - NECK_Y) for v in e.verts) > 0.11: continue
+    _rim.append(e)      # (the scan was closed: an open edge this low is the rim the cap left)
+NSTEP = 8
+_chain = {}
+def chain(v):
+    if v in _chain: return _chain[v]
+    if v.co.z < _ZEND + 0.004: _chain[v] = [v] * (NSTEP + 1); return _chain[v]
+    q_top = seat(v.co, off=0.0)
+    off_top = 0.0 if q_top is None else math.hypot(v.co.x, v.co.y - NECK_Y) - math.hypot(q_top.x, q_top.y - NECK_Y)
+    out = [v]
+    for k in range(1, NSTEP + 1):
+        t = k / NSTEP; s = t * t * (3 - 2 * t)
+        p = v.co.copy(); p.z = v.co.z + (_ZEND - v.co.z) * t
+        q = seat(p, off=0.0)
+        if q is None: out.append(out[-1]); continue
+        d = Vector((q.x, q.y - NECK_Y, 0.0)); d.normalize()
+        r_here = math.hypot(q.x, q.y - NECK_Y) + off_top * (1 - s) + 0.0015 * s
+        out.append(bm.verts.new((d.x * r_here, NECK_Y + d.y * r_here, p.z)))
+    _chain[v] = out; return out
+_new_faces = []
+for e in _rim:
+    f = e.link_faces[0]
+    lp = next(l for l in f.loops if l.edge == e)        # the face runs a -> b along the edge
+    va, vb = lp.vert, lp.link_loop_next.vert
+    A, Bc = chain(va), chain(vb)
+    for k in range(NSTEP):
+        ring = [Bc[k], A[k], A[k + 1], Bc[k + 1]]
+        uniq = []
+        for v in ring:
+            if v not in uniq: uniq.append(v)
+        if len(uniq) < 3: continue
+        try: nf = bm.faces.new(uniq)
+        except ValueError: continue
+        nf[lay] = 1; _new_faces.append(nf)
+        for l in nf.loops: l[uvk].uv = _uv_skin
+NECK_EXTENDED = {"cap_faces": NECK_CAP, "rim_edges": len(_rim), "faces": len(_new_faces)}
+bm.faces.ensure_lookup_table(); bm.verts.ensure_lookup_table()
 skin_geom = [f for f in bm.faces if f[lay] == 1]
 skin_geom = skin_geom + list({e for f in skin_geom for e in f.edges}) + list({v for f in skin_geom for v in f.verts})
 bmesh.ops.bisect_plane(bm, geom=skin_geom, dist=1e-7, plane_co=(0, 0, Z_CUT), plane_no=(0, 0, 1), clear_inner=True)
@@ -142,7 +229,11 @@ if not LONG_HAIR:
             collar.append(f)
         elif c.z < _hd - 0.005 and c.y > NECK_Y - 0.01:
             q = seat(c, off=0.0)
-            if q is not None and (math.hypot(c.x, c.y - NECK_Y) - math.hypot(q.x, q.y - NECK_Y)) > 0.018:
+            # standing off the body's neck: a collar or hood (not skin coloured), or, when skin coloured,
+            # only far off (5 cm). A thick neck's real nape stands 3-4.5 cm off the library body's neck
+            # (Justice, 2026-12-10): dropping it as collar left a hole at the back of the neck.
+            ex = None if q is None else math.hypot(c.x, c.y - NECK_Y) - math.hypot(q.x, q.y - NECK_Y)
+            if ex is not None and ex > (0.050 if f[lay] == 1 else 0.018):
                 collar.append(f)
     bmesh.ops.delete(bm, geom=collar, context="FACES")
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
@@ -444,5 +535,5 @@ bpy.ops.object.vertex_group_limit_total(limit=4); bpy.ops.object.vertex_group_no
 rig.data.pose_position = "POSE"
 INVALID = lo.data.validate(clean_customdata=False)     # degenerate faces from decimation, removed
 bpy.ops.wm.save_as_mainfile(filepath=a[2])
-print("HEAD", json.dumps({"z_cut": round(Z_CUT, 4), "skin_ref": np.round(SKIN_REF, 3).tolist(), "hair_ref": np.round(HAIR_REF, 3).tolist(), "bald": bool(BALD), "painted": NPAINT[:2], "nontri": len(NPAINT) - 2, "lo_name": lo.name, "zmin": round(min(v.co.z for v in lo.data.vertices), 4), "body_ring_rgb": np.round(BODY_RGB, 3).tolist(), "skin_from": {**SKIN_FROM, "ring_all": _n_ring}, "skin_vert_share": round(float(skin_v.mean()), 3), "tris": sum(len(p.vertices) - 2 for p in lo.data.polygons), "verts": len(lo.data.vertices),
+print("HEAD", json.dumps({"z_cut": round(Z_CUT, 4), "neck_extended": NECK_EXTENDED, "skin_ref": np.round(SKIN_REF, 3).tolist(), "hair_ref": np.round(HAIR_REF, 3).tolist(), "bald": bool(BALD), "painted": NPAINT[:2], "nontri": len(NPAINT) - 2, "lo_name": lo.name, "zmin": round(min(v.co.z for v in lo.data.vertices), 4), "body_ring_rgb": np.round(BODY_RGB, 3).tolist(), "skin_from": {**SKIN_FROM, "ring_all": _n_ring}, "skin_vert_share": round(float(skin_v.mean()), 3), "tris": sum(len(p.vertices) - 2 for p in lo.data.polygons), "verts": len(lo.data.vertices),
                           "head_only_verts": headed, "mesh_fixed": bool(INVALID), "unweighted_verts": sum(1 for v in lo.data.vertices if not any(g.weight > 0 for g in v.groups)), "body_verts_left": len(body.data.vertices), "tex": RESB}))
