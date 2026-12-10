@@ -1,0 +1,38 @@
+{
+  "id": "baby-canon",
+  "displayName": "Baby Canon",
+  "profile": "npc",
+  "body": {
+    "id": "body-male-young-lean-v1",
+    "file": "art/incoming/body-male-young-lean-v1/source/body-male-young-lean-v1_game.blend"
+  },
+  "head": {
+    "scan": "art/incoming/baby-canon/meshy/head.glb",
+    "tris": 15000,
+    "skin_tris": 8500,
+    "z_cut_offset": 0.012,
+    "meshyTaskIds": ["01a2595a-4a49-74e0-9a36-64558fa0eff3"],
+    "credits": 30
+  },
+  "outfit": [
+    {"garment": "sneaker-low-v1", "tint": "#181818"},
+    {"garment": "cargo-pants-v1", "tint": "#181818"},
+    {"garment": "hoodie-pullover-v1", "tint": "#181818"},
+    {"garment": "bandana-face-v1"}
+  ],
+  "tattoos": [
+    {"target": "body", "region": "forearm_l", "style": "blackwork_sleeve", "opacity": 0.72},
+    {"target": "body", "region": "forearm_r", "style": "blackwork_sleeve", "opacity": 0.72},
+    {"target": "body", "region": "hand_l", "style": "hand_script", "opacity": 0.70},
+    {"target": "body", "region": "hand_r", "style": "hand_script", "opacity": 0.70},
+    {"target": "body", "region": "neck", "style": "neck_wings", "opacity": 0.68}
+  ],
+  "sourceArt": [
+    "art/reference/characters/baby-canon/baby-canon-head-front.png",
+    "art/reference/characters/baby-canon/baby-canon-head-side.png",
+    "art/reference/characters/baby-canon/baby-canon-front.png",
+    "art/reference/characters/baby-canon/baby-canon-garments.png"
+  ],
+  "approvedBy": "owner",
+  "notes": "Built from Vesper's proposal on the owner's instruction, 2026-12-09; canon not final."
+}
