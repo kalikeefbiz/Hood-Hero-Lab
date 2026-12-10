@@ -97,6 +97,11 @@ Every human character goes through the same stages. C3 sets the benchmark and wr
 
 ## Verification log
 
+- **2026-12-10, walk and idle arms (Claude, owner playtest).**
+  - **Justice's walk:** the NPC library bodies carried their own early clips; Walk was a 0.79 m/s stroll with the head hung ("sad boy walk"). `ch0_body.py` now gives every character the approved animation library the MC plays (the approved base body of the same sex, translations scaled to the body's hip height); `body.clips_from: "body"` keeps the old clips. The stroll is still in the library as `WalkStroll`.
+  - **Hands inside the thighs at idle:** the MC (owner's screenshot) and Justice. The library Idle hangs the arms as on the bare base body. `idle_arms.mjs` swings the upper arms out 9 degrees on the GLB; `build_character.py` runs it for every character (`idle_arms_deg`), and the live `protagonist-mc.glb` was patched in place (`check-skeleton` passes, 31 clips). Before/after: `art/source/hood-hero/protagonist-mc/likeness-v1/previews/idle_arms_before_after.png`.
+  - **Compression:** clip keys within 5e-4 are dropped (was 1e-4), so the 8 s Idle fits the `npc` budget. Justice: `PASS`, 29,997 triangles, 2,499 KB.
+  - **Not checked:** the arms in Walk and Run near the thighs; the city's NPC walk speed against Justice's measured 1.99 m/s.
 - **2026-12-10, Justice and the leather bomber (Claude, #184).**
   - **Justice:** built with `build_character.py` from #173's paid Meshy head (no new scan) on `body-male-older-average-v1`. `PASS`: head alignment 2.38 mm (limit 4), fit 0/0 for every garment, every deform clip within limits, 29,997 triangles (budget 30,000), 8 materials, model 2,466 KB (limit 2,539), skeleton check passes. Sheets: `art/incoming/justice/previews/`.
   - **Head graft fix (every character):** a chin-up Meshy scan's neck cap rose across the back of the neck once lined up, so the nape was a hole with a dark, shard-edged patch. `ch1_head_graft.py` now removes the cap and extends the rim onto the body in plain face skin, and keeps a thick neck's real nape (it had been dropped as a collar). Head alignment takes Codex's pitch search from #173.

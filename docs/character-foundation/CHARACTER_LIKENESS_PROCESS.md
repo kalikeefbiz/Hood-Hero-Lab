@@ -180,6 +180,8 @@ A delivery isn't finished until the owner has played it.
 | `profile` | `npc` (default) or `hero` (only when the owner says so). |
 | `body.id`, `body.file` | The assigned body and its own game `.blend`. For the approved bodies, use the `approved/` copy; for the library, use `art/incoming/body-*/source/*_game.blend`. Never a copy of your own. |
 | `body.height_m` | The standing height (1.4 to 2.1). Leave it out to keep the body's own height. |
+| `body.clips_from` | `library` (default): Idle, Walk, Run and the other clips come from the approved animation library, the MC's, on the approved base body of the same sex, scaled to this body's hip height. `body` keeps the library body's own early clips, whose Walk is a slow stroll with the head hung (kept in the library as `WalkStroll`). |
+| `idle_arms_deg` | How far the upper arms swing out in Idle, in degrees (default 9; 0 to 20). The library's Idle hangs the arms as on the bare base body, so in trousers or a jacket the hands sit inside the thighs. 0 leaves it as authored. |
 | `head.scan`, `head.meshyTaskIds`, `head.credits` | The Meshy head and its record. |
 | `head.long_hair` | `true` only when the reference's hair hangs below the neck (locs, a ponytail, long hair). Everything of the scan below the neck cut is removed otherwise, so a collar or shoulders Meshy added never reach the outfit. |
 | `head.bald` | `true` for a shaved or bald head when the skin and crown colours are too close to tell apart automatically. |

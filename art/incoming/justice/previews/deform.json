@@ -3,13 +3,13 @@
  "clips": {
   "Idle": {},
   "Walk": {},
-  "Run": {
-   "ankles": {
+  "Run": {},
+  "AimOneHand": {
+   "hems": {
     "verts": 1,
-    "max_mm": 2.9
+    "max_mm": 6.8
    }
   },
-  "AimOneHand": {},
   "AimRaised": {},
   "IdleRubHead": {
    "hems": {
@@ -25,8 +25,8 @@
  "fails": [],
  "pairs": 12,
  "by_pair": {
-  "Run": {
-   "justice_HighTopLeft>justice_CargoPants": 1
+  "AimOneHand": {
+   "justice_Tee>justice_BomberJacket": 1
   },
   "IdleRubHead": {
    "BodyGame>justice_BomberJacket": 2,

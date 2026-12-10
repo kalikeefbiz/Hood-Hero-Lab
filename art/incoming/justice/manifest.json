@@ -28,19 +28,19 @@
   "meshyCreditsSpent": 30,
   "clips": {
     "Idle": {
-      "seconds": 4.0,
-      "frames": 120,
+      "seconds": 7.967,
+      "frames": 239,
       "speedMps": 0.0
     },
     "Walk": {
-      "seconds": 1.4,
-      "frames": 42,
-      "speedMps": 0.76
+      "seconds": 1.133,
+      "frames": 34,
+      "speedMps": 1.99
     },
     "Run": {
       "seconds": 0.667,
       "frames": 20,
-      "speedMps": 3.96
+      "speedMps": 3.7
     }
   },
   "triangles": 29997,

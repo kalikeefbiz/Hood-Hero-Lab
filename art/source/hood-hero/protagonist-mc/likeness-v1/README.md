@@ -263,3 +263,10 @@ Owner: arms, chest, abs and legs read "basic", "a body that wasn't sculpted to h
 - **The fix:** it was rerun through `art/pipeline/character/compress.mjs <live glb> <out> 1024`: KTX2 textures, about 25 MB on the GPU, 10.9 MB on disk.
 - **Checks:** 31 clips kept; `check-skeleton` passes.
 - **Known look change, accepted by the owner:** the puffer reads glossier after compression. Fix it in the compress step at the next rebuild. Evidence: `docs/handoff/mc-mobile-memory.md`.
+
+## Idle arms clear the outfit (2026-12-10, owner playtest)
+- **The problem:** standing idle, the MC's hands sat inside his loose jeans: invisible from the front, melted into his thighs from behind (the owner's iPhone screenshot). The shared library's Idle hangs the arms straight down, as authored on the bare base body; the puffer and the jeans make him wider than that.
+- **The fix:** `art/pipeline/character/idle_arms.mjs` swings each upper arm out 9° about the body's forward axis on every Idle key, in the runtime GLB (textures and geometry untouched, written back with meshopt). The Idle animation records `idleArmsDeg: 9` in its extras, so a second run changes nothing. 6° cleared only the right hand.
+- **Checks:** `check-skeleton` passes, 31 clips. Before/after (behind, then the fix from behind and the front): `previews/idle_arms_before_after.png`.
+- **Not changed:** Walk, Run, the fidgets and the Stop run-out. The fidgets start from the old idle pose; the game cross-fades into them.
+- **At the next full rebuild:** apply the same 9° in the clip step, so the source scene matches the game copy.

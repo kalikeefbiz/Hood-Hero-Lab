@@ -40,7 +40,11 @@ for (const m of root.listMaterials()) {
 }
 const imageDecoder = async (buf) => { const { data, info } = await sharp(Buffer.from(buf)).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); return { width: info.width, height: info.height, data: new Uint8Array(data) }; };
 const S = parseInt(texSize);
-await doc.transform(dedup(), prune(), resample(),
+// Clip keys within 5e-4 of a straight line between their neighbours are dropped (gltf-transform's
+// default is 1e-4): a few hundredths of a degree, invisible, and it keeps the approved library's 8 s Idle
+// inside the npc budget (Justice, 2026-12-10). RESAMPLE_TOL overrides.
+const RESAMPLE_TOL = Number(process.env.RESAMPLE_TOL ?? 5e-4);
+await doc.transform(dedup(), prune(), resample({ tolerance: RESAMPLE_TOL }),
   textureCompress({ encoder: sharp, targetFormat: 'png', resize: [S, S] }));
 await doc.transform(
   ktx2({ slots: /baseColorTexture|emissiveTexture/, isUASTC: false, qualityLevel: 200, generateMipmap: true, isPerceptual: true, imageDecoder }),
