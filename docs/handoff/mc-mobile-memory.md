@@ -18,7 +18,12 @@
   noticeably glossier (roughness / specular shift through compression). Fix that in the compress step,
   not by hand in the GLB.
 
-## Ask
+## Status 2026-12-10: memory fixed in the city, gloss still open
+The owner accepted the 1024 KTX2 copy with the glossier puffer. Claude put it into
+`public/assets/models/characters/protagonist-mc/protagonist-mc.glb` (city integration, PR #182). The iPhone memory problem is
+fixed in that copy. What's left for the character chat is the puffer gloss and the budget gate below.
+
+## Ask (remaining)
 Rebuild the runtime MC through the pipeline's compress step with the puffer's material preserved, and add a texture
 memory budget check to the delivery gate so an uncompressed character can't reach the city again. Owner approves the
 look (00I). Claude then re-measures the city and sends the iPhone link.

@@ -58,7 +58,7 @@
 
 | ID | Blocked on | Owner of the unblock |
 | --- | --- | --- |
-| **iPhone play (all previews)** | The live likeness MC holds ~350 MB of uncompressed textures (the rest of the city ~160 MB); Safari runs out of memory and reloads the tab. Brief: `docs/handoff/mc-mobile-memory.md` | Character chat (Claude), owner approves the look |
+| **MC puffer gloss** (iPhone memory itself fixed 2026-12-10) | The MC now runs as the owner-approved 1024 KTX2 copy (~25 MB of textures instead of ~350 MB), so Safari stops reloading. Still open: the puffer comes out glossier after compression, and there's no texture-memory gate on deliveries. Brief: `docs/handoff/mc-mobile-memory.md` | Character chat (Claude) |
 | D4 (Week 3) | Studio venue: `docs/questions/STUDIO_VENUE.md` | Owner / Vesper |
 | Justice (D5) | An owner decision on the head: Meshy's free retry in Studio, or a new 30-credit task | Owner |
 | NPC body assignments in the city | `docs/questions/NPC_BODIES_FOR_VESPER.md` | Owner / Vesper |
