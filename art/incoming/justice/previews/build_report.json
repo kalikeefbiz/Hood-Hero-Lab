@@ -15,7 +15,8 @@
     "from_m": 1.7415,
     "to_m": 1.7415,
     "scale": 1.0,
-    "clips": 15
+    "clips": 20,
+    "clips_from": "art/source/hood-hero/body-male-v1/approved/body_male_v1_game.blend"
   },
   "head": {
     "ok": true,
@@ -143,13 +144,13 @@
     "clips": {
       "Idle": {},
       "Walk": {},
-      "Run": {
-        "ankles": {
+      "Run": {},
+      "AimOneHand": {
+        "hems": {
           "verts": 1,
-          "max_mm": 2.9
+          "max_mm": 6.8
         }
       },
-      "AimOneHand": {},
       "AimRaised": {},
       "IdleRubHead": {
         "hems": {
@@ -162,7 +163,7 @@
         }
       }
     },
-    "seconds": 9.9
+    "seconds": 11.9
   },
   "export": {
     "ok": true,
@@ -193,19 +194,19 @@
     "materials": 8,
     "clips": {
       "Idle": {
-        "seconds": 4.0,
-        "frames": 120,
+        "seconds": 7.967,
+        "frames": 239,
         "speedMps": 0.0
       },
       "Walk": {
-        "seconds": 1.4,
-        "frames": 42,
-        "speedMps": 0.76
+        "seconds": 1.133,
+        "frames": 34,
+        "speedMps": 1.99
       },
       "Run": {
         "seconds": 0.667,
         "frames": 20,
-        "speedMps": 3.96
+        "speedMps": 3.7
       }
     },
     "parts": {
@@ -245,7 +246,7 @@
   },
   "compress": {
     "ok": true,
-    "bytes": 2525328,
+    "bytes": 2559420,
     "materials": [
       "material \"justice_SkinTattoo\": baseColor 1024x1024 | metallic 0 roughness 0.550000011920929",
       "material \"Bomber leather.002\": baseColor 512x512, normal 512x512 | metallic 0 roughness 0.5199999809265137",
@@ -255,7 +256,8 @@
       "material \"justice_HeadHair\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.800000011920929",
       "material \"High-top black leather and red rubber\": baseColor 512x512, normal 512x512 | metallic 0 roughness 0.6600000262260437",
       "material \"justice_tee-crew-v1_MC_Tee\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1"
-    ]
+    ],
+    "idle_arms": "IDLE_ARMS {\"deg\":9,\"keys\":{\"l\":36,\"r\":25}}"
   },
   "skeleton": {
     "ok": true,

@@ -101,7 +101,10 @@ def step_config():
     if not h.get("meshyTaskIds"): e.append("head.meshyTaskIds must record the Meshy task")
     if C.get("profile", "npc") not in ("npc", "hero"): e.append('profile must be "npc" or "hero"')
     if "tattoos" in C: e.extend(validate_tattoos(C["tattoos"]))
-    known = {"id", "displayName", "profile", "body", "head", "outfit", "tattoos", "sourceArt", "approvedBy", "budget", "fit", "thirdParty", "notes"}
+    if b.get("clips_from", "library") not in ("library", "body"): e.append('body.clips_from must be "library" or "body"')
+    ia = C.get("idle_arms_deg", 9)
+    if not isinstance(ia, (int, float)) or not (0 <= ia <= 20): e.append("idle_arms_deg must be 0..20")
+    known = {"id", "displayName", "profile", "body", "head", "outfit", "tattoos", "sourceArt", "approvedBy", "budget", "fit", "thirdParty", "notes", "idle_arms_deg"}
     if set(C) - known: e.append(f"unknown top-level fields {sorted(set(C) - known)}")
     if e: fail("config", "; ".join(e))
     return {"garments": [g["garment"] for g in out]}
@@ -155,7 +158,15 @@ def step_compress():
     _, log, t, _ = run(["node", os.path.join(HERE, "compress.mjs"), src, dst, "1024"], "compress")
     if not os.path.exists(dst): fail("compress", "no output")
     os.remove(src)
-    return {"bytes": os.path.getsize(dst), "materials": [l for l in log.splitlines() if l.startswith(("material", "skins"))]}
+    # the library's Idle hangs the arms as authored on the bare base body: in trousers or a jacket the hands
+    # sit inside the thighs (the MC and Justice, owner playtest 2026-12-10). Swung out `idle_arms_deg`
+    # (default 9; 0 leaves the Idle as it is).
+    deg = float(C.get("idle_arms_deg", 9))
+    arms = None
+    if deg:
+        _, alog, *_ = run(["node", os.path.join(HERE, "idle_arms.mjs"), dst, dst, str(deg)], "compress")
+        arms = next((l for l in alog.splitlines() if l.startswith("IDLE_ARMS")), alog.strip().splitlines()[0])
+    return {"bytes": os.path.getsize(dst), "materials": [l for l in log.splitlines() if l.startswith(("material", "skins"))], "idle_arms": arms}
 
 def step_skeleton():
     _, log, *_ = run(["node", "--experimental-strip-types", "scripts/check-skeleton.ts", os.path.join(DIR, f"{CID}.glb")], "skeleton")

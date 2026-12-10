@@ -4,6 +4,7 @@ Usage: python ch0_body.py -- character.json out.blend
 Opens `body.file` (a library body's game .blend), and when `body.height_m` is set scales it to that
 standing height: rig and mesh uniformly about the floor origin, every location key by the same factor
 (as the MC's l1_height.py). The factor is stored in the scene as `height_scale` (wd_fit.py reads it).
+The clips are the approved animation library's, unless `body.clips_from` is "body" (see below).
 Prints BODY json."""
 import bpy, sys, os, json
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -12,6 +13,41 @@ C = json.load(open(cj))
 bpy.ops.wm.open_mainfile(filepath=os.path.join(ROOT, C["body"]["file"]))
 rig = bpy.data.objects["GameRig"]; body = bpy.data.objects["BodyGame"]
 rig.data.pose_position = "REST"; bpy.context.view_layer.update()
+
+# ---- clips from the one animation library (AGENTS.md 00C) -------------------------------------
+# The NPC library bodies carry their own early clips (a 0.79 m/s stroll with the head hung, which the owner
+# called a "sad boy walk" on Justice, 2026-12-10). Every character instead takes the approved library the
+# MC plays: the approved base body of the same sex (body-male-v1 or body-female-v1). Its translation keys
+# are scaled by the ratio of the two rest hip heights, so the feet stay on the floor of a shorter or taller
+# body. `body.clips_from: "body"` keeps the library body's own clips.
+LIBRARY = {"male": "art/source/hood-hero/body-male-v1/approved/body_male_v1_game.blend",
+           "female": "art/source/hood-hero/body-female-v1/approved/body_female_v1_game.blend"}
+CLIPS_FROM = C["body"].get("clips_from", "library")
+clips_src = None
+if CLIPS_FROM == "library":
+    sex = "female" if "female" in C["body"]["id"] else "male"
+    clips_src = LIBRARY[sex]
+    with bpy.data.libraries.load(os.path.join(ROOT, clips_src), link=False) as (src, dst):
+        dst.objects = ["GameRig"]; dst.actions = list(src.actions)
+    lib_rig = dst.objects[0]
+    ratio = rig.data.bones["pelvis"].head_local.z / lib_rig.data.bones["pelvis"].head_local.z
+    bpy.data.armatures.remove(lib_rig.data) if lib_rig.data.users <= 1 else None
+    for new in dst.actions:
+        name = new.name.rsplit(".", 1)[0] if new.name.rsplit(".", 1)[-1].isdigit() else new.name
+        old = bpy.data.actions.get(name)
+        if old is not None and old != new: bpy.data.actions.remove(old)
+        new.name = name; new.use_fake_user = True
+        for layer in new.layers:
+            for strip in layer.strips:
+                for bag in strip.channelbags:
+                    for fc in bag.fcurves:
+                        if fc.data_path.endswith(".location"):
+                            for kp in fc.keyframe_points:
+                                kp.co.y *= ratio; kp.handle_left.y *= ratio; kp.handle_right.y *= ratio
+                            fc.update()
+    if rig.animation_data: rig.animation_data.action = None
+elif CLIPS_FROM != "body":
+    raise SystemExit(f"body.clips_from must be 'library' or 'body', not {CLIPS_FROM!r}")
 h0 = max((body.matrix_world @ v.co).z for v in body.data.vertices); k = 1.0
 if C["body"].get("height_m"):
     k = C["body"]["height_m"] / h0
@@ -32,4 +68,5 @@ if C["body"].get("height_m"):
 h1 = max((body.matrix_world @ v.co).z for v in body.data.vertices)
 bpy.context.scene["height_scale"] = k; bpy.context.scene["character"] = C["id"]
 bpy.ops.wm.save_as_mainfile(filepath=out, compress=True)
-print("BODY", json.dumps({"body": C["body"]["id"], "from_m": round(h0, 4), "to_m": round(h1, 4), "scale": round(k, 5), "clips": len(bpy.data.actions)}))
+print("BODY", json.dumps({"body": C["body"]["id"], "from_m": round(h0, 4), "to_m": round(h1, 4), "scale": round(k, 5), "clips": len(bpy.data.actions),
+                    "clips_from": clips_src or "body"}))
