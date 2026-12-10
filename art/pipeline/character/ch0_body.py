@@ -48,6 +48,36 @@ if CLIPS_FROM == "library":
     if rig.animation_data: rig.animation_data.action = None
 elif CLIPS_FROM != "body":
     raise SystemExit(f"body.clips_from must be 'library' or 'body', not {CLIPS_FROM!r}")
+
+# ---- the walk: planted Walk v2 or the library's ------------------------------------------------
+# Measured in the city runtime (2026-12-10, Claude): the approved library Walk never sweeps a planted foot
+# back. A foot rests still on the floor, then flicks back 6-8 m/s in the air, so it slides at the full
+# ground speed whatever the playback rate (the MC's too). Walk v2 (art/incoming/anim-walk-idle-v2, CC0,
+# hand-keyed on body-male-v1) plants its stance foot with no slide (1.6 m/s, 0.6 stance). `body.walk: "v2"`
+# swaps it in, its translation keys scaled by the hip-height ratio like the library's.
+WALK = C["body"].get("walk", "library")
+walk_src = None
+if WALK == "v2":
+    walk_src = "art/incoming/anim-walk-idle-v2/source/anim-walk-idle-v2_game.blend"
+    with bpy.data.libraries.load(os.path.join(ROOT, walk_src), link=False) as (src, dst):
+        dst.objects = ["GameRig"]; dst.actions = ["Walk"]
+    v2_rig = dst.objects[0]
+    r2 = rig.data.bones["pelvis"].head_local.z / v2_rig.data.bones["pelvis"].head_local.z
+    bpy.data.armatures.remove(v2_rig.data) if v2_rig.data.users <= 1 else None
+    new = dst.actions[0]
+    old = bpy.data.actions.get("Walk")
+    if old is not None and old != new: bpy.data.actions.remove(old)
+    new.name = "Walk"; new.use_fake_user = True
+    for layer in new.layers:
+        for strip in layer.strips:
+            for bag in strip.channelbags:
+                for fc in bag.fcurves:
+                    if fc.data_path.endswith(".location"):
+                        for kp in fc.keyframe_points:
+                            kp.co.y *= r2; kp.handle_left.y *= r2; kp.handle_right.y *= r2
+                        fc.update()
+elif WALK != "library":
+    raise SystemExit(f"body.walk must be 'library' or 'v2', not {WALK!r}")
 h0 = max((body.matrix_world @ v.co).z for v in body.data.vertices); k = 1.0
 if C["body"].get("height_m"):
     k = C["body"]["height_m"] / h0
@@ -69,4 +99,4 @@ h1 = max((body.matrix_world @ v.co).z for v in body.data.vertices)
 bpy.context.scene["height_scale"] = k; bpy.context.scene["character"] = C["id"]
 bpy.ops.wm.save_as_mainfile(filepath=out, compress=True)
 print("BODY", json.dumps({"body": C["body"]["id"], "from_m": round(h0, 4), "to_m": round(h1, 4), "scale": round(k, 5), "clips": len(bpy.data.actions),
-                    "clips_from": clips_src or "body"}))
+                    "clips_from": clips_src or "body", "walk_from": walk_src or WALK}))

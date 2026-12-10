@@ -24,6 +24,7 @@ import { record } from "../core/EventLog";
 import { startPreview } from "./preview";
 import { startWalk } from "./walk";
 import { startLiving } from "./living";
+import { startReviewFixture, type ReviewFixture } from "./reviewFixture";
 import { mountNewsPanel } from "./newsPanel";
 import { mountConditionPanel } from "./conditionPanel";
 import { mountSimControls } from "./simControls";
@@ -354,6 +355,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // ------------------------------------------------------------ stage: campaign
     report({ stage: "campaign" });
     let livingRef: ReturnType<typeof startLiving> | null = null;
+    let review: ReviewFixture | null = null;
     const presence: PresenceSource = { peopleAt: (id) => livingRef?.presence.peopleAt(id) ?? [] };
     const choice = opts.choice;
     const session = choice.kind === "sandbox"
@@ -641,6 +643,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       updateDistrict(here, dt);
       sky.position.copy(camera.position);   // keep the dome inside the far plane anywhere in the city
       living.update(dt, here, camera);
+      review?.update(dt);
       walk?.updateCombat(dt);
       condition?.update();
       saveTimer += dt;
@@ -707,6 +710,13 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     if (session.mode === "sandbox" && walk) {
       const at = params.get("at");
       if (at) levers.standAt(at);
+      // ?sandbox&meet=<character id>: stand three metres from wherever the simulation has that person now,
+      // so a newly registered character can be reviewed on an iPhone. Only moves the throwaway avatar.
+      const reviewId = params.get("review");
+      if (reviewId) review = startReviewFixture(reviewId, walk.api.player(), scene, loader, url);
+      const meet = params.get("meet");
+      const npc = meet ? living.sim.getNpc(meet) : undefined;
+      if (npc) walk.api.standNear(npc.x, npc.z);
       const cond = params.get("condition");
       if (cond === "custody") levers.arrest(session.state.playerId);
       else if (cond === "hospital") levers.hospitalize("shooting");
@@ -715,7 +725,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
 
     api = {
       scene, camera, controls, renderer: r, view, preview: preview.api, walk: walk?.api ?? null, sim: living.sim,
-      session, living, save, combat: walk?.combat ?? null, gear, condition, setMode: (m: Mode) => { mode = m; applyMode(); },
+      session, living, save, combat: walk?.combat ?? null, gear, condition, get review() { return review; }, setMode: (m: Mode) => { mode = m; applyMode(); },
       /** Sandbox clock speed (the campaign always runs at 1×). */
       setSpeed: (n: number) => { if (session.mode === "sandbox") speed.value = n; },
       dev: dev ? levers : null,

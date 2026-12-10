@@ -17,20 +17,21 @@ import { RESERVOIR_NAV_MAP } from "./navMap";
 import { Avatar, type AvatarSpec, type CombatPose } from "./player/avatar";
 import type { PresenceSource } from "./previewSession";
 import type { Motion } from "./player/controller";
-import { createCityCharacterAssets } from "./characterAssets";
+import { createCityCharacterAssets, LIKENESS_CHARACTERS } from "./characterAssets";
 import { storyPostObligations } from "./storyPosts";
 import { firearmState } from "../systems/Combat";
 import { combatEngaged } from "../systems/CombatState";
 import { createHandgunMesh } from "./weaponVisuals";
 
 /** Draw settings for an approved rig from the registry. */
-function specFor(assets: AvatarAssetDescriptor): AvatarSpec | null {
+function specFor(id: string, assets: AvatarAssetDescriptor): AvatarSpec | null {
   if (!assets.usesApprovedModel || !assets.modelUrl || !assets.clips.walk || !assets.clips.run) return null;
   return {
     model: assets.modelUrl,
     clips: { idle: assets.clips.idle, walk: assets.clips.walk, run: assets.clips.run },
     height: assets.heightM ?? 1.8,
     clipSpeed: assets.clipSpeedMps ?? { walk: 1.4, run: 3.6 },
+    phaseSync: LIKENESS_CHARACTERS.has(id),
   };
 }
 
@@ -172,7 +173,7 @@ export function startLiving(host: LivingHost) {
   function figureFor(p: AvatarPose): Figure {
     let f = figures.get(p.id);
     if (f) return f;
-    const spec = specFor(p.assets);
+    const spec = specFor(p.id, p.assets);
     const draw = spec ? new Avatar(spec, host.loader, host.url) : new PlaceholderPerson(p.accentColor);
     draw.root.name = `npc:${p.id}`;
     const tag = nameTag(p.displayName, p.isTemporaryVisual);

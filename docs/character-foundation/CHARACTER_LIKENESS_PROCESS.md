@@ -181,6 +181,7 @@ A delivery isn't finished until the owner has played it.
 | `body.id`, `body.file` | The assigned body and its own game `.blend`. For the approved bodies, use the `approved/` copy; for the library, use `art/incoming/body-*/source/*_game.blend`. Never a copy of your own. |
 | `body.height_m` | The standing height (1.4 to 2.1). Leave it out to keep the body's own height. |
 | `body.clips_from` | `library` (default): Idle, Walk, Run and the other clips come from the approved animation library, the MC's, on the approved base body of the same sex, scaled to this body's hip height. `body` keeps the library body's own early clips, whose Walk is a slow stroll with the head hung (kept in the library as `WalkStroll`). |
+| `body.walk` | `library` (default) or `v2`. `v2` swaps in Walk v2 (`art/incoming/anim-walk-idle-v2`, CC0, hand-keyed on `body-male-v1`), which plants its stance foot. Measured in the city runtime on 2026-12-10: the library Walk rests a foot still on the floor and flicks it back in the air, so it slides at the full ground speed whatever the playback rate (Justice 92%, the MC too); Walk v2 slides about 2% at the simulation's NPC walking speeds (1.24 to 1.49 m/s). The export measures each clip's speed from the ball joint's backward sweep while it is down, so a walk that never plants reports about 0. |
 | `idle_arms_deg` | How far the upper arms swing out in Idle, in degrees (default 9; 0 to 20). The library's Idle hangs the arms as on the bare base body, so in trousers or a jacket the hands sit inside the thighs. 0 leaves it as authored. |
 | `head.scan`, `head.meshyTaskIds`, `head.credits` | The Meshy head and its record. |
 | `head.long_hair` | `true` only when the reference's hair hangs below the neck (locs, a ponytail, long hair). Everything of the scan below the neck cut is removed otherwise, so a collar or shoulders Meshy added never reach the outfit. |
@@ -218,6 +219,7 @@ The wardrobe (`art/wardrobe/catalog.json`) holds, on 2026-12-10 (18 garments):
 | `chain-curb-v1` | Curb chain | Claude (the MC) |
 | `windbreaker-hooded-v1` | Hooded nylon windbreaker, open, hood down | Gemini, #160 |
 | `bandana-face-v1`, `bandana-head-v1`, `bandana-waist-v1`, `bandana-pocket-v1` | Paisley bandana: over the nose and mouth, as a headband, at the hip, from the back pocket; tintable | Gemini, #167 |
+| `chain-curb-v1` layering (2026-12-10) | Layer 2.5: over the top, under an open jacket. An outer layer clears it, and its `hide_under: ["outer"]` cuts the part a jacket hides (behind the collar) in the fit step (`wardrobe_lib.hide_covered`), which otherwise poked up to 39 mm through the collar in motion. The deform check now measures the chain under the jacket, so the poke can't return unseen. | Claude |
 | `boxers-plaid-v1` | Plaid boxer briefs, kind `underwear` (layer 0): trousers listing `underwear` in `over` keep `clear_over_by_kind` clear of them, and the covered part follows the trousers' weights (`wardrobe_lib.follow_covering_layer`) | Codex, #163 |
 
 Most references will need more:

@@ -15,20 +15,28 @@ import {
 const DIR = "assets/models/characters";
 
 /** One file with Idle/Walk/Run inside (the CHARACTER_PIPELINE.md delivery format). */
-const packed = (id: string, heightM: number, walk: number, run: number): CharacterAssetEntry => ({
-  modelUrl: `${DIR}/${id}.glb`,
-  clips: { idle: `${DIR}/${id}.glb#Idle`, walk: `${DIR}/${id}.glb#Walk`, run: `${DIR}/${id}.glb#Run` },
+const packed = (id: string, heightM: number, walk: number, run: number, dir = DIR): CharacterAssetEntry => ({
+  modelUrl: `${dir}/${id}.glb`,
+  clips: { idle: `${dir}/${id}.glb#Idle`, walk: `${dir}/${id}.glb#Walk`, run: `${dir}/${id}.glb#Run` },
   heightM,
   clipSpeedMps: { walk, run },
 });
 
+/**
+ * Characters built on the canonical skeleton with the likeness pipeline (art/incoming/<id>/, copied to
+ * public/assets/models/characters/npc/<id>.glb, beside the legacy files the old board still loads). Their Walk and Run start on the same foot, so the renderer
+ * plays them on one shared phase (AvatarSpec.phaseSync) and the feet stay planted through the walk/run
+ * blend. Height and speeds are the delivery manifest's (heightM, clips.Walk/Run.speedMps).
+ */
+export const LIKENESS_CHARACTERS: ReadonlySet<string> = new Set(["justice", "quanny"]);
+const NPC = `${DIR}/npc`;
+
 export const CITY_CHARACTER_ASSETS: Readonly<Record<string, CharacterAssetEntry>> = {
-  quanny: {
-    modelUrl: `${DIR}/quanny.glb`,
-    clips: { idle: `${DIR}/quanny-idle.glb`, walk: `${DIR}/quanny-walk.glb`, run: `${DIR}/quanny-run.glb` },
-    heightM: 1.9,
-    clipSpeedMps: { walk: 0.92, run: 2.73 },
-  },
+  // Justice (art/incoming/justice, 2026-12-10): planted Walk v2 at 1.47 m/s, library Run at 3.9 m/s.
+  justice: packed("justice", 1.78, 1.47, 3.9, NPC),
+  // Quanny rebuilt from the quanny-alt reference on the canonical skeleton (art/incoming/quanny, 2026-12-10), with
+  // his earlier model's head. The legacy files (quanny.glb, -idle/-walk/-run) stay for the frozen board.
+  quanny: packed("quanny", 1.925, 1.61, 4.41, NPC),
   "mr-lewis": packed("mr-lewis", 1.78, 0.75, 2.42),
   flacco: packed("flacco", 1.78, 0.75, 2.06),
   // Mega is a Southside character; registered so he renders correctly when he is in the Reservoir.

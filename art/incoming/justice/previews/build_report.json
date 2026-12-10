@@ -16,7 +16,8 @@
     "to_m": 1.7415,
     "scale": 1.0,
     "clips": 20,
-    "clips_from": "art/source/hood-hero/body-male-v1/approved/body_male_v1_game.blend"
+    "clips_from": "art/source/hood-hero/body-male-v1/approved/body_male_v1_game.blend",
+    "walk_from": "art/incoming/anim-walk-idle-v2/source/anim-walk-idle-v2_game.blend"
   },
   "head": {
     "ok": true,
@@ -96,19 +97,22 @@
       "too_close_after": 0,
       "inside_body": 0
     },
-    "bomber-leather-v1": {
-      "objects": [
-        "justice_BomberJacket"
-      ],
-      "too_close_after": 0,
-      "inside_body": 0
-    },
     "chain-curb-v1": {
       "objects": [
         "justice_Chain"
       ],
       "too_close_after": 0,
       "inside_body": 0
+    },
+    "bomber-leather-v1": {
+      "objects": [
+        "justice_BomberJacket"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0,
+      "hidden_under": {
+        "justice_Chain under justice_BomberJacket": 697
+      }
     }
   },
   "prints": {
@@ -123,7 +127,7 @@
   },
   "tattoos": {
     "ok": true,
-    "applied": 2,
+    "applied": 3,
     "targets": {
       "body": [
         {
@@ -135,6 +139,13 @@
           "index": 1,
           "pixels": 7173,
           "region": "forearm_r"
+        }
+      ],
+      "head": [
+        {
+          "index": 2,
+          "pixels": 11170,
+          "region": "neck"
         }
       ]
     }
@@ -163,15 +174,15 @@
         }
       }
     },
-    "seconds": 11.9
+    "seconds": 15.7
   },
   "export": {
     "ok": true,
     "glb": "/home/user/Hood-Hero-Lab/art/incoming/justice/justice_uncompressed.glb",
-    "tris_before": 105203,
-    "tris": 29997,
+    "tris_before": 103787,
+    "tris": 29991,
     "budget": 30000,
-    "scale": 0.392,
+    "scale": 0.396,
     "removed": [
       "foot_l",
       "foot_r",
@@ -199,32 +210,32 @@
         "speedMps": 0.0
       },
       "Walk": {
-        "seconds": 1.133,
-        "frames": 34,
-        "speedMps": 1.99
+        "seconds": 1.0,
+        "frames": 30,
+        "speedMps": 1.47
       },
       "Run": {
         "seconds": 0.667,
         "frames": 20,
-        "speedMps": 3.7
+        "speedMps": 3.9
       }
     },
     "parts": {
       "justice_Body": [
         7426,
-        2141
+        2205
       ],
       "justice_BomberJacket": [
         21114,
-        3812
+        3918
       ],
       "justice_CargoPants": [
         20792,
-        3376
+        3471
       ],
       "justice_Chain": [
-        13056,
-        3670
+        11640,
+        3258
       ],
       "justice_Head": [
         12027,
@@ -232,27 +243,27 @@
       ],
       "justice_HighTopLeft": [
         7998,
-        1152
+        1184
       ],
       "justice_HighTopRight": [
         7998,
-        1152
+        1184
       ],
       "justice_Tee": [
         14792,
-        2667
+        2744
       ]
     }
   },
   "compress": {
     "ok": true,
-    "bytes": 2559420,
+    "bytes": 2543780,
     "materials": [
       "material \"justice_SkinTattoo\": baseColor 1024x1024 | metallic 0 roughness 0.550000011920929",
-      "material \"Bomber leather.002\": baseColor 512x512, normal 512x512 | metallic 0 roughness 0.5199999809265137",
-      "material \"Cargo twill\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1",
+      "material \"justice_bomber-leather-v1_Bomber leather.001\": baseColor 512x512, normal 512x512 | metallic 0 roughness 0.5199999809265137",
+      "material \"justice_cargo-pants-v1_Cargo twill\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1",
       "material \"MC_Silver\": no textures | metallic 1 roughness 0.2199999988079071",
-      "material \"justice_HeadSkin\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.550000011920929",
+      "material \"justice_HeadSkin_Tattoo\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.550000011920929",
       "material \"justice_HeadHair\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.800000011920929",
       "material \"High-top black leather and red rubber\": baseColor 512x512, normal 512x512 | metallic 0 roughness 0.6600000262260437",
       "material \"justice_tee-crew-v1_MC_Tee\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1"

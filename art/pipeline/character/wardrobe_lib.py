@@ -193,8 +193,10 @@ def face_weights(ob, bones):
     return np.array([Wv[list(p.vertices)].mean(0) for p in me.polygons], np.float32)
 
 
-def follow_covering_layer(inner, outer, bones, max_gap=0.07):
-    """Make covered underwear follow the trousers where the two pieces move together."""
+def follow_covering_layer(inner, outer, bones, max_gap=0.07, near_gap=0.0):
+    """Make covered underwear follow the trousers where the two pieces move together. With `near_gap`, a vertex
+    the trousers don't cover but that lies within that distance of them (the band showing above a low waist)
+    takes the weights of the nearest trouser face too, so the band and the waistband move as one."""
     depsgraph = bpy.context.evaluated_depsgraph_get()
     surface = BVHTree.FromObject(outer, depsgraph)
     outer_weights = face_weights(outer, bones)
@@ -207,6 +209,11 @@ def follow_covering_layer(inner, outer, bones, max_gap=0.07):
         if hit is not None and normal.dot(outer_normal) > 0.25:
             target[vertex.index] = outer_weights[face]
             covered[vertex.index] = True
+        elif near_gap > 0:
+            q, _, nf, dist = surface.find_nearest(vertex.co, near_gap)
+            if q is not None:
+                target[vertex.index] = outer_weights[nf]
+                covered[vertex.index] = True
     if not covered.any():
         return
     change = smooth_field(target - original, edges(inner), len(original), 3, 0.35, pin=~covered)
@@ -340,3 +347,60 @@ def hem_follow_foot(ob, rig, rise=0.05, share=0.4):
             f = share * min(1.0, (za + rise - v.co.z) / rise)
             for e in v.groups: e.weight *= (1 - f)
             gf.add([v.index], f, "ADD")
+
+
+def hide_covered(ob, cover, body, reach=0.06, margin=0.025, front_y=None, keep_band=0.0):
+    """Delete the vertices of `ob` (a chain) that an outer layer `cover` hides: a ray from the vertex, away from
+    the body's nearest surface, meets `cover` within `reach` metres. Those parts are never seen (the back of a
+    chain under a jacket collar), but in motion their weights differ from the collar's, so they poke through it
+    (Justice, 2026-12-10: up to 39 mm). Returns the number deleted."""
+    import bmesh
+    dg = bpy.context.evaluated_depsgraph_get()
+    tb = BVHTree.FromObject(body, dg); tc = BVHTree.FromObject(cover, dg)
+    mw = ob.matrix_world; gone = []
+    for v in ob.data.vertices:
+        p = mw @ v.co
+        # Only behind `front_y` (Blender -Y is forward): the part that runs round the back of the neck. A chain
+        # hanging down the chest shows between an open jacket's fronts and is never cut (Justice's first try
+        # cut the whole chain, the fronts being within reach of it).
+        if front_y is not None and p.y < (front_y(p.z) if callable(front_y) else front_y): continue
+        q, nrm, _, _ = tb.find_nearest(p)
+        if q is None: continue
+        d = (p - q)
+        d = d.normalized() if d.length > 1e-6 else nrm
+        hit, *_ = tc.ray_cast(p, d, reach)
+        if hit is not None: gone.append(v.index)
+    if not gone: return 0
+    # Pull the cut ends back under the cover: a vertex within `margin` of a hidden one goes too, else the end
+    # links at the collar's edge still swing out past it (7 verts, 39 mm on Justice before this).
+    pts = np.array([tuple(mw @ v.co) for v in ob.data.vertices])
+    if margin > 0:
+        near = cKDTree(pts[gone]).query(pts, distance_upper_bound=margin)[0]
+        gone = [int(i) for i in np.nonzero(np.isfinite(near))[0]]
+    if keep_band > 0:
+        # Or the other way: keep a band under the cover's edge (underwear tucked into trousers), so the cut
+        # never shows as a gap in motion.
+        shown = np.setdiff1d(np.arange(len(pts)), gone)
+        if len(shown):
+            near = cKDTree(pts[shown]).query(pts[gone], distance_upper_bound=keep_band)[0]
+            gone = [g for g, d in zip(gone, near) if not np.isfinite(d)]
+            # Kept pieces with no visible vertex (a scrap of boxers left round the crotch) are covered islands:
+            # they poke through baggy trousers 4 cm deep (Quanny). Drop them too.
+            seen = set(shown.tolist()); dead = set(gone)
+            adj = [[] for _ in range(len(pts))]
+            for e in ob.data.edges:
+                a, b = e.vertices; adj[a].append(b); adj[b].append(a)
+            visited = set()
+            for start in range(len(pts)):
+                if start in dead or start in visited: continue
+                comp, stack = [], [start]; visited.add(start)
+                while stack:
+                    v = stack.pop(); comp.append(v)
+                    for w in adj[v]:
+                        if w not in dead and w not in visited: visited.add(w); stack.append(w)
+                if not any(v in seen for v in comp): gone.extend(comp)
+        if not gone: return 0
+    bm = bmesh.new(); bm.from_mesh(ob.data); bm.verts.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.verts[i] for i in gone], context="VERTS")
+    bm.to_mesh(ob.data); bm.free(); ob.data.update()
+    return len(gone)

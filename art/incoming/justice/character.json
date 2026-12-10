@@ -4,7 +4,8 @@
   "profile": "npc",
   "body": {
     "id": "body-male-older-average-v1",
-    "file": "art/incoming/body-male-older-average-v1/source/body-male-older-average-v1_game.blend"
+    "file": "art/incoming/body-male-older-average-v1/source/body-male-older-average-v1_game.blend",
+    "walk": "v2"
   },
   "head": {
     "scan": "art/incoming/justice/meshy/head.glb",
@@ -18,7 +19,8 @@
       "garment": "sneaker-high-v1"
     },
     {
-      "garment": "cargo-pants-v1"
+      "garment": "cargo-pants-v1",
+      "tint": "#1b1a1b"
     },
     {
       "garment": "tee-crew-v1",
@@ -63,7 +65,8 @@
             0.143
           ]
         }
-      ]
+      ],
+      "tint": "#1d1a1b"
     },
     {
       "garment": "chain-curb-v1"
@@ -82,6 +85,13 @@
       "region": "forearm_r",
       "style": "blackwork_sleeve",
       "opacity": 0.68,
+      "ink": "#262126"
+    },
+    {
+      "target": "head",
+      "region": "neck",
+      "style": "neck_wings",
+      "opacity": 0.62,
       "ink": "#262126"
     }
   ],

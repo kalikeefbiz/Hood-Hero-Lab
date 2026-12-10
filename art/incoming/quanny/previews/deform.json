@@ -1,0 +1,88 @@
+{
+ "file": "quanny_tattooed.blend",
+ "clips": {
+  "Idle": {
+   "hems": {
+    "verts": 6,
+    "max_mm": 3.1
+   },
+   "ankles": {
+    "verts": 11,
+    "max_mm": 10.9
+   }
+  },
+  "Walk": {
+   "ankles": {
+    "verts": 11,
+    "max_mm": 16.7
+   },
+   "hems": {
+    "verts": 2,
+    "max_mm": 6.8
+   }
+  },
+  "Run": {
+   "ankles": {
+    "verts": 7,
+    "max_mm": 8.4
+   },
+   "hems": {
+    "verts": 3,
+    "max_mm": 7.1
+   }
+  },
+  "AimOneHand": {
+   "ankles": {
+    "verts": 1,
+    "max_mm": 1.8
+   }
+  },
+  "AimRaised": {
+   "ankles": {
+    "verts": 9,
+    "max_mm": 8.1
+   }
+  },
+  "IdleRubHead": {
+   "hems": {
+    "verts": 7,
+    "max_mm": 5.8
+   },
+   "ankles": {
+    "verts": 10,
+    "max_mm": 13.4
+   }
+  }
+ },
+ "fails": [],
+ "pairs": 12,
+ "by_pair": {
+  "Idle": {
+   "quanny_BaggyJeans>quanny_LeatherBelt": 6,
+   "quanny_Shoe_L>quanny_BaggyJeans": 8,
+   "quanny_Shoe_R>quanny_BaggyJeans": 3
+  },
+  "Walk": {
+   "quanny_Shoe_R>quanny_BaggyJeans": 5,
+   "quanny_BaggyJeans>quanny_LeatherBelt": 2,
+   "quanny_Shoe_L>quanny_BaggyJeans": 6
+  },
+  "Run": {
+   "quanny_Shoe_L>quanny_BaggyJeans": 4,
+   "quanny_Shoe_R>quanny_BaggyJeans": 3,
+   "quanny_BaggyJeans>quanny_LeatherBelt": 3
+  },
+  "AimOneHand": {
+   "quanny_Shoe_L>quanny_BaggyJeans": 1
+  },
+  "AimRaised": {
+   "quanny_Shoe_R>quanny_BaggyJeans": 7,
+   "quanny_Shoe_L>quanny_BaggyJeans": 2
+  },
+  "IdleRubHead": {
+   "quanny_BaggyJeans>quanny_LeatherBelt": 7,
+   "quanny_Shoe_L>quanny_BaggyJeans": 5,
+   "quanny_Shoe_R>quanny_BaggyJeans": 5
+  }
+ }
+}
