@@ -1,0 +1,266 @@
+{
+  "config": {
+    "ok": true,
+    "garments": [
+      "sneaker-low-v1",
+      "jeans-straight-v1",
+      "tee-crew-v1",
+      "windbreaker-hooded-v1",
+      "chain-curb-v1"
+    ]
+  },
+  "body": {
+    "ok": true,
+    "body": "body-male-young-lean-v1",
+    "from_m": 1.7997,
+    "to_m": 1.7997,
+    "scale": 1.0,
+    "clips": 14
+  },
+  "head": {
+    "ok": true,
+    "align": {
+      "scale_body_per_scan": 0.24209,
+      "rotation_deg": 20.74,
+      "face_points": 2232,
+      "median_residual_mm": 2.53,
+      "scan_faces": 249699
+    },
+    "graft": {
+      "z_cut": 1.5342,
+      "skin_ref": [
+        0.5529999732971191,
+        0.36500000953674316,
+        0.24300000071525574
+      ],
+      "hair_ref": [
+        0.03500000014901161,
+        0.03500000014901161,
+        0.0430000014603138
+      ],
+      "bald": false,
+      "painted": [
+        1200,
+        88784
+      ],
+      "nontri": 0,
+      "lo_name": "dizzy_Head",
+      "zmin": 1.5341,
+      "body_ring_rgb": [
+        0.46299999952316284,
+        0.3059999942779541,
+        0.21199999749660492
+      ],
+      "skin_from": {
+        "face_px": 1170,
+        "ring_px": 1685,
+        "ring_all": 3450
+      },
+      "skin_vert_share": 0.046,
+      "tris": 13926,
+      "verts": 7620,
+      "head_only_verts": 7064,
+      "mesh_fixed": false,
+      "unweighted_verts": 0,
+      "body_verts_left": 9187,
+      "tex": 1024
+    }
+  },
+  "fit": {
+    "ok": true,
+    "sneaker-low-v1": {
+      "objects": [
+        "dizzy_Shoe_L",
+        "dizzy_Shoe_R"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "jeans-straight-v1": {
+      "objects": [
+        "dizzy_Jeans"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "tee-crew-v1": {
+      "objects": [
+        "dizzy_Tee"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "windbreaker-hooded-v1": {
+      "objects": [
+        "dizzy_WD_Windbreaker"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "chain-curb-v1": {
+      "objects": [
+        "dizzy_Chain"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    }
+  },
+  "prints": {
+    "ok": true,
+    "garments": {}
+  },
+  "tattoos": {
+    "ok": true,
+    "applied": 0
+  },
+  "deform": {
+    "ok": true,
+    "clips": {
+      "Idle": {},
+      "Walk": {
+        "ankles": {
+          "verts": 9,
+          "max_mm": 11.5
+        }
+      },
+      "Run": {
+        "ankles": {
+          "verts": 9,
+          "max_mm": 8.5
+        }
+      },
+      "AimOneHand": {
+        "ankles": {
+          "verts": 1,
+          "max_mm": 3.5
+        }
+      },
+      "AimRaised": {
+        "ankles": {
+          "verts": 8,
+          "max_mm": 8.6
+        },
+        "shoulders": {
+          "verts": 1,
+          "max_mm": 1.2
+        }
+      },
+      "IdleRubHead": {
+        "ankles": {
+          "verts": 10,
+          "max_mm": 12.9
+        }
+      }
+    },
+    "seconds": 24.5
+  },
+  "export": {
+    "ok": true,
+    "glb": "/home/antigravity/kalikeefbiz/Hood-Hero-Lab/art/incoming/dizzy/dizzy_uncompressed.glb",
+    "tris_before": 107138,
+    "tris": 30000,
+    "budget": 30000,
+    "scale": 0.351,
+    "removed": [
+      "foot_l",
+      "foot_r",
+      "forearm_l",
+      "forearm_r",
+      "hips",
+      "shin_l",
+      "shin_r",
+      "thigh_l",
+      "thigh_r",
+      "torso",
+      "upperarm_l",
+      "upperarm_r"
+    ],
+    "kept": [
+      "hand_l",
+      "hand_r",
+      "neck"
+    ],
+    "materials": 8,
+    "clips": {
+      "Idle": {
+        "seconds": 4.0,
+        "frames": 120,
+        "speedMps": 0.0
+      },
+      "Walk": {
+        "seconds": 1.067,
+        "frames": 32,
+        "speedMps": 1.37
+      },
+      "Run": {
+        "seconds": 0.667,
+        "frames": 20,
+        "speedMps": 3.99
+      }
+    },
+    "parts": {
+      "dizzy_Body": [
+        6412,
+        1610
+      ],
+      "dizzy_Chain": [
+        13056,
+        3714
+      ],
+      "dizzy_Head": [
+        13926,
+        13926
+      ],
+      "dizzy_Jeans": [
+        20792,
+        2939
+      ],
+      "dizzy_Shoe_L": [
+        7998,
+        1002
+      ],
+      "dizzy_Shoe_R": [
+        7998,
+        1002
+      ],
+      "dizzy_Tee": [
+        14792,
+        2324
+      ],
+      "dizzy_WD_Windbreaker": [
+        22164,
+        3483
+      ]
+    }
+  },
+  "compress": {
+    "ok": true,
+    "bytes": 2556020,
+    "materials": [
+      "material \"dizzy_Skin\": no textures | metallic 0 roughness 0.550000011920929",
+      "material \"dizzy_chain-curb-v1_MC_Silver\": no textures | metallic 1 roughness 0.2199999988079071",
+      "material \"dizzy_HeadSkin\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.550000011920929",
+      "material \"dizzy_HeadHair\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.800000011920929",
+      "material \"dizzy_jeans-straight-v1_MC_Jeans\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1",
+      "material \"dizzy_sneaker-low-v1_MC_Sneaker\": baseColor 512x512, normal 512x512 | metallic 0 roughness 0.5",
+      "material \"MC_Tee\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1",
+      "material \"WD_Windbreaker.001\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1"
+    ]
+  },
+  "skeleton": {
+    "ok": true,
+    "result": "PASS /home/antigravity/kalikeefbiz/Hood-Hero-Lab/art/incoming/dizzy/dizzy.glb: Hood Hero humanoid skeleton v1"
+  },
+  "previews": {
+    "ok": true,
+    "sheets": [
+      "/home/antigravity/kalikeefbiz/Hood-Hero-Lab/art/incoming/dizzy/previews/dizzy_contact.png",
+      "/home/antigravity/kalikeefbiz/Hood-Hero-Lab/art/incoming/dizzy/previews/dizzy_head.png",
+      "/home/antigravity/kalikeefbiz/Hood-Hero-Lab/art/incoming/dizzy/previews/dizzy_motion.png"
+    ]
+  },
+  "check": {
+    "ok": true,
+    "result": "PASS  dizzy: 0 problems"
+  }
+}
