@@ -1,0 +1,39 @@
+{
+  "id": "joker",
+  "displayName": "Joker",
+  "profile": "npc",
+  "body": {
+    "id": "body-male-young-athletic-v1",
+    "file": "art/incoming/body-male-young-athletic-v1/source/body-male-young-athletic-v1_game.blend"
+  },
+  "head": {
+    "scan": "art/incoming/joker/meshy/head.glb",
+    "tris": 14500,
+    "skin_tris": 8000,
+    "meshyTaskIds": ["01a2595a-6110-756e-a023-289898434681"],
+    "credits": 30
+  },
+  "outfit": [
+    {"garment": "sneaker-low-v1", "tint": "#e2a416"},
+    {"garment": "cargo-pants-v1", "tint": "#9e7d56"},
+    {"garment": "tank-ribbed-v1"},
+    {"garment": "bandana-waist-v1"},
+    {"garment": "chain-curb-v1", "tint": "#d4af37"}
+  ],
+  "tattoos": [
+    {"target": "body", "region": "sleeve_l", "style": "blackwork_sleeve", "opacity": 0.76},
+    {"target": "body", "region": "sleeve_r", "style": "blackwork_sleeve", "opacity": 0.76},
+    {"target": "body", "region": "hand_l", "style": "hand_script", "opacity": 0.65},
+    {"target": "body", "region": "hand_r", "style": "hand_script", "opacity": 0.65},
+    {"target": "body", "region": "neck", "style": "neck_wings", "opacity": 0.72},
+    {"target": "body", "region": "chest", "style": "chest_script", "opacity": 0.65}
+  ],
+  "sourceArt": [
+    "art/reference/characters/joker/joker-head-front.png",
+    "art/reference/characters/joker/joker-head-side.png",
+    "art/reference/characters/joker/joker-front.png",
+    "art/reference/characters/joker/joker-garments.png"
+  ],
+  "approvedBy": "owner",
+  "notes": "Built from Vesper's proposal on the owner's instruction, 2026-12-09; canon not final."
+}

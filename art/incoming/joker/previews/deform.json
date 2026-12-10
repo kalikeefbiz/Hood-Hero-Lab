@@ -1,0 +1,31 @@
+{
+ "file": "joker_tattooed.blend",
+ "clips": {
+  "Idle": {},
+  "Walk": {
+   "ankles": {
+    "verts": 1,
+    "max_mm": 3.3
+   }
+  },
+  "Run": {},
+  "AimOneHand": {},
+  "AimRaised": {},
+  "IdleRubHead": {
+   "neckline": {
+    "verts": 2,
+    "max_mm": 4.1
+   }
+  }
+ },
+ "fails": [],
+ "pairs": 12,
+ "by_pair": {
+  "Walk": {
+   "joker_Shoe_L>joker_CargoPants": 1
+  },
+  "IdleRubHead": {
+   "BodyGame>joker_Chain": 2
+  }
+ }
+}
