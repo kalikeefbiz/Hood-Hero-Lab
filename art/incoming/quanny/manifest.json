@@ -1,0 +1,58 @@
+{
+  "id": "quanny",
+  "displayName": "Quanny",
+  "profile": "npc",
+  "heightM": 1.925,
+  "bindPose": "A",
+  "skeleton": "humanoid_v1",
+  "facing": "+Z",
+  "body": "body-male-young-lean-v1",
+  "outfit": [
+    "sneaker-low-v1",
+    "boxers-plaid-v1",
+    "jeans-baggy-v1",
+    "belt-leather-v1",
+    "bandana-pocket-v1"
+  ],
+  "sourceArt": [
+    "art/reference/characters/quanny-alt/quanny-alt-head-front.png",
+    "art/reference/characters/quanny-alt/quanny-alt-head-side.png",
+    "art/reference/characters/quanny-alt/quanny-alt-front.png",
+    "art/reference/characters/quanny-alt/quanny-alt-back.png",
+    "art/reference/characters/quanny-alt/quanny-alt-garments.png"
+  ],
+  "approvedBy": "owner",
+  "meshyTaskIds": [],
+  "meshyCreditsSpent": 0,
+  "headReusedFrom": "art/source/hood-hero/quanny/quanny_source.blend",
+  "clips": {
+    "Idle": {
+      "seconds": 7.967,
+      "frames": 239,
+      "speedMps": 0.0
+    },
+    "Walk": {
+      "seconds": 1.0,
+      "frames": 30,
+      "speedMps": 1.61
+    },
+    "Run": {
+      "seconds": 0.667,
+      "frames": 20,
+      "speedMps": 4.41
+    }
+  },
+  "triangles": 29094,
+  "materials": [
+    "Belt leather and pewter",
+    "Royal blue plaid cotton",
+    "quanny_HeadHair",
+    "quanny_HeadSkin",
+    "quanny_SkinTattoo",
+    "quanny_bandana-pocket-v1_WD_bandana-pocket-v1_Paisley",
+    "quanny_jeans-baggy-v1_Washed indigo denim",
+    "quanny_sneaker-low-v1_MC_Sneaker"
+  ],
+  "process": "docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md",
+  "thirdParty": []
+}

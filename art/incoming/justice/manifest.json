@@ -33,25 +33,25 @@
       "speedMps": 0.0
     },
     "Walk": {
-      "seconds": 1.133,
-      "frames": 34,
-      "speedMps": 1.99
+      "seconds": 1.0,
+      "frames": 30,
+      "speedMps": 1.47
     },
     "Run": {
       "seconds": 0.667,
       "frames": 20,
-      "speedMps": 3.7
+      "speedMps": 3.9
     }
   },
-  "triangles": 29997,
+  "triangles": 29991,
   "materials": [
-    "Bomber leather.002",
-    "Cargo twill",
     "High-top black leather and red rubber",
     "MC_Silver",
     "justice_HeadHair",
-    "justice_HeadSkin",
+    "justice_HeadSkin_Tattoo",
     "justice_SkinTattoo",
+    "justice_bomber-leather-v1_Bomber leather.001",
+    "justice_cargo-pants-v1_Cargo twill",
     "justice_tee-crew-v1_MC_Tee"
   ],
   "process": "docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md",

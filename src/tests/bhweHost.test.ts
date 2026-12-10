@@ -8,7 +8,7 @@ import { queryGangWorld } from "../systems/gang";
 import { withSimulationSnapshot, campaignSimulationSnapshot } from "../persistence/SimulationSnapshot";
 import { HOUSEHOLDS } from "../strip/cityMap";
 import { RESERVOIR_NAV_MAP } from "../strip/navMap";
-import { CITY_CHARACTER_ASSETS, createCityCharacterAssets } from "../strip/characterAssets";
+import { CITY_CHARACTER_ASSETS, LIKENESS_CHARACTERS, createCityCharacterAssets } from "../strip/characterAssets";
 import { AvatarAdapter } from "../render/AvatarAdapter";
 
 // The walkable Reservoir host (src/strip) on the BHWE contracts: households from Claude's map,
@@ -42,6 +42,18 @@ describe("BHWE 0.1 live Reservoir host", () => {
     expect(sim.getClock().minuteOfDay).toBeCloseTo(worldTime(s).minuteOfDay, 6);
     expect(nights).toBeGreaterThan(0);
     expect(atNight / nights).toBeLessThan(3);
+  });
+
+  it("plays each likeness character at its delivery's measured height and clip speeds, from the same file", () => {
+    for (const id of LIKENESS_CHARACTERS) {
+      const m = JSON.parse(fs.readFileSync(path.join("art/incoming", id, "manifest.json"), "utf8"));
+      const e = CITY_CHARACTER_ASSETS[id];
+      expect(e.heightM, id).toBeCloseTo(m.heightM, 2);
+      expect(e.clipSpeedMps, id).toEqual({ walk: m.clips.Walk.speedMps, run: m.clips.Run.speedMps });
+      // A walk measured at 0 never plants a foot (the library Walk paddles): no playback speed fixes that.
+      expect(m.clips.Walk.speedMps, id).toBeGreaterThan(1);
+      expect(fs.readFileSync(path.join("public", e.modelUrl)).equals(fs.readFileSync(path.join("art/incoming", id, `${id}.glb`))), id).toBe(true);
+    }
   });
 
   it("registers only canonical characters with files that exist", () => {

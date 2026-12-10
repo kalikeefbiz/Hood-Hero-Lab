@@ -107,6 +107,10 @@ for index, item in outfit:
         left += clear_garment(g, [body], meta["clear"], compat=(W.weight_matrix(g, BONES), [BODY_FW]))
         for gap, obstacles in lower_layers.items():
             left += clear_garment(g, obstacles, gap, faces_ok=[W.outward_faces(o, body) for o in obstacles])
+        # A thin lower layer (a chain under a jacket collar) has faces pointing every way, so clearing it can
+        # nudge a vertex back into the neck. The body has the last word.
+        if lower_layers and W.inside_count(g, body):
+            left += clear_garment(g, [body], meta["clear"], compat=(W.weight_matrix(g, BONES), [BODY_FW]))
     hf = item.get("hem_follow_foot", meta.get("hem_follow_foot"))      # a character may override it
     if meta["kind"] == "bottoms" and hf:
         for g in objs: W.hem_follow_foot(g, rig, *hf)
@@ -115,15 +119,43 @@ for index, item in outfit:
             if CAT[layer["garment"]]["kind"] == "underwear":
                 for g in objs:
                     W.follow_covering_layer(layer, g, BONES)
+    # A belt cinches what it goes over (catalogue `carry_under`): the trousers' waistband under it takes the
+    # belt's weights, so the two move as one, and underwear covered by the trousers follows them again. Without
+    # it the baggy jeans' waist rode out through the belt (33 verts in Idle) and the boxers through the jeans
+    # in Run (27), on Quanny.
+    if meta.get("carry_under"):
+        for layer in under:
+            for g in objs: W.follow_covering_layer(layer, g, BONES)
+            for uw in placed:
+                if CAT[uw["garment"]]["kind"] == "underwear" and "underwear" in CAT[layer["garment"]].get("over", []):
+                    W.follow_covering_layer(uw, layer, BONES, near_gap=0.04)
     for source_name, g in zip(meta["objects"], objs):
         g.parent = rig; m = g.modifiers.new("Armature", "ARMATURE"); m.object = rig
         g["garment"] = gid; g["covers"] = json.dumps(meta["covers"])
         if item.get("prints"):
             g["print_outfit_entry"] = index
             g["print_source_object"] = source_name
+    # Catalogue `hide_under`: a garment (the chain) loses the parts that a worn garment of those kinds (an
+    # open jacket) covers behind the front of the neck, i.e. under its collar, which otherwise poke through it.
+    # Either order: this garment hides under one already worn, or covers one already worn that hides under it.
+    hidden = {}
+    # The neck's centre line (neck_01 runs up and forward from the shoulders): behind it, at each height, is
+    # the back of the neck, where a collar hides a chain.
+    n0 = rig.matrix_world @ rig.data.bones["neck_01"].head_local; n1 = rig.matrix_world @ rig.data.bones["neck_01"].tail_local
+    neck_y = lambda z: n0.y + (n1.y - n0.y) * min(1.0, max(0.0, (z - n0.z) / max(1e-6, n1.z - n0.z)))
+    # `hide_under`: {"kinds": [...], "behind_neck": bool, "reach", "margin", "keep_band"} (wardrobe_lib.hide_covered).
+    def hide(me, cover, rule):
+        return W.hide_covered(me, cover, body, reach=rule.get("reach", 0.06), margin=rule.get("margin", 0.025),
+                              keep_band=rule.get("keep_band", 0.0), front_y=neck_y if rule.get("behind_neck") else None)
+    rule = meta.get("hide_under")
+    for cover in [o for o in placed if rule and CAT[o["garment"]]["kind"] in rule["kinds"]]:
+        for g in objs: hidden[f"{g.name} under {cover.name}"] = hide(g, cover, rule)
+    for under_me in [o for o in placed if meta["kind"] in (CAT[o["garment"]].get("hide_under") or {}).get("kinds", [])]:
+        for g in objs: hidden[f"{under_me.name} under {g.name}"] = hide(under_me, g, CAT[under_me["garment"]]["hide_under"])
     placed += objs
     report[gid] = {"objects": [g.name for g in objs], "too_close_after": left,
                    "inside_body": sum(W.inside_count(g, body) for g in objs)}
+    if hidden: report[gid]["hidden_under"] = hidden
 bpy.data.objects.remove(ref)
 bpy.context.scene["outfit"] = json.dumps(C["outfit"])
 bpy.ops.file.pack_all()

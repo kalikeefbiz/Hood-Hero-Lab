@@ -410,6 +410,11 @@ export function startWalk(host: WalkHost) {
       /** Developer check only (city.ts exposes it in ?sandbox&dev): stand the avatar in front of an
        *  anchor. Moves the presentation; the engine sees the player arrive as if they had walked. */
       standAt: (a: CityAnchor) => player.place(a.x + Math.sin(a.facing) * 1.2, a.z + Math.cos(a.facing) * 1.2, a.facing + Math.PI),
+      /** Developer check only (?sandbox&meet=<id>): stand the avatar `d` metres from a point, facing it. */
+      standNear: (x: number, z: number, d = 3) => {
+        const h = Math.atan2(player.x - x, player.z - z);
+        player.place(x + Math.sin(h) * d, z + Math.cos(h) * d, h + Math.PI);
+      },
       people,
       combat,
       camera: () => ({ yaw: cam.yaw, distance: cam.distance, shown: cam.shown, x: camera.position.x, y: camera.position.y, z: camera.position.z }),

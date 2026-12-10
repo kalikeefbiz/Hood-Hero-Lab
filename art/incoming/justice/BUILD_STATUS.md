@@ -24,11 +24,22 @@ The owner moved Justice to Claude on 2026-12-10. Claude built him from this paid
 - **Idle hands:** the library Idle left his hands inside the cargo pants. The upper arms now swing out 9 degrees (`idle_arms_deg`, default 9).
 - **Size:** the longer Idle cost 80 KB. Clip keys within 0.0005 of a straight line are now dropped in compression (was 0.0001): 2,499 KB, inside the `npc` limit.
 
+## In the city (Claude, 2026-12-10 night)
+
+Rebuilt with `build_character.py`, no new scan. Every step `ok` (the Blender preview step needs `libegl1` in a fresh container).
+
+- **Walk:** the library Walk the first rebuild used never plants a foot. Measured in the city runtime (the real `Avatar`, driven at the simulation's speeds), the lower foot moved over the ground at about 92% of his walking speed: the foot rests still on the floor, then flicks back 6 to 8 m/s in the air. The MC's walk measures the same. Justice now walks on Walk v2 (`body.walk: "v2"`), which plants: 1.6 to 1.8% slip from 1.24 to 1.49 m/s (the simulation's NPC walk range), and 1.7 to 5.9% from 2.55 to 3.07 m/s (its run range) on the library Run. Measured speeds: Walk 1.47 m/s, Run 3.9 m/s (the old 1.99 came from a broken ankle measure, now fixed in `ch3_export.py`).
+- **Chain:** the chain now sits under the jacket (layer 2.5), and the part the collar hides is cut (`hide_under`). The deform check, which now sees the chain under the jacket, found it poking up to 39 mm through the collar in every clip; after the cut, 0.
+- **Colour:** the bomber and cargo pants are tinted near-black (`#1d1a1b`, `#1b1a1b`), as on the card; they read brown before.
+- **Neck:** neck ink added (`neck_wings` on the head's neck skin).
+- **Budget:** 29,991 triangles, `check` PASS on `npc`, skeleton PASS.
+- **City:** registered in `src/strip/characterAssets.ts` (1.78 m, Walk 1.47, Run 3.9, phase-synced walk/run). He isn't in the Reservoir's simulated roster, so the owner reviews him with `strip.html?sandbox&review=justice`: he stands, walks two laps, runs two, walks one, round a 6 x 4 m loop beside the player, at the simulation's NPC speeds.
+- **Memory, with the MC on screen (mobile Chromium, sandbox):** Justice adds 8 MB of GPU textures (15 KTX2), 29k triangles and 9 draw calls. The MC is 24 MB and 82k triangles; the whole page's textures went from 310 to 318 MB by the same count.
+
 ## Still open
 
 - The neck's added strip is plain skin, with faceted shading at the back (mostly under the collar). The throat carries less ink than the reference.
-- Chain ends poke through the collar (shared defect).
 - Garments look shell-fitted (shared defect).
 - The curls read faceted, as in the paid scan itself.
 - No watch: the wardrobe has none yet.
-- Not yet in the city: wiring and the iPhone preview belong to the city chat.
+- Not in the simulated roster: he only appears through the review link until gameplay places him (Gemini/Codex).

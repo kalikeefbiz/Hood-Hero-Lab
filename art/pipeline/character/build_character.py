@@ -90,21 +90,34 @@ def step_config():
         if extra: e.append(f"garment {g.get('garment')}: unknown fields {sorted(extra)}")
         if "prints" in g: e.extend(validate_prints(g["prints"], f"garment {g.get('garment')}"))
     kinds = [cat[g["garment"]]["kind"] for g in out if g.get("garment") in cat]
-    for k in ("shoes", "bottoms", "top"):
+    for k in ("shoes", "bottoms"):
         if k not in kinds: e.append(f"outfit has no {k}")
+    # A shirtless character (Quanny) declares it, rather than being handed an invented shirt (Codex, a5f2789).
+    shirtless = C.get("shirtless", False)
+    if type(shirtless) is not bool:
+        e.append("shirtless must be a boolean")
+    elif shirtless:
+        if any(kind in kinds for kind in ("top", "outer")):
+            e.append("shirtless outfit cannot contain a top or outer garment")
+    elif "top" not in kinds:
+        e.append("outfit has no top")
     if not C.get("sourceArt"): e.append("sourceArt must list the approved reference images used")
     for s in C.get("sourceArt", []):
         if not os.path.exists(os.path.join(ROOT, s)): e.append(f"sourceArt {s!r} not found")
     if C.get("approvedBy") != "owner": e.append('approvedBy must be "owner" (the references are owner-approved canon)')
     h = C.get("head", {})
     if not h.get("scan") or not os.path.exists(os.path.join(ROOT, h["scan"])): e.append(f"head.scan {h.get('scan')!r} not found (the Meshy head GLB)")
-    if not h.get("meshyTaskIds"): e.append("head.meshyTaskIds must record the Meshy task")
+    # A head is a Meshy task, or a head the project already owns (`reused_from`: the repository file it was cut
+    # from, credits 0), such as a character's earlier approved model. No new spend either way is hidden.
+    if not h.get("meshyTaskIds") and not h.get("reused_from"): e.append("head.meshyTaskIds must record the Meshy task (or head.reused_from the owned asset)")
+    if h.get("reused_from") and not os.path.exists(os.path.join(ROOT, h["reused_from"])): e.append(f"head.reused_from {h['reused_from']!r} not found")
     if C.get("profile", "npc") not in ("npc", "hero"): e.append('profile must be "npc" or "hero"')
     if "tattoos" in C: e.extend(validate_tattoos(C["tattoos"]))
     if b.get("clips_from", "library") not in ("library", "body"): e.append('body.clips_from must be "library" or "body"')
+    if b.get("walk", "library") not in ("library", "v2"): e.append('body.walk must be "library" or "v2"')
     ia = C.get("idle_arms_deg", 9)
     if not isinstance(ia, (int, float)) or not (0 <= ia <= 20): e.append("idle_arms_deg must be 0..20")
-    known = {"id", "displayName", "profile", "body", "head", "outfit", "tattoos", "sourceArt", "approvedBy", "budget", "fit", "thirdParty", "notes", "idle_arms_deg"}
+    known = {"id", "displayName", "profile", "body", "head", "outfit", "shirtless", "tattoos", "sourceArt", "approvedBy", "budget", "fit", "thirdParty", "notes", "idle_arms_deg"}
     if set(C) - known: e.append(f"unknown top-level fields {sorted(set(C) - known)}")
     if e: fail("config", "; ".join(e))
     return {"garments": [g["garment"] for g in out]}

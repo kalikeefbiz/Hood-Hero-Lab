@@ -118,7 +118,8 @@ assert not missing, f"library body lacks clips {missing}"
 fps = bpy.context.scene.render.fps / bpy.context.scene.render.fps_base
 rig.data.pose_position = "POSE"; sc = bpy.context.scene
 def foot(side):
-    pb = rig.pose.bones[f"foot_{side}"]; return np.array(rig.matrix_world @ pb.head)
+    # The ball joint: it stays down through the whole stance (heel strike to push-off); the ankle lifts.
+    pb = rig.pose.bones[f"ball_{side}"]; return np.array(rig.matrix_world @ pb.head)
 clips = {}
 for name in CLIPS:
     act = bpy.data.actions[name]; rig.animation_data.action = act
@@ -133,8 +134,11 @@ for name in CLIPS:
         floor = min(L[:, 2].min(), R[:, 2].min()); v = []
         for i in range(n):
             P = L if L[i, 2] <= R[i, 2] else R
-            if P[i, 2] - floor < 0.03: v.append(-(P[i + 1, 1] - P[i, 1]) * fps)   # -Y is forward in Blender (glTF +Z)
-        speed = round(float(abs(np.median(v))) if v else 0.0, 2)
+            # +Y is backward in Blender (glTF +Z is forward): a planted foot sweeps back at the ground speed.
+            if P[i, 2] - floor < 0.015: v.append((P[i + 1, 1] - P[i, 1]) * fps)
+        # A foot that sits still on the floor and sweeps back in the air (the library Walk) measures ~0 here:
+        # no playback rate plants it. Report that honestly rather than the old ankle median (1.99 m/s on Justice).
+        speed = round(max(0.0, float(np.median(v))) if v else 0.0, 2)
     clips[name] = {"seconds": round(n / fps, 3), "frames": n, "speedMps": speed}
 rig.animation_data.action = None; rig.data.pose_position = "REST"; bpy.context.view_layer.update()
 
@@ -179,6 +183,7 @@ manifest = {
     "body": C["body"]["id"], "outfit": [g["garment"] for g in C["outfit"]],
     "sourceArt": C["sourceArt"], "approvedBy": C.get("approvedBy", ""),
     "meshyTaskIds": C.get("head", {}).get("meshyTaskIds", []), "meshyCreditsSpent": C.get("head", {}).get("credits", 0),
+    **({"headReusedFrom": C["head"]["reused_from"]} if C.get("head", {}).get("reused_from") else {}),
     "clips": clips, "triangles": sum(after.values()), "materials": mats,
     "process": "docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md",
     "thirdParty": C.get("thirdParty", []),

@@ -144,7 +144,9 @@ _uv_skin = tuple(sum((l[uvk].uv for l in _uv_skin.loops), Vector((0.0, 0.0))) / 
 _cand = [f for f in bm.faces if f.normal.z < -0.25 and f.calc_center_median().z < _hd - 0.03
          and math.hypot(f.calc_center_median().x, f.calc_center_median().y - NECK_Y) < 0.045]
 NECK_CAP = 0
-if len(_cand) >= 8:
+# `head.capped: false`: the head was cut from a body (a character's earlier model), so it ends in an open neck
+# with no Meshy cap; the search would take the jaw's underside and twists for one (Quanny: a glassy throat patch).
+if len(_cand) >= 8 and HCFG.get("capped", True):
     # the cap's plane from its faces' own normals (area-weighted, the outliers dropped twice): a fit
     # to positions alone is skewed by the throat end, where most small faces sit
     _N = np.array([f.normal[:] for f in _cand]); _A = np.array([f.calc_area() for f in _cand])

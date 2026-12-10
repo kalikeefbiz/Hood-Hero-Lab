@@ -1,0 +1,71 @@
+{
+  "id": "quanny",
+  "displayName": "Quanny",
+  "profile": "npc",
+  "body": {
+    "id": "body-male-young-lean-v1",
+    "file": "art/incoming/body-male-young-lean-v1/source/body-male-young-lean-v1_game.blend",
+    "height_m": 1.9,
+    "walk": "v2"
+  },
+  "head": {
+    "scan": "art/incoming/quanny/head/head.glb",
+    "reused_from": "art/source/hood-hero/quanny/quanny_source.blend",
+    "credits": 0,
+    "long_hair": true,
+    "capped": false
+  },
+  "shirtless": true,
+  "outfit": [
+    {
+      "garment": "sneaker-low-v1",
+      "tint": "#3f63c8"
+    },
+    {
+      "garment": "boxers-plaid-v1"
+    },
+    {
+      "garment": "jeans-baggy-v1",
+      "tint": "#2a2a2d"
+    },
+    {
+      "garment": "belt-leather-v1"
+    },
+    {
+      "garment": "bandana-pocket-v1",
+      "tint": "#2549b8"
+    }
+  ],
+  "tattoos": [
+    {
+      "target": "body",
+      "region": "chest",
+      "style": "chest_script",
+      "opacity": 0.9,
+      "ink": "#231e22"
+    },
+    {
+      "target": "body",
+      "region": "sleeve_l",
+      "style": "blackwork_sleeve",
+      "opacity": 0.9,
+      "ink": "#231e22"
+    },
+    {
+      "target": "body",
+      "region": "sleeve_r",
+      "style": "blackwork_sleeve",
+      "opacity": 0.9,
+      "ink": "#231e22"
+    }
+  ],
+  "sourceArt": [
+    "art/reference/characters/quanny-alt/quanny-alt-head-front.png",
+    "art/reference/characters/quanny-alt/quanny-alt-head-side.png",
+    "art/reference/characters/quanny-alt/quanny-alt-front.png",
+    "art/reference/characters/quanny-alt/quanny-alt-back.png",
+    "art/reference/characters/quanny-alt/quanny-alt-garments.png"
+  ],
+  "approvedBy": "owner",
+  "notes": "Built from Vesper's quanny-alt proposal on the owner's instruction (2026-12-09; canon not final). Head reused from Quanny's earlier approved in-game model (no new Meshy spend, owner 2026-12-10): it already wears the twists and the blue paisley headband. 1.90 m as that model. No chain this round: with six garments plus the tattooed skin he was at 9 materials (npc limit 8); the thin chain is the least visible piece."
+}

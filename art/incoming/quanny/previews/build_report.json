@@ -1,0 +1,314 @@
+{
+  "config": {
+    "ok": true,
+    "garments": [
+      "sneaker-low-v1",
+      "boxers-plaid-v1",
+      "jeans-baggy-v1",
+      "belt-leather-v1",
+      "bandana-pocket-v1",
+      "chain-curb-v1"
+    ]
+  },
+  "body": {
+    "ok": true,
+    "body": "body-male-young-lean-v1",
+    "from_m": 1.7997,
+    "to_m": 1.9,
+    "scale": 1.05573,
+    "clips": 20,
+    "clips_from": "art/source/hood-hero/body-male-v1/approved/body_male_v1_game.blend",
+    "walk_from": "art/incoming/anim-walk-idle-v2/source/anim-walk-idle-v2_game.blend"
+  },
+  "head": {
+    "ok": true,
+    "align": {
+      "scale_body_per_scan": 1.14513,
+      "rotation_deg": 8.72,
+      "face_points": 2073,
+      "median_residual_mm": 2.53,
+      "scan_faces": 8745
+    },
+    "graft": {
+      "z_cut": 1.6112,
+      "neck_extended": {
+        "cap_faces": 0,
+        "rim_edges": 12,
+        "faces": 96
+      },
+      "skin_ref": [
+        0.6819999814033508,
+        0.41600000858306885,
+        0.2669999897480011
+      ],
+      "hair_ref": [
+        0.050999999046325684,
+        0.1289999932050705,
+        0.6039999723434448
+      ],
+      "bald": false,
+      "painted": [
+        529,
+        113158
+      ],
+      "nontri": 0,
+      "lo_name": "quanny_Head",
+      "zmin": 1.6112,
+      "body_ring_rgb": [
+        0.6549999713897705,
+        0.41200000047683716,
+        0.2590000033378601
+      ],
+      "skin_from": {
+        "face_px": 225,
+        "ring_px": 1073,
+        "ring_all": 1782
+      },
+      "skin_vert_share": 0.492,
+      "tris": 8594,
+      "verts": 4657,
+      "head_only_verts": 3995,
+      "mesh_fixed": false,
+      "unweighted_verts": 0,
+      "body_verts_left": 9153,
+      "tex": 1024
+    }
+  },
+  "fit": {
+    "ok": true,
+    "sneaker-low-v1": {
+      "objects": [
+        "quanny_Shoe_L",
+        "quanny_Shoe_R"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "boxers-plaid-v1": {
+      "objects": [
+        "quanny_PlaidBoxers"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "jeans-baggy-v1": {
+      "objects": [
+        "quanny_BaggyJeans"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0,
+      "hidden_under": {
+        "quanny_PlaidBoxers under quanny_BaggyJeans": 1562
+      }
+    },
+    "belt-leather-v1": {
+      "objects": [
+        "quanny_LeatherBelt"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "bandana-pocket-v1": {
+      "objects": [
+        "quanny_WD_Bandana_Pocket"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    }
+  },
+  "prints": {
+    "ok": true,
+    "garments": {}
+  },
+  "tattoos": {
+    "ok": true,
+    "applied": 3,
+    "targets": {
+      "body": [
+        {
+          "index": 0,
+          "pixels": 5184,
+          "region": "chest"
+        },
+        {
+          "index": 1,
+          "pixels": 24664,
+          "region": "sleeve_l"
+        },
+        {
+          "index": 2,
+          "pixels": 24406,
+          "region": "sleeve_r"
+        }
+      ]
+    }
+  },
+  "deform": {
+    "ok": true,
+    "clips": {
+      "Idle": {
+        "hems": {
+          "verts": 6,
+          "max_mm": 3.1
+        },
+        "ankles": {
+          "verts": 11,
+          "max_mm": 10.9
+        }
+      },
+      "Walk": {
+        "ankles": {
+          "verts": 11,
+          "max_mm": 16.7
+        },
+        "hems": {
+          "verts": 2,
+          "max_mm": 6.8
+        }
+      },
+      "Run": {
+        "ankles": {
+          "verts": 7,
+          "max_mm": 8.4
+        },
+        "hems": {
+          "verts": 3,
+          "max_mm": 7.1
+        }
+      },
+      "AimOneHand": {
+        "ankles": {
+          "verts": 1,
+          "max_mm": 1.8
+        }
+      },
+      "AimRaised": {
+        "ankles": {
+          "verts": 9,
+          "max_mm": 8.1
+        }
+      },
+      "IdleRubHead": {
+        "hems": {
+          "verts": 7,
+          "max_mm": 5.8
+        },
+        "ankles": {
+          "verts": 10,
+          "max_mm": 13.4
+        }
+      }
+    },
+    "seconds": 9.2
+  },
+  "export": {
+    "ok": true,
+    "glb": "/home/user/Hood-Hero-Lab/art/incoming/quanny/quanny_uncompressed.glb",
+    "tris_before": 60542,
+    "tris": 29094,
+    "budget": 30000,
+    "scale": 0.754,
+    "removed": [
+      "foot_l",
+      "foot_r",
+      "hips",
+      "shin_l",
+      "shin_r",
+      "thigh_l",
+      "thigh_r"
+    ],
+    "kept": [
+      "forearm_l",
+      "forearm_r",
+      "hand_l",
+      "hand_r",
+      "neck",
+      "torso",
+      "upperarm_l",
+      "upperarm_r"
+    ],
+    "materials": 8,
+    "clips": {
+      "Idle": {
+        "seconds": 7.967,
+        "frames": 239,
+        "speedMps": 0.0
+      },
+      "Walk": {
+        "seconds": 1.0,
+        "frames": 30,
+        "speedMps": 1.61
+      },
+      "Run": {
+        "seconds": 0.667,
+        "frames": 20,
+        "speedMps": 4.41
+      }
+    },
+    "parts": {
+      "quanny_BaggyJeans": [
+        20792,
+        7051
+      ],
+      "quanny_Body": [
+        11160,
+        6729
+      ],
+      "quanny_Head": [
+        8594,
+        8594
+      ],
+      "quanny_LeatherBelt": [
+        828,
+        498
+      ],
+      "quanny_PlaidBoxers": [
+        1160,
+        568
+      ],
+      "quanny_Shoe_L": [
+        7998,
+        2410
+      ],
+      "quanny_Shoe_R": [
+        7998,
+        2410
+      ],
+      "quanny_WD_Bandana_Pocket": [
+        2012,
+        834
+      ]
+    }
+  },
+  "compress": {
+    "ok": true,
+    "bytes": 2434236,
+    "materials": [
+      "material \"quanny_jeans-baggy-v1_Washed indigo denim\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1",
+      "material \"quanny_SkinTattoo\": baseColor 1024x1024 | metallic 0 roughness 0.550000011920929",
+      "material \"quanny_HeadSkin\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.550000011920929",
+      "material \"quanny_HeadHair\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.800000011920929",
+      "material \"Belt leather and pewter\": baseColor 512x512, metalRough 512x512 | metallic 1 roughness 1",
+      "material \"Royal blue plaid cotton\": baseColor 512x512 | metallic 0 roughness 0.9100000262260437",
+      "material \"quanny_sneaker-low-v1_MC_Sneaker\": baseColor 512x512, normal 512x512 | metallic 0 roughness 0.5",
+      "material \"quanny_bandana-pocket-v1_WD_bandana-pocket-v1_Paisley\": baseColor 512x512, normal 512x512 | metallic 0 roughness 0.8600000143051147"
+    ],
+    "idle_arms": "IDLE_ARMS {\"deg\":9,\"keys\":{\"l\":36,\"r\":25}}"
+  },
+  "skeleton": {
+    "ok": true,
+    "result": "PASS /home/user/Hood-Hero-Lab/art/incoming/quanny/quanny.glb: Hood Hero humanoid skeleton v1"
+  },
+  "previews": {
+    "ok": true,
+    "sheets": [
+      "/home/user/Hood-Hero-Lab/art/incoming/quanny/previews/quanny_contact.png",
+      "/home/user/Hood-Hero-Lab/art/incoming/quanny/previews/quanny_head.png",
+      "/home/user/Hood-Hero-Lab/art/incoming/quanny/previews/quanny_motion.png"
+    ]
+  },
+  "check": {
+    "ok": true,
+    "result": "PASS  quanny: 0 problems"
+  }
+}

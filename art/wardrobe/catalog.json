@@ -158,7 +158,7 @@
   },
   "chain-curb-v1": {
    "kind": "accessory",
-   "layer": 4,
+   "layer": 2.5,
    "clear": 0.003,
    "objects": [
     "MC_Chain"
@@ -166,13 +166,21 @@
    "covers": [],
    "recolor": true,
    "source": "art/source/hood-hero/protagonist-mc/likeness-v1/pipeline/c7_chain.py",
-   "notes": "Silver chain of interlocking links, about 25 in.",
+   "notes": "Silver chain of interlocking links, about 25 in. Layer 2.5 (2026-12-10): over the top, under an open jacket. hide_under: where an outer layer covers it behind the front of the neck (under the collar), that part is cut in the fit step, as it poked up to 39 mm through the collar in motion (Justice).",
    "over": [
     "top"
    ],
    "spread": 0,
    "clear_over": 0.002,
-   "lod": 0.3
+   "lod": 0.3,
+   "hide_under": {
+    "kinds": [
+     "outer"
+    ],
+    "behind_neck": true,
+    "reach": 0.06,
+    "margin": 0.025
+   }
   },
   "cargo-pants-v1": {
    "kind": "bottoms",
@@ -244,14 +252,18 @@
    "covers": [],
    "recolor": true,
    "source": "art/wardrobe/belt-leather-v1/build.py",
-   "notes": "Black leather belt with a plain pewter buckle.",
+   "notes": "Black leather belt with a plain pewter buckle. carry_under and 6 mm over the trousers (2026-12-10, Quanny on the baggy jeans: the waistband showed through the belt in every clip at 2 mm).",
    "over": [
     "bottoms",
     "underwear"
    ],
    "spread": 1,
    "clear_over": 0.002,
-   "lod": 0.8
+   "lod": 0.8,
+   "carry_under": true,
+   "clear_over_by_kind": {
+    "bottoms": 0.006
+   }
   },
   "boxers-plaid-v1": {
    "kind": "underwear",
@@ -265,11 +277,19 @@
    ],
    "recolor": true,
    "source": "art/wardrobe/boxers-plaid-v1/build.py",
-   "notes": "Blue plaid cotton boxer briefs with an exposed elastic waist band.",
+   "notes": "Blue plaid cotton boxer briefs with an exposed elastic waist band. hide_under (2026-12-10): the part the trousers cover is cut, keeping a 1 cm band under their waistband, as it showed through the baggy jeans in Run (Quanny, 23 verts).",
    "over": [],
    "spread": 0,
    "clear_over": 0.002,
-   "lod": 0.65
+   "lod": 0.65,
+   "hide_under": {
+    "kinds": [
+     "bottoms"
+    ],
+    "reach": 0.03,
+    "margin": 0,
+    "keep_band": 0.01
+   }
   },
   "windbreaker-hooded-v1": {
    "kind": "outer",
