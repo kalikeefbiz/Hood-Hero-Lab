@@ -1,10 +1,5 @@
 # Season 1 production tracker
 
-- **2026-12-10, pullover hoodie's hood (Claude, owner's reference photos of a hoodie from behind).**
-  - **The fix:** the hood now lies down as a real one does: two layers folded at the crown, outer fabric out, opening up at the neck, a U-shaped outline. Before, it hung open down the back and showed its inside. Built in its lying shape on a grid along the fold, then settled with `wd_drape.py`. Before/after: `art/wardrobe/previews/hoodie-pullover-v1-hood-before-after.png`.
-  - **Gates:** fit (0 too close, 0 inside the body) and `check_deform` pass on the lean male, heavy male and older female, with no neckline poke-through in any clip (`checks.json`). The build's new `hood_verts_inside` is 0 against the hoodie and the body.
-  - **Dropped:** `claude/hood-collapse` (hung as a long tongue with a slit; failed the heavy male's neckline). Also tried and dropped: pulling the hood down over a head inside the solver, which crumpled it at the collar.
-  - **Still open:** a small shadowed gap under the fold edge on one side of the lean male, a few pixels in the sheet. The Blender preview `art/wardrobe/previews/hoodie-pullover-v1.png` is out of date (no GPU here; the three.js sheets are current).
 **The one authoritative tracker** (AGENTS.md 000; Vesper's production realignment for the owner, 2026-12-08).
 - **Updates:** each agent updates its own rows when a deliverable changes state. Claude keeps the file consistent. Vesper releases queued items and reviews.
 - **Finish line:** a cohesive, visually acceptable, fully playable Season 1 pre-alpha on iPhone.
@@ -102,6 +97,11 @@ Every human character goes through the same stages. C3 sets the benchmark and wr
 
 ## Verification log
 
+- **2026-12-10, pullover hoodie's hood (Claude, owner's reference photos of a hoodie from behind).**
+  - **The fix:** the hood now lies down as a real one does: two layers folded at the crown, outer fabric out, opening up at the neck, a U-shaped outline. Before, it hung open down the back and showed its inside. Built in its lying shape on a grid along the fold, then settled with `wd_drape.py`. Before/after: `art/wardrobe/previews/hoodie-pullover-v1-hood-before-after.png`.
+  - **Gates:** fit (0 too close, 0 inside the body) and `check_deform` pass on the lean male, heavy male and older female, with no neckline poke-through in any clip (`checks.json`). The build's new `hood_verts_inside` is 0 against the hoodie and the body.
+  - **Dropped:** `claude/hood-collapse` (hung as a long tongue with a slit; failed the heavy male's neckline). Also tried and dropped: pulling the hood down over a head inside the solver, which crumpled it at the collar.
+  - **Still open:** a small shadowed gap under the fold edge on one side of the lean male, a few pixels in the sheet. The Blender preview `art/wardrobe/previews/hoodie-pullover-v1.png` is out of date (no GPU here; the three.js sheets are current).
 - **2026-12-09, shared character fixes (Claude).**
   - #177 head graft: the face's skin colour was read as linear instead of sRGB, so body skin and the neck fade came out about 50% lighter than the face (the pale neck band, and pale hands on every grafted character). Rebuilt Dizzy's head locally; the neck now matches. Still open: glassy streaks on the back of the neck (likely bake misses) and chain ends at the collar.
   - #180 hood: the pullover hoodie's hood is now dropped with the cloth solver (`wd_drape.py`). Fit and `check_deform` pass on the lean male, heavy male and older female (`checks.json`). Still open: pointed corners where the rim meets the collar, and the hood's top stands about 2 cm off the back.
