@@ -34,7 +34,9 @@ export function newCampaign(
   seed?: number,
   options?: { openCity?: boolean },
 ): GameState {
-  return newGame(name, CAMPAIGN_ORIGIN, seed, options);
+  const state = newGame(name, CAMPAIGN_ORIGIN, seed, options);
+  state.characters.quanny.availableDay = 2;
+  return state;
 }
 
 export function newGame(

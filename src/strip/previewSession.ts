@@ -3,7 +3,7 @@
 //
 // Two modes:
 // - "campaign" (default on strip.html): the player's Lab campaign. Loads the Lab autosave (or the
-//   manual slot), starts a fresh open-city campaign when there is none, and saves through the
+//   manual slot), starts The Chains when there is none, and saves through the
 //   existing SaveSystem keys with the NPC simulation checkpoint attached.
 // - "sandbox" (?sandbox, and the ?select developer selector): a throwaway campaign that lives only
 //   in this tab's memory. Nothing here reads or writes localStorage.
@@ -97,16 +97,16 @@ export class PreviewSession {
    * the old one); "continue" loads the Lab save and throws when there is none or it can't be read
    * (the menu's Continue never silently starts over).
    */
-  constructor(private presence: PresenceSource, opts: { mode?: SessionMode; seed?: number; start?: "auto" | "new" | "continue"; name?: string } = {}) {
+  constructor(private presence: PresenceSource, opts: { mode?: SessionMode; seed?: number; start?: "auto" | "new" | "continue"; name?: string; openCity?: boolean } = {}) {
     this.mode = opts.mode ?? "sandbox";
     if (this.mode === "sandbox") {
-      this.state = newCampaign("Preview", opts.seed ?? 2026);
+      this.state = newCampaign("Preview", opts.seed, { openCity: opts.openCity });
       this.origin = "sandbox";
       return;
     }
     const start = opts.start ?? "auto";
     if (start === "new") {
-      this.state = newCampaign(opts.name?.trim() ?? "", opts.seed, { openCity: true });
+      this.state = newCampaign(opts.name?.trim() ?? "", opts.seed, { openCity: opts.openCity });
       this.origin = "fresh";
       return;
     }
@@ -124,13 +124,9 @@ export class PreviewSession {
       this.loadNote = e instanceof Error ? e.message : "The Lab save could not be loaded.";
       loaded = null;
     }
-    // A fresh campaign starts at the canonical Reservoir origin (newCampaign), in the open city,
-    // past The Chains (AGENTS 00B). The board's
-    // enterGameplay() is not called: there Quanny walks up to you wherever you stand, but in the
-    // walkable city he is physically outside Lil Jay's, and the engine's arrival hook opens his
-    // first contact when you first arrive at a Reservoir place.
+    // Resume the saved state as-is. The developer bypass applies only to a fresh start.
     if (start === "continue" && !loaded) throw new Error(this.loadNote ?? "There is no saved game to continue.");
-    this.state = loaded ?? newCampaign("", opts.seed, { openCity: true });
+    this.state = loaded ?? newCampaign("", opts.seed, { openCity: opts.openCity });
     this.origin = loaded ? origin : "fresh";
   }
 
@@ -250,7 +246,11 @@ export class PreviewSession {
    */
   arrive(anchor: CityAnchor): boolean {
     if (!anchor.locationId) return false;
-    if (this.placeId !== anchor.locationId) { this.boundary = null; this.commit(moveTo(this.state, anchor.locationId), "move"); }
+    if (this.placeId !== anchor.locationId) {
+      this.boundary = null;
+      const peopleHere = this.presence.peopleAt(presenceIdOf(anchor));
+      this.commit(moveTo(this.state, anchor.locationId, peopleHere), "move");
+    }
     return this.placeId === anchor.locationId;
   }
 
@@ -279,7 +279,7 @@ export class PreviewSession {
     const mapped = where && resolveReservoirLocation(where) && this.placeId === where ? where : undefined;
     return {
       time: this.time,
-      zone: "reservoir",
+      zone: presenceOf(this.state).zone,
       ...(mapped ? { locationId: mapped } : {}),
       playerPresent: true,
       nearbyCharacterIds,
