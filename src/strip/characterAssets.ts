@@ -28,7 +28,7 @@ const packed = (id: string, heightM: number, walk: number, run: number, dir = DI
  * plays them on one shared phase (AvatarSpec.phaseSync) and the feet stay planted through the walk/run
  * blend. Height and speeds are the delivery manifest's (heightM, clips.Walk/Run.speedMps).
  */
-export const LIKENESS_CHARACTERS: ReadonlySet<string> = new Set(["justice", "quanny"]);
+export const LIKENESS_CHARACTERS: ReadonlySet<string> = new Set(["justice", "quanny", "mookie", "lil-deuce"]);
 const NPC = `${DIR}/npc`;
 
 export const CITY_CHARACTER_ASSETS: Readonly<Record<string, CharacterAssetEntry>> = {
@@ -37,6 +37,9 @@ export const CITY_CHARACTER_ASSETS: Readonly<Record<string, CharacterAssetEntry>
   // Quanny rebuilt from the quanny-alt reference on the canonical skeleton (art/incoming/quanny, 2026-12-10), with
   // his earlier model's head. The legacy files (quanny.glb, -idle/-walk/-run) stay for the frozen board.
   quanny: packed("quanny", 1.925, 1.61, 4.41, NPC),
+  // Mookie and Lil Deuce (art/incoming/<id>, 2026-12-11): Meshy heads, planted Walk v2.
+  mookie: packed("mookie", 1.816, 1.52, 4.07, NPC),
+  "lil-deuce": packed("lil-deuce", 1.835, 1.52, 4.17, NPC),
   "mr-lewis": packed("mr-lewis", 1.78, 0.75, 2.42),
   flacco: packed("flacco", 1.78, 0.75, 2.06),
   // Mega is a Southside character; registered so he renders correctly when he is in the Reservoir.

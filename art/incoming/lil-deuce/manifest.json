@@ -1,0 +1,57 @@
+{
+  "id": "lil-deuce",
+  "displayName": "Lil Deuce",
+  "profile": "npc",
+  "heightM": 1.835,
+  "bindPose": "A",
+  "skeleton": "humanoid_v1",
+  "facing": "+Z",
+  "body": "body-male-young-lean-v1",
+  "outfit": [
+    "sneaker-low-v1",
+    "jeans-baggy-v1",
+    "tee-crew-v1",
+    "hoodie-zip-v1",
+    "chain-curb-v1"
+  ],
+  "sourceArt": [
+    "art/reference/characters/lil-deuce/lil-deuce-head-front.png",
+    "art/reference/characters/lil-deuce/lil-deuce-head-side.png",
+    "art/reference/characters/lil-deuce/lil-deuce-front.png"
+  ],
+  "approvedBy": "owner",
+  "meshyTaskIds": [
+    "01a26394-a064-760f-af8b-1d3dac874ba5"
+  ],
+  "meshyCreditsSpent": 30,
+  "clips": {
+    "Idle": {
+      "seconds": 7.967,
+      "frames": 239,
+      "speedMps": 0.0
+    },
+    "Walk": {
+      "seconds": 1.0,
+      "frames": 30,
+      "speedMps": 1.52
+    },
+    "Run": {
+      "seconds": 0.667,
+      "frames": 20,
+      "speedMps": 4.17
+    }
+  },
+  "triangles": 29955,
+  "materials": [
+    "MC_Silver",
+    "lil-deuce_HeadHair",
+    "lil-deuce_HeadSkin",
+    "lil-deuce_Skin",
+    "lil-deuce_hoodie-zip-v1_MC_Hoodie",
+    "lil-deuce_jeans-baggy-v1_Washed indigo denim",
+    "lil-deuce_sneaker-low-v1_MC_Sneaker",
+    "lil-deuce_tee-crew-v1_MC_Tee"
+  ],
+  "process": "docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md",
+  "thirdParty": []
+}

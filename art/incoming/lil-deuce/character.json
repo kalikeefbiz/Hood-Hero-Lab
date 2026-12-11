@@ -8,9 +8,11 @@
     "walk": "v2"
   },
   "head": {
-    "scan": "art/incoming/quanny/head/head.glb",
-    "reused_from": "art/source/hood-hero/quanny/quanny_source.blend",
-    "credits": 0,
+    "scan": "art/incoming/lil-deuce/meshy/head.glb",
+    "meshyTaskIds": [
+      "01a26394-a064-760f-af8b-1d3dac874ba5"
+    ],
+    "credits": 30,
     "capped": false
   },
   "outfit": [
@@ -31,22 +33,7 @@
       "tint": "#8b8b8d"
     },
     {
-      "garment": "cap-fitted-v1",
-      "tint": "#2549b8",
-      "prints": [
-        {
-          "image": "art/wardrobe/prints/bb-cap.png",
-          "view": "back",
-          "center_m": [
-            0.0,
-            1.7
-          ],
-          "size_m": [
-            0.07,
-            0.039
-          ]
-        }
-      ]
+      "garment": "chain-curb-v1"
     }
   ],
   "sourceArt": [

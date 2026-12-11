@@ -128,6 +128,10 @@ def step_body():
     return o
 
 def step_head():
+    # `head.align_scale` (body metres per scan unit, as ALIGN reports it): narrows the ICP scale search to
+    # +-15% around it, for a scan whose smooth skull fits the face at a wrong scale (Mookie's retry: 0.148)
+    if C["head"].get("align_scale"): os.environ["HEAD_ALIGN_SCALE"] = str(C["head"]["align_scale"])
+    else: os.environ.pop("HEAD_ALIGN_SCALE", None)
     al, *_ = run(bpy("ch1_head_align.py", f("body"), os.path.join(ROOT, C["head"]["scan"]), f("scan")), "head", "ALIGN")
     lim = C.get("head", {}).get("max_residual_mm", 4.0)
     if al.get("median_residual_mm", 0) > lim: fail("head", f"alignment residual {al['median_residual_mm']} mm > {lim} mm: check the Meshy head faces front and is a head, not a bust")

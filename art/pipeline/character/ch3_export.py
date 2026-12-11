@@ -97,11 +97,13 @@ for o in meshes:
         o.modifiers.move(len(o.modifiers) - 1, 0); only(o); bpy.ops.object.modifier_apply(modifier="lod")
     only(o); bpy.ops.object.vertex_group_limit_total(limit=4); bpy.ops.object.vertex_group_normalize_all(lock_active=False)
 after = {o.name: tri(o) for o in meshes}
-for _ in range(3):                                   # collapse overshoots a little: trim until it fits
+for _ in range(6):                                   # collapse overshoots a little: trim until it fits
     over = sum(after.values()) - BUDGET
     if over <= 0: break
     free = sum(after[n] for n in ratio)
-    r = max(0.5, 1 - (over * 1.05) / max(1, free))
+    # A tiny overshoot asks for a ratio so close to 1 that collapse removes nothing on small meshes
+    # (Mookie, 2026-12-11: stuck at 30,008): trim at least 0.5% of the decimatable triangles.
+    r = max(0.5, 1 - max(over * 1.05, 0.005 * free) / max(1, free))
     for o in meshes:
         if o.name not in ratio: continue
         m = o.modifiers.new("lod", "DECIMATE"); m.decimate_type = "COLLAPSE"; m.ratio = r; m.use_collapse_triangulate = True

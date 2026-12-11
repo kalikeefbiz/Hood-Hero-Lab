@@ -1,0 +1,68 @@
+{
+ "file": "lil-deuce_dressed.blend",
+ "clips": {
+  "Idle": {
+   "ankles": {
+    "verts": 10,
+    "max_mm": 10.9
+   }
+  },
+  "Walk": {
+   "ankles": {
+    "verts": 8,
+    "max_mm": 19.7
+   }
+  },
+  "Run": {
+   "ankles": {
+    "verts": 21,
+    "max_mm": 20.0
+   }
+  },
+  "AimOneHand": {
+   "ankles": {
+    "verts": 1,
+    "max_mm": 2.5
+   }
+  },
+  "AimRaised": {
+   "ankles": {
+    "verts": 8,
+    "max_mm": 8.1
+   }
+  },
+  "IdleRubHead": {
+   "ankles": {
+    "verts": 10,
+    "max_mm": 12.9
+   }
+  }
+ },
+ "fails": [],
+ "pairs": 12,
+ "by_pair": {
+  "Idle": {
+   "lil-deuce_Shoe_L>lil-deuce_BaggyJeans": 8,
+   "lil-deuce_Shoe_R>lil-deuce_BaggyJeans": 2
+  },
+  "Walk": {
+   "lil-deuce_Shoe_R>lil-deuce_BaggyJeans": 5,
+   "lil-deuce_Shoe_L>lil-deuce_BaggyJeans": 3
+  },
+  "Run": {
+   "lil-deuce_Shoe_R>lil-deuce_BaggyJeans": 10,
+   "lil-deuce_Shoe_L>lil-deuce_BaggyJeans": 11
+  },
+  "AimOneHand": {
+   "lil-deuce_Shoe_L>lil-deuce_BaggyJeans": 1
+  },
+  "AimRaised": {
+   "lil-deuce_Shoe_R>lil-deuce_BaggyJeans": 7,
+   "lil-deuce_Shoe_L>lil-deuce_BaggyJeans": 1
+  },
+  "IdleRubHead": {
+   "lil-deuce_Shoe_L>lil-deuce_BaggyJeans": 5,
+   "lil-deuce_Shoe_R>lil-deuce_BaggyJeans": 5
+  }
+ }
+}

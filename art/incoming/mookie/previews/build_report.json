@@ -1,0 +1,240 @@
+{
+  "head": {
+    "ok": true,
+    "align": {
+      "scale_body_per_scan": 0.25055,
+      "rotation_deg": 16.32,
+      "face_points": 2231,
+      "median_residual_mm": 2.42,
+      "scan_faces": 150000
+    },
+    "graft": {
+      "z_cut": 1.5047,
+      "neck_extended": {
+        "cap_faces": 0,
+        "rim_edges": 0,
+        "faces": 0
+      },
+      "skin_ref": [
+        0.3409999907016754,
+        0.23100000619888306,
+        0.16899999976158142
+      ],
+      "hair_ref": [
+        0.10999999940395355,
+        0.09000000357627869,
+        0.0820000022649765
+      ],
+      "bald": false,
+      "painted": [
+        726,
+        53826
+      ],
+      "nontri": 0,
+      "lo_name": "mookie_Head",
+      "zmin": 1.5045,
+      "body_ring_rgb": [
+        0.3490000069141388,
+        0.24300000071525574,
+        0.18000000715255737
+      ],
+      "skin_from": {
+        "face_px": 732,
+        "ring_px": 1,
+        "ring_all": 3234
+      },
+      "skin_vert_share": 0.149,
+      "tris": 15919,
+      "verts": 8444,
+      "head_only_verts": 7901,
+      "mesh_fixed": false,
+      "unweighted_verts": 0,
+      "body_verts_left": 9139,
+      "tex": 1024
+    }
+  },
+  "fit": {
+    "ok": true,
+    "sneaker-low-v1": {
+      "objects": [
+        "mookie_Shoe_L",
+        "mookie_Shoe_R"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "cargo-pants-v1": {
+      "objects": [
+        "mookie_CargoPants"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "hoodie-pullover-v1": {
+      "objects": [
+        "mookie_WD_HoodiePullover"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "chain-curb-v1": {
+      "objects": [
+        "mookie_Chain"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    }
+  },
+  "prints": {
+    "ok": true,
+    "garments": {
+      "hoodie-pullover-v1[2]": [
+        2833
+      ]
+    }
+  },
+  "tattoos": {
+    "ok": true,
+    "applied": 0
+  },
+  "deform": {
+    "ok": true,
+    "clips": {
+      "Idle": {},
+      "Walk": {
+        "ankles": {
+          "verts": 2,
+          "max_mm": 3.7
+        },
+        "neckline": {
+          "verts": 1,
+          "max_mm": 2.4
+        }
+      },
+      "Run": {
+        "neckline": {
+          "verts": 1,
+          "max_mm": 2.3
+        },
+        "ankles": {
+          "verts": 3,
+          "max_mm": 17.8
+        }
+      },
+      "AimOneHand": {
+        "neckline": {
+          "verts": 1,
+          "max_mm": 1.5
+        }
+      },
+      "AimRaised": {},
+      "IdleRubHead": {}
+    },
+    "seconds": 10.2
+  },
+  "export": {
+    "ok": true,
+    "glb": "/home/user/Hood-Hero-Lab/art/incoming/mookie/mookie_uncompressed.glb",
+    "tris_before": 98743,
+    "tris": 29986,
+    "budget": 30000,
+    "scale": 0.346,
+    "removed": [
+      "foot_l",
+      "foot_r",
+      "forearm_l",
+      "forearm_r",
+      "hips",
+      "shin_l",
+      "shin_r",
+      "thigh_l",
+      "thigh_r",
+      "torso",
+      "upperarm_l",
+      "upperarm_r"
+    ],
+    "kept": [
+      "hand_l",
+      "hand_r",
+      "neck"
+    ],
+    "materials": 7,
+    "clips": {
+      "Idle": {
+        "seconds": 7.967,
+        "frames": 239,
+        "speedMps": 0.0
+      },
+      "Walk": {
+        "seconds": 1.0,
+        "frames": 30,
+        "speedMps": 1.52
+      },
+      "Run": {
+        "seconds": 0.667,
+        "frames": 20,
+        "speedMps": 4.07
+      }
+    },
+    "parts": {
+      "mookie_Body": [
+        6298,
+        1530
+      ],
+      "mookie_CargoPants": [
+        20792,
+        2846
+      ],
+      "mookie_Chain": [
+        13056,
+        3692
+      ],
+      "mookie_Head": [
+        15919,
+        15919
+      ],
+      "mookie_Shoe_L": [
+        7998,
+        970
+      ],
+      "mookie_Shoe_R": [
+        7998,
+        970
+      ],
+      "mookie_WD_HoodiePullover": [
+        26682,
+        4059
+      ]
+    }
+  },
+  "compress": {
+    "ok": true,
+    "bytes": 2400064,
+    "materials": [
+      "material \"mookie_Skin\": no textures | metallic 0 roughness 0.550000011920929",
+      "material \"mookie_cargo-pants-v1_Cargo twill\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1",
+      "material \"MC_Silver\": no textures | metallic 1 roughness 0.2199999988079071",
+      "material \"mookie_HeadSkin\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.550000011920929",
+      "material \"mookie_HeadHair\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.800000011920929",
+      "material \"mookie_sneaker-low-v1_MC_Sneaker\": baseColor 512x512, normal 512x512 | metallic 0 roughness 0.5",
+      "material \"mookie_hoodie-pullover-v1_WD_HoodiePullover.001\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1"
+    ],
+    "idle_arms": "IDLE_ARMS {\"deg\":9,\"keys\":{\"l\":36,\"r\":25}}"
+  },
+  "skeleton": {
+    "ok": true,
+    "result": "PASS /home/user/Hood-Hero-Lab/art/incoming/mookie/mookie.glb: Hood Hero humanoid skeleton v1"
+  },
+  "previews": {
+    "ok": true,
+    "sheets": [
+      "/home/user/Hood-Hero-Lab/art/incoming/mookie/previews/mookie_contact.png",
+      "/home/user/Hood-Hero-Lab/art/incoming/mookie/previews/mookie_head.png",
+      "/home/user/Hood-Hero-Lab/art/incoming/mookie/previews/mookie_motion.png"
+    ]
+  },
+  "check": {
+    "ok": true,
+    "result": "PASS  mookie: 0 problems"
+  }
+}

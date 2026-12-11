@@ -8,10 +8,13 @@
     "walk": "v2"
   },
   "head": {
-    "scan": "art/incoming/quanny/head/head.glb",
-    "reused_from": "art/source/hood-hero/quanny/quanny_source.blend",
-    "credits": 0,
-    "capped": false
+    "scan": "art/incoming/mookie/meshy/head.glb",
+    "meshyTaskIds": [
+      "01a263eb-0cb1-735a-b396-3287ffdea8e5"
+    ],
+    "credits": 30,
+    "capped": false,
+    "align_scale": 0.235
   },
   "outfit": [
     {

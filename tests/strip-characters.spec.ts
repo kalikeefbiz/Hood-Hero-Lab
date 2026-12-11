@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 // Likeness characters in the city (art/incoming/<id>, registered in src/strip/characterAssets.ts):
 // `?sandbox&review=<id>` walks the registered model round a loop beside the player at the simulation's
 // NPC speeds, so it can be reviewed on an iPhone. Throwaway sandbox; nothing is saved.
-for (const id of ["justice", "quanny"]) {
+for (const id of ["justice", "quanny", "mookie", "lil-deuce"]) {
   test(`${id} loads in the city and walks the review loop with feet planted`, async ({ page }) => {
     test.setTimeout(300_000);
     await page.goto(`strip.html?sandbox&review=${id}`);
