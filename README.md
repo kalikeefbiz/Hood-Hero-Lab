@@ -57,6 +57,11 @@ There is one manual slot and one autosave slot, versioned and schema validated. 
 
 React renders state; rules live in `core/` and `systems/`. The late-game wealth, authority, control and successor contracts have tested evaluators. M1 intentionally does not expose property acquisition, territorial warfare, rank advancement, formal retirement or succession controls, so full victory routes cannot yet be completed through normal UI play.
 
+## Development pages
+
+- `character-lab.html`: the **Character Validation Lab**. Every character goes through it before production ([docs/CHARACTER_LAB.md](docs/CHARACTER_LAB.md)).
+- `body.html`: the base bodies' movement test. `combat.html`: the combat test range.
+
 ## Deployment
 
 Current visual correction: [GOAL 002B screenshots and assessment](docs/GOAL_002B_VISUAL_CORRECTION.md).

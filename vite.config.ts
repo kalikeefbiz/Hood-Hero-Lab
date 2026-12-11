@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   build: {
     rollupOptions: {
-      input: { main: "index.html", strip: "strip.html", combat: "combat.html", body: "body.html" },
+      input: { main: "index.html", strip: "strip.html", combat: "combat.html", body: "body.html", lab: "character-lab.html" },
     },
   },
   test: {

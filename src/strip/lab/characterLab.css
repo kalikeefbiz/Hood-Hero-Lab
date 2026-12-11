@@ -1,0 +1,67 @@
+/* character-lab.html: the BlackHouse Character Validation Lab. Touch-first, ~390 px wide, 44 px targets. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #14100f; color: #f4ede2;
+  font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-tap-highlight-color: transparent; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+button, select, input, textarea { font: 600 13px system-ui, sans-serif; color: #f4ede2; }
+button, select { min-height: 44px; border-radius: 12px; border: 1px solid #ffffff33; background: #120e0cd9; padding: 0 10px;
+  touch-action: manipulation; }
+button[aria-pressed="true"], button[aria-selected="true"] { background: #f0c24b; color: #1b1410; border-color: #f0c24b; }
+
+.top { position: fixed; top: calc(6px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left));
+  right: calc(8px + env(safe-area-inset-right)); display: grid; gap: 6px; pointer-events: none; }
+.top > * { pointer-events: auto; }
+.top .row { display: flex; gap: 6px; }
+.pick { flex: 1; min-width: 0; }
+.pick select { width: 100%; }
+.tests { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.tests::-webkit-scrollbar { display: none; }
+.tests button { flex: none; position: relative; padding: 0 12px; }
+.tests button .dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; }
+.dot.PASS { background: #4fd18b; } .dot.FAIL { background: #ff5a4e; } .dot.NA { background: #9aa3b2; }
+.stats { background: #120e0cd9; border-radius: 12px; padding: 8px 10px; font: 12px/1.5 ui-monospace, monospace; white-space: pre; pointer-events: none; }
+.status { font: 12px/1.45 system-ui, sans-serif; background: #120e0cb3; border-radius: 10px; padding: 5px 9px; justify-self: start;
+  max-width: 100%; pointer-events: none; }
+.status:empty { display: none; }
+.status .missing { color: #ff9b8f; font-weight: 700; }
+
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; padding: 6px calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+  background: linear-gradient(#14100f00, #14100fee 18px); display: grid; gap: 6px; }
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pane { display: grid; gap: 6px; max-height: 42vh; overflow-y: auto; }
+.pane[hidden] { display: none; }
+.transport { display: flex; gap: 6px; align-items: center; }
+.transport button { min-width: 52px; }
+.transport input[type="range"] { flex: 1; height: 44px; accent-color: #f0c24b; }
+.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.chips:empty { display: none; }
+.chips button { flex: none; }
+.bonepick { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.bonepick select { flex: 1; }
+.bonepick[hidden] { display: none; }
+.legend { margin: 0; font-size: 12px; color: #f4ede2cc; }
+.legend:empty { display: none; }
+.checks { margin: 0; font-size: 12.5px; color: #f4ede2dd; }
+.readouts { display: grid; gap: 4px; font-size: 12.5px; }
+.readouts .r { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 5px 8px; border-radius: 8px; background: #ffffff0d;
+  border-left: 4px solid #6b7280; }
+.readouts .r .v { font: 12px ui-monospace, monospace; text-align: right; }
+.readouts .r.ok { border-left-color: #4fd18b; } .readouts .r.watch { border-left-color: #f0c24b; }
+.readouts .r.high { border-left-color: #ff5a4e; } .readouts .r.info { border-left-color: #6b7280; }
+.readouts h3 { margin: 6px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: #f4ede2aa; }
+.readouts .disclaimer { font-size: 11.5px; color: #f4ede2aa; margin: 0; }
+.wide { width: 100%; }
+.verdicts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.verdicts button[data-verdict="PASS"][aria-pressed="true"] { background: #4fd18b; border-color: #4fd18b; }
+.verdicts button[data-verdict="FAIL"][aria-pressed="true"] { background: #ff5a4e; border-color: #ff5a4e; color: #fff; }
+.verdicts button[data-verdict="N/A"][aria-pressed="true"] { background: #9aa3b2; border-color: #9aa3b2; }
+textarea, input { width: 100%; border-radius: 12px; border: 1px solid #ffffff33; background: #120e0cd9; padding: 10px; min-height: 44px;
+  font-weight: 400; font-size: 16px; }
+.pane .row { display: flex; gap: 6px; }
+.pane .row input { flex: 1; min-width: 0; }
+.gate { margin: 0; font-size: 12.5px; }
+@media (min-width: 760px) {
+  .sheet { left: auto; width: 420px; right: 8px; bottom: 8px; border-radius: 16px; background: #14100fe6; }
+  .top { right: 440px; }
+}
