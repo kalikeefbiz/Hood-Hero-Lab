@@ -74,6 +74,10 @@ export function syncEncounters(s: GameState) {
   );
   for (const e of queue) e.status = e === queue[0] ? "active" : "pending";
 }
+export function isChainsConversation(e: EncounterInstance) {
+  return e.definitionId === "mega-chains-request" || e.definitionId === "chains-reaction";
+}
+
 /** The opening decision ends the exchange, but Mega can discuss the unresolved request again. */
 export function canResumeChainsRequest(s: GameState, e: EncounterInstance) {
   return e.definitionId === "mega-chains-request" &&

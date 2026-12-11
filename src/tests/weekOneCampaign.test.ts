@@ -21,6 +21,12 @@ it("starts The Chains by default and preserves an isolated or saved open-city by
   expect(named.player.name).toBe("Morgan");
   expect(named.state.incidents["the-chains"]?.status).toBe("active");
   expect(named.save((state) => state)).toBeNull();
+  // A compatible save from before Day 2 availability was enforced on boot.
+  expect(named.save((state) => {
+    const older = structuredClone(state);
+    older.characters.quanny.availableDay = 1;
+    return older;
+  })).toBeNull();
   const continued = new PreviewSession(presence, { mode: "campaign", start: "continue", openCity: true });
   expect(continued.state).toEqual(named.state);
   const bypass = new PreviewSession(presence, { mode: "campaign", start: "new", openCity: true });
@@ -41,6 +47,11 @@ it("uses fresh mapped presence for Mega and introduces Quanny only from Day 2", 
   expect(session.arrive(marketAnchor)).toBe(true);
   expect(session.state.quanny.met).toBe(false);
   expect(session.run(marketAnchor, meet).error).toBeTruthy();
+  people = ["bam"];
+  const greeting = session.talk(session.observe(people, market), "bam").actions.find(
+    ({ command }) => command.type === "greet",
+  );
+  expect(greeting?.error).toBeNull();
   people = [mega];
   expect(session.arrive(lotAnchor)).toBe(true);
   const observation = session.observe(people, lot, mega);

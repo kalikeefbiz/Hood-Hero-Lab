@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { locationById } from "../board/locations";
 import type { GameState } from "../core/GameState";
+export const QUANNY_INTRO_DAY = 2;
+
 const id = z.string().min(1),
   day = z.number().int().nonnegative();
 export const quannySchema = z.object({

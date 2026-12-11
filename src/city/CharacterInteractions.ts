@@ -21,7 +21,7 @@ import type { Illustration } from "../ui/characterArt";
 import { worldCharacterStatus } from "../systems/CharacterAvailability";
 import { combatEngaged } from "../systems/CombatState";
 import { streetConversation } from "../systems/Danger";
-import { currentEncounter } from "../systems/EncounterLifecycle";
+import { currentEncounter, isChainsConversation } from "../systems/EncounterLifecycle";
 import { quannyConversation } from "../systems/QuannyState";
 import { contactError, introductionCandidates } from "../systems/Relationships";
 
@@ -72,8 +72,11 @@ export function characterInteractionError(
   )
     return "Choose a canonical NPC.";
   if (state.end) return "This story has ended.";
+  const foreground = currentEncounter(state);
+  // Mega's request and aftermath are heard in person. A queued Chains scene
+  // must leave nearby people available for ordinary interaction.
   if (
-    currentEncounter(state) ||
+    (foreground && (!isChainsConversation(foreground) || foreground.participants.includes(targetId))) ||
     streetConversation(state) ||
     quannyConversation(state)
   )

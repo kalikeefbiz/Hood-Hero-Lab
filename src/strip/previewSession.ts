@@ -26,7 +26,7 @@ import {
 import { resolveReservoirLocation } from "../city/reservoirLocations";
 import { AUTO_KEY, SAVE_KEY, loadGame, saveGame } from "../persistence/SaveSystem";
 import { presenceIdOf, type CityAnchor } from "./anchors";
-import { quannyConversation, quannyLocation } from "../systems/QuannyState";
+import { quannyConversation, quannyLocation, QUANNY_INTRO_DAY } from "../systems/QuannyState";
 import { streetConversation } from "../systems/Danger";
 import { locationById } from "../board/locations";
 import type { ConversationBoundary } from "../city/InteractionFeedback";
@@ -126,6 +126,10 @@ export class PreviewSession {
     }
     // Resume the saved state as-is. The developer bypass applies only to a fresh start.
     if (start === "continue" && !loaded) throw new Error(this.loadNote ?? "There is no saved game to continue.");
+    if (loaded && !loaded.quanny.met && loaded.day < QUANNY_INTRO_DAY) {
+      const quanny = loaded.characters.quanny;
+      quanny.availableDay = Math.max(quanny.availableDay, QUANNY_INTRO_DAY);
+    }
     this.state = loaded ?? newCampaign("", opts.seed, { openCity: opts.openCity });
     this.origin = loaded ? origin : "fresh";
   }

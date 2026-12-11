@@ -13,7 +13,7 @@ import {
   requestActivity,
 } from "./CrewAgency";
 import type { EncounterInstance, GameState } from "../core/GameState";
-import { encounterDefinition, syncEncounters } from "./EncounterLifecycle";
+import { encounterDefinition, isChainsConversation, syncEncounters } from "./EncounterLifecycle";
 export {
   encounterDefinition,
   canResumeChainsRequest,
@@ -31,7 +31,7 @@ import { worldCharacterStatus } from "./CharacterAvailability";
 import type { EncounterResponse } from "../core/Encounter";
 import type { DayEndDecision, TimedActionResult } from "../core/ActionTiming";
 export function chainsSpeakerAvailable(s: GameState, e: EncounterInstance) {
-  if (e.definitionId !== "mega-chains-request" && e.definitionId !== "chains-reaction") return true;
+  if (!isChainsConversation(e)) return true;
   const mega = s.characters.mega;
   return !!mega && worldCharacterStatus(s, mega) === "active";
 }
