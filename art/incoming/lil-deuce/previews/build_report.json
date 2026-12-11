@@ -1,0 +1,258 @@
+{
+  "head": {
+    "ok": true,
+    "align": {
+      "scale_body_per_scan": 0.25617,
+      "rotation_deg": 11.97,
+      "face_points": 2232,
+      "median_residual_mm": 2.42,
+      "scan_faces": 150000
+    },
+    "graft": {
+      "z_cut": 1.5262,
+      "neck_extended": {
+        "cap_faces": 0,
+        "rim_edges": 0,
+        "faces": 0
+      },
+      "skin_ref": [
+        0.41600000858306885,
+        0.2630000114440918,
+        0.17299999296665192
+      ],
+      "hair_ref": [
+        0.019999999552965164,
+        0.0860000029206276,
+        0.41200000047683716
+      ],
+      "bald": false,
+      "painted": [
+        1972,
+        136435
+      ],
+      "nontri": 0,
+      "lo_name": "lil-deuce_Head",
+      "zmin": 1.5261,
+      "body_ring_rgb": [
+        0.41600000858306885,
+        0.2549999952316284,
+        0.16500000655651093
+      ],
+      "skin_from": {
+        "face_px": 1173,
+        "ring_px": 1,
+        "ring_all": 9090
+      },
+      "skin_vert_share": 0.249,
+      "tris": 15947,
+      "verts": 8522,
+      "head_only_verts": 6890,
+      "mesh_fixed": false,
+      "unweighted_verts": 0,
+      "body_verts_left": 9153,
+      "tex": 1024
+    }
+  },
+  "fit": {
+    "ok": true,
+    "sneaker-low-v1": {
+      "objects": [
+        "lil-deuce_Shoe_L",
+        "lil-deuce_Shoe_R"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "jeans-baggy-v1": {
+      "objects": [
+        "lil-deuce_BaggyJeans"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "tee-crew-v1": {
+      "objects": [
+        "lil-deuce_Tee"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "chain-curb-v1": {
+      "objects": [
+        "lil-deuce_Chain"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "hoodie-zip-v1": {
+      "objects": [
+        "lil-deuce_Hoodie"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0,
+      "hidden_under": {
+        "lil-deuce_Chain under lil-deuce_Hoodie": 1124
+      }
+    }
+  },
+  "prints": {
+    "ok": true,
+    "garments": {}
+  },
+  "tattoos": {
+    "ok": true,
+    "applied": 0
+  },
+  "deform": {
+    "ok": true,
+    "clips": {
+      "Idle": {
+        "ankles": {
+          "verts": 10,
+          "max_mm": 10.9
+        }
+      },
+      "Walk": {
+        "ankles": {
+          "verts": 8,
+          "max_mm": 19.7
+        }
+      },
+      "Run": {
+        "ankles": {
+          "verts": 21,
+          "max_mm": 20.0
+        }
+      },
+      "AimOneHand": {
+        "ankles": {
+          "verts": 1,
+          "max_mm": 2.5
+        }
+      },
+      "AimRaised": {
+        "ankles": {
+          "verts": 8,
+          "max_mm": 8.1
+        }
+      },
+      "IdleRubHead": {
+        "ankles": {
+          "verts": 10,
+          "max_mm": 12.9
+        }
+      }
+    },
+    "seconds": 12.9
+  },
+  "export": {
+    "ok": true,
+    "glb": "/home/user/Hood-Hero-Lab/art/incoming/lil-deuce/lil-deuce_uncompressed.glb",
+    "tris_before": 107982,
+    "tris": 29955,
+    "budget": 30000,
+    "scale": 0.305,
+    "removed": [
+      "foot_l",
+      "foot_r",
+      "forearm_l",
+      "forearm_r",
+      "hips",
+      "shin_l",
+      "shin_r",
+      "thigh_l",
+      "thigh_r",
+      "torso",
+      "upperarm_l",
+      "upperarm_r"
+    ],
+    "kept": [
+      "hand_l",
+      "hand_r",
+      "neck"
+    ],
+    "materials": 8,
+    "clips": {
+      "Idle": {
+        "seconds": 7.967,
+        "frames": 239,
+        "speedMps": 0.0
+      },
+      "Walk": {
+        "seconds": 1.0,
+        "frames": 30,
+        "speedMps": 1.52
+      },
+      "Run": {
+        "seconds": 0.667,
+        "frames": 20,
+        "speedMps": 4.17
+      }
+    },
+    "parts": {
+      "lil-deuce_BaggyJeans": [
+        20792,
+        2575
+      ],
+      "lil-deuce_Body": [
+        6344,
+        1395
+      ],
+      "lil-deuce_Chain": [
+        10792,
+        3042
+      ],
+      "lil-deuce_Head": [
+        15947,
+        15947
+      ],
+      "lil-deuce_Hoodie": [
+        23319,
+        3211
+      ],
+      "lil-deuce_Shoe_L": [
+        7998,
+        876
+      ],
+      "lil-deuce_Shoe_R": [
+        7998,
+        876
+      ],
+      "lil-deuce_Tee": [
+        14792,
+        2033
+      ]
+    }
+  },
+  "compress": {
+    "ok": true,
+    "bytes": 2588628,
+    "materials": [
+      "material \"lil-deuce_jeans-baggy-v1_Washed indigo denim\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1",
+      "material \"lil-deuce_Skin\": no textures | metallic 0 roughness 0.550000011920929",
+      "material \"MC_Silver\": no textures | metallic 1 roughness 0.2199999988079071",
+      "material \"lil-deuce_HeadSkin\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.550000011920929",
+      "material \"lil-deuce_HeadHair\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.800000011920929",
+      "material \"lil-deuce_hoodie-zip-v1_MC_Hoodie\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1",
+      "material \"lil-deuce_sneaker-low-v1_MC_Sneaker\": baseColor 512x512, normal 512x512 | metallic 0 roughness 0.5",
+      "material \"lil-deuce_tee-crew-v1_MC_Tee\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1"
+    ],
+    "idle_arms": "IDLE_ARMS {\"deg\":9,\"keys\":{\"l\":36,\"r\":25}}"
+  },
+  "skeleton": {
+    "ok": true,
+    "result": "PASS /home/user/Hood-Hero-Lab/art/incoming/lil-deuce/lil-deuce.glb: Hood Hero humanoid skeleton v1"
+  },
+  "previews": {
+    "ok": true,
+    "sheets": [
+      "/home/user/Hood-Hero-Lab/art/incoming/lil-deuce/previews/lil-deuce_contact.png",
+      "/home/user/Hood-Hero-Lab/art/incoming/lil-deuce/previews/lil-deuce_head.png",
+      "/home/user/Hood-Hero-Lab/art/incoming/lil-deuce/previews/lil-deuce_motion.png"
+    ]
+  },
+  "check": {
+    "ok": true,
+    "result": "PASS  lil-deuce: 0 problems"
+  }
+}

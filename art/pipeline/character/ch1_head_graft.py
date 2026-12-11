@@ -146,6 +146,8 @@ _cand = [f for f in bm.faces if f.normal.z < -0.25 and f.calc_center_median().z 
 NECK_CAP = 0
 # `head.capped: false`: the head was cut from a body (a character's earlier model), so it ends in an open neck
 # with no Meshy cap; the search would take the jaw's underside and twists for one (Quanny: a glassy throat patch).
+# A Meshy bust (head and shoulders in a hoodie, Mookie and Lil Deuce) has no cap either: the search takes the
+# hood's inside and opens a hole at the nape.
 if len(_cand) >= 8 and HCFG.get("capped", True):
     # the cap's plane from its faces' own normals (area-weighted, the outliers dropped twice): a fit
     # to positions alone is skewed by the throat end, where most small faces sit
@@ -333,7 +335,9 @@ for ob, budget in ((lo, SKIN_T), (hair, HAIR_T)):
                 m2 = ob.modifiers.new("dec2", "DECIMATE"); m2.ratio = min(1.0, budget / nt_now); m2.use_collapse_triangulate = True
                 bpy.ops.object.modifier_apply(modifier="dec2")
         nt_now = sum(len(p.vertices) - 2 for p in ob.data.polygons)
-        if nt_now > int(budget * 1.15):
+        # `head.hair_remesh: true` forces the voxel cap: tight coils collapse into shards at any game budget
+        # (Mookie, 2026-12-11), while the voxel cap keeps the volume and the baked normal map keeps the coils.
+        if nt_now > int(budget * 1.15) or HCFG.get("hair_remesh", False):
             rm = ob.modifiers.new("rm", "REMESH"); rm.mode = "VOXEL"; rm.voxel_size = 0.004; rm.use_smooth_shade = True
             bpy.ops.object.modifier_apply(modifier="rm")
             remeshed_hair = True
@@ -374,7 +378,7 @@ for ob, budget in ((lo, SKIN_T), (hair, HAIR_T)):
     # glTF import marks Meshy's old normal splits as sharp edges; after welding they facet the skin
     for at in ("sharp_edge", "sharp_face"):
         if at in ob.data.attributes: ob.data.attributes.remove(ob.data.attributes[at])
-    hs = float(os.environ.get("HAIR_SMOOTH", 0.45 if remeshed_hair else 0.0))
+    hs = float(os.environ.get("HAIR_SMOOTH", HCFG.get("hair_smooth", 0.45 if remeshed_hair else 0.0)))
     if ob is hair and hs > 0:
         # decimated curls are thin, sharp-edged sheets (read as shards): rounded off, volume kept;
         # the curl detail comes back from the baked normal map

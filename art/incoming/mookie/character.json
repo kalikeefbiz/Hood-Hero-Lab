@@ -1,0 +1,56 @@
+{
+  "id": "mookie",
+  "displayName": "Mookie",
+  "profile": "npc",
+  "body": {
+    "id": "body-male-adult-average-v1",
+    "file": "art/incoming/body-male-adult-average-v1/source/body-male-adult-average-v1_game.blend",
+    "walk": "v2"
+  },
+  "head": {
+    "scan": "art/incoming/mookie/meshy/head.glb",
+    "meshyTaskIds": [
+      "01a263eb-0cb1-735a-b396-3287ffdea8e5"
+    ],
+    "credits": 30,
+    "capped": false,
+    "align_scale": 0.235
+  },
+  "outfit": [
+    {
+      "garment": "sneaker-low-v1",
+      "tint": "#2549b8"
+    },
+    {
+      "garment": "cargo-pants-v1",
+      "tint": "#1b1a1b"
+    },
+    {
+      "garment": "hoodie-pullover-v1",
+      "tint": "#151516",
+      "prints": [
+        {
+          "image": "art/wardrobe/prints/blocc-boys-script.png",
+          "view": "front",
+          "center_m": [
+            0.0,
+            1.33
+          ],
+          "size_m": [
+            0.3,
+            0.077
+          ]
+        }
+      ]
+    },
+    {
+      "garment": "chain-curb-v1"
+    }
+  ],
+  "sourceArt": [
+    "art/reference/characters/mookie/mookie-head-front.png",
+    "art/reference/characters/mookie/mookie-head-side.png",
+    "art/reference/characters/mookie/mookie-front.png"
+  ],
+  "approvedBy": "owner"
+}

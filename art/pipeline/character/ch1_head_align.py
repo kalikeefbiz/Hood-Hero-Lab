@@ -8,7 +8,7 @@ arbitrary scale and position. It is decimated to a working density, then a simil
 no forehead, sides or hair, which the scan covers with curls) against the nearest scan surface.
 Several starting scales are tried and the lowest residual wins. Writes the aligned, decimated scan
 with its textures as SCAN in out_scan.blend and prints ALIGN json."""
-import bpy, sys, json, numpy as np
+import bpy, sys, os, json, numpy as np
 from mathutils import Matrix
 from mathutils.bvhtree import BVHTree
 a = sys.argv[sys.argv.index("--") + 1:]
@@ -60,6 +60,8 @@ def icp(s0, pitch):
 head_band = B[(B[:, 2] > HZ) & (B[:, 2] < HZ + 0.12)]
 width_ratio = np.ptp(S[:, 0]) / max(np.ptp(head_band[:, 0]), 1e-6)
 scales = np.unique(np.r_[np.linspace(2.0, 8.0, 13), width_ratio * np.array([0.8, 1.0, 1.2])])
+if os.environ.get("HEAD_ALIGN_SCALE"):                 # character.json head.align_scale (body per scan)
+    _s0 = 1.0 / float(os.environ["HEAD_ALIGN_SCALE"]); scales = _s0 * np.linspace(0.85, 1.15, 7)
 pitches = np.radians([-16, 0, 16])
 best = min((icp(s0, pitch) for s0 in scales for pitch in pitches), key=lambda r: r[3])
 s, R, t, res = best

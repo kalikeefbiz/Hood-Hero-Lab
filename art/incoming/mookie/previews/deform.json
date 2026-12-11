@@ -1,0 +1,49 @@
+{
+ "file": "mookie_printed.blend",
+ "clips": {
+  "Idle": {},
+  "Walk": {
+   "ankles": {
+    "verts": 2,
+    "max_mm": 3.7
+   },
+   "neckline": {
+    "verts": 1,
+    "max_mm": 2.4
+   }
+  },
+  "Run": {
+   "neckline": {
+    "verts": 1,
+    "max_mm": 2.3
+   },
+   "ankles": {
+    "verts": 3,
+    "max_mm": 17.8
+   }
+  },
+  "AimOneHand": {
+   "neckline": {
+    "verts": 1,
+    "max_mm": 1.5
+   }
+  },
+  "AimRaised": {},
+  "IdleRubHead": {}
+ },
+ "fails": [],
+ "pairs": 9,
+ "by_pair": {
+  "Walk": {
+   "mookie_Shoe_R>mookie_CargoPants": 2,
+   "mookie_WD_HoodiePullover>mookie_Chain": 1
+  },
+  "Run": {
+   "mookie_WD_HoodiePullover>mookie_Chain": 1,
+   "mookie_Shoe_L>mookie_CargoPants": 3
+  },
+  "AimOneHand": {
+   "mookie_WD_HoodiePullover>mookie_Chain": 1
+  }
+ }
+}

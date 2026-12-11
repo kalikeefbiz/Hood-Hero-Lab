@@ -1,0 +1,45 @@
+{
+  "id": "lil-deuce",
+  "displayName": "Lil Deuce",
+  "profile": "npc",
+  "body": {
+    "id": "body-male-young-lean-v1",
+    "file": "art/incoming/body-male-young-lean-v1/source/body-male-young-lean-v1_game.blend",
+    "walk": "v2"
+  },
+  "head": {
+    "scan": "art/incoming/lil-deuce/meshy/head.glb",
+    "meshyTaskIds": [
+      "01a26394-a064-760f-af8b-1d3dac874ba5"
+    ],
+    "credits": 30,
+    "capped": false
+  },
+  "outfit": [
+    {
+      "garment": "sneaker-low-v1",
+      "tint": "#2549b8"
+    },
+    {
+      "garment": "jeans-baggy-v1",
+      "tint": "#4d6681"
+    },
+    {
+      "garment": "tee-crew-v1",
+      "tint": "#e6e4df"
+    },
+    {
+      "garment": "hoodie-zip-v1",
+      "tint": "#8b8b8d"
+    },
+    {
+      "garment": "chain-curb-v1"
+    }
+  ],
+  "sourceArt": [
+    "art/reference/characters/lil-deuce/lil-deuce-head-front.png",
+    "art/reference/characters/lil-deuce/lil-deuce-head-side.png",
+    "art/reference/characters/lil-deuce/lil-deuce-front.png"
+  ],
+  "approvedBy": "owner"
+}
