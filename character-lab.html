@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#14100f" />
+    <link rel="icon" href="data:," />
+    <title>BlackHouse Character Validation Lab</title>
+  </head>
+  <body>
+    <canvas id="view" aria-label="Character under test. Drag to orbit, pinch to zoom."></canvas>
+    <header class="top">
+      <div class="row">
+        <label class="pick"><span class="sr">Character</span><select id="char" aria-label="Character"></select></label>
+        <button type="button" id="statsBtn" aria-pressed="false" aria-controls="stats">Device</button>
+      </div>
+      <nav class="tests" id="tests" aria-label="Tests"></nav>
+      <div id="stats" class="stats" hidden aria-live="off"></div>
+      <div id="status" class="status" aria-live="polite">Loading…</div>
+    </header>
+    <section class="sheet" aria-label="Test controls">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="play" aria-selected="true">Play</button>
+        <button type="button" role="tab" data-tab="view" aria-selected="false">View</button>
+        <button type="button" role="tab" data-tab="read" aria-selected="false">Readouts</button>
+        <button type="button" role="tab" data-tab="verdict" aria-selected="false">Verdict</button>
+      </div>
+      <div class="pane" data-pane="play" role="tabpanel">
+        <div class="transport">
+          <button type="button" id="playBtn" aria-label="Pause">❚❚</button>
+          <input type="range" id="scrub" min="0" max="1000" value="0" step="1" aria-label="Scrub" />
+          <button type="button" id="speedBtn" aria-label="Playback speed">1×</button>
+        </div>
+        <div class="chips" id="cams" role="group" aria-label="Camera"></div>
+        <div class="chips" id="extra" role="group" aria-label="Test options"></div>
+      </div>
+      <div class="pane" data-pane="view" role="tabpanel" hidden>
+        <div class="chips" id="views" role="group" aria-label="View mode"></div>
+        <label class="bonepick"><span>Bone</span><select id="bone" aria-label="Bone for the weight heatmap"></select></label>
+        <p class="legend" id="legend"></p>
+      </div>
+      <div class="pane" data-pane="read" role="tabpanel" hidden>
+        <p class="checks" id="checks"></p>
+        <div class="readouts" id="readouts"></div>
+        <button type="button" id="measureBtn" class="wide">Measure again</button>
+      </div>
+      <div class="pane" data-pane="verdict" role="tabpanel" hidden>
+        <div class="verdicts" role="group" aria-label="Verdict">
+          <button type="button" data-verdict="PASS">PASS</button>
+          <button type="button" data-verdict="FAIL">FAIL</button>
+          <button type="button" data-verdict="N/A">N/A</button>
+        </div>
+        <textarea id="note" rows="2" placeholder="Note (what you saw, where)" aria-label="Note"></textarea>
+        <div class="row">
+          <input id="reviewer" placeholder="Reviewer" aria-label="Reviewer" autocomplete="name" />
+          <button type="button" id="exportBtn">Export report</button>
+          <button type="button" id="copyBtn">Copy</button>
+        </div>
+        <p class="gate" id="gate"></p>
+      </div>
+    </section>
+    <script type="module" src="/src/strip/lab/characterLab.ts"></script>
+  </body>
+</html>
