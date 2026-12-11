@@ -1,0 +1,64 @@
+{
+ "file": "dizzy_dressed.blend",
+ "clips": {
+  "Idle": {},
+  "Walk": {
+   "ankles": {
+    "verts": 9,
+    "max_mm": 11.5
+   }
+  },
+  "Run": {
+   "ankles": {
+    "verts": 9,
+    "max_mm": 8.5
+   }
+  },
+  "AimOneHand": {
+   "ankles": {
+    "verts": 1,
+    "max_mm": 3.5
+   }
+  },
+  "AimRaised": {
+   "ankles": {
+    "verts": 8,
+    "max_mm": 8.6
+   },
+   "shoulders": {
+    "verts": 1,
+    "max_mm": 1.2
+   }
+  },
+  "IdleRubHead": {
+   "ankles": {
+    "verts": 10,
+    "max_mm": 12.9
+   }
+  }
+ },
+ "fails": [],
+ "pairs": 12,
+ "by_pair": {
+  "Walk": {
+   "dizzy_Shoe_R>dizzy_Jeans": 4,
+   "dizzy_Shoe_L>dizzy_Jeans": 5
+  },
+  "Run": {
+   "dizzy_Shoe_R>dizzy_Jeans": 3,
+   "dizzy_Shoe_L>dizzy_Jeans": 6
+  },
+  "AimOneHand": {
+   "dizzy_Shoe_L>dizzy_Jeans": 1
+  },
+  "AimRaised": {
+   "dizzy_Shoe_R>dizzy_Jeans": 7,
+   "dizzy_Shoe_L>dizzy_Jeans": 1,
+   "dizzy_Tee>dizzy_WD_Windbreaker": 1
+  },
+  "IdleRubHead": {
+   "dizzy_Shoe_L>dizzy_Jeans": 5,
+   "dizzy_Shoe_R>dizzy_Jeans": 5
+  }
+ }
+}
