@@ -74,6 +74,14 @@ export function syncEncounters(s: GameState) {
   );
   for (const e of queue) e.status = e === queue[0] ? "active" : "pending";
 }
+/** The opening decision ends the exchange, but Mega can discuss the unresolved request again. */
+export function canResumeChainsRequest(s: GameState, e: EncounterInstance) {
+  return e.definitionId === "mega-chains-request" &&
+    e.status === "acknowledged" &&
+    eligible(s, e) &&
+    s.encounters.filter((other) => other.definitionId === e.definitionId).at(-1) === e;
+}
+
 export function openEncounter(state: GameState, id: string): GameState {
   const e = state.encounters.find((e) => e.id === id);
   if (!e || !["pending", "active"].includes(e.status) || !eligible(state, e))
@@ -165,6 +173,7 @@ export function openStoryline(state: GameState, incidentId: string): GameState {
       incidentId,
       participants: ["mega", s.playerId],
       createdDay: s.day,
+      dueDay: incidentDueDay(s.incidents[incidentId]),
       status: "pending",
       selectedResponses: [],
       followUpPending: false,

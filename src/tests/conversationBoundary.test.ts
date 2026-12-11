@@ -3,11 +3,11 @@ import { moveTo } from "../board/presence";
 import { executeLocationAction, queryLocation } from "../city/LocationInteractions";
 import { executeStreetConversationAction, queryStreetConversation } from "../city/StreetInteractions";
 import { newCampaign } from "../core/Simulation";
-import { worldTime } from "../core/TimeSystem";
+import { advanceDay, worldTime } from "../core/TimeSystem";
 
 const locationId = "reservoir.lil-jays";
 const targetId = "quanny";
-const campaign = () => moveTo(newCampaign("Player", 10, { openCity: true }), locationId);
+const campaign = () => moveTo(advanceDay(newCampaign("Player", 10, { openCity: true })), locationId);
 
 describe("dismissed conversations", () => {
   it("keeps private reasoning in engine history and closes the mapped exchange", () => {
