@@ -270,3 +270,8 @@ Owner: arms, chest, abs and legs read "basic", "a body that wasn't sculpted to h
 - **Checks:** `check-skeleton` passes, 31 clips. Before/after (behind, then the fix from behind and the front): `previews/idle_arms_before_after.png`.
 - **Not changed:** Walk, Run, the fidgets and the Stop run-out. The fidgets start from the old idle pose; the game cross-fades into them.
 - **At the next full rebuild:** apply the same 9° in the clip step, so the source scene matches the game copy.
+
+## Idle arms forward (2026-12-11, owner: "handcuffed behind")
+- **The problem:** the library Idle carries the pelvis about 6 cm ahead of the shoulders, so the hands hung behind the thighs on every character (measured in the city: hands 6 cm behind the pelvis).
+- **The fix:** `idle_arms.mjs` now also swings each upper arm forward 8° about the body's left axis on every Idle key (`idleArmsFwdDeg: 8`), applied to the runtime GLB. The hands now hang level with the pelvis, at the trouser side seam.
+- **Not changed:** Walk, Run, the fidgets and the Stop run-out.

@@ -117,7 +117,9 @@ def step_config():
     if b.get("walk", "library") not in ("library", "v2"): e.append('body.walk must be "library" or "v2"')
     ia = C.get("idle_arms_deg", 9)
     if not isinstance(ia, (int, float)) or not (0 <= ia <= 20): e.append("idle_arms_deg must be 0..20")
-    known = {"id", "displayName", "profile", "body", "head", "outfit", "shirtless", "tattoos", "sourceArt", "approvedBy", "budget", "fit", "thirdParty", "notes", "idle_arms_deg"}
+    fa = C.get("idle_arms_fwd_deg", 8)
+    if not isinstance(fa, (int, float)) or not (0 <= fa <= 20): e.append("idle_arms_fwd_deg must be 0..20")
+    known = {"id", "displayName", "profile", "body", "head", "outfit", "shirtless", "tattoos", "sourceArt", "approvedBy", "budget", "fit", "thirdParty", "notes", "idle_arms_deg", "idle_arms_fwd_deg"}
     if set(C) - known: e.append(f"unknown top-level fields {sorted(set(C) - known)}")
     if e: fail("config", "; ".join(e))
     return {"garments": [g["garment"] for g in out]}
@@ -179,9 +181,11 @@ def step_compress():
     # sit inside the thighs (the MC and Justice, owner playtest 2026-12-10). Swung out `idle_arms_deg`
     # (default 9; 0 leaves the Idle as it is).
     deg = float(C.get("idle_arms_deg", 9))
+    # and forward `idle_arms_fwd_deg` (default 8): the library Idle hangs the hands behind the thighs
+    fwd = float(C.get("idle_arms_fwd_deg", 8))
     arms = None
-    if deg:
-        _, alog, *_ = run(["node", os.path.join(HERE, "idle_arms.mjs"), dst, dst, str(deg)], "compress")
+    if deg or fwd:
+        _, alog, *_ = run(["node", os.path.join(HERE, "idle_arms.mjs"), dst, dst, str(deg), str(fwd)], "compress")
         arms = next((l for l in alog.splitlines() if l.startswith("IDLE_ARMS")), alog.strip().splitlines()[0])
     return {"bytes": os.path.getsize(dst), "materials": [l for l in log.splitlines() if l.startswith(("material", "skins"))], "idle_arms": arms}
 

@@ -1,6 +1,6 @@
 // idle_arms.mjs -- a character's idle arms clear a bulky outfit (the MC, owner playtest 2026-12-10).
 //
-// Usage: node art/pipeline/character/idle_arms.mjs <in.glb> <out.glb> [degrees]
+// Usage: node art/pipeline/character/idle_arms.mjs <in.glb> <out.glb> [degrees] [forward degrees]
 //
 // The shared library's Idle hangs the arms straight down, as it was authored on the bare base body. On the
 // MC the hands then sit inside his loose jeans: invisible from the front and melted into the thighs from
@@ -8,6 +8,11 @@
 // forward axis, in the clavicle's frame, on every Idle key; the elbows, wrists and fingers keep their own
 // motion, so the hands hang clear of the thighs all through the clip (tested at 6 and 9 degrees: 6 cleared
 // the right hand only).
+//
+// Forward (owner, 2026-12-11: "handcuffed behind"): the library Idle carries the pelvis about 6 cm forward of
+// the shoulders, so the hands hung behind the thighs, at the back pockets (measured in the city on Justice
+// and Mookie: hands 6 cm behind the pelvis). Each upper arm also swings forward by FWD (default 8) about the
+// body's left axis, which brings the hands to the side seam of the trousers. Marked `idleArmsFwdDeg`.
 //
 // It edits the runtime GLB in place of a full rebuild: the KTX2 textures and the quantized geometry pass
 // through untouched, and the file is written back with meshopt. The Idle animation is marked in its extras
@@ -19,6 +24,7 @@ import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 const [src, dst, degArg] = process.argv.slice(2);
 if (!src || !dst) { console.error('usage: idle_arms.mjs <in.glb> <out.glb> [degrees]'); process.exit(2); }
 const DEG = Number(degArg ?? 9);
+const FWD = Number(process.argv[5] ?? 8);
 await MeshoptDecoder.ready; await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
@@ -41,6 +47,33 @@ const worldRot = (n) => { let q = [0, 0, 0, 1]; for (let p = n; p; p = parentOf.
 
 const idle = root.listAnimations().find((a) => a.getName() === 'Idle');
 if (!idle) throw new Error('no Idle animation');
+// rotate both upper arms' Idle keys by `deg` about a body axis (glTF frame), `signs` per side
+function swing(axisBody, deg, signs) {
+  const report = {};
+  for (const [side, sign] of [['l', signs[0]], ['r', signs[1]]]) {
+    const ch = idle.listChannels().find((c) => c.getTargetNode()?.getName() === `upperarm_${side}` && c.getTargetPath() === 'rotation');
+    if (!ch) throw new Error(`Idle has no rotation channel for upperarm_${side}`);
+    const parent = parentOf.get(ch.getTargetNode());
+    const axis = qrot(qinv(worldRot(parent)), axisBody);
+    const D = qaxis(axis, sign * deg * Math.PI / 180);
+    const sampler = ch.getSampler();
+    if (sampler.getInterpolation() === 'CUBICSPLINE') throw new Error('cubic-spline rotations are not handled');
+    const acc = sampler.getOutput().clone(); sampler.setOutput(acc);
+    const el = [];
+    for (let i = 0; i < acc.getCount(); i++) {
+      const q = qmul(D, acc.getElement(i, el).slice(0, 4));
+      const n = Math.hypot(...q); acc.setElement(i, q.map((x) => x / n));
+    }
+    report[side] = acc.getCount();
+  }
+  return report;
+}
+if (FWD > 0 && idle.getExtras().idleArmsFwdDeg === undefined) {
+  // a hanging arm (0,-1,0) turned by a negative angle about +X (his left) swings towards +Z, his front
+  const rep = swing([1, 0, 0], FWD, [-1, -1]);
+  idle.setExtras({ ...idle.getExtras(), idleArmsFwdDeg: FWD });
+  console.log('IDLE_ARMS_FWD', JSON.stringify({ deg: FWD, keys: rep }));
+}
 if (idle.getExtras().idleArmsDeg !== undefined) {
   console.log(`Idle already has idleArmsDeg ${idle.getExtras().idleArmsDeg}; nothing to do`);
 } else {
