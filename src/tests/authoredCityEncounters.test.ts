@@ -3,6 +3,7 @@ import { moveTo } from "../board/presence";
 import { executeLocationAction, queryLocation } from "../city/LocationInteractions";
 import { executeStreetConversationAction, queryStreetConversation } from "../city/StreetInteractions";
 import { newCampaign } from "../core/Simulation";
+import { deserialize, serialize } from "../persistence/SaveSystem";
 import { advanceDay, worldTime } from "../core/TimeSystem";
 import { dismissEncounter } from "../systems/Encounters";
 
@@ -59,3 +60,42 @@ it("keeps a life talk gated by its authored eligibility and verified presence", 
   const elsewhere = moveTo(state, lot);
   expect(responses(elsewhere, lot, ["mr-lewis"], id)).toEqual([]);
 });
+
+it.each(["promise", "delay", "decline"] as const)(
+  "resumes Mega's request after %s and settles a quoted buyback after saving",
+  (choice) => {
+    let state = moveTo(newCampaign("P", 2026), lot);
+    const id = state.encounters.find((entry) => entry.definitionId === "mega-chains-request")!.id;
+    const context = { actorId: state.playerId, locationId: lot, peopleHere: ["mega"] };
+    const opening = executeLocationAction(state, context, { type: "respondEncounter", targetId: id, responseId: choice });
+    expect(opening.error).toBeNull();
+    expect(opening.state.streetLife?.decision).toBe(choice);
+    expect(opening.state.commitments.map((entry) => [entry.status, entry.dueDay])).toEqual(
+      choice === "promise" ? [["pending", 7]] : [],
+    );
+
+    state = deserialize(serialize(opening.state));
+    const resume = { type: "openEncounter", targetId: id } as const;
+    expect(executeLocationAction(state, { ...context, peopleHere: [] }, resume).state).toBe(state);
+    const busy = structuredClone(state);
+    busy.characters.mega.availableDay = busy.day + 1;
+    expect(executeLocationAction(busy, context, resume).state).toBe(busy);
+    const opened = executeLocationAction(state, context, resume);
+    expect(opened.error).toBeNull();
+    state = opened.state;
+    const buyback = queryLocation(state, context).actions.find(({ command }) => command.responseId === "buyback")!;
+    expect(buyback.cost).toMatchObject({ cash: 150 });
+    const refused = executeLocationAction(state, context, buyback.command);
+    expect(refused.error).toMatch(/cash/);
+    expect(refused.state).toBe(state);
+    state.characters[state.playerId].wallet.clean = 200;
+    const paid = executeLocationAction(state, context, buyback.command);
+    expect(paid.error).toBeNull();
+    const after = deserialize(serialize(paid.state));
+    expect(after.incidents["the-chains"]).toMatchObject({ status: "resolved", resolution: "buyback", paidDemand: 150 });
+    expect(after.properties.chains.possession).toEqual({ kind: "character", id: "mega" });
+    expect(after.commitments.map((entry) => entry.status)).toEqual(choice === "promise" ? ["fulfilled"] : []);
+    expect(executeLocationAction(after, context, buyback.command).state).toBe(after);
+    expect(advanceDay(after).incidents["the-chains"].resolvedEventId).toBe(after.incidents["the-chains"].resolvedEventId);
+  },
+);

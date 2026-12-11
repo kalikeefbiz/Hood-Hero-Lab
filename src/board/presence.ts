@@ -114,7 +114,7 @@ export function onArrival(hook: ArrivalHook) {
 }
 
 /** Move the player to a place. Pure: returns a new state. */
-export function moveTo(s: GameState, location: string): GameState {
+export function moveTo(s: GameState, location: string, verifiedPeople?: readonly string[]): GameState {
   const l = locationById(location);
   if (
     !l ||
@@ -143,7 +143,7 @@ export function moveTo(s: GameState, location: string): GameState {
     },
   };
   interruptSession(next, "You left the spot. Anyone still waiting moved on.");
-  expose(next, location, "arrival");
+  expose(next, location, "arrival", "", verifiedPeople);
   syncEncounters(next);
   const risk = assessRisk(next, location);
   return arrivalHooks.reduce(

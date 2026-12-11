@@ -514,7 +514,7 @@ export function expose(
     quannyConversation(s)
   )
     return;
-  if (beginQuanny(s, location, kind)) return;
+  if ((!verifiedPeople || verifiedPeople.includes("quanny")) && beginQuanny(s, location, kind)) return;
   const ex = s.danger.exposure;
   if (ex.day !== s.day) {
     ex.day = s.day;

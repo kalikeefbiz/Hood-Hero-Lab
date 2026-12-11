@@ -6,7 +6,7 @@ import { newWardrobe } from "../systems/Wardrobe";
 import { equipmentOf } from "../systems/Equipment";
 import { beginQuanny } from "../systems/Quanny";
 import { presenceOf } from "../board/presence";
-import { newQuannyState } from "../systems/QuannyState";
+import { newQuannyState, QUANNY_INTRO_DAY } from "../systems/QuannyState";
 import { newDangerState } from "../systems/DangerState";
 import { newPoliticsState } from "../systems/FactionDiplomacy";
 import { newInformationState } from "../systems/InformationChannels";
@@ -34,7 +34,9 @@ export function newCampaign(
   seed?: number,
   options?: { openCity?: boolean },
 ): GameState {
-  return newGame(name, CAMPAIGN_ORIGIN, seed, options);
+  const state = newGame(name, CAMPAIGN_ORIGIN, seed, options);
+  state.characters.quanny.availableDay = QUANNY_INTRO_DAY;
+  return state;
 }
 
 export function newGame(
@@ -119,6 +121,7 @@ export function newGame(
 /** The player has entered/resumed gameplay. World construction and board inspection stay read-only. */
 export function enterGameplay(state: GameState): GameState {
   if (
+    state.day < QUANNY_INTRO_DAY ||
     state.quanny.met ||
     state.end ||
     player(state).status !== "active" ||

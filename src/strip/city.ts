@@ -358,9 +358,10 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     let review: ReviewFixture | null = null;
     const presence: PresenceSource = { peopleAt: (id) => livingRef?.presence.peopleAt(id) ?? [] };
     const choice = opts.choice;
+    const openCity = params.get("playtest") === "open-city";
     const session = choice.kind === "sandbox"
-      ? new PreviewSession(presence, { mode: "sandbox" })
-      : new PreviewSession(presence, { mode: "campaign", start: choice.kind, name: choice.kind === "new" ? choice.name : undefined });
+      ? new PreviewSession(presence, { mode: "sandbox", openCity })
+      : new PreviewSession(presence, { mode: "campaign", start: choice.kind, openCity, name: choice.kind === "new" ? choice.name : undefined });
     report({ stage: "campaign", detail: `${session.origin === "autosave" ? "Autosave" : session.origin === "manual" ? "Saved game" : session.origin === "sandbox" ? "Test campaign" : "New campaign"} · day ${session.state.day}` });
     await Promise.resolve();
     alive();

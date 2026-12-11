@@ -21,12 +21,13 @@ async function tapPin(page: Page, id: string) {
 test("tap Lil Jay's: people come from the NPC simulation, answers and purchases come from the engine; nothing is saved", async ({ page }) => {
   test.setTimeout(300_000);
   await ready(page);
+  await page.evaluate(() => (window as any).__strip.session.skip(1440));
   const storageBefore = await page.evaluate(() => JSON.stringify(Object.keys(localStorage).sort()));
 
   await tapPin(page, "reservoir.lil-jays");
   const card = page.locator(".place");
   await expect(card.locator("h2")).toHaveText("Lil Jay's Market");
-  // Dawn on day 1: the simulation has Quanny posted up outside.
+  // Dawn on day 2: the simulation has Quanny posted up outside.
   await expect(card.locator(".people .chip")).toContainText(["Quanny"]);
 
   // Arrival opened the engine's Quanny introduction: his line shows above your answers.
@@ -60,6 +61,7 @@ test("presence follows the simulation: Quanny walks off and his actions go; Mr. 
   // under software rendering in CI that is several real minutes away.
   test.setTimeout(600_000);
   await ready(page);
+  await page.evaluate(() => (window as any).__strip.session.skip(1440));
   await tapPin(page, "reservoir.lil-jays");
   const card = page.locator(".place");
   // Answer Quanny's introduction so the card isn't held by an open conversation.

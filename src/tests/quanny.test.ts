@@ -91,8 +91,11 @@ describe("Quanny first intentional contact", () => {
     presenceOf(initial);
     syncEncounters(initial);
     expect(initial.quanny.met).toBe(false);
-    let s = enterGameplay(initial);
-    expect(initial.quanny.met).toBe(false); // owns a new simulation snapshot
+    expect(enterGameplay(initial)).toBe(initial);
+    const dawn = advanceDay(initial);
+    let s = enterGameplay(dawn);
+    expect(s.quanny.meetingDay).toBe(2);
+    expect(dawn.quanny.met).toBe(false); // owns a new simulation snapshot
     expect(currentEncounter(s)?.definitionId).toBe("quanny");
     expect(s.quanny.location).toBe("reservoir.homes");
     expect(boardPeople(s).find((p) => p.id === "quanny")?.placeId).toBe(
