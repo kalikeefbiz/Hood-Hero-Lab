@@ -449,7 +449,7 @@ function inspect(state: GameState, context: LocationContext) {
   ) {
     if (state.quanny.met) {
       engine("quanny", "quanny", { target: "quanny" });
-    } else if (state.characters.quanny?.availableDay <= state.day) {
+    } else {
       add(
         { type: "meetQuanny", targetId: "quanny" },
         "Meet Quanny",

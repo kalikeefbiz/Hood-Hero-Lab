@@ -453,7 +453,8 @@ export class PreviewSession {
    */
   setupCombatScenario(kind: "offensive" | "defensive", opts: { unarmed?: boolean } = {}): boolean {
     if (this.mode !== "sandbox") return false;
-    let s = newCampaign("Preview", kind === "offensive" ? 20261 : 20262, { openCity: true });
+    // This opt-in combat fixture needs Quanny available immediately.
+    let s = advanceDay(newCampaign("Preview", kind === "offensive" ? 20261 : 20262, { openCity: true }));
     // Clear street onboarding gate so offensive combat is immediately eligible in sandbox.
     if (s.streetLife) {
       s.streetLife.decision = "decline";
