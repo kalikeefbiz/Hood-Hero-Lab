@@ -44,9 +44,9 @@ button[aria-pressed="true"], button[aria-selected="true"] { background: #f0c24b;
 .legend:empty { display: none; }
 .checks { margin: 0; font-size: 12.5px; color: #f4ede2dd; }
 .readouts { display: grid; gap: 4px; font-size: 12.5px; }
-.readouts .r { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 5px 8px; border-radius: 8px; background: #ffffff0d;
+.readouts .r { display: grid; grid-template-columns: 1fr; gap: 2px; padding: 5px 8px; border-radius: 8px; background: #ffffff0d;
   border-left: 4px solid #6b7280; }
-.readouts .r .v { font: 12px ui-monospace, monospace; text-align: right; }
+.readouts .r .v { font: 12px ui-monospace, monospace; overflow-wrap: anywhere; color: #fff; }
 .readouts .r.ok { border-left-color: #4fd18b; } .readouts .r.watch { border-left-color: #f0c24b; }
 .readouts .r.high { border-left-color: #ff5a4e; } .readouts .r.info { border-left-color: #6b7280; }
 .readouts h3 { margin: 6px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: #f4ede2aa; }
