@@ -1,7 +1,6 @@
 import * as T from "three";
 import { Leg } from "./feet";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { dressMC } from "../strip/player/avatar";
 import { restPoseOf, retargetClip } from "../strip/skeleton/humanoidRetarget";
 import type { SkeletonSpec } from "../strip/skeleton/humanoidSkeleton";
 import skeleton from "../strip/skeleton/humanoid_v1.json";
@@ -109,6 +108,10 @@ export class Body {
   speed = 0;
   phase = 0;
   focus = false;
+  twoHands = false;
+  sprinting = false;
+  low = 0;
+  stance = 0;
   ready = 0;
   reload = 0;
   down = 0;
@@ -121,8 +124,7 @@ export class Body {
     public bystander = false,
   ) {
     const model = (this.model = gl.scene);
-    if (gl === base) dressMC(model);
-    else if (!bystander)
+    if (gl !== base && !bystander)
       model
         .getObjectByName("hand_r")!
         .add(base.scene.getObjectByName("prop_weapon_r")!.clone());
@@ -133,11 +135,7 @@ export class Body {
       this.bones.set(o.name, o);
       if (o instanceof T.Mesh) {
         o.frustumCulled = false;
-        if (o.name === "MC_Puffer") {
-          o.material.metalness = 0;
-          o.material.roughnessMap = null;
-          o.material.roughness = 0.42;
-        }
+
         o.castShadow = true;
         o.receiveShadow = true;
       }
@@ -200,7 +198,10 @@ export class Body {
     this.root.position.set(x, ground(this), z);
     this.legs.forEach((leg) => leg.reset());
     this.kick = 10;
-    this.focus = false;
+    this.focus = this.sprinting = false;
+    this.low = 0;
+    this.twoHands = this.id === "mookie";
+    this.stance = Number(this.twoHands);
     this.fidget = "";
     this.root.visible = true;
   }
@@ -257,7 +258,15 @@ export class Body {
     this.kick += dt;
     this.flinch = Math.max(0, this.flinch - dt * 2.65);
     this.reload = Math.max(0, this.reload - dt);
-    this.ready = clamp(this.ready + (this.focus ? 1.85 : -2.2) * dt);
+    this.ready = clamp(
+      this.ready +
+        (this.focus || (this.kick < 0.26 && !this.down) ? 1.9 : -2.2) * dt,
+    );
+    this.low = clamp(
+      this.low +
+        (this.sprinting && this.focus && !this.down ? 3.6 : -4.25) * dt,
+    );
+    this.stance = clamp(this.stance + (this.twoHands ? 3.6 : -3.6) * dt);
     if (this.down) this.down += dt;
     this.rng += dt;
     this.clock += dt;
@@ -301,44 +310,68 @@ export class Body {
     const swingSpeed = Math.max(this.speed, (Math.abs(step) / dt) * 0.29);
     this.contact = damp(
       this.contact,
-      this.focus && !this.down ? smooth(swingSpeed / 0.56) : 0,
+      this.focus && !this.sprinting && !this.down
+        ? smooth(swingSpeed / 0.56)
+        : 0,
       13,
       dt,
     );
     this.shuffle =
       (this.shuffle + dt * clamp(swingSpeed / 1.05, 0.8, 1.85) * this.contact) %
       1;
-    const plantWeight = this.contact * smooth((this.ready - 0.68) / 0.32);
+    const lower = smooth(this.low);
+    const plantWeight =
+      this.contact * smooth((this.ready - 0.68) / 0.32) * (1 - lower);
     if (this.ready > 0) {
-      const single = this.id !== "mookie";
-      const draw = this.take(single ? "DrawOneHand" : "DrawTwoHand");
-      const aim = this.take(single ? "AimOneHand" : "AimRaised");
-      const weight = smooth(this.ready * 4);
+      // One continuous take through a change of stance. Recoil is a short
+      // additive impulse so the other arm never snaps back to the idle pose.
+      const both = smooth(this.stance),
+        weight = smooth(this.ready * 3.1);
       const legs = 1 - this.blend * (1 - smooth((this.ready - 0.62) / 0.38));
-      draw.apply(this.ready * (single ? 1.97 : 1.45), weight, weight * legs);
-      const hold = smooth((this.ready - 0.72) / 0.28);
-      aim.apply(0.85 + 0.37 * Math.sin(this.rng * 2), hold, hold * legs);
-      // The planted take rotates its hips. Keep its chest heading as stride takes over.
-      const torso = this.bones.get("spine_01")!;
-      if (this.kick < 0.34)
-        this.take(single ? "RecoilOneHand" : "RecoilRaised").apply(
-          this.kick,
-          smooth((0.34 - this.kick) * 12),
-          0,
+      const hold = smooth((this.ready - 0.43) / 0.51);
+      const breath = 0.92 + 0.28 * Math.sin(this.rng * 1.86);
+      if (hold < 1) {
+        const draw = this.take(this.twoHands ? "DrawTwoHand" : "DrawOneHand");
+        draw.apply(this.ready * draw.duration, weight, weight * legs);
+      }
+      if (hold > 0) {
+        // Normalise when cross-fading three sources (draw + two poses).
+        const one = (hold * (1 - both)) / Math.max(0.0001, 1 - hold * both);
+        if (one > 0) this.take("AimOneHand").apply(breath, one, one * legs);
+        if (both > 0)
+          this.take("AimRaised").apply(breath, both * hold, both * hold * legs);
+      }
+      if (this.reload > 0) {
+        const load = smooth((1.63 - this.reload) * 6) * smooth(this.reload * 5);
+        this.take("Reload").apply(1.63 - this.reload, load, 0);
+        this.twist("spine_01", -0.93 * load * hold * (1 - both));
+      }
+      if (lower > 0) {
+        const carried = this.take("RunWeaponLow");
+        carried.apply(
+          this.phase * carried.duration,
+          lower * weight,
+          lower * weight * this.gait,
         );
-      if (this.reload > 0)
-        this.take("Reload").apply(
-          1.63 - this.reload,
-          smooth((1.63 - this.reload) * 6) * smooth(this.reload * 5),
-          0,
-        );
-      if (single && hold) {
-        const amount =
-          hold * (this.kick < 0.34 ? smooth((0.34 - this.kick) * 12) : 0);
-        this.twist(
-          torso.name,
-          0.93 * (hold * (1 - legs) - amount - smooth(this.reload * 5) * hold),
-        );
+      }
+      if (this.kick < 0.39) {
+        const impulse = Math.sin(22 * this.kick) * Math.exp(-10 * this.kick);
+        const pitch = (name: string, radians: number) => {
+          const bone = this.bones.get(name)!;
+          bone.parent!.getWorldQuaternion(parent);
+          vec
+            .set(Math.cos(this.yaw), 0, -Math.sin(this.yaw))
+            .applyQuaternion(parent.invert());
+          bone.quaternion.premultiply(
+            rot.setFromAxisAngle(vec, radians * impulse),
+          );
+        };
+        pitch("spine_03", -0.078);
+        pitch("upperarm_r", -0.103);
+        pitch("hand_r", -0.13);
+        pitch("upperarm_l", -0.099 * both);
+        pitch("hand_l", -0.11 * both);
+        pitch("neck_02", 0.046);
       }
     }
     if (plantWeight > 0) {
@@ -357,11 +390,11 @@ export class Body {
         this.vz,
         this.shuffle,
         plantWeight,
-        this.id !== "mookie",
+        this.stance < 0.5,
       );
     if (this.prop)
       this.prop.visible =
-        this.ready > (this.id === "mookie" ? 0.32 : 0.52) && !this.down;
+        this.ready > (this.twoHands ? 0.32 : 0.44) && !this.down;
     const reaction = Math.sin(this.flinch * Math.PI);
     const spine = this.bones.get("spine_02")!;
     spine.rotateX(0.19 * reaction + 0.13 * this.panic);

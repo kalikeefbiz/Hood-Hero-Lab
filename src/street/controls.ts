@@ -1,5 +1,12 @@
 export type Action =
-  "focus" | "fire" | "pause" | "reload" | "reset" | "sound" | "center";
+  | "focus"
+  | "fire"
+  | "pause"
+  | "reload"
+  | "reset"
+  | "sound"
+  | "stance"
+  | "center";
 export class Controls {
   private keys = new Set<string>();
   private stick?: number;
@@ -131,6 +138,7 @@ export class Controls {
         KeyE: "focus",
         Escape: "pause",
         KeyR: "reload",
+        KeyQ: "stance",
         KeyC: "center",
         KeyM: "sound",
       };

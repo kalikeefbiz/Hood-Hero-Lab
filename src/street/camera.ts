@@ -38,15 +38,20 @@ export class Follow {
   }
   update(dt: number, p: Body, target?: Body) {
     this.manual -= dt;
-    this.zoom = damp(this.zoom, p.focus ? 1 : 0, 9, dt);
+    this.zoom = damp(this.zoom, p.focus && !p.sprinting ? 1 : 0, 9, dt);
     this.kick = damp(this.kick, 0, 12, dt);
     this.shock = damp(this.shock, 0, 4, dt);
     const c = this.cam,
       f = this.zoom,
       a = clamp((1.4 - c.aspect) / 0.91);
-    const len = 3.68 + 0.66 * a - f * (1.99 + 0.66 * a);
-    const shoulder = 0.26 + (0.24 - 0.14 * a) * f;
-    if (target && this.manual <= 0 && (p.focus || p.speed < 0.2)) {
+    const len = 3.68 + 0.66 * a - f * (1.67 + 0.17 * a);
+    const shoulder = 0.24 + (0.24 - 0.197 * a) * f;
+    if (
+      target &&
+      !p.sprinting &&
+      this.manual <= 0 &&
+      (p.focus || p.speed < 0.2)
+    ) {
       const d = distance(p, target);
       const angle =
         toward(p, target) +
@@ -60,7 +65,7 @@ export class Follow {
         8,
         dt,
       );
-    } else if (!p.focus && this.manual <= 0)
+    } else if ((!p.focus || p.sprinting) && this.manual <= 0)
       this.pitch = damp(this.pitch, 0.165, 1.2, dt);
     const dx = Math.sin(this.yaw),
       dz = Math.cos(this.yaw);

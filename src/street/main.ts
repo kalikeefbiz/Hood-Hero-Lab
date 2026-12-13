@@ -121,8 +121,8 @@ function pause() {
     over
       ? "Your campaign save is untouched."
       : keyboard
-        ? "WASD move · Shift run · Drag to look · C center · E draw or stow · Space fire · R reload"
-        : "Drag left to move, farther to run. Swipe right to look. Center on a rival, draw to focus, then hold Fire. Tap the ammo count to reload.",
+        ? "WASD move · Shift run · Drag to look · C center · E draw or stow · Q stance · Space fire · R reload"
+        : "Drag left to move, farther to run. Swipe right to look. Draw to focus. Tap the hand count to switch stance. Running lowers your arm. Hold Fire to engage. Tap ammo to reload.",
   );
   txt("#resume", over ? "New run" : "Resume");
   $("#restart").hidden = over;
@@ -194,6 +194,10 @@ function handle(a: Action) {
     } else follow.yaw = player.yaw;
   }
   if (a === "focus") draw(!player.focus);
+  if (a === "stance" && player.focus) {
+    player.twoHands = !player.twoHands;
+    audio.cloth();
+  }
   if (a === "fire") {
     if (!player.focus) draw(true);
     queue = 0.77;
@@ -482,6 +486,8 @@ function hud() {
   const n = active ?? lock ?? pick();
   const f = block.weapon();
   play.classList.toggle("focused", player.focus);
+  play.classList.toggle("low", player.low > 0.38);
+  txt("#stance span", player.twoHands ? "2 hands" : "1 hand");
   play.classList.toggle("firing", cool > 0.31 && player.reload <= 0);
   txt("#focus span", player.focus ? "Stow" : "Draw");
   $("#focus").setAttribute("aria-label", player.focus ? "Stow" : "Draw");
@@ -492,9 +498,11 @@ function hud() {
       ? keyboard
         ? "WASD move   ·   Drag look   ·   E draw"
         : "Drag left to walk  ·  Swipe right to look"
-      : player.focus && !active && elapsed < 17
-        ? "Fire starts a conflict  ·  1 AP"
-        : "",
+      : player.sprinting
+        ? "Ease off to raise"
+        : player.focus && !active && elapsed < 17
+          ? "Fire starts a conflict  ·  1 AP"
+          : "",
   );
   if (notice <= 0)
     txt(
@@ -554,8 +562,17 @@ function tick(dt: number) {
   if (active && !block.live) finish(active);
   const { x, y, amount } = controls.axis;
   const dir = amount > 0 ? follow.yaw - Math.atan2(x, y) : player.yaw;
-  const speed = player.focus
-    ? amount * 1.75
+  player.sprinting =
+    player.focus &&
+    !player.down &&
+    !controls.firing &&
+    queue <= 0 &&
+    cool <= 0 &&
+    player.reload <= 0 &&
+    amount > (player.sprinting ? 0.72 : 0.9);
+  const tight = player.focus && !player.sprinting;
+  const speed = tight
+    ? Math.min(1.75, amount * 2.08)
     : amount < 0.6
       ? amount * 2.88
       : 1.728 + (amount - 0.6) * 6.18;
@@ -565,7 +582,7 @@ function tick(dt: number) {
     dir,
     speed,
     bodies,
-    player.focus ? (lock ? toward(player, lock.body) : follow.yaw) : undefined,
+    tight ? (lock ? toward(player, lock.body) : follow.yaw) : undefined,
   );
   if (
     player.update(
@@ -598,6 +615,7 @@ function tick(dt: number) {
     !player.down &&
     player.focus &&
     player.ready >= 0.94 &&
+    player.low < 0.09 &&
     cool <= 0 &&
     (controls.firing || queue > 0)
   ) {
@@ -633,8 +651,8 @@ async function boot() {
   follow = new Follow(world.camera);
   controls = new Controls(handle, (x, y) => follow.drag(x, y));
   const paths = [
-    "assets/models/characters/protagonist-mc/protagonist-mc",
-    ...rivals.map((id) => "assets/models/characters/npc/" + id),
+    "people/player",
+    ...rivals.map((id) => "people/" + id),
     ...["reservoir-f", "reservoir-m", "southside-f", "southside-m"].map(
       (id) => "people/civ-" + id + "-01",
     ),
@@ -645,12 +663,7 @@ async function boot() {
     resume.style.setProperty("--progress", ++loaded * 11 + "%");
     return file;
   });
-  const [models, walk] = await Promise.all([
-    Promise.all(assets),
-    fetch("./people/walk.json").then((response) => response.json()),
-    world.populate(),
-  ]);
-  models[0].animations.unshift(T.AnimationClip.parse(walk));
+  const [models] = await Promise.all([Promise.all(assets), world.populate()]);
   player = new Body("player", models[0], models[0]);
   crowd = models
     .slice(1)
@@ -711,12 +724,40 @@ async function boot() {
               z: b.z,
               yaw: b.yaw,
               ready: b.ready,
+              low: b.low,
+              stance: b.stance,
               speed: b.speed,
               down: b.down,
               stage: crowd.find((n) => n.body === b)?.stage,
               feet: ["foot_l", "foot_r"].map((k) => b.point(k).toArray()),
             })),
           };
+        },
+        // Capture the live animation against the actual light and background.
+        portrait(
+          index: number,
+          orbit: number,
+          range = 2.6,
+          height = 1,
+          elevation = 0,
+        ) {
+          const b = bodies[index];
+          const camera = world.camera;
+          const focus = new T.Vector3(b.x, b.root.position.y + height, b.z);
+          camera.position
+            .copy(focus)
+            .add(
+              new T.Vector3(
+                Math.sin(orbit + b.yaw) * range,
+                elevation,
+                Math.cos(orbit + b.yaw) * range,
+              ),
+            );
+          camera.fov = 43;
+          camera.lookAt(focus);
+          camera.updateProjectionMatrix();
+          camera.updateMatrixWorld();
+          world.draw(player.x, player.z);
         },
         view(yaw: number) {
           follow.yaw = yaw;

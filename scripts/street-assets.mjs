@@ -1,28 +1,5 @@
 // Production packaging only: keep the source rigs, GLBs and KTX2 images intact.
 import { readFile, writeFile } from "node:fs/promises";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-
-// The independent walk library also contains an entire mannequin. Package the
-// authored Walk clip alone, omitting constants that are identical to rest.
-export async function exportWalk(out) {
-  const bytes = await readFile(
-    "public/assets/models/characters/anim-walk-idle-v2.glb",
-  );
-  const gl = await new GLTFLoader()
-    .setMeshoptDecoder(MeshoptDecoder)
-    .parseAsync(
-      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-      "",
-    );
-  const walk = gl.animations.find((c) => c.name === "Walk");
-  if (!walk) throw new Error("Missing Walk v2");
-  walk.optimize();
-  const json = JSON.stringify(walk.toJSON(), (_, value) =>
-    typeof value === "number" ? Math.round(value * 1e6) / 1e6 : value,
-  );
-  await writeFile(out + "/people/walk.json", json);
-}
 
 // Keep the full color maps. On the MC, use the already-authored 512px level of
 // large UASTC detail maps. Zstd KTX2 stores each mip independently, coarsest

@@ -474,3 +474,25 @@ main button:active {
     justify-content: flex-end;
   }
 }
+
+#actions #stance {
+  bottom: 78px;
+  right: 99px;
+  width: 56px;
+  height: 56px;
+  font-size: 11px;
+  display: none;
+}
+#actions #stance svg {
+  width: 19px;
+  height: 19px;
+}
+.focused #actions #stance {
+  display: grid;
+}
+.focused.low #sight {
+  display: none;
+}
+.low #fire {
+  background: #753727a8;
+}

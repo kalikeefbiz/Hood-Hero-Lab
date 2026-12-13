@@ -1,5 +1,5 @@
 // Package just the playable block, independent of the Pages build and campaign.
-import { exportWalk, phoneModel } from "./street-assets.mjs";
+import { buildPeople } from "./street-cast/index.mjs";
 import { build } from "vite";
 import { cp, mkdir, rename } from "node:fs/promises";
 const qa = process.argv.includes("--test");
@@ -27,9 +27,6 @@ for (const file of [
   "assets/strip/house-dark.glb",
   "assets/strip/house-tan.glb",
   "assets/models/lowrider.glb",
-  "assets/models/characters/protagonist-mc/protagonist-mc.glb",
-  "assets/models/characters/npc/mookie.glb",
-  "assets/models/characters/npc/lil-deuce.glb",
 ])
   await cp("public/" + file, out + "/" + file, { recursive: true });
 await mkdir(out + "/people", { recursive: true });
@@ -43,7 +40,4 @@ for (const id of [
     "art/incoming/" + id + "/" + id + ".glb",
     out + "/people/" + id + ".glb",
   );
-await exportWalk(out);
-await phoneModel(
-  out + "/assets/models/characters/protagonist-mc/protagonist-mc.glb",
-);
+await buildPeople(out);
