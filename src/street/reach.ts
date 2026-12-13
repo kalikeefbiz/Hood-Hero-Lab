@@ -123,6 +123,7 @@ export class Reach {
     time: number,
     alert: number,
     kick: number,
+    squeeze: number,
   ) {
     forward.set(Math.sin(yaw), 0, Math.cos(yaw));
     horizontal.set(forward.z, 0, -forward.x);
@@ -161,6 +162,23 @@ export class Reach {
         elbowGuide.y = -1;
         arm.contact(goal, elbowGuide.normalize(), relax);
       }
+    }
+    if (Math.abs(squeeze) > 0.001) {
+      const arm = squeeze > 0 ? l : r;
+      const sign = Math.sign(squeeze);
+      goal
+        .copy(chest)
+        .addScaledVector(horizontal, 0.154 * sign * s)
+        .addScaledVector(forward, 0.21 * s);
+      goal.y -= 0.288 * s;
+      elbowGuide
+        .copy(horizontal)
+        .multiplyScalar(0.26 * sign)
+        .addScaledVector(forward, -0.78);
+      elbowGuide.y = -1;
+      direction.copy(forward).addScaledVector(horizontal, -0.52 * sign);
+      direction.y = -0.22;
+      arm.contact(goal, elbowGuide, Math.abs(squeeze), direction);
     }
     if (read > 0.001) {
       // Both thumbs converge on the same phone relative to the sternum.

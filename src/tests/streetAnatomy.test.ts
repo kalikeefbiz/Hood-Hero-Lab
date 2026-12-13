@@ -187,3 +187,70 @@ it("drives the garment bends independently and keeps paired contacts through rec
     for (const j of helpers) expect(j.quaternion.length()).toBeCloseTo(1, 4);
   }
 });
+
+it("transfers weight one foot at a time through both changes of stance", () => {
+  for (const b of actors) {
+    b.place(-19.8, 52.85, 2.6);
+    b.twoHands = false;
+    const tick = () => b.update(1 / 60, 2.6, 2.6);
+    for (let i = 0; i < 26; i++) tick();
+    b.focus = true;
+    for (const paired of [false, true]) {
+      b.twoHands = paired;
+      const feet = () => [b.point("foot_l"), b.point("foot_r")];
+      let base = feet(),
+        last = feet(),
+        slip = 0;
+      const lift = [0, 0];
+      for (let i = 0; i < 49; i++) {
+        tick();
+        const now = feet();
+        slip = Math.max(
+          slip,
+          Math.min(...now.map((v, j) => v.distanceTo(last[j]))),
+        );
+        now.forEach((v, j) => (lift[j] = Math.max(lift[j], v.y - base[j].y)));
+        last = now;
+      }
+      expect(slip, b.id).toBeLessThan(0.004);
+      expect(Math.min(...lift), b.id).toBeGreaterThan(0.033);
+      for (const [j, pos] of last.entries())
+        expect(pos.y, b.id).toBeCloseTo(base[j].y, 2);
+    }
+  }
+});
+
+it("carries the direction of a lateral impact into the fall", () => {
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.51);
+  try {
+    const b = actors[0];
+    for (const side of [-1, 1]) {
+      b.place(0, 52, 0);
+      b.update(1 / 60, 0, 0);
+      b.stagger({ x: -side, z: 52 }, true);
+      b.collapse();
+      for (let i = 0; i < 75; i++) b.update(1 / 60, 0, 0);
+      expect(b.side).toBe(side);
+      expect(b.point("head").x * side).toBeGreaterThan(0.16);
+    }
+  } finally {
+    random.mockRestore();
+  }
+});
+
+it("yields the near shoulder, breaks eye contact and checks the curb", () => {
+  const [b, other] = actors;
+  b.place(0, 52, 0);
+  b.speed = 1.5;
+  other.place(0.71, 52.26, 0);
+  const sense = b.awareness!;
+  for (let i = 0; i < 25; i++) sense.sample(b, actors, 1 / 60);
+  expect(sense.yieldSide).toBeGreaterThan(0.85);
+  expect(sense.attention).toBeGreaterThan(0.8);
+  for (let i = 0; i < 98; i++) sense.sample(b, actors, 1 / 60);
+  expect(sense.attention).toBeLessThan(0.01);
+  b.place(-12, 47.55, 0);
+  b.speed = 1.5;
+  for (let i = 0; i < 21; i++) sense.sample(b, [], 1 / 60);
+  expect(sense.pitch).toBeGreaterThan(0.15);
+});

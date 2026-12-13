@@ -348,7 +348,7 @@ function fire(n: Resident, mine: boolean) {
     follow.shock = result.hit ? 1 : 0.45;
     n.fireIn = 1.04 + Math.random() * 0.94;
   }
-  victim.stagger();
+  victim.stagger(source, result.hit);
   panic = 7;
   if (!block.live) finish(n);
 }
@@ -381,7 +381,7 @@ function npc(n: Resident, dt: number) {
     }
     n.set("retreat");
     n.cooldown = 10;
-    b.stagger();
+    b.stagger(player);
     b.focus = false;
     n.reaction = 0.12 + Math.random() * 0.5;
   }

@@ -252,5 +252,6 @@ export function travel(
   b.speed = Math.min(v, distance(b, pos) / dt);
   b.x = pos.x;
   b.z = pos.z;
+  b.awareness?.sample(b, people, dt);
   return heading;
 }

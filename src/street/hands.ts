@@ -1,5 +1,5 @@
 import { Object3D, Quaternion, Vector3 } from "three";
-import { direct } from "./acting";
+
 import { clamp } from "./space";
 
 const long = new Vector3(),
@@ -13,6 +13,22 @@ const palm = new Vector3(),
   axis = new Vector3();
 const parent = new Quaternion(),
   turn = new Quaternion();
+// Propagate a digit from its knuckle. Rewalking the whole spine for every
+// phalanx several times per frame is expensive on a phone.
+const local = new Quaternion(),
+  blend = new Quaternion();
+function flex(joints: Object3D[], i: number, weight: number) {
+  const joint = joints[i];
+  if (i === 0) joint.parent!.getWorldQuaternion(parent);
+  goal.applyQuaternion(local.copy(parent).invert()).normalize();
+  axis
+    .copy(joints[i + 1].position)
+    .normalize()
+    .applyQuaternion(joint.quaternion);
+  turn.setFromUnitVectors(axis, goal);
+  joint.quaternion.premultiply(blend.identity().slerp(turn, weight));
+  parent.multiply(joint.quaternion);
+}
 const names = ["index", "middle", "ring", "pinky", "thumb"];
 
 // Describe a hand by its own moving palm frame. Finger directions are
@@ -88,19 +104,19 @@ export class Hand {
             (curl + j * 1.27) * closed +
             (grasp + j * 0.508) * phone) /
           Math.max(0.001, relaxed + closed + phone);
-        joints[j].getWorldPosition(goal);
+        goal.set(0, 0, 0);
         goal
           .addScaledVector(long, Math.cos(angle))
           .addScaledVector(inward, Math.sin(angle))
           .addScaledVector(edge, spread);
-        direct(joints[j], joints[j + 1], goal, amount);
+        flex(joints, j, amount);
       }
     }
     const thumb = this.digits[4];
     if (phone > 0.001 || paired > 0.001) {
       const w = clamp(phone + paired);
       for (let j = 0; j < 3; j++) {
-        thumb[j].getWorldPosition(goal);
+        goal.set(0, 0, 0);
         goal
           .addScaledVector(long, 0.8 - j * 0.15)
           .addScaledVector(inward, 0.17 + 0.33 * j)
@@ -108,7 +124,7 @@ export class Hand {
             edge,
             0.46 - 0.18 * j + 0.13 * Math.sin(phase * 9 + this.sign),
           );
-        direct(thumb[j], thumb[j + 1], goal, w);
+        flex(thumb, j, w);
       }
     }
   }

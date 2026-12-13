@@ -1,3 +1,4 @@
+import { Awareness } from "./awareness";
 import { Reach } from "./reach";
 import { Bends } from "./bends";
 import * as T from "three";
@@ -7,7 +8,7 @@ import { Expression } from "./expression";
 import { Conversation } from "./acting";
 import { Fall } from "./fall";
 import { Neck } from "./neck";
-import { Leg } from "./feet";
+import { Leg, Support } from "./feet";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { restPoseOf, retargetClip } from "../strip/skeleton/humanoidRetarget";
 import type { SkeletonSpec } from "../strip/skeleton/humanoidSkeleton";
@@ -123,8 +124,14 @@ export class Body {
   private lean = 0;
   private glance = 0;
   private neck?: Neck;
+  readonly awareness?: Awareness;
+  private impactSide = 0;
+  private impactFore = 0;
+  private hurt = false;
   private reach?: Reach;
   private bends?: Bends;
+  private support?: Support;
+  private load = 0;
   private legs: Leg[] = [];
   private shuffle = 0;
   private vx = 0;
@@ -185,6 +192,8 @@ export class Body {
     if (!bystander && gl !== base)
       this.talking = new Conversation(this.bones, id === "lil-deuce", model);
     if (!bystander) {
+      this.awareness = new Awareness();
+      this.support = new Support(this.legs, this.bones.get("pelvis")!);
       this.bends = new Bends(this.bones);
       this.reach = new Reach(this.bones, id);
     }
@@ -252,6 +261,10 @@ export class Body {
       this.contact =
         0;
     this.root.position.set(x, ground(this), z);
+    this.load = 0;
+    this.awareness?.reset();
+    this.support?.reset();
+    this.hurt = false;
     this.legs.forEach((leg) => leg.reset());
     for (const part of this.floats) part.reset();
     this.kick = 10;
@@ -274,14 +287,40 @@ export class Body {
   shoot() {
     this.kick = 0;
   }
-  stagger() {
+  stagger(source?: { x: number; z: number }, hit = false) {
+    const angle = source
+      ? Math.atan2(this.x - source.x, this.z - source.z) - this.yaw
+      : this.rng;
+    this.impactSide = Math.sin(angle);
+    this.impactFore = Math.cos(angle);
+    this.hurt = hit;
+
     this.flinch = 1;
   }
   collapse() {
-    this.side = Math.random() > 0.5 ? 1 : -1;
+    // A moving body's momentum and loaded leg bias the side of the fall.
+    const impulse = this.hurt && this.flinch > 0.2;
+    const lateral = this.vx * Math.cos(this.yaw) - this.vz * Math.sin(this.yaw);
+    const bias = impulse
+      ? this.impactSide * 0.78 +
+        lateral * 0.26 +
+        Math.sin(this.phase * 2 * Math.PI) * 0.19
+      : 0;
+    this.side = Math.random() + bias > 0.5 ? 1 : -1;
     this.fallX = this.vx;
     this.fallZ = this.vz;
     this.fallDirection = Math.random() < 0.44 ? -1.24 : 0.76;
+    if (impulse) {
+      this.fallDirection = 0.56 * this.fallDirection + 0.71 * this.impactFore;
+      this.fallX +=
+        0.39 *
+        (this.impactSide * Math.cos(this.yaw) +
+          this.impactFore * Math.sin(this.yaw));
+      this.fallZ +=
+        0.39 *
+        (-this.impactSide * Math.sin(this.yaw) +
+          this.impactFore * Math.cos(this.yaw));
+    }
     this.down = 0.001;
     this.focus = false;
   }
@@ -318,6 +357,17 @@ export class Body {
       8,
       dt,
     );
+    const curious =
+      this.awareness &&
+      !this.down &&
+      !this.focus &&
+      !panic &&
+      !this.fidget &&
+      this.alertness < 0.12
+        ? this.awareness.attention
+        : 0;
+    look +=
+      wrap(this.yaw + (this.awareness?.glance ?? 0) - look) * curious * 0.86;
     this.glance = damp(
       this.glance,
       clamp(wrap(look - this.yaw), -1.1, 1.1),
@@ -341,8 +391,20 @@ export class Body {
     this.rng += dt;
     this.clock += dt;
     const y = ground(this);
+    const ox = this.vx,
+      oz = this.vz;
     this.vx = damp(this.vx, (this.x - this.root.position.x) / dt, 15, dt);
     this.vz = damp(this.vz, (this.z - this.root.position.z) / dt, 15, dt);
+    const thrust =
+      ((this.vx - ox) * Math.sin(this.yaw) +
+        (this.vz - oz) * Math.cos(this.yaw)) /
+      Math.max(0.001, dt);
+    this.load = damp(
+      this.load,
+      clamp(thrust * 0.012, -0.115, 0.14) * (1 - this.ready * 0.68),
+      12,
+      dt,
+    );
     this.root.position.set(this.x, y, this.z);
     this.root.rotation.y = this.yaw;
     model.position.set(0, 0, 0);
@@ -458,6 +520,27 @@ export class Body {
         pitch("neck_02", 0.046);
       }
     }
+    const reaction = Math.sin(this.flinch * Math.PI);
+    const fold = reaction * (this.hurt ? 1 : 0.48);
+    const squeeze =
+      (this.awareness?.yieldSide ?? 0) *
+      (1 - this.ready) *
+      (1 - occupied) *
+      (this.down ? 0 : 1);
+    if (Math.abs(squeeze) > 0.001) {
+      this.twist("spine_01", squeeze * 0.165);
+      this.twist("spine_03", squeeze * 0.226);
+      this.twist("neck_01", -squeeze * 0.26);
+    }
+    if (this.support && !this.down) {
+      // Load the hips when braking; the chest carries through the stop.
+      const pelvis = this.bones.get("pelvis")!;
+      pelvis.position.z -= 0.17 * Math.abs(this.load) + fold * 0.068;
+      pelvis.position.x += this.impactSide * fold * 0.048 - 0.023 * squeeze;
+      this.bones.get("spine_01")!.rotateX(this.load * 0.71);
+      this.bones.get("spine_03")!.rotateX(this.load * 0.34);
+      this.bones.get("neck_02")!.rotateX(-this.load * 0.47);
+    }
     if (plantWeight > 0) {
       const beat = this.shuffle * 2 * Math.PI;
       // The rig's root changes Blender Z-up into scene Y-up.
@@ -484,29 +567,43 @@ export class Body {
           this.blend,
           1 - smooth(this.ready) * (1 - lower),
         );
+    if (!this.down)
+      this.support?.update(dt, this.speed, this.yaw, plantWeight, y);
     if (this.prop)
       this.prop.visible =
         this.ready > (this.twoHands ? 0.32 : 0.44) && !this.down;
-    const reaction = Math.sin(this.flinch * Math.PI);
     const spine = this.bones.get("spine_02")!;
     const drive = this.gait * this.blend * (1 - this.ready * (1 - lower));
     const pulse = Math.sin(this.phase * 2 * Math.PI);
     this.bones
       .get("spine_01")!
       .rotateX(drive * (0.193 - 0.028 * Math.cos(this.phase * 4 * Math.PI)));
-    spine.rotateX(0.19 * reaction + 0.102 * this.panic + drive * 0.062);
+    if (fold > 0.001) {
+      this.twist("spine_03", this.impactSide * fold * 0.24);
+      this.bones
+        .get("clavicle_l")!
+        .rotateX(-fold * (0.13 - 0.09 * this.impactSide));
+      this.bones
+        .get("clavicle_r")!
+        .rotateX(-fold * (0.13 + 0.09 * this.impactSide));
+    }
+    spine.rotateX(
+      fold * (0.21 + 0.12 * this.impactFore) +
+        0.102 * this.panic +
+        drive * 0.062,
+    );
     if (drive > 0.005) {
       this.twist("spine_03", 0.075 * drive * pulse);
       this.bones.get("neck_02")!.rotateX(-0.135 * drive);
       if (lower > 0)
         this.bones.get("upperarm_r")!.rotateX(-0.08 * lower * pulse);
     }
-    spine.rotateZ(this.lean + 0.085 * reaction);
+    spine.rotateZ(this.lean + 0.06 * squeeze - fold * this.impactSide * 0.215);
     this.twist("neck_01", this.glance * 0.44);
     this.twist("head", this.glance * 0.43);
     this.bones.get("head")!.rotateX(0.17 * reaction + 0.12 * this.panic);
     const live = smooth(1 - this.down / 0.24);
-    const carry = smooth((this.ready - 0.42) / 0.5) * live;
+    const carry = smooth((this.ready - 0.42) / 0.5) * live * (1 - 0.46 * fold);
     const holding =
       carry *
       (1 - lower) *
@@ -524,6 +621,7 @@ export class Body {
       this.rng,
       this.alertness,
       this.kick,
+      squeeze,
     );
     this.talking?.pose(
       dt,
@@ -531,14 +629,17 @@ export class Body {
       smooth(1 - this.ready * 2) * smooth(1 - this.down * 4) * (1 - this.panic),
     );
     this.talking?.holdPhone(reading);
+    const pitch = (this.awareness?.pitch ?? 0) * (1 - holding) * (1 - reading);
     const tracking = Math.max(
+      smooth(pitch / 0.17) * 0.82,
+      curious * 0.84,
       this.alertness * 0.79,
       holding * 0.932,
       drive * 0.49,
     );
     this.reach?.look(
       this.yaw + this.glance * 0.88 - 0.056 * reading,
-      0.047 + 0.032 * holding + 0.51 * reading + 0.041 * drive,
+      pitch + 0.047 + 0.032 * holding + 0.51 * reading + 0.041 * drive,
       Math.max(tracking, reading * 0.93) * live * (1 - reaction * 0.9),
     );
     this.landed = false;

@@ -1,5 +1,5 @@
 import { Object3D, Quaternion, Vector3 } from "three";
-import { clamp, ground, smooth, wrap } from "./space";
+import { clamp, damp, ground, smooth, wrap } from "./space";
 
 // A bend-plane two-link solve. The GameRig has twist helpers in the chain, so
 // measure the joint centres in world space instead of assuming parent lengths.
@@ -25,7 +25,7 @@ export class Leg {
   ball: Object3D;
   private contact = new Vector3();
   private planted = false;
-  private footHeight: number;
+  readonly footHeight: number;
   private toeHeight: number;
   private h = new Vector3();
   private k = new Vector3();
@@ -48,6 +48,7 @@ export class Leg {
   }
   reset() {
     this.last = -1;
+    this.planted = false;
   }
   // Anchor the ball through toe-off. Let the heel roll around it instead of
   // freezing the whole foot. Fore-aft motion comes from the source cycle.
@@ -55,9 +56,10 @@ export class Leg {
     const phase = (cycle + (this.sign === 1 ? 0 : 0.5)) % 1;
     this.ball.getWorldPosition(b);
     this.foot.getWorldPosition(a);
-    const floor = ground(b);
-    const clearance =
-      Math.min(b.y - this.toeHeight, a.y - this.footHeight) - floor;
+    const clearance = Math.min(
+      b.y - this.toeHeight - ground(b),
+      a.y - this.footHeight - ground(a),
+    );
     const start = 0.061 + running * 0.053,
       end = 0.58 - 0.225 * running;
     const support =
@@ -82,6 +84,20 @@ export class Leg {
     const sink = clearance < 0 ? 1 : influence;
     ideal.y -= clamp(clearance + 0.003, -0.16, 0.158) * sink * weight;
     if (ideal.distanceToSquared(a) > 1e-7) this.solve(ideal);
+  }
+  // How far must the body descend to keep a straight leg within reach?
+  drop(target: Vector3) {
+    this.hip.getWorldPosition(this.h);
+    this.shin.getWorldPosition(this.k);
+    this.foot.getWorldPosition(this.f);
+    const length =
+      this.h.distanceTo(this.k) + this.k.distanceTo(this.f) - 0.002;
+    const span = (this.h.x - target.x) ** 2 + (this.h.z - target.z) ** 2;
+    return clamp(
+      this.h.y - target.y - Math.sqrt(Math.max(0, length * length - span)),
+      0,
+      0.145,
+    );
   }
   solve(target: Vector3) {
     const { h, k, f, hip, shin, foot } = this;
@@ -123,7 +139,7 @@ export class Leg {
     wide: boolean,
   ) {
     if (weight < 0.005) {
-      this.reset();
+      this.last = -1;
       return;
     }
     const phase = (cycle + (this.sign === 1 ? 0 : 0.5)) % 1;
@@ -138,13 +154,13 @@ export class Leg {
       0,
       z - dx * lateral + dz * forward + (vz / speed) * lead,
     );
-    ideal.y = ground(ideal) + 0.076;
+    ideal.y = ground(ideal) + this.footHeight;
     const changed = this.last < 0 || phase < this.last;
     if (changed) {
       this.anchor.copy(ideal);
       if (this.last < 0) {
         this.foot.getWorldPosition(this.anchor);
-        this.anchor.y = ground(this.anchor) + 0.076;
+        this.anchor.y = ground(this.anchor) + this.footHeight;
       }
       this.pivot = yaw;
     }
@@ -163,5 +179,146 @@ export class Leg {
     this.foot.getWorldPosition(a);
     ideal.lerp(a, 1 - weight);
     this.solve(ideal);
+  }
+}
+
+// World-space support during turns, gestures and changes of stance. The
+// animation supplies desired placements. Only the travelling foot can
+// follow them until it lands. Keep rotation as well as position planted.
+class Print {
+  start = new Vector3();
+  position = new Vector3();
+  desired = new Vector3();
+  turn = new Quaternion();
+  facing = new Quaternion();
+  wanted = new Quaternion();
+  constructor(readonly leg: Leg) {}
+  sample() {
+    this.leg.foot.getWorldPosition(this.desired);
+    this.desired.y = ground(this.desired) + this.leg.footHeight - 0.002;
+    this.leg.foot.getWorldQuaternion(this.wanted);
+  }
+  land() {
+    this.position.copy(this.desired);
+    this.facing.copy(this.wanted);
+  }
+  error() {
+    return Math.max(
+      this.position.distanceTo(this.desired) / 0.072,
+      this.facing.angleTo(this.wanted) / 0.42,
+    );
+  }
+  apply(weight: number) {
+    const foot = this.leg.foot;
+    foot.getWorldPosition(a).lerp(this.position, weight);
+    this.leg.solve(this.desired.copy(a));
+    foot.getWorldQuaternion(ankleQ).slerp(this.facing, weight);
+    foot.parent!.getWorldQuaternion(orientation);
+    foot.quaternion.copy(orientation.invert()).multiply(ankleQ);
+  }
+}
+
+export class Support {
+  private feet: Print[];
+  private air = -1;
+  private progress = 0;
+  private duration = 0.2;
+  private loaded = false;
+  private dip = 0;
+  private load = 0;
+  constructor(
+    legs: Leg[],
+    private pelvis: Object3D,
+  ) {
+    this.feet = legs.map((l) => new Print(l));
+  }
+  reset() {
+    this.air = -1;
+    this.loaded = false;
+    this.dip = this.load = 0;
+  }
+  update(
+    dt: number,
+    speed: number,
+    yaw: number,
+    shuffle: number,
+    floor: number,
+  ) {
+    const [l, r] = this.feet;
+    const weight =
+      (1 - smooth((speed - 0.08) / 0.61)) * (1 - smooth(shuffle / 0.7));
+    let drop = 0,
+      shift = 0;
+    if (weight < 0.01) {
+      this.air = -1;
+      this.loaded = false;
+      // Reach down over a curb, but only with the leg near touchdown.
+      for (const f of this.feet) {
+        f.leg.foot.getWorldPosition(a);
+        const gap = a.y - floor - f.leg.footHeight;
+        if (gap > 0.092 || ground(a) >= floor) continue;
+        a.y = ground(a) + f.leg.footHeight;
+        drop = Math.max(drop, f.leg.drop(a) * smooth(1 - gap / 0.092));
+      }
+    } else {
+      l.sample();
+      r.sample();
+      if (!this.loaded || weight < 0.25) {
+        l.land();
+        r.land();
+        this.loaded = true;
+        this.air = -1;
+      }
+      if (this.air < 0) {
+        const dl = l.error(),
+          dr = r.error();
+        if (Math.max(dl, dr) > 1) {
+          this.air = dl > dr ? 0 : 1;
+          const f = this.feet[this.air];
+          f.start.copy(f.position);
+          f.turn.copy(f.facing);
+          this.duration = clamp(
+            0.143 + 0.235 * f.position.distanceTo(f.desired),
+            0.157,
+            0.245,
+          );
+          this.progress = 0;
+        }
+      }
+      if (this.air >= 0) {
+        const f = this.feet[this.air];
+        this.progress = clamp(this.progress + dt / this.duration);
+        const t = smooth(this.progress),
+          lift = Math.sin(Math.PI * t);
+        f.position.lerpVectors(f.start, f.desired, t);
+        f.position.y =
+          Math.max(
+            ground(f.position) + f.leg.footHeight - 0.002,
+            f.position.y,
+          ) +
+          lift * (0.04 + 0.085 * Math.min(0.35, f.start.distanceTo(f.desired)));
+        f.facing.slerpQuaternions(f.turn, f.wanted, t);
+        shift =
+          (this.air === 0 ? -1 : 1) *
+          0.036 *
+          Math.sin(Math.PI * Math.sqrt(this.progress)) *
+          weight;
+        if (this.progress >= 1) this.air = -1;
+      }
+      drop = Math.max(l.leg.drop(l.position), r.leg.drop(r.position)) * weight;
+    }
+    this.load = damp(this.load, shift, 25, dt);
+    this.dip = damp(this.dip, drop, drop > this.dip ? 46 : 14, dt);
+    a.set(
+      Math.cos(yaw) * this.load,
+      -this.dip - 0.33 * Math.abs(this.load),
+      -Math.sin(yaw) * this.load,
+    );
+    this.pelvis.parent!.getWorldQuaternion(orientation);
+    this.pelvis.position.add(a.applyQuaternion(orientation.invert()));
+    if (weight >= 0.01) {
+      l.apply(weight);
+      r.apply(weight);
+    }
   }
 }
