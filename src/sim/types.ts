@@ -465,6 +465,15 @@ export interface SimSnapshotV1 {
   informationPropagation?: import("./informationPropagation").InformationPropagationSnapshot;
 }
 
+export interface SimNavHealthStats {
+  routesPlanned: number;
+  routesFailed: number;
+  routesCompleted: number;
+  stallRecoveries: number;
+  activeRecovering: number;
+  districtCounts: Partial<Record<ZoneId, number>>;
+}
+
 export interface SimInspectorSnapshot {
   clockMode: ClockMode;
   clock: SimClockState;
@@ -472,6 +481,7 @@ export interface SimInspectorSnapshot {
   speedMultiplier: number;
   cameraInArea: boolean;
   perf: SimPerformanceStats;
+  navHealth?: SimNavHealthStats;
   npcs: SimNpcState[];
   statusRecords: NpcStatusRecord[];
   groupSessions: GroupSession[];

@@ -155,8 +155,13 @@ export function isPointWalkable(
   ) {
     return false;
   }
+  const marginSq = margin * margin;
   for (const w of navMap.obstacles) {
-    if (pointInRect(x, z, w, margin)) return false;
+    const cx = Math.max(w.x0, Math.min(x, w.x1));
+    const cz = Math.max(w.z0, Math.min(z, w.z1));
+    const dx = x - cx;
+    const dz = z - cz;
+    if (dx * dx + dz * dz < marginSq) return false;
   }
   for (const f of navMap.fences) {
     if (distancePointToSegment(x, z, f.ax, f.az, f.bx, f.bz) < margin) {
@@ -176,62 +181,76 @@ export function resolveWorldCollision(
   navMap: Pick<NavMap, "obstacles" | "fences" | "bounds">,
   radius = NPC_COLLISION_RADIUS,
 ): { x: number; z: number; collided: boolean } {
-  let rx = Math.max(navMap.bounds.x0 + radius, Math.min(navMap.bounds.x1 - radius, x));
-  let rz = Math.max(navMap.bounds.z0 + radius, Math.min(navMap.bounds.z1 - radius, z));
+  const eps = 1e-3;
+  const pushRadius = radius + eps;
+  let rx = Math.max(navMap.bounds.x0 + pushRadius, Math.min(navMap.bounds.x1 - pushRadius, x));
+  let rz = Math.max(navMap.bounds.z0 + pushRadius, Math.min(navMap.bounds.z1 - pushRadius, z));
   let collided = rx !== x || rz !== z;
 
-  for (const w of navMap.obstacles) {
-    const cx = Math.max(w.x0, Math.min(rx, w.x1));
-    const cz = Math.max(w.z0, Math.min(rz, w.z1));
-    const dx = rx - cx;
-    const dz = rz - cz;
-    const distSq = dx * dx + dz * dz;
-    if (distSq < radius * radius) {
-      collided = true;
-      if (distSq > 1e-8) {
-        const dist = Math.sqrt(distSq);
-        const push = radius - dist;
-        rx += (dx / dist) * push;
-        rz += (dz / dist) * push;
-      } else {
-        // Inside rect center fallback: push toward nearest edge.
-        const dLeft = Math.abs(rx - w.x0);
-        const dRight = Math.abs(w.x1 - rx);
-        const dTop = Math.abs(rz - w.z0);
-        const dBot = Math.abs(w.z1 - rz);
-        const minD = Math.min(dLeft, dRight, dTop, dBot);
-        if (minD === dLeft) rx = w.x0 - radius;
-        else if (minD === dRight) rx = w.x1 + radius;
-        else if (minD === dTop) rz = w.z0 - radius;
-        else rz = w.z1 + radius;
+  for (let pass = 0; pass < 2; pass++) {
+    let passHit = false;
+    for (const w of navMap.obstacles) {
+      const cx = Math.max(w.x0, Math.min(rx, w.x1));
+      const cz = Math.max(w.z0, Math.min(rz, w.z1));
+      const dx = rx - cx;
+      const dz = rz - cz;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < radius * radius) {
+        collided = true;
+        passHit = true;
+        if (distSq > 1e-8) {
+          const dist = Math.sqrt(distSq);
+          const push = pushRadius - dist;
+          rx += (dx / dist) * push;
+          rz += (dz / dist) * push;
+        } else {
+          // Inside rect center fallback: push toward nearest edge.
+          const dLeft = Math.abs(rx - w.x0);
+          const dRight = Math.abs(w.x1 - rx);
+          const dTop = Math.abs(rz - w.z0);
+          const dBot = Math.abs(w.z1 - rz);
+          const minD = Math.min(dLeft, dRight, dTop, dBot);
+          if (minD === dLeft) rx = w.x0 - pushRadius;
+          else if (minD === dRight) rx = w.x1 + pushRadius;
+          else if (minD === dTop) rz = w.z0 - pushRadius;
+          else rz = w.z1 + pushRadius;
+        }
       }
     }
-  }
 
-  for (const f of navMap.fences) {
-    const vx = f.bx - f.ax;
-    const vz = f.bz - f.az;
-    const lenSq = vx * vx + vz * vz;
-    if (lenSq < 1e-9) continue;
-    const t = Math.max(0, Math.min(1, ((rx - f.ax) * vx + (rz - f.az) * vz) / lenSq));
-    const cx = f.ax + t * vx;
-    const cz = f.az + t * vz;
-    const dx = rx - cx;
-    const dz = rz - cz;
-    const distSq = dx * dx + dz * dz;
-    if (distSq < radius * radius) {
-      collided = true;
-      const dist = Math.sqrt(distSq);
-      if (dist > 1e-6) {
-        const push = radius - dist;
-        rx += (dx / dist) * push;
-        rz += (dz / dist) * push;
-      } else {
-        // Push perpendicular to fence segment.
-        const inv = 1 / Math.sqrt(lenSq);
-        rx += -vz * inv * radius;
-        rz += vx * inv * radius;
+    for (const f of navMap.fences) {
+      const vx = f.bx - f.ax;
+      const vz = f.bz - f.az;
+      const lenSq = vx * vx + vz * vz;
+      if (lenSq < 1e-9) continue;
+      const t = Math.max(0, Math.min(1, ((rx - f.ax) * vx + (rz - f.az) * vz) / lenSq));
+      const cx = f.ax + t * vx;
+      const cz = f.az + t * vz;
+      const dx = rx - cx;
+      const dz = rz - cz;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < radius * radius) {
+        collided = true;
+        passHit = true;
+        const dist = Math.sqrt(distSq);
+        if (dist > 1e-6) {
+          const push = pushRadius - dist;
+          rx += (dx / dist) * push;
+          rz += (dz / dist) * push;
+        } else {
+          // Push perpendicular to fence segment.
+          const inv = 1 / Math.sqrt(lenSq);
+          rx += -vz * inv * pushRadius;
+          rz += vx * inv * pushRadius;
+        }
       }
+    }
+
+    if (passHit) {
+      rx = Math.max(navMap.bounds.x0 + pushRadius, Math.min(navMap.bounds.x1 - pushRadius, rx));
+      rz = Math.max(navMap.bounds.z0 + pushRadius, Math.min(navMap.bounds.z1 - pushRadius, rz));
+    } else {
+      break;
     }
   }
 

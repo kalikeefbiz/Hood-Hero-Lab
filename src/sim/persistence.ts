@@ -2,6 +2,7 @@ import type { GameState } from "../core/GameState";
 import { campaignSimulationSnapshot } from "../persistence/SimulationSnapshot";
 import { RESERVOIR_NAV_MAP } from "../strip/navMap";
 import { queryGangWorld } from "../systems/gang";
+import { isPointWalkable, NPC_COLLISION_RADIUS } from "./derivedNavMap";
 import { LivingBlockSim, type LivingBlockSimOptions } from "./engine";
 import { SIM_SNAPSHOT_VERSION, type NavMap, type SimSnapshotV1 } from "./types";
 
@@ -42,7 +43,7 @@ export function extractSimSnapshot(sim: LivingBlockSim): SimSnapshotV1 {
 
 /**
  * Restores a `LivingBlockSim` from an existing save object (standalone / legacy compatibility).
- * - Backward compatible: legacy saves without `save.sim` (or with malformed/old sim data)
+ * - Backward compatible: legacy saves without `save.sim` (or with malformed/old/incompatible sim data)
  *   cleanly boot a fresh deterministic simulation synced to `save.day`.
  */
 export function restoreSimFromSave(
@@ -50,14 +51,15 @@ export function restoreSimFromSave(
   options: LivingBlockSimOptions = {},
 ): { sim: LivingBlockSim; restoredFromSnapshot: boolean } {
   const engineDay = options.engineDay ?? save?.day ?? 1;
-  if (save && isValidSimSnapshotV1(save.sim)) {
+  const navMap = options.navMap ?? RESERVOIR_NAV_MAP;
+  if (save && isValidSimSnapshotV1(save.sim) && isSnapshotNavCompatible(save.sim, navMap)) {
     return {
-      sim: LivingBlockSim.fromSnapshot(save.sim, { ...options, engineDay }),
+      sim: LivingBlockSim.fromSnapshot(save.sim, { ...options, navMap, engineDay }),
       restoredFromSnapshot: true,
     };
   }
   return {
-    sim: new LivingBlockSim({ ...options, engineDay }),
+    sim: new LivingBlockSim({ ...options, navMap, engineDay }),
     restoredFromSnapshot: false,
   };
 }
@@ -79,20 +81,41 @@ export interface CampaignRestoreResult {
  *  belonging to a different map layout (a district moved; docs/CITY_GEOGRAPHY.md). */
 const MAX_NODE_DRIFT = 40;
 
-function isNavCompatible(snapshot: SimSnapshotV1, navMap: NavMap): boolean {
+/**
+ * Verifies that a saved `SimSnapshotV1` is geometrically and topologically compatible
+ * with `navMap` (e.g. rejects pre-C2 Rio Gabriel checkpoints or snapshots whose saved
+ * coordinates now fall inside a solid wall/reserve or reference removed nodes).
+ */
+export function isSnapshotNavCompatible(snapshot: SimSnapshotV1, navMap: NavMap): boolean {
   if (snapshot.hood !== navMap.hood) return false;
   const nodes = new Map(navMap.nodes.map((n) => [n.id, n]));
   for (const npc of snapshot.npcs) {
+    if (!Number.isFinite(npc.x) || !Number.isFinite(npc.z)) return false;
     if (!nodes.has(npc.currentNodeId)) return false;
     if (!nodes.has(npc.goal.targetNodeId)) return false;
     if (!nodes.has(npc.homeNodeId)) return false;
+    if (npc.interruptedGoal && !nodes.has(npc.interruptedGoal.targetNodeId)) return false;
+    if (!Array.isArray(npc.path)) return false;
+    if (
+      typeof npc.pathIndex !== "number" ||
+      !Number.isInteger(npc.pathIndex) ||
+      npc.pathIndex < 0 ||
+      npc.pathIndex > npc.path.length
+    ) {
+      return false;
+    }
     // Ids that survive a move (doors, homes) can still point at a district that now stands
-    // elsewhere: the saved path and position must match this map too.
+    // elsewhere: the saved path, position, and walkability must match this map too.
     if (npc.path.some((id) => !nodes.has(id))) return false;
     const at = nodes.get(npc.currentNodeId)!;
     if (Math.hypot(npc.x - at.x, npc.z - at.z) > MAX_NODE_DRIFT) return false;
+    if (!isPointWalkable(npc.x, npc.z, navMap, NPC_COLLISION_RADIUS - 0.05)) return false;
   }
   return true;
+}
+
+function isNavCompatible(snapshot: SimSnapshotV1, navMap: NavMap): boolean {
+  return isSnapshotNavCompatible(snapshot, navMap);
 }
 
 /**

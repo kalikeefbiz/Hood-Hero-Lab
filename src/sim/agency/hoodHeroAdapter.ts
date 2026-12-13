@@ -1,4 +1,5 @@
 import type { FactionId, ZoneId } from "../../core/GameState";
+import { DISTRICT_FRAMES, inBounds } from "../../strip/cityGeography";
 import { HOUSEHOLDS, GATHERING_SPOTS } from "../../strip/cityMap";
 import type { GangWorldView } from "../../systems/gang";
 import type { HangoutAnchor, NavNode, SimNpcProfile } from "../types";
@@ -62,16 +63,28 @@ const RESERVOIR_STREETS = new Set([
   "Big Mouth Blvd",
 ]);
 
+const RIO_STREETS = new Set([
+  "Cerveza Blvd",
+  "Mercado St",
+  "Santa Rosa St",
+  "Lorena Rd",
+  "Guapa Rd",
+  "Rio Gabriel Blvd",
+  "Mission St",
+  "El Camino Ave",
+]);
+
 function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
 }
 
 /**
- * Resolves the canonical `ZoneId` of a `NavNode` in Stixx City without requiring
- * edits to Claude's `src/strip/navMap.ts`.
+ * Resolves the canonical `ZoneId` of a `NavNode` in Stixx City using the
+ * authoritative `DISTRICT_FRAMES` from `src/strip/cityGeography.ts` (never
+ * duplicated coordinate offsets) with ID/street fallbacks for synthetic test nodes.
  */
 export function resolveHoodHeroNodeZone(
-  node: Pick<NavNode, "id" | "locationId" | "homeId" | "street" | "z">,
+  node: Pick<NavNode, "id" | "locationId" | "homeId" | "street" | "z"> & { x?: number },
   defaultHood: ZoneId = "reservoir",
 ): ZoneId {
   const loc = node.locationId ?? "";
@@ -93,13 +106,35 @@ export function resolveHoodHeroNodeZone(
   if (node.id.includes(":downtown.")) return "downtown";
   if (node.id.includes(":res-") || node.id.includes(":reservoir.")) return "reservoir";
 
+  // Authoritative spatial lookup against cityGeography.json footprints.
+  // Mirrors src/strip/districts.ts order so every sidewalk, crosswalk, storefront,
+  // and Downtown temporary connector resolves to its true district.
+  if (typeof node.x === "number" && Number.isFinite(node.x) && Number.isFinite(node.z)) {
+    const F = DISTRICT_FRAMES;
+    if (inBounds(F.south.bounds, node.x, node.z)) return "south";
+    if (node.x >= F.rio.bounds.x0 && node.z >= F.rio.bounds.z0 && node.z < F.rio.bounds.z1) {
+      return "rio";
+    }
+    if (
+      node.x >= F.downtown.bounds.x0 &&
+      node.x < F.downtown.bounds.x1 &&
+      node.z >= F.downtown.bounds.z0 &&
+      node.z < F.downtown.bounds.z1
+    ) {
+      return "downtown";
+    }
+    if (inBounds(F.nawf.bounds, node.x, node.z)) return "nawf";
+    if (inBounds(F.reservoir.bounds, node.x, node.z)) return "reservoir";
+  }
+
   if (node.street) {
     if (SOUTHSIDE_STREETS.has(node.street)) return "south";
+    if (RIO_STREETS.has(node.street)) return "rio";
     if (RESERVOIR_STREETS.has(node.street)) return "reservoir";
   }
 
-  // Kirkwood St runs north-south connecting Reservoir (z <= 112) to Southside (z >= 135).
-  if (node.z >= 135) return "south";
+  // Fallback for synthetic coordinate-less test nodes on Kirkwood St.
+  if (node.z >= DISTRICT_FRAMES.south.bounds.z0) return "south";
 
   return defaultHood;
 }
