@@ -3,6 +3,7 @@ import { dressSurface } from "./fabrics";
 import { accessories, type Inertia } from "./inertia";
 import { Expression } from "./expression";
 import { Conversation } from "./acting";
+import { Fall } from "./fall";
 import { Leg } from "./feet";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { restPoseOf, retargetClip } from "../strip/skeleton/humanoidRetarget";
@@ -128,6 +129,12 @@ export class Body {
   down = 0;
   flinch = 0;
   side = 1;
+  private fall?: Fall;
+  private fallX = 0;
+  private fallZ = 0;
+  private fallDirection = 0;
+  private struck = false;
+  landed = false;
   constructor(
     public id: string,
     private gl: GLTF,
@@ -233,7 +240,11 @@ export class Body {
     this.talking?.holdPhone(0);
     this.interrupted = 0;
     this.alertness = 0;
+    this.fall = undefined;
+    this.landed = this.struck = false;
     this.root.visible = true;
+    this.shadow.scale.set(1, 1, 1);
+    this.shadow.position.set(0, 0.012, 0);
   }
   shoot() {
     this.kick = 0;
@@ -243,6 +254,9 @@ export class Body {
   }
   collapse() {
     this.side = Math.random() > 0.5 ? 1 : -1;
+    this.fallX = this.vx;
+    this.fallZ = this.vz;
+    this.fallDirection = Math.random() < 0.44 ? -1.24 : 0.76;
     this.down = 0.001;
     this.focus = false;
   }
@@ -477,39 +491,38 @@ export class Body {
       smooth(1 - this.ready * 2) * smooth(1 - this.down * 4) * (1 - this.panic),
     );
     this.talking?.holdPhone(reading);
+    this.landed = false;
     if (this.down) {
       const t = this.down,
-        fold = smooth(t / 0.55),
-        roll = smooth((t - 0.22) / 0.8);
-      this.take("Squat").apply(fold * 1.23, fold);
-      spine.rotateX(0.38 * Math.sin(Math.PI * fold) + 0.16 * roll);
-      spine.rotateZ(this.side * (0.2 * fold - 0.38 * roll));
-      this.bones.get("head")!.rotateX(0.35 * fold);
-      this.bones.get("upperarm_l")!.rotateZ(-0.42 * roll);
-      this.bones.get("upperarm_r")!.rotateZ(0.18 * roll);
-      model.rotation.z =
-        this.side * (roll * 1.46 + 0.075 * Math.sin(roll * Math.PI));
-      model.rotation.x = roll * 0.27;
-      model.position.x = this.side * 0.28 * roll;
-      model.updateMatrixWorld(true);
-      let lowest = Infinity;
-      for (const [name, r] of [
-        ["foot_l", 0.07],
-        ["foot_r", 0.07],
-        ["pelvis", 0.14],
-        ["head", 0.12],
-        ["upperarm_l", 0.092],
-        ["upperarm_r", 0.092],
-        ["calf_l", 0.07],
-        ["calf_r", 0.07],
-      ] as const)
-        lowest = Math.min(
-          lowest,
-          this.bones.get(name)!.getWorldPosition(vec).y - r,
-        );
-      model.position.y = (y - lowest) * fold;
-      this.shadow.scale.set(1 + roll, 1, 1);
-    } else this.shadow.scale.set(1, 1, 1);
+        release = 0.257;
+      if (!this.fall) {
+        const buckle = smooth(t / release);
+        this.take("Squat").apply(0.693 * buckle, 0.64 * buckle, 0.74 * buckle);
+        spine.rotateX(buckle * (0.081 + this.fallDirection * 0.085));
+        spine.rotateZ(this.side * buckle * 0.245);
+        this.bones.get("head")!.rotateX(0.236 * buckle);
+        if (t >= release)
+          this.fall = new Fall(
+            this.bones,
+            this.yaw,
+            this.side,
+            this.fallX,
+            this.fallZ,
+            this.fallDirection,
+          );
+      }
+      if (this.fall) {
+        this.fall.update(Math.min(dt, t - release));
+        if (!this.struck && this.fall.impulse > 1.3) {
+          this.landed = true;
+          this.struck = true;
+        }
+        const center = this.fall.center;
+        this.shadow.position.copy(this.root.worldToLocal(vec.copy(center)));
+        this.shadow.position.y = ground(center) - ground(this) + 0.013;
+        this.shadow.scale.set(1.36, 1.35, 1);
+      }
+    }
     this.expression?.update(
       dt,
       wrap(look - this.yaw) - this.glance * 0.87,

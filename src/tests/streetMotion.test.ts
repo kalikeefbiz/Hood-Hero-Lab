@@ -1,3 +1,4 @@
+import { Fall } from "../street/fall";
 import { Inertia } from "../street/inertia";
 import { readFile } from "node:fs/promises";
 import * as T from "three";
@@ -138,5 +139,52 @@ it.each([1 / 30, 1 / 60, 0.1])(
     parent.position.x += 8;
     motion.update(dt, 0.29, 0);
     expect(rest.angleTo(pivot.quaternion)).toBeLessThan(0.001);
+  },
+);
+
+it.each([
+  [46.5, 0.2, 1, 0.43],
+  [52.4, 1.75, -1, -0.86],
+  [47.74, -0.81, 1, 0.48],
+  [58, 3.08, -1, 0.62],
+])(
+  "preserves limb lengths and settles onto the street near z=%d",
+  (z, yaw, side, forward) => {
+    mix.stopAllAction();
+    model.position.set(-15, ground({ x: -15, z }), z);
+    model.rotation.y = yaw;
+    const clip = clips.find((c) => c.name === "Squat")!;
+    mix.clipAction(clip).play();
+    mix.setTime(0.835);
+    const position = (joint: string) =>
+      rig.get(joint)!.getWorldPosition(new T.Vector3());
+    const length = position("thigh_l").distanceTo(position("calf_l"));
+    const fall = new Fall(rig, yaw, side, 0.34, 0.27, forward);
+    const prev = position("head");
+    let impulse = 0,
+      peak = 0,
+      late = 0,
+      min = Infinity;
+    for (let i = 0; i < 132; i++) {
+      fall.update(1 / 60);
+      impulse = Math.max(fall.impulse, impulse);
+      const head = position("head");
+      const delta = head.distanceTo(prev);
+      min = Math.min(min, head.y - ground(head));
+      peak = Math.max(peak, delta);
+      if (i > 107) late = Math.max(late, delta);
+      prev.copy(head);
+    }
+    const hip = position("pelvis");
+    expect(position("thigh_l").distanceTo(position("calf_l"))).toBeCloseTo(
+      length,
+      4,
+    );
+    expect(impulse).toBeGreaterThan(1.3);
+    expect(peak).toBeLessThan(0.19);
+    expect(min).toBeGreaterThan(0.101);
+    expect(late).toBeLessThan(0.012);
+    expect(prev.y - ground(prev)).toBeLessThan(0.34);
+    expect(hip.y - ground(hip)).toBeLessThan(0.27);
   },
 );

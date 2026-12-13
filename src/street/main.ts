@@ -356,8 +356,10 @@ function npc(n: Resident, dt: number) {
   const b = n.body;
   if (b.down) {
     const prev = b.down;
-    if (prev < 1.6) b.update(dt, b.yaw, b.yaw);
-    if (prev < 0.75 && b.down >= 0.75) audio.thud(pan(b));
+    if (prev < 2.25) {
+      b.update(dt, b.yaw, b.yaw);
+      if (b.landed) audio.thud(pan(b));
+    }
     return;
   }
   const d = distance(player, b),
@@ -631,7 +633,8 @@ function tick(dt: number) {
     )
   )
     audio.step(player.speed, 1, 0);
-  if (player.down > 1.7) {
+  if (player.landed) audio.thud(0);
+  if (player.down > 2.15) {
     over = true;
     pause();
     return;
@@ -769,6 +772,9 @@ async function boot() {
               stance: b.stance,
               speed: b.speed,
               down: b.down,
+              head: b.point("head").toArray(),
+              hips: b.point("pelvis").toArray(),
+              left: b.point("hand_l").toArray(),
               stage: crowd.find((n) => n.body === b)?.stage,
               feet: ["foot_l", "foot_r"].map((k) => b.point(k).toArray()),
             })),
