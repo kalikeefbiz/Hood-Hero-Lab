@@ -292,3 +292,49 @@ it("keeps the deformed tread above the curb in both directions", () => {
     }
   }
 }, 15000);
+
+it("shortens a careful walk, keeps the support toe still and sounds the landing", () => {
+  const intervals = new Map<string, number>();
+  for (const b of actors) {
+    b.place(-12, 50, 0);
+    const toe = b.bones.get("ball_l")!;
+    let slip = 0,
+      n = 0;
+    const strikes: number[] = [];
+    for (let i = 0; i < 242; i++) {
+      b.speed = 0.74;
+      b.z += b.speed / 60;
+      const step = b.update(1 / 60, 0, 0);
+      toe.getWorldPosition(vec);
+      if (i > 40) {
+        if (step) {
+          strikes.push(i);
+          const y = Math.min(
+            ...["l", "r"].map((side) =>
+              Math.min(
+                b.point("foot_" + side).y - 0.065,
+                b.point("ball_" + side).y - 0.007,
+              ),
+            ),
+          );
+          expect(y + 0.15).toBeLessThan(0.023);
+        }
+        if (b.phase > 0.17 && b.phase < 0.43) {
+          slip = Math.max(slip, other.distanceTo(vec));
+          n++;
+        }
+      }
+      other.copy(vec);
+    }
+    expect(n).toBeGreaterThan(30);
+    expect(slip, b.id).toBeLessThan(0.003);
+    expect(strikes.length).toBeGreaterThanOrEqual(4);
+    const avg =
+      (strikes[strikes.length - 1] - strikes[0]) / (strikes.length - 1);
+    expect(avg).toBeLessThan(46);
+    intervals.set(b.id, avg);
+  }
+  expect(intervals.get("mookie")!).toBeGreaterThan(
+    intervals.get("lil-deuce")! + 3,
+  );
+});

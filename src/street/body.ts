@@ -1,3 +1,4 @@
+import { Rhythm } from "./rhythm";
 import { Awareness } from "./awareness";
 import { Reach } from "./reach";
 import { Bends } from "./bends";
@@ -130,6 +131,7 @@ export class Body {
   private hurt = false;
   private reach?: Reach;
   private bends?: Bends;
+  private rhythm?: Rhythm;
   private support?: Support;
   private load = 0;
   private legs: Leg[] = [];
@@ -192,6 +194,7 @@ export class Body {
     if (!bystander && gl !== base)
       this.talking = new Conversation(this.bones, id === "lil-deuce", model);
     if (!bystander) {
+      this.rhythm = new Rhythm(this.bones, id);
       this.awareness = new Awareness();
       this.support = new Support(this.legs, this.bones.get("pelvis")!);
       this.bends = new Bends(this.bones);
@@ -263,6 +266,7 @@ export class Body {
     this.root.position.set(x, ground(this), z);
     this.load = 0;
     this.awareness?.reset();
+    this.rhythm?.reset();
     this.support?.reset();
     this.hurt = false;
     this.legs.forEach((leg) => leg.reset());
@@ -409,7 +413,9 @@ export class Body {
     this.root.rotation.y = this.yaw;
     model.position.set(0, 0, 0);
     model.rotation.set(0, 0, 0);
-    const moving = smooth(this.speed / (this.walkSpeed * 0.65)),
+    const moving = smooth(
+        this.speed / (this.walkSpeed * (this.rhythm ? 0.42 : 0.65)),
+      ),
       running = smooth(
         (this.speed - this.walkSpeed) / (this.runSpeed - this.walkSpeed),
       );
@@ -418,11 +424,15 @@ export class Body {
     const idle = this.take("Idle"),
       walk = this.take("Walk"),
       run = this.take("Run");
-    const stride = T.MathUtils.lerp(
-      this.walkSpeed * walk.duration,
-      this.runSpeed * run.duration,
-      this.gait,
-    );
+    const span =
+      this.rhythm?.length(this.speed, this.walkSpeed, this.gait) ?? 1;
+    const stride =
+      span *
+      T.MathUtils.lerp(
+        this.walkSpeed * walk.duration,
+        this.runSpeed * run.duration,
+        this.gait,
+      );
     const old = Math.floor(this.phase * 2);
     this.phase = (this.phase + (dt * this.speed) / stride) % 1;
     idle.apply(this.rng % idle.duration);
@@ -520,6 +530,16 @@ export class Body {
         pitch("neck_02", 0.046);
       }
     }
+    if (!this.down)
+      this.rhythm?.pose(
+        dt,
+        this.yaw,
+        step,
+        this.phase,
+        this.blend,
+        this.gait,
+        1 - smooth(this.ready) * (1 - lower),
+      );
     const reaction = Math.sin(this.flinch * Math.PI);
     const fold = reaction * (this.hurt ? 1 : 0.48);
     const squeeze =
@@ -566,6 +586,9 @@ export class Body {
           this.gait,
           this.blend,
           1 - smooth(this.ready) * (1 - lower),
+          span,
+          this.root.position,
+          this.yaw,
         );
     if (!this.down)
       this.support?.update(
@@ -691,11 +714,13 @@ export class Body {
       this.down,
     );
     for (const part of this.floats) part.update(dt, this.yaw, this.down);
+    let touched = false;
     for (let i = 0; i < this.soles.length; i++) {
       const s = this.soles[i],
         leg = this.legs[i];
       leg.foot.getWorldPosition(vec);
       const foot = leg.ball.getWorldPosition(sole);
+      if (leg.touchdown(vec, foot)) touched = true;
       const angle = Math.atan2(foot.x - vec.x, foot.z - vec.z) - this.yaw;
       const floor = ground(foot);
       const clearance = Math.max(
@@ -711,8 +736,9 @@ export class Body {
         s.rotation.set(-Math.PI / 2, angle, 0, "YXZ");
       }
     }
-    const contact =
-      plantWeight > 0.5
+    const contact = this.legs.length
+      ? touched
+      : plantWeight > 0.5
         ? prior !== Math.floor(this.shuffle * 2)
         : old !== Math.floor(this.phase * 2);
     return contact && this.speed > 0.4 && !this.down;

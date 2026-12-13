@@ -118,6 +118,7 @@ export class Leg {
   foot: Object3D;
   ball: Object3D;
   private contact = new Vector3();
+  private lifted = false;
   private planted = false;
   readonly footHeight: number;
   private toeHeight: number;
@@ -144,17 +145,59 @@ export class Leg {
   }
   reset() {
     this.last = -1;
-    this.planted = false;
+    this.planted = this.lifted = false;
+  }
+  // Hysteresis prevents duplicate sounds when rolling from heel to toe.
+  touchdown(ankle: Vector3, toe: Vector3) {
+    const gap = Math.min(
+      ankle.y - ground(ankle) - this.footHeight,
+      toe.y - ground(toe) - this.toeHeight,
+    );
+    if (gap > 0.022) this.lifted = true;
+    if (!this.lifted || gap > 0.008) return false;
+    this.lifted = false;
+    return true;
   }
   // Anchor the ball through toe-off. Let the heel roll around it instead of
   // freezing the whole foot. Fore-aft motion comes from the source cycle.
-  stride(cycle: number, running: number, movement: number, weight: number) {
+  stride(
+    cycle: number,
+    running: number,
+    movement: number,
+    weight: number,
+    span = 1,
+    origin?: Vector3,
+    yaw = 0,
+  ) {
     const phase = (cycle + (this.sign === 1 ? 0 : 0.5)) % 1;
     this.ball.getWorldPosition(b);
     this.foot.getWorldPosition(a);
+    // Compress the ankle path about the standing footprint without scaling
+    // bones. Anchor the toe after warping so the stance leg stays fixed.
+    let dx = 0,
+      dz = 0,
+      dy = 0;
+    if (origin && span !== 1) {
+      const sx = Math.sin(yaw),
+        sz = Math.cos(yaw);
+      const scale = (span - 1) * movement * weight;
+      const advance = (a.x - origin.x) * sx + (a.z - origin.z) * sz;
+      dx = sx * advance * scale;
+      dz = sz * advance * scale;
+      dy =
+        Math.min(0, scale) *
+        Math.max(0, a.y - origin.y - this.footHeight) *
+        1.22;
+      b.x += dx;
+      b.z += dz;
+      b.y += dy;
+    }
     const clearance = Math.min(
       b.y - this.toeHeight - ground(b),
-      a.y - this.footHeight - ground(a),
+      a.y +
+        dy -
+        this.footHeight -
+        ground(this.target.set(a.x + dx, 0, a.z + dz)),
     );
     const start = 0.061 + running * 0.053,
       end = 0.58 - 0.225 * running;
@@ -165,7 +208,7 @@ export class Leg {
       this.contact.copy(b);
       this.planted = true;
     }
-    const ideal = this.target.copy(a);
+    const ideal = this.target.set(a.x + dx, a.y + dy, a.z + dz);
     if (this.planted) {
       const rigid = support * movement * weight;
       const dx = this.contact.x - b.x,
