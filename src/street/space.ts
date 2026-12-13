@@ -68,7 +68,9 @@ export function walk(p: Point, x: number, z: number, others: Point[]) {
     segments: [],
     circles: [
       ...obstacles,
-      ...others.filter((o) => o !== p).map((o) => ({ ...o, r: 0.35 })),
+      ...others
+        .filter((o) => o !== p)
+        .map((o) => ({ x: o.x, z: o.z, r: 0.35 })),
     ],
   };
   return moveCircle(p.x, p.z, x, z, 0.33, solids);

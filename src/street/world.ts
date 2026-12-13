@@ -1,46 +1,24 @@
 import * as T from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import type { Body } from "./body";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { sky, plantElms, roadWear } from "./scenery";
 import { createSharedTextures } from "../strip/sharedTextures";
 import { STREETS } from "../strip/layout";
 import { parked } from "./space";
-
-function sky() {
-  const dome = new T.Mesh(
-    new T.SphereGeometry(165, 40, 16),
-    new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      vertexShader: `varying vec3 v; void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec3 v;
-    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-    float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-    void main(){
-      vec3 d=normalize(v);
-      float y=max(d.y,0.);
-      float s=max(dot(d,normalize(vec3(-.88,.25,.45))),0.);
-      vec3 c=mix(vec3(.99,.75,.57),vec3(.28,.5,.69),smoothstep(-.08,.52,y));
-      vec2 p=d.xz/(y+.05)*vec2(.83,1.32);
-      float h=n(p)*.52+n(p*2.6)*.28+n(p*5.2)*.13+n(p*11.)*.07;
-      c=mix(c,vec3(1.,.83,.72),smoothstep(.48,.8,h)*smoothstep(.0,.15,y)*.6);
-      c+=vec3(1.,.65,.33)*(.28*pow(s,7.)+.6*pow(s,230.)+smoothstep(.99975,.99985,s));
-      gl_FragColor=vec4(c,1.);
-    }`,
-    }),
-  );
-  dome.renderOrder = -100;
-  return dome;
-}
 
 export class World {
   scene = new T.Scene();
   camera = new T.PerspectiveCamera(52, 1, 0.045, 190);
   renderer: T.WebGLRenderer;
   loader: GLTFLoader;
-  sun = new T.DirectionalLight(0xffcd98, 3.75);
+  sun = new T.DirectionalLight(0xffbf88, 3.45);
+  people: Body[] = [];
+  private frustum = new T.Frustum();
+  private projection = new T.Matrix4();
+  private volume = new T.Sphere(new T.Vector3(), 1.45);
   private attach;
   private dome = sky();
   private ktx = new KTX2Loader();
@@ -52,17 +30,17 @@ export class World {
       powerPreference: "high-performance",
     }));
     r.toneMapping = T.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.08;
+    r.toneMappingExposure = 1.02;
     r.shadowMap.enabled = true;
     r.shadowMap.type = T.PCFShadowMap;
-    const env = new RoomEnvironment(),
-      gen = new T.PMREMGenerator(r);
     const scene = this.scene;
-    scene.environment = gen.fromScene(env, 0.035).texture;
-    scene.environmentIntensity = 0.35;
+    const environment = new RoomEnvironment(),
+      gen = new T.PMREMGenerator(r);
+    scene.environment = gen.fromScene(environment, 0.035).texture;
+    scene.environmentIntensity = 0.29;
+    environment.dispose();
     gen.dispose();
-    env.dispose();
-    scene.fog = new T.FogExp2(0xffc5a2, 0.023);
+    scene.fog = new T.FogExp2(0xce9281, 0.018);
     const light = this.sun;
     light.castShadow = true;
     light.shadow.mapSize.set(1536, 1536);
@@ -77,7 +55,7 @@ export class World {
     light.shadow.normalBias = 0.018;
     light.shadow.bias = -0.00023;
     scene.add(
-      new T.HemisphereLight(0xc4deff, 0xf1b59a, 1.22),
+      new T.HemisphereLight(0xd5e0ff, 0xf3bdaf, 1.48),
       light,
       light.target,
       this.dome,
@@ -129,47 +107,49 @@ export class World {
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     place(floor, 0, 50, 0, -0.18);
-    const city = new T.Group();
-    const boxes = new T.InstancedMesh(
-      new T.BoxGeometry(),
-      new T.MeshStandardMaterial({ roughness: 1 }),
-      110,
-    );
-    const tmp = new T.Object3D();
-    for (let i = 0; i < 110; i++) {
-      const ang = i * 2.4,
-        d = 74 + Math.sin(i * 13) * 11;
-      const h = 4 + ((i * 13) % 12) * (i % 3 ? 1 : 0.25);
-      tmp.position.set(
-        -10 + d * Math.cos(ang),
-        h / 2 - 1,
-        51 + d * Math.sin(ang),
-      );
-      tmp.scale.set(4 + (i % 6), h, 5 + (i % 5));
-      tmp.updateMatrix();
-      boxes.setMatrixAt(i, tmp.matrix);
-      boxes.setColorAt(
-        i,
-        new T.Color([0x63514e, 0x58525a, 0x846b5e, 0x49414b][i % 4]),
-      );
-    }
-    city.add(boxes);
-    this.scene.add(city);
+    roadWear(this.scene);
     await Promise.all([
       ...jobs,
+      plantElms(this.scene),
+      this.model("assets/reservoir/westside-warehouse.glb").then((g) =>
+        place(g, -48.9, 52.55, Math.PI / 2),
+      ),
+
       ...["house-dark", "house-tan"].map(async (name, i) => {
         const house = await this.model("assets/strip/" + name + ".glb");
+        // Submit the row as a single draw per house material.
+        const copies = new T.Group();
+        const houseAt = (x: number, z: number, yaw = 0) => {
+          const h = house.clone();
+          h.position.set(x, 0, z);
+          h.rotation.y = yaw;
+          copies.add(h);
+        };
         for (let j = 0; j < 4; j++) {
-          place(
-            house.clone(),
-            -44 + j * 19 + i * 9.5,
-            65 + (j % 2) * 1.5,
-            Math.PI,
-          );
-          place(house.clone(), -48 + j * 17 + i * 9, 36, 0);
+          houseAt(-44 + j * 19 + i * 9.5, 65 + (j % 2) * 1.5, Math.PI);
+          houseAt(-48 + j * 17 + i * 9, 36, 0);
         }
         for (let j = 0; j < 3; j++)
-          place(house.clone(), 21 + i * 3, 32 + j * 18 + i * 9, -Math.PI / 2);
+          houseAt(21 + i * 3, 32 + j * 18 + i * 9, -Math.PI / 2);
+        houseAt(-52, 41 + i * 22, Math.PI / 2);
+        houseAt(-1 + i * 16, 76, Math.PI);
+        houseAt(2 + i * 16, 23);
+        copies.updateMatrixWorld(true);
+        const batches = new Map<T.BufferGeometry, T.Mesh[]>();
+        copies.traverse((obj) => {
+          if (!(obj instanceof T.Mesh)) return;
+          if (!batches.has(obj.geometry)) batches.set(obj.geometry, []);
+          batches.get(obj.geometry)!.push(obj);
+        });
+        for (const [geo, parts] of batches) {
+          const batch = new T.InstancedMesh(
+            geo,
+            parts[0].material,
+            parts.length,
+          );
+          parts.forEach((part, k) => batch.setMatrixAt(k, part.matrixWorld));
+          this.scene.add(batch);
+        }
       }),
       this.model("assets/reservoir/reservoir-water-tower.glb").then((g) =>
         place(g, -44, 36, 0.85),
@@ -188,7 +168,9 @@ export class World {
           c.traverse((o) => {
             if (o instanceof T.Mesh) {
               o.material = o.material.clone();
-              o.material.color.set([0xffffff, 0x897269, 0x8397a4, 0x91909c][i]);
+              o.material.metalness = 0.12;
+              o.material.roughness = 0.42;
+              o.material.color.set([0x8c7874, 0x676154, 0x6d7782, 0x484658][i]);
             }
           });
           place(
@@ -207,7 +189,20 @@ export class World {
     const sx = Math.round(x * 4) / 4,
       sz = Math.round(z * 4) / 4;
     this.sun.target.position.set(sx, 0, sz);
-    this.sun.position.set(sx - 32, 17, sz + 16);
+    this.sun.position.set(sx - 32, 13, sz + 16);
+    this.frustum.setFromProjectionMatrix(
+      this.projection.multiplyMatrices(
+        this.camera.projectionMatrix,
+        this.camera.matrixWorldInverse,
+      ),
+    );
+    for (const b of this.people) {
+      this.volume.center.set(b.x, 0.85, b.z);
+      // Keep nearby offscreen shadows, without animating distant skin on the GPU.
+      b.root.visible =
+        Math.hypot(x - b.x, z - b.z) < 5 ||
+        this.frustum.intersectsSphere(this.volume);
+    }
     this.renderer.render(this.scene, this.camera);
   }
 }

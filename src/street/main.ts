@@ -1,6 +1,6 @@
 import "./street.css";
 import * as T from "three";
-import { Block, rivals, stories, type Rival } from "./block";
+import { Block, rivals } from "./block";
 import { Body } from "./body";
 import { Controls, type Action } from "./controls";
 import { Follow } from "./camera";
@@ -78,7 +78,9 @@ function pick(all = false) {
         n.rival &&
         !n.body.down &&
         distance(player, n.body) < (all ? 60 : 25) &&
-        (all || visible(player, n.body)),
+        (all ||
+          Math.abs(wrap(toward(player, n.body) - follow.yaw)) < 1.08 ||
+          n.stage === "commit"),
     )
     .sort((a, b) => score(a) - score(b))[0];
 }
@@ -138,7 +140,7 @@ function enter() {
 }
 function reset() {
   block = new Block(1 + Math.floor(Math.random() * 2147483645));
-  player.place(-19.8, 52.85, Math.PI - 0.72);
+  player.place(-19.8, 52.85, Math.PI - 0.54);
   follow.yaw = player.yaw;
   follow.pitch = 0.125;
   follow.zoom = 0;
@@ -163,7 +165,7 @@ function draw(out: boolean) {
   queue = 0;
   audio.cloth();
   player.reload = 0;
-  if (out && lock) follow.center(player, lock.body);
+  if (out && lock) follow.track();
 }
 function handle(a: Action) {
   if (a === "sound") {
@@ -226,7 +228,7 @@ function begin(n: Resident, who: "player" | "npc") {
   else {
     // Defensive authorization stows the player's item. Restore only their explicit draw intent.
     if (player.focus) block.carry(block.me, true);
-    follow.center(player, n.body);
+    follow.track();
     tell(n.name + " made a move", 1.3);
     audio.cloth(pan(n.body));
   }
@@ -288,7 +290,7 @@ function fire(n: Resident, mine: boolean) {
     good = mine ? aiming(n) : visible(b, player);
   if (!active) {
     if (!good) {
-      tell("Center a rival first", 1);
+      tell(visible(player, b) ? "Center a rival first" : "Obstructed", 1);
       return;
     }
     if (!begin(n, "player")) return;
@@ -496,7 +498,7 @@ function hud() {
     n &&
     !player.down &&
     distance(player, n.body) < 19 &&
-    visible(player, n.body)
+    (visible(player, n.body) || player.focus)
   ) {
     const pos = follow.screen(n.body, 2.03);
     if (pos.front && Math.abs(pos.x) < 0.83 && pos.y > -0.65 && pos.y < 0.76) {
@@ -506,15 +508,17 @@ function hud() {
       txt("#callout b", n.name.toUpperCase());
       txt(
         "#callout span",
-        active
-          ? ""
-          : n.stage === "commit"
-            ? "Hostile"
-            : n.stage === "warn"
-              ? "Confronting you"
-              : n.deuce
-                ? "The chains"
-                : "Unpaid cut",
+        !visible(player, n.body)
+          ? "Obstructed"
+          : active
+            ? ""
+            : n.stage === "commit"
+              ? "Hostile"
+              : n.stage === "warn"
+                ? "Confronting you"
+                : n.deuce
+                  ? "The chains"
+                  : "Unpaid cut",
       );
     }
   }
@@ -574,7 +578,7 @@ function tick(dt: number) {
     (!lock || distance(player, lock.body) > 25 || lock.body.down)
   )
     lock = pick();
-  follow.update(dt, player, lock?.body);
+  follow.update(dt, player, (lock ?? active)?.body);
   if (
     !player.down &&
     player.focus &&
@@ -626,7 +630,12 @@ async function boot() {
     resume.style.setProperty("--progress", ++loaded * 11 + "%");
     return file;
   });
-  const [models] = await Promise.all([Promise.all(assets), world.populate()]);
+  const [models, walk] = await Promise.all([
+    Promise.all(assets),
+    fetch("./people/walk.json").then((response) => response.json()),
+    world.populate(),
+  ]);
+  models[0].animations.unshift(T.AnimationClip.parse(walk));
   player = new Body("player", models[0], models[0]);
   crowd = models
     .slice(1)
@@ -639,6 +648,7 @@ async function boot() {
     );
   bodies = [player, ...crowd.map((n) => n.body)];
   for (const b of bodies) world.scene.add(b.root);
+  world.people = bodies;
   reset();
   world.draw(player.x, player.z);
   txt("#resume", "Walk the block");
@@ -656,7 +666,52 @@ async function boot() {
     txt("#story", "Graphics interrupted. Reload to return to the block.");
   });
   canvas.addEventListener("webglcontextrestored", () => location.reload());
-  requestAnimationFrame(frame);
+  if (import.meta.env.MODE === "street-test") {
+    // Only the dedicated test build exposes a manual clock. Exercise the same
+    // actors and campaign at a stable cadence, even on a software renderer.
+    Object.assign(window, {
+      streetTest: {
+        step(seconds: number, render = true) {
+          for (let i = 0; playing && i < Math.round(seconds * 60); i++)
+            tick(1 / 60);
+          if (render) world.draw(player.x, player.z);
+          const stats = world.renderer.info;
+          return {
+            elapsed,
+            playing,
+            over,
+            cam: follow.yaw,
+            ap: block.state.ap,
+            ammo: block.weapon().loaded,
+            calls: stats.render.calls,
+            triangles: stats.render.triangles,
+            textures: stats.memory.textures,
+            mode: block.encounter?.encounter.mode,
+            outcome: block.encounter?.encounter.outcome,
+            active: active?.body.id,
+            lock: lock?.body.id,
+            people: bodies.map((b) => ({
+              id: b.id,
+              x: b.x,
+              z: b.z,
+              yaw: b.yaw,
+              ready: b.ready,
+              speed: b.speed,
+              down: b.down,
+              stage: crowd.find((n) => n.body === b)?.stage,
+              feet: ["foot_l", "foot_r"].map((k) => b.point(k).toArray()),
+            })),
+          };
+        },
+        view(yaw: number) {
+          follow.yaw = yaw;
+          follow.update(0.1, player);
+          hud();
+          world.draw(player.x, player.z);
+        },
+      },
+    });
+  } else requestAnimationFrame(frame);
 }
 boot().catch((e) => {
   console.error(e);

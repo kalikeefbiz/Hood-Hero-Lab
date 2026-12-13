@@ -1,9 +1,12 @@
 // Package just the playable block, independent of the Pages build and campaign.
+import { exportWalk, phoneModel } from "./street-assets.mjs";
 import { build } from "vite";
 import { cp, mkdir, rename } from "node:fs/promises";
-const out = "dist-street";
+const qa = process.argv.includes("--test");
+const out = qa ? "dist-street-test" : "dist-street";
 await build({
   configFile: false,
+  mode: qa ? "street-test" : "production",
   base: "./",
   publicDir: false,
   build: { outDir: out, rollupOptions: { input: "street.html" } },
@@ -19,6 +22,7 @@ for (const file of [
     "reservoir-pawn",
     "reservoir-beauty-supply",
     "reservoir-water-tower",
+    "westside-warehouse",
   ].map((n) => "assets/reservoir/" + n + ".glb"),
   "assets/strip/house-dark.glb",
   "assets/strip/house-tan.glb",
@@ -39,3 +43,7 @@ for (const id of [
     "art/incoming/" + id + "/" + id + ".glb",
     out + "/people/" + id + ".glb",
   );
+await exportWalk(out);
+await phoneModel(
+  out + "/assets/models/characters/protagonist-mc/protagonist-mc.glb",
+);

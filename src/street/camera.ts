@@ -28,6 +28,9 @@ export class Follow {
     this.pitch = clamp(this.pitch - y * 1.4, -0.35, 0.74);
     this.manual = 0.75;
   }
+  track() {
+    this.manual = 0;
+  }
   center(p: Point, q: Point) {
     this.yaw = toward(p, q);
     this.pitch = 0.12;
@@ -42,14 +45,18 @@ export class Follow {
       f = this.zoom,
       a = clamp((1.4 - c.aspect) / 0.91);
     const len = 3.68 + 0.66 * a - f * (1.99 + 0.66 * a);
-    const shoulder = 0.26 + 0.23 * f;
-    if (p.focus && target && this.manual <= 0) {
+    const shoulder = 0.26 + (0.24 - 0.14 * a) * f;
+    if (target && this.manual <= 0 && (p.focus || p.speed < 0.2)) {
       const d = distance(p, target);
-      const angle = toward(p, target) + Math.asin(clamp(shoulder / d, 0, 0.74));
-      this.yaw += wrap(angle - this.yaw) * (1 - Math.exp(-dt * 10));
+      const angle =
+        toward(p, target) +
+        Math.asin(clamp(shoulder / d, 0, 0.74)) +
+        (1 - f) * 0.105;
+      this.yaw +=
+        wrap(angle - this.yaw) * (1 - Math.exp(-dt * (p.focus ? 11 : 4)));
       this.pitch = damp(
         this.pitch,
-        Math.atan2(0.44 + ground(p) - ground(target), d + len),
+        p.focus ? Math.atan2(0.56 + ground(p) - ground(target), d + len) : 0.14,
         8,
         dt,
       );

@@ -10,7 +10,7 @@ const rot = new T.Quaternion(),
   vec = new T.Vector3(),
   parent = new T.Quaternion(),
   up = new T.Vector3(0, 1, 0);
-const TWO = Math.PI * 2;
+
 type Channel = {
   obj: T.Object3D;
   property: string;
@@ -128,6 +128,11 @@ export class Body {
       this.bones.set(o.name, o);
       if (o instanceof T.Mesh) {
         o.frustumCulled = false;
+        if (o.name === "MC_Puffer") {
+          o.material.metalness = 0;
+          o.material.roughnessMap = null;
+          o.material.roughness = 0.42;
+        }
         o.castShadow = true;
         o.receiveShadow = true;
       }
@@ -136,7 +141,7 @@ export class Body {
     this.root.add(model, this.shadow);
     const female = id.includes("-f-");
     this.walkSpeed =
-      gl === base ? 1.58 : bystander ? (female ? 0.71 : 0.79) : 1.52;
+      gl === base ? 1.6 : bystander ? (female ? 0.71 : 0.79) : 1.52;
     this.runSpeed =
       gl === base
         ? 4.2
