@@ -45,6 +45,33 @@ class Arm {
       this.upper.getWorldPosition(shoulder).distanceTo(elbow) +
       this.wrist.getWorldPosition(hand).distanceTo(elbow);
   }
+  private previous = new Vector3();
+  private tracking = false;
+  // Rotation filtering alone cannot catch several joints accelerating
+  // together. Bound the remaining excursion in the travelling root frame.
+  trace(dt: number, root: Vector3, contact: number) {
+    if (!dt) {
+      this.tracking = false;
+      return;
+    }
+    this.middle.getWorldPosition(goal).sub(root);
+    const limit = dt * (4.9 + 4 * contact);
+    if (
+      this.tracking &&
+      contact < 0.98 &&
+      goal.distanceToSquared(this.previous) > limit * limit
+    ) {
+      goal.sub(this.previous).setLength(limit).add(this.previous).add(root);
+      this.lower
+        .getWorldPosition(elbowGuide)
+        .sub(this.upper.getWorldPosition(shoulder))
+        .normalize();
+      this.contact(goal, elbowGuide, 1);
+      this.middle.getWorldPosition(goal).sub(root);
+    }
+    this.previous.copy(goal);
+    this.tracking = true;
+  }
   shift(dx: number, dy: number, dz: number) {
     this.upper
       .getWorldPosition(goal)
@@ -99,6 +126,7 @@ export class Reach {
   private lh: Hand;
   private rh: Hand;
   private right: Arm;
+  private hip: Object3D;
   private head: Object3D;
   private size: number;
   constructor(
@@ -109,6 +137,7 @@ export class Reach {
     this.rh = new Hand(rig, -1);
     this.left = new Arm(rig, "_l");
     this.right = new Arm(rig, "_r");
+    this.hip = rig.get("thigh_r")!;
     this.head = rig.get("head")!;
     this.size = this.right.length / 0.562;
   }
@@ -124,6 +153,8 @@ export class Reach {
     alert: number,
     kick: number,
     squeeze: number,
+    phone: number,
+    stow: number,
   ) {
     forward.set(Math.sin(yaw), 0, Math.cos(yaw));
     horizontal.set(forward.z, 0, -forward.x);
@@ -180,7 +211,7 @@ export class Reach {
       direction.y = -0.22;
       arm.contact(goal, elbowGuide, Math.abs(squeeze), direction);
     }
-    if (read > 0.001) {
+    if (phone > 0.001) {
       // Both thumbs converge on the same phone relative to the sternum.
       for (const arm of [l, r]) {
         const sign = arm === l ? 1 : -1;
@@ -203,7 +234,26 @@ export class Reach {
         direction.y = 0.35;
         elbowGuide.copy(horizontal).multiplyScalar(0.37 * sign);
         elbowGuide.y = -1;
-        arm.contact(goal, elbowGuide, read, direction);
+        if (arm === r) {
+          this.hip
+            .getWorldPosition(marker)
+            .addScaledVector(horizontal, -0.093 * s)
+            .addScaledVector(forward, 0.122 * s);
+          marker.y += 0.021 * s;
+          const arc = Math.sin(Math.PI * stow);
+          goal
+            .lerp(marker, stow)
+            .addScaledVector(horizontal, -0.074 * arc)
+            .addScaledVector(forward, 0.047 * arc);
+          marker
+            .copy(horizontal)
+            .multiplyScalar(0.19)
+            .addScaledVector(forward, 0.24);
+          marker.y = -1;
+          direction.lerp(marker, stow);
+          elbowGuide.addScaledVector(forward, -0.58 * stow);
+        }
+        arm.contact(goal, elbowGuide, arm === r ? phone : read, direction);
       }
     }
     if (low > 0.001) {
@@ -222,7 +272,7 @@ export class Reach {
       elbowGuide.y = -1;
       r.contact(goal, elbowGuide, low, direction);
     }
-    this.rh.pose(relax, low, read, 0, time);
+    this.rh.pose(relax * (1 - phone), low, phone, 0, time);
     if (hold < 0.001) {
       this.lh.pose(relax, 0, read, 0, time);
       return;
@@ -268,6 +318,10 @@ export class Reach {
     elbowGuide.y = -1;
     l.contact(goal, elbowGuide, hold, direction);
     this.lh.pose(relax, hold, read, hold * both, time);
+  }
+  trace(dt: number, root: Vector3, contact: number) {
+    this.left.trace(dt, root, contact);
+    this.right.trace(dt, root, contact);
   }
   look(yaw: number, pitch: number, weight: number) {
     if (weight < 0.001) return;

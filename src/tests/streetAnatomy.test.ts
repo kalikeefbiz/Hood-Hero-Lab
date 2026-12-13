@@ -338,3 +338,49 @@ it("shortens a careful walk, keeps the support toe still and sounds the landing"
     intervals.get("lil-deuce")! + 3,
   );
 });
+
+it("keeps a full-size phone in hand until the hip and releases it before the next action", () => {
+  const b = actors[2];
+  b.place(0, 46, 0);
+  b.gesture("IdlePhone");
+  const phone = b.model.getObjectByName("Handset")!;
+  for (let i = 0; i < 35; i++) b.update(1 / 60, 0, 0);
+  expect(phone.visible).toBe(true);
+  const start = phone.getWorldPosition(new T.Vector3()).y;
+  let last = start,
+    maxStep = 0;
+  const hand = b.point("middle_01_r");
+  b.alertness = 0.76;
+  for (let i = 0; i < 162; i++) {
+    if (i === 119) b.focus = true;
+    b.update(1 / 60, 0, 0);
+    const p = b.point("middle_01_r");
+    maxStep = Math.max(maxStep, p.distanceTo(hand));
+    hand.copy(p);
+    if (!phone.visible) continue;
+    phone.getWorldPosition(vec);
+    expect(phone.scale.y).toBe(1);
+    expect(vec.distanceTo(p)).toBeLessThan(0.085);
+    last = vec.y;
+  }
+  expect(start - last).toBeGreaterThan(0.3);
+  expect(phone.visible).toBe(false);
+  expect(maxStep).toBeLessThan(0.11);
+});
+
+it("lets Deuce extend, withdraw, then bring the gesture back to his chest", () => {
+  const b = actors[1];
+  b.place(0, 46, 0);
+  b.alertness = 0.76;
+  for (let i = 0; i < 36; i++) b.update(1 / 60, 0, 0);
+  b.talking!.speak(2.4);
+  const beats: T.Vector3[] = [];
+  for (let i = 0; i <= 90; i++) {
+    b.update(1 / 60, 0, 0);
+    if (i === 29 || i === 60 || i === 90) beats.push(b.point("middle_01_r"));
+  }
+  const [out, low, back] = beats;
+  expect(out.z - back.z).toBeGreaterThan(0.145);
+  expect(out.y - low.y).toBeGreaterThan(0.16);
+  expect(back.y - low.y).toBeGreaterThan(0.16);
+});

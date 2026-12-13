@@ -75,6 +75,7 @@ export class Conversation {
       new T.MeshBasicMaterial({ color: 0x798c98 }),
     );
     screen.position.z = 0.0061;
+    group.name = "Handset";
     group.add(phone, screen);
     group.visible = false;
     model.add(group);
@@ -95,22 +96,26 @@ export class Conversation {
     this.duration = time;
     this.variation = Math.random();
   }
-  holdPhone(weight: number) {
+  holdPhone(weight: number, stow = 0) {
     const device = this.device;
     if (!device) return;
-    device.visible = weight > 0.18;
+    device.visible = weight > 0.45 && stow < 0.994;
     if (!device.visible) return;
     // The take uses both thumbs. Only stay between them while reading:
     // during the interruption, let the phone follow the returning hand.
     const p = this.bones.get("middle_01_r")!.getWorldPosition(root);
     const l = this.bones.get("middle_01_l")!.getWorldPosition(tip);
-    p.lerp(l, 0.53 * smooth((weight - 0.3) / 0.5));
+    p.lerp(l, 0.53 * smooth((weight - 0.3) / 0.5) * smooth(1 - stow * 3));
     this.model.worldToLocal(p);
     device.position.copy(p);
-    device.position.y += 0.014;
+    device.position.y += 0.014 - 0.061 * stow;
     device.position.z -= 0.007;
-    device.rotation.set(0.33 * weight, Math.PI, 0.17 * (1 - weight), "YXZ");
-    device.scale.setScalar(smooth((weight - 0.18) / 0.25));
+    device.rotation.set(
+      0.33 * (1 - stow),
+      Math.PI - 0.91 * stow,
+      0.13 * stow,
+      "YXZ",
+    );
   }
   // Shift weight before the hands arrive. Deuce starts with an outward
   // challenge and draws it back to himself. Mookie waits and opens a palm.

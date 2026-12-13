@@ -26,3 +26,11 @@ python3 -m http.server 4173 --directory dist-street-test
 Start the encounter from the menu. The test build uses a manual clock. In the browser console, `streetTest.step(1.2)` advances 72 ticks and returns the current positions. `streetTest.portrait(1, -0.4, 2.2, 1.2, 0.08)` frames Deuce in the existing scene. Indices 0 and 2 select the player and Mookie. Check an interrupted phone gesture, a turn while speaking, changes of stance, acceleration into a run and a fall from motion. Also check the ordinary follow camera and touch controls in the production build made with `npm run build:street`. Production runs in real time and omits these test hooks.
 
 The automated checks cover topology, segment length, garment response, neck volume, stance slip, ground clearance, attention and directional falls. They do not establish sustained frame rate on an actual phone or validate every clothing intersection.
+
+## Movement and interruptions
+
+`Rhythm` modulates stride length and cadence independently of navigation. The gait rotates the pelvis and chest in opposition, with separate timing for the three leads. Retune the profile against actual travelled distance. Use `Leg.touchdown` for the sound cue. Cycling a clip through its midpoint does not guarantee a landing.
+
+`Conversation.prepare` shifts weight before the legs solve. Its gesture accents follow the speaking duration and intent. `Continuity` integrates each arm's residual rotation before `Reach.trace` checks the resulting knuckle displacement in the moving root frame. Full contacts and the physical fall take priority. During a phone interruption the gaze releases first and the right hand targets the moving hip.
+
+To see both transitions in a normal run, let Deuce speak for a few seconds before intervening. Restart and look toward Mookie by the parked cars when the encounter breaks out. In the test build, use `streetTest.portrait(2, 0.46, 1.55, 1.16, 0.06)` to see the phone close up. The regression cases exercise slow walking, relative cadence, a spoken challenge and the interruption of a phone gesture.

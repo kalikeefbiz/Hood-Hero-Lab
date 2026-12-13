@@ -270,6 +270,7 @@ export class Body {
     this.load = 0;
     this.awareness?.reset();
     this.continuity?.reset();
+    this.reach?.trace(0, this.root.position, 0);
     this.rhythm?.reset();
     this.support?.reset();
     this.hurt = false;
@@ -335,7 +336,7 @@ export class Body {
   gesture(name: string) {
     this.fidget = name;
     this.interrupted = 0;
-    this.clock = 0;
+    this.clock = name === "IdlePhone" ? 0.44 : 0;
   }
   point(name = "hand_r") {
     return this.bones.get(name)!.getWorldPosition(new T.Vector3());
@@ -440,7 +441,9 @@ export class Body {
     const old = Math.floor(this.phase * 2);
     this.phase = (this.phase + (dt * this.speed) / stride) % 1;
     idle.apply(this.rng % idle.duration);
-    let reading = 0,
+    let stow = 0,
+      phone = 0,
+      reading = 0,
       occupied = 0;
     if (this.fidget) {
       const action = this.take(this.fidget);
@@ -453,6 +456,12 @@ export class Body {
         this.down
       )
         this.interrupted += dt;
+      const usingPhone = this.fidget === "IdlePhone" && !!this.talking;
+      const release = usingPhone ? 0.59 : 0.32;
+      const remaining = Math.min(
+        action.duration - this.clock,
+        release - this.interrupted,
+      );
       const f =
         smooth(this.clock * 3) *
         smooth((action.duration - this.clock) * 3) *
@@ -460,9 +469,18 @@ export class Body {
         (1 - this.blend);
       action.apply(this.clock, f);
       occupied = f;
-      if (this.fidget === "IdlePhone") reading = f;
-      if (this.clock >= action.duration || this.interrupted >= 0.32)
-        this.fidget = "";
+      if (usingPhone) {
+        // Look up first. Let the free hand go, then put the phone away
+        // against the moving hip even if the legs have started walking.
+        stow = smooth((release - remaining - 0.048) / 0.371);
+        phone =
+          smooth((this.clock - this.interrupted) * 3) *
+          smooth(remaining / 0.174) *
+          (1 - smooth(this.ready * 2.5)) *
+          (1 - smooth(this.down / 0.21));
+        reading = phone * smooth((remaining - 0.332) / 0.23);
+      }
+      if (remaining <= 0) this.fidget = "";
     }
     walk.apply(this.phase * walk.duration, this.blend);
     run.apply(this.phase * run.duration, this.gait * this.blend);
@@ -666,14 +684,18 @@ export class Body {
       this.alertness,
       this.kick,
       squeeze,
+      phone,
+      stow,
     );
     this.talking?.pose(this.yaw);
+    const constrained = Math.max(holding, phone, lower * carry);
     this.continuity?.apply(
       dt,
-      Math.max(holding, reading, lower * carry, smooth(this.ready * 1.53)),
+      Math.max(constrained, smooth(this.ready * 1.53)),
       this.down,
     );
-    this.talking?.holdPhone(reading);
+    if (!this.down) this.reach?.trace(dt, this.root.position, constrained);
+    this.talking?.holdPhone(phone, stow);
     const pitch = (this.awareness?.pitch ?? 0) * (1 - holding) * (1 - reading);
     const tracking = Math.max(
       smooth(pitch / 0.17) * 0.82,
