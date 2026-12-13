@@ -77,3 +77,68 @@ export function walk(p: Point, x: number, z: number, others: Point[]) {
 }
 export const visible = (p: Point, q: Point) =>
   firstWallHit(p.x, p.z, q.x, q.z, solid) === 1;
+
+// Shared obstacle clearance for the local sidewalk graph. Solve the graph once;
+// each resident only picks an entry and an exit when their direct path is blocked.
+const clearance = [
+  ...solid,
+  ...obstacles.map((o) => rect("prop", o.x, o.z, o.r, o.r)),
+].map((r) => ({
+  ...r,
+  x0: r.x0 - 0.355,
+  x1: r.x1 + 0.355,
+  z0: r.z0 - 0.355,
+  z1: r.z1 + 0.355,
+}));
+const routeClear = (a: Point, b: Point) =>
+  firstWallHit(a.x, a.z, b.x, b.z, clearance) === 1;
+const gates: Point[] = [];
+for (const z of [46.28, 51, 54.42, 58.96]) {
+  for (const x of [-39, -34, -27.5, -24, -18, -14, -10, -6, -3.9, 4.25, 10, 16])
+    gates.push({ x, z });
+}
+const paths = gates.map((a) =>
+  gates.map((b) => (routeClear(a, b) ? distance(a, b) : Infinity)),
+);
+for (let k = 0; k < gates.length; k++) {
+  for (let i = 0; i < gates.length; i++) {
+    for (let j = 0; j < gates.length; j++) {
+      paths[i][j] = Math.min(paths[i][j], paths[i][k] + paths[k][j]);
+    }
+  }
+}
+export function waypoint(a: Point, b: Point) {
+  if (routeClear(a, b)) return b;
+  const exits = gates.map((g) =>
+    routeClear(g, b) ? distance(g, b) : Infinity,
+  );
+  let best = Infinity,
+    goal = b;
+  for (let i = 0; i < gates.length; i++) {
+    const g = gates[i],
+      d = distance(a, g);
+    if (d < 0.25 || !routeClear(a, g)) continue;
+    for (let j = 0; j < gates.length; j++) {
+      const cost = d + paths[i][j] + exits[j];
+      if (cost < best) {
+        best = cost;
+        goal = g;
+      }
+    }
+  }
+  return goal;
+}
+export function crossing(a: Point, b: Point, actors: Point[]) {
+  const vx = b.x - a.x,
+    vz = b.z - a.z;
+  const len = vx * vx + vz * vz || 1;
+  return actors.some((c) => {
+    if (c === a || c === b) return false;
+    const t = ((c.x - a.x) * vx + (c.z - a.z) * vz) / len;
+    return (
+      t > 0 &&
+      t < 1 &&
+      Math.hypot(a.x + t * vx - c.x, a.z + t * vz - c.z) < 0.41
+    );
+  });
+}

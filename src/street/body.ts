@@ -1,4 +1,5 @@
 import * as T from "three";
+import { Leg } from "./feet";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { dressMC } from "../strip/player/avatar";
 import { restPoseOf, retargetClip } from "../strip/skeleton/humanoidRetarget";
@@ -93,7 +94,11 @@ export class Body {
   private gait = 0;
   private lean = 0;
   private glance = 0;
-  private turn = 0;
+  private legs: Leg[] = [];
+  private shuffle = 0;
+  private vx = 0;
+  private vz = 0;
+  private contact = 0;
   private blend = 0;
   private panic = 0;
   private kick = 10;
@@ -138,6 +143,8 @@ export class Body {
       }
     });
     this.bones.get("spine_01")!.traverse((o) => this.upper.add(o.name));
+    if (!bystander)
+      this.legs = [new Leg(this.bones, 1), new Leg(this.bones, -1)];
     this.root.add(model, this.shadow);
     const female = id.includes("-f-");
     this.walkSpeed =
@@ -180,7 +187,18 @@ export class Body {
       this.flinch =
       this.reload =
         0;
-    this.turn = this.lean = this.glance = this.blend = this.panic = 0;
+    this.lean =
+      this.glance =
+      this.blend =
+      this.panic =
+      this.gait =
+      this.shuffle =
+      this.vx =
+      this.vz =
+      this.contact =
+        0;
+    this.root.position.set(x, ground(this), z);
+    this.legs.forEach((leg) => leg.reset());
     this.kick = 10;
     this.focus = false;
     this.fidget = "";
@@ -244,6 +262,8 @@ export class Body {
     this.rng += dt;
     this.clock += dt;
     const y = ground(this);
+    this.vx = damp(this.vx, (this.x - this.root.position.x) / dt, 15, dt);
+    this.vz = damp(this.vz, (this.z - this.root.position.z) / dt, 15, dt);
     this.root.position.set(this.x, y, this.z);
     this.root.rotation.y = this.yaw;
     model.position.set(0, 0, 0);
@@ -277,12 +297,24 @@ export class Body {
     }
     walk.apply(this.phase * walk.duration, this.blend);
     run.apply(this.phase * run.duration, this.gait * this.blend);
+    const prior = Math.floor(this.shuffle * 2);
+    const swingSpeed = Math.max(this.speed, (Math.abs(step) / dt) * 0.29);
+    this.contact = damp(
+      this.contact,
+      this.focus && !this.down ? smooth(swingSpeed / 0.56) : 0,
+      13,
+      dt,
+    );
+    this.shuffle =
+      (this.shuffle + dt * clamp(swingSpeed / 1.05, 0.8, 1.85) * this.contact) %
+      1;
+    const plantWeight = this.contact * smooth((this.ready - 0.68) / 0.32);
     if (this.ready > 0) {
       const single = this.id !== "mookie";
       const draw = this.take(single ? "DrawOneHand" : "DrawTwoHand");
       const aim = this.take(single ? "AimOneHand" : "AimRaised");
       const weight = smooth(this.ready * 4);
-      const legs = 1 - this.blend;
+      const legs = 1 - this.blend * (1 - smooth((this.ready - 0.62) / 0.38));
       draw.apply(this.ready * (single ? 1.97 : 1.45), weight, weight * legs);
       const hold = smooth((this.ready - 0.72) / 0.28);
       aim.apply(0.85 + 0.37 * Math.sin(this.rng * 2), hold, hold * legs);
@@ -305,10 +337,28 @@ export class Body {
           hold * (this.kick < 0.34 ? smooth((0.34 - this.kick) * 12) : 0);
         this.twist(
           torso.name,
-          0.93 * (hold * this.blend - amount) * (1 - smooth(this.reload * 5)),
+          0.93 * (hold * (1 - legs) - amount - smooth(this.reload * 5) * hold),
         );
       }
     }
+    if (plantWeight > 0) {
+      const beat = this.shuffle * 2 * Math.PI;
+      // The rig's root changes Blender Z-up into scene Y-up.
+      const pelvis = this.bones.get("pelvis")!;
+      pelvis.position.z -= plantWeight * (0.058 + 0.021 * Math.cos(2 * beat));
+      pelvis.position.x += plantWeight * 0.024 * Math.sin(beat);
+    }
+    for (const leg of this.legs)
+      leg.step(
+        this.x,
+        this.z,
+        this.yaw,
+        this.vx,
+        this.vz,
+        this.shuffle,
+        plantWeight,
+        this.id !== "mookie",
+      );
     if (this.prop)
       this.prop.visible =
         this.ready > (this.id === "mookie" ? 0.32 : 0.52) && !this.down;
@@ -352,6 +402,10 @@ export class Body {
       model.position.y = (y - lowest) * fold;
       this.shadow.scale.set(1 + roll, 1, 1);
     } else this.shadow.scale.set(1, 1, 1);
-    return old !== Math.floor(this.phase * 2) && this.speed > 0.4 && !this.down;
+    const contact =
+      plantWeight > 0.5
+        ? prior !== Math.floor(this.shuffle * 2)
+        : old !== Math.floor(this.phase * 2);
+    return contact && this.speed > 0.4 && !this.down;
   }
 }

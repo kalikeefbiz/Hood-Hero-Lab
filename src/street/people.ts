@@ -5,6 +5,7 @@ import {
   distance,
   toward,
   visible,
+  waypoint,
   walk,
   wrap,
   type Point,
@@ -67,7 +68,49 @@ export class Resident {
   index = 1;
   stepGoal?: Point;
   turn = 0;
-  fled = 0;
+  private nextPath = 0;
+  private path?: Point;
+  private lastGoal?: Point;
+  private seed = 0;
+  witnessed = false;
+  approaches = 0;
+  get patience() {
+    return 0.86 + this.seed * 0.31;
+  }
+  seek(goal: Point, people: Body[], dt: number) {
+    const b = this.body;
+    this.nextPath -= dt;
+    if (
+      !this.path ||
+      this.nextPath <= 0 ||
+      !this.lastGoal ||
+      distance(goal, this.lastGoal) > 0.6 ||
+      distance(this.path, b) < 0.29
+    ) {
+      this.path = waypoint(b, goal);
+      this.lastGoal = { x: goal.x, z: goal.z };
+      this.nextPath = 0.27;
+    }
+    const target = this.path;
+    const direction = toward(b, target),
+      dx = Math.sin(direction),
+      dz = Math.cos(direction);
+    let deflect = 0;
+    for (const other of people) {
+      if (other === b) continue;
+      const x = other.x - b.x,
+        z = other.z - b.z,
+        forward = dx * x + dz * z,
+        side = dz * x - dx * z;
+      if (forward > 0 && forward < 1.5 && Math.abs(side) < 0.78) {
+        deflect +=
+          (side > 0.08 ? -1 : 1) *
+          (1 - Math.abs(side) / 0.8) *
+          clamp((1.6 - forward) * 1.8);
+      }
+    }
+    return direction + clamp(deflect, -1.15, 1.15);
+  }
   warned = false;
   readonly rival?: Rival;
   get name() {
@@ -95,7 +138,15 @@ export class Resident {
         : (Math.sign(this.route[1][0] - x) * Math.PI) / 2,
     );
     this.stage = "routine";
-    this.timer = this.pressure = this.cooldown = this.fled = 0;
+    this.timer =
+      this.pressure =
+      this.cooldown =
+      this.reaction =
+      this.approaches =
+        0;
+    this.seed = Math.random();
+    this.path = this.lastGoal = undefined;
+    this.witnessed = false;
     this.index = 1;
     this.stepGoal = undefined;
     this.warned = false;
@@ -106,6 +157,8 @@ export class Resident {
   }
   set(stage: Stage) {
     this.stage = stage;
+    this.path = undefined;
+    if (stage === "warn") this.approaches++;
     this.timer = 0;
     this.stepGoal = undefined;
   }
@@ -150,7 +203,13 @@ export class Resident {
           60,
         ),
       };
-      if (!visible(b, this.stepGoal)) this.turn *= -1;
+      if (!visible(b, this.stepGoal)) {
+        this.turn *= -1;
+        this.stepGoal = {
+          x: clamp(b.x - Math.cos(angle) * side, -39, 15),
+          z: clamp(b.z + Math.sin(angle) * side, 46, 60),
+        };
+      }
     }
     return this.stepGoal;
   }

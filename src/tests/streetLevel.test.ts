@@ -2,6 +2,18 @@ import { describe, expect, it } from "vitest";
 import { Block, rivals } from "../street/block";
 
 describe("Street Level • campaign boundary", () => {
+  it("a warning leaves a two-sided memory within this visit", () => {
+    const block = new Block(31);
+    const id = "lil-deuce";
+    const before = block.tension(id);
+    const msg = block.memory(id, "backedOff");
+    expect(block.tension(id)).toBeLessThan(before);
+    expect(block.state.characters[id].memories.at(-1)?.meaning).toBe(msg);
+    expect(block.state.characters[block.me].memories.at(-1)?.about).toBe(id);
+    block.memory(id, "sawViolence");
+    expect(block.tension(id)).toBeGreaterThan(before);
+    expect(block.state.ap).toBe(3);
+  });
   for (const id of rivals) {
     it(id + " can initiate only with a verified threat and presence", () => {
       const block = new Block(77);

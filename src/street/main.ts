@@ -13,7 +13,7 @@ import {
   toward,
   wrap,
   visible,
-  ground,
+  crossing,
   parked,
   type Point,
 } from "./space";
@@ -293,6 +293,10 @@ function fire(n: Resident, mine: boolean) {
       tell(visible(player, b) ? "Center a rival first" : "Obstructed", 1);
       return;
     }
+    if (crossing(player, b, bodies)) {
+      tell("Someone’s in the way", 0.8);
+      return;
+    }
     if (!begin(n, "player")) return;
   }
   const quality = mine
@@ -354,6 +358,10 @@ function npc(n: Resident, dt: number) {
   const danger = panic > 0 && d < 24;
   const threatened = player.focus && lock === n && clear;
   if (n !== active && danger && n.stage !== "retreat") {
+    if (n.rival && !n.witnessed && clear) {
+      n.witnessed = true;
+      block.memory(n.rival, "sawViolence");
+    }
     n.set("retreat");
     n.cooldown = 10;
     b.stagger();
@@ -378,6 +386,7 @@ function npc(n: Resident, dt: number) {
       n.fireIn <= 0 &&
       clear &&
       b.ready > 0.95 &&
+      !crossing(player, b, bodies) &&
       Math.abs(wrap(angle - b.yaw)) < 0.25 &&
       !player.down
     )
@@ -389,13 +398,16 @@ function npc(n: Resident, dt: number) {
       look = angle;
       face = n.timer > 0.38 || n.stage === "warn" ? angle : undefined;
       if (n.stage === "watch" && (n.timer > 0.75 || threatened)) {
+        if (n.approaches) block.memory(n.rival, "challenged");
         n.set("warn");
         say(
-          n.deuce
-            ? n.warned
-              ? "Deuce  /  Told you once already."
-              : "Deuce  /  You told Mega I took his chains?"
-            : "Mookie  /  Where’s my cut from the door?",
+          n.witnessed
+            ? n.name + "  /  I saw what went down at the deli."
+            : n.deuce
+              ? n.warned
+                ? "Deuce  /  Told you once already."
+                : "Deuce  /  You told Mega I took his chains?"
+              : "Mookie  /  Where’s my cut from the door?",
         );
         n.warned = true;
       }
@@ -407,7 +419,8 @@ function npc(n: Resident, dt: number) {
         goal = player;
         speed = 0.74;
       }
-      if (n.pressure > (n.deuce ? 3 : 4.5)) {
+      const patience = n.patience * (1.23 - block.tension(n.rival) * 0.4);
+      if (n.pressure > (n.deuce ? 3 : 4.5) * patience) {
         n.set("commit");
         n.body.focus = true;
         block.carry(b.id, true);
@@ -419,12 +432,14 @@ function npc(n: Resident, dt: number) {
         );
         audio.cloth(pan(b));
       } else if (!clear || d > 10.5 || (n.timer > 6 && !close && !threatened)) {
-        if (n.stage === "warn")
+        if (n.stage === "warn") {
+          block.memory(n.rival, "backedOff");
           say(
             n.deuce
               ? "Deuce  /  Keep walking."
               : "Mookie  /  Don’t make me ask twice.",
           );
+        }
         n.set("routine");
         n.cooldown = 6;
         n.wait = 1;
@@ -455,7 +470,7 @@ function npc(n: Resident, dt: number) {
   const heading = travel(
     b,
     dt,
-    speed ? toward(b, goal) : b.yaw,
+    speed ? n.seek(goal, bodies, dt) : b.yaw,
     speed,
     bodies,
     face,

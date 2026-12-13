@@ -1,3 +1,4 @@
+import { change, relationship, remember } from "../systems/Relationships";
 import { newCampaign } from "../core/Simulation";
 import { record } from "../core/EventLog";
 import { advanceActiveTime } from "../core/TimeSystem";
@@ -65,6 +66,50 @@ export class Block {
       this.require(prepareCombatFirearm(this.state, id, this.key()));
       this.require(this.carry(id, false));
     }
+  }
+  // A confrontation that never escalates still leaves a memory in this run.
+  tension(id: Rival) {
+    const person = this.state.characters[id];
+    const tie = relationship(person, this.me);
+    return Math.max(
+      0,
+      Math.min(
+        1,
+        (tie.grievance - tie.trust * 0.35 + person.traits.risk * 0.18) / 100,
+      ),
+    );
+  }
+  memory(id: Rival, kind: "backedOff" | "sawViolence" | "challenged") {
+    const person = this.state.characters[id];
+    const event = record(
+      this.state,
+      "risk",
+      {
+        backedOff: "You gave " + person.name + " space.",
+        sawViolence: person.name + " saw the fight on Blocc Boy Boulevard.",
+        challenged: "You came back after " + person.name + " warned you.",
+      }[kind],
+      [this.me, id],
+    );
+    change(
+      person,
+      this.me,
+      kind === "backedOff"
+        ? { grievance: -7, trust: 3 }
+        : kind === "challenged"
+          ? { grievance: 6, respect: -2 }
+          : { grievance: 16, trust: -9 },
+    );
+    remember(
+      this.state,
+      id,
+      this.me,
+      event.id,
+      event.text,
+      kind === "sawViolence" ? 9 : 4,
+    );
+    remember(this.state, this.me, id, event.id, event.text, 4);
+    return event.text;
   }
   private key() {
     return "street-" + ++this.seq;
