@@ -1,4 +1,5 @@
 import * as T from "three";
+import { ground } from "../street/space";
 import { beforeAll, expect, it, vi } from "vitest";
 import { castBodies } from "./streetCast";
 import type { Body } from "../street/body";
@@ -254,3 +255,40 @@ it("yields the near shoulder, breaks eye contact and checks the curb", () => {
   for (let i = 0; i < 21; i++) sense.sample(b, [], 1 / 60);
   expect(sense.pitch).toBeGreaterThan(0.15);
 });
+
+it("keeps the deformed tread above the curb in both directions", () => {
+  for (const b of actors) {
+    const shoes = b.bones.get("Leather") as T.SkinnedMesh;
+    const pos = shoes.geometry.getAttribute("position");
+    const tread = Array.from({ length: pos.count }, (_, i) => i).filter(
+      (i) => pos.getY(i) < 0.021,
+    );
+    expect(tread.length).toBeGreaterThan(100);
+    for (const [start, yaw] of [
+      [46.7, 0],
+      [49, Math.PI],
+      [46.82, 0.5],
+    ]) {
+      b.place(-11, start, yaw);
+      let maxDepth = 0,
+        air = 0;
+      for (let i = 0; i < 92; i++) {
+        b.speed = 1.6;
+        b.x += (Math.sin(yaw) * b.speed) / 60;
+        b.z += (Math.cos(yaw) * b.speed) / 60;
+        b.update(1 / 60, yaw, yaw);
+        if (Math.abs(b.z - 48) > 0.61) continue;
+        b.root.updateMatrixWorld(true);
+        let lowest = 1;
+        for (const j of tread) {
+          shoes.getVertexPosition(j, vec).applyMatrix4(shoes.matrixWorld);
+          lowest = Math.min(lowest, vec.y - ground(vec));
+        }
+        air = Math.max(air, lowest);
+        maxDepth = Math.max(maxDepth, -lowest);
+      }
+      expect(maxDepth, b.id + " facing " + yaw).toBeLessThan(0.012);
+      expect(air, b.id + " facing " + yaw).toBeLessThan(0.043);
+    }
+  }
+}, 15000);

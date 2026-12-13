@@ -568,7 +568,14 @@ export class Body {
           1 - smooth(this.ready) * (1 - lower),
         );
     if (!this.down)
-      this.support?.update(dt, this.speed, this.yaw, plantWeight, y);
+      this.support?.update(
+        dt,
+        this.speed,
+        this.yaw,
+        plantWeight,
+        y,
+        Math.abs(this.load) > 0.016,
+      );
     if (this.prop)
       this.prop.visible =
         this.ready > (this.twoHands ? 0.32 : 0.44) && !this.down;

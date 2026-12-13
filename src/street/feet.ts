@@ -1,4 +1,4 @@
-import { Object3D, Quaternion, Vector3 } from "three";
+import { type Bone, SkinnedMesh, Object3D, Quaternion, Vector3 } from "three";
 import { clamp, damp, ground, smooth, wrap } from "./space";
 
 // A bend-plane two-link solve. The GameRig has twist helpers in the chain, so
@@ -18,7 +18,101 @@ function turnJoint(joint: Object3D, from: Vector3, to: Vector3) {
     delta.multiply(orientation).premultiply(orientation.invert()),
   );
 }
+
+// Compile contact samples from the actual tread in bind pose. The sole
+// flexes across two joints, so a probe needs the same blend as the mesh.
+class Outsole {
+  private samples: { heel: Vector3; toe: Vector3; blend: number }[] = [];
+  private target = new Vector3();
+  constructor(
+    private leg: Leg,
+    mesh: SkinnedMesh,
+  ) {
+    const { foot, ball } = leg;
+    const { bones, boneInverses } = mesh.skeleton;
+    const pos = mesh.geometry.getAttribute("position");
+    const joints = mesh.geometry.getAttribute("skinIndex"),
+      weights = mesh.geometry.getAttribute("skinWeight");
+    const fi = bones.indexOf(foot as Bone),
+      bi = bones.indexOf(ball as Bone);
+    const seen = new Set<string>();
+    for (let i = 0; i < pos.count; i++) {
+      const main = joints.getX(i);
+      if ((main !== fi && main !== bi) || pos.getY(i) > 0.021) continue;
+      const p = a.fromBufferAttribute(pos, i).applyMatrix4(mesh.bindMatrix);
+      const blend = main === bi ? weights.getX(i) : weights.getY(i);
+      const key = [p.x, p.y, p.z, blend]
+        .map((n) => Math.round(n * 1000))
+        .join();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      this.samples.push({
+        heel: p.clone().applyMatrix4(boneInverses[fi]),
+        toe: p.clone().applyMatrix4(boneInverses[bi]),
+        blend,
+      });
+    }
+  }
+  private depth() {
+    const { foot, ball } = this.leg;
+    ball.updateWorldMatrix(true, false);
+    let penetration = 0;
+    for (const s of this.samples) {
+      a.copy(s.heel).applyMatrix4(foot.matrixWorld);
+      if (s.blend)
+        a.lerp(b.copy(s.toe).applyMatrix4(ball.matrixWorld), s.blend);
+      penetration = Math.max(penetration, ground(a) - a.y);
+    }
+    return penetration;
+  }
+  seat(full: boolean) {
+    const { foot, ball } = this.leg;
+    const at = foot.getWorldPosition(this.target);
+    // Broad phase for flat stretches, where the stride solver already
+    // knows the surface and a probe would add no useful information.
+    if (!full) {
+      const y = ground(at);
+      if (
+        ground(a.set(at.x + 0.28, 0, at.z)) === y &&
+        ground(a.set(at.x - 0.28, 0, at.z)) === y &&
+        ground(a.set(at.x, 0, at.z + 0.28)) === y &&
+        ground(a.set(at.x, 0, at.z - 0.28)) === y
+      )
+        return;
+    }
+    const depth = this.depth();
+    if (depth < 0.002) return;
+    axis.setFromMatrixPosition(ball.matrixWorld).sub(at).setY(0).normalize();
+    bend.set(axis.z, 0, -axis.x);
+    const slope = (direction: Vector3, lo: number, hi: number) =>
+      clamp(
+        (ground(a.copy(at).addScaledVector(direction, hi)) -
+          ground(b.copy(at).addScaledVector(direction, lo))) /
+          (hi - lo),
+        -0.42,
+        0.42,
+      );
+    const pitch = slope(axis, -0.075, 0.209);
+    const roll = clamp(slope(bend, -0.062, 0.062), -0.24, 0.24);
+    let rise = depth;
+    if (Math.abs(pitch) + Math.abs(roll) > 0.005) {
+      bend.multiplyScalar(-pitch).addScaledVector(axis, roll);
+      const angle = bend.length() * smooth(depth / 0.036);
+      foot.parent!.getWorldQuaternion(orientation);
+      delta.setFromAxisAngle(bend.normalize(), angle);
+      foot.quaternion.premultiply(
+        delta.multiply(orientation).premultiply(orientation.invert()),
+      );
+      rise = this.depth();
+    }
+    if (rise > 0.0005) {
+      at.y += rise;
+      this.leg.solve(at);
+    }
+  }
+}
 export class Leg {
+  readonly sole?: Outsole;
   hip: Object3D;
   shin: Object3D;
   foot: Object3D;
@@ -45,6 +139,8 @@ export class Leg {
     this.ball = bones.get("ball" + side)!;
     this.footHeight = this.foot.getWorldPosition(a).y;
     this.toeHeight = this.ball.getWorldPosition(a).y;
+    const mesh = bones.get("Leather");
+    if (mesh instanceof SkinnedMesh) this.sole = new Outsole(this, mesh);
   }
   reset() {
     this.last = -1;
@@ -243,6 +339,7 @@ export class Support {
     yaw: number,
     shuffle: number,
     floor: number,
+    accelerating: boolean,
   ) {
     const [l, r] = this.feet;
     const weight =
@@ -320,5 +417,7 @@ export class Support {
       l.apply(weight);
       r.apply(weight);
     }
+    for (const f of this.feet)
+      f.leg.sole?.seat(this.dip > 0.001 || accelerating);
   }
 }
