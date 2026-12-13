@@ -1,3 +1,4 @@
+import { arcWeights } from "./bends.mjs";
 import {
   v,
   tau,
@@ -52,12 +53,13 @@ const relaxed = profile([
   [1, 0.094, 0.13],
 ]);
 const ridge = (d, w) => bell(d + w, w) - 1.05 * bell(d, w * 0.68);
-function bind(t, side) {
+function bind(t, pivot, side) {
   let w = weights("foot" + side, "calf_twist" + side, ease(-0.03, 0.091, t));
-  w = weights(w, "calf" + side, ease(0.132, 0.37, t));
-  w = weights(w, "knee_helper" + side, 0.81 * ease(0.41, 0.494, t));
-  w = weights(w, "thigh_twist" + side, ease(0.49, 0.575, t));
-  w = weights(w, "thigh" + side, ease(0.57, 0.766, t));
+  w = weights(w, "calf" + side, ease(0.132, pivot - 0.126, t));
+  if (t > pivot - 0.126)
+    w = arcWeights("knee", side, ease(pivot + 0.126, pivot - 0.126, t));
+  w = weights(w, "thigh" + side, ease(pivot + 0.126, 0.7, t));
+  if (t > 0.7) w = arcWeights("seat", side, ease(0.994, 0.7, t));
   return w;
 }
 
@@ -150,9 +152,9 @@ export function denim(a) {
       p.y += 0.007 * bell(t - 0.798, 0.14) * front;
       const bridge = crotch * ease(0.091, 0.006, abs(p.x));
       p.z = mix(p.z, mix(0.014, 0.016 + cos(PI * u) * 0.138, top), bridge);
-      let wgt = bind(t, suffix);
-      wgt = weights(wgt, "hip_helper" + suffix, ease(0.699, 0.904, t) * 0.67);
-      wgt = weights(wgt, "pelvis", mix(ease(0.79, 0.984, t), 1, bridge));
+      let wgt = bind(t, pivot, suffix);
+
+      wgt = weights(wgt, "pelvis", bridge);
       // Worn warp: whiskers follow the cloth tension rather than world height.
       const fading =
         (0.33 * front * bell(t - 0.68, 0.133) +
@@ -171,7 +173,17 @@ export function denim(a) {
         color(a.deuce ? 0x9bacb7 : 0x79777e),
         fading,
       );
-      return stitch(p, wgt, c, [u * 0.57, t * length]);
+      const sample = stitch(p, wgt, c, [u * 0.57, t * length]);
+      const pressure = bell(kneeY, 0.091);
+      sample.flex = {
+        side,
+        delta: v(
+          0.006 * side * x,
+          0,
+          0.006 * front + back * (0.013 + 0.01 * sin(kneeY * 85 + x * 2.7)),
+        ).multiplyScalar(pressure),
+      };
+      return sample;
     };
     const nodes = s.grid(
       22,

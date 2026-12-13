@@ -203,6 +203,22 @@ export class Actor {
       )
       .setMaterial(material);
     const mesh = doc.createMesh(s.name).addPrimitive(prim);
+    if (s.points.some((p) => p.flex)) {
+      for (const side of [1, -1]) {
+        const delta = new Float32Array(3 * s.points.length);
+        s.points.forEach(({ flex }, i) => {
+          if (flex?.side === side) flex.delta.toArray(delta, 3 * i);
+        });
+        prim.addTarget(
+          doc
+            .createPrimitiveTarget()
+            .setAttribute("POSITION", this.accessor("VEC3", delta)),
+        );
+      }
+      mesh
+        .setWeights([0, 0])
+        .setExtras({ targetNames: ["FlexLeft", "FlexRight"] });
+    }
     this.rig.addChild(doc.createNode(s.name).setSkin(skin).setMesh(mesh));
   }
   finish() {

@@ -1,3 +1,4 @@
+import { articulation } from "./bends.mjs";
 import { readFile, mkdir } from "node:fs/promises";
 import { readActor, cast, io } from "./model.mjs";
 import { motions } from "./motion.mjs";
@@ -62,6 +63,7 @@ export async function fitActor(id) {
   a.removeGarments();
   face(a);
   hair(a);
+  articulation(a);
   jacket(a);
   denim(a);
   shoes(a);

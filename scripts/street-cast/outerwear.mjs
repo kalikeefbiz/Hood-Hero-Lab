@@ -1,3 +1,4 @@
+import { arcWeights } from "./bends.mjs";
 import { neckline } from "./neck.mjs";
 import {
   v,
@@ -45,13 +46,13 @@ const sleeveCut = profile([
   [0, 0.017],
   [0.023, 0.061],
   [0.068, 0.083],
-  [0.135, 0.093],
-  [0.25, 0.091],
-  [0.385, 0.083],
-  [0.45, 0.082],
-  [0.51, 0.086],
-  [0.565, 0.082],
-  [0.65, 0.078],
+  [0.135, 0.086],
+  [0.25, 0.085],
+  [0.385, 0.076],
+  [0.45, 0.074],
+  [0.51, 0.074],
+  [0.565, 0.075],
+  [0.65, 0.073],
   [0.79, 0.069],
   [0.848, 0.071],
   [0.889, 0.068],
@@ -71,7 +72,7 @@ function torsoSkin(p, t) {
     "clavicle" + side,
     ease(0.033, 0.172, abs(p.x)) * ease(0.66, 0.94, t) * 0.61 + arm * 0.2,
   );
-  w = weights(w, "shoulder_helper" + side, arm * 0.37);
+  w = weights(w, "deltoid1" + side, arm * 0.49);
   return w;
 }
 const fold = (d, r) => bell(d + r * 0.9, r * 1.1) - 0.86 * bell(d, r * 0.63);
@@ -284,9 +285,15 @@ function sleeve(a, side) {
     elbow.clone().lerp(wrist, 0.736),
     wrist.clone().lerp(elbow, 0.015),
   ]);
+  const armAxis = elbow.clone().sub(shoulder).normalize();
+  const forearmAxis = wrist.clone().sub(elbow).normalize();
   const section = (u, t) => {
     const center = path(t);
-    const [x, z] = frame(path(t + 0.002).sub(path(t - 0.002)), axisZ);
+    const tangent = armAxis
+      .clone()
+      .lerp(forearmAxis, ease(0.365, 0.645, t))
+      .normalize();
+    const [x, z] = frame(tangent, axisZ);
     const angle = u * tau;
     const along = sin(angle) * side,
       front = cos(angle);
@@ -311,25 +318,13 @@ function sleeve(a, side) {
     const p = center
       .addScaledVector(x, r * sin(angle) * (1 + 0.029 * s))
       .addScaledVector(z, r * front * (1 + 0.1 * bell(t - 0.19, 0.213)));
-    const top = t < 0.3,
-      inside = ease(0.12, 0.28, abs(p.x));
-    let w = top
-      ? weights(
-          "clavicle" + suffix,
-          "shoulder_helper" + suffix,
-          0.34 + 0.58 * inside,
-        )
-      : "upperarm" + suffix;
-    w = weights(
-      w,
-      "upperarm" + suffix,
-      ease(0.052, 0.255, t) * (0.67 + 0.33 * inside),
-    );
-    w = weights(w, "upperarm_twist" + suffix, ease(0.224, 0.432, t));
-    w = weights(w, "elbow_helper" + suffix, 0.87 * ease(0.371, 0.501, t));
-    w = weights(w, "lowerarm" + suffix, ease(0.493, 0.616, t));
-    w = weights(w, "lowerarm_twist" + suffix, ease(0.614, 0.896, t));
-    w = weights(w, "hand" + suffix, ease(0.926, 1, t) * 0.42);
+    const outside = ease(0.12, 0.29, abs(p.x));
+    const cap = ease(0.008, 0.267, t + 0.048 * (outside - 0.5));
+    let w = arcWeights("deltoid", suffix, 0.083 + 0.917 * cap);
+    w = weights(w, "upperarm_twist" + suffix, ease(0.24, 0.365, t));
+    if (t >= 0.365) w = arcWeights("elbow", suffix, ease(0.365, 0.645, t));
+    w = weights(w, "lowerarm_twist" + suffix, ease(0.65, 0.917, t));
+    w = weights(w, "hand" + suffix, ease(0.93, 1, t) * 0.33);
     const c = shade(
       t > 0.911 ? a.rib : a.outer,
       0.99 +
@@ -337,7 +332,20 @@ function sleeve(a, side) {
         0.065 * sin(t * 13 + angle * 4) -
         0.16 * bell(t - 0.902, 0.013),
     );
-    return stitch(p, w, c, [u * 0.533, t * 0.686]);
+    const sample = stitch(p, w, c, [u * 0.533, t * 0.686]);
+    const pinch = bell(t - 0.498, 0.103);
+    // Deep flexion gathers the inside and draws taut over the elbow.
+    const foldIn =
+      (0.0075 * sin((t - 0.5) * 108 + along * 2.7) - 0.007) *
+      ease(-0.17, 0.82, front);
+    sample.flex = {
+      side,
+      delta: x
+        .clone()
+        .multiplyScalar(0.006 * sin(angle) * pinch)
+        .addScaledVector(z, pinch * (foldIn - 0.004)),
+    };
+    return sample;
   };
   const rows = [
     0,

@@ -146,3 +146,44 @@ it("maintains neck volume through a look back, speech, a sprint, both stances an
     seed.mockRestore();
   }
 });
+
+it("drives the garment bends independently and keeps paired contacts through recoil", () => {
+  for (const b of actors) {
+    b.place(0, 46, -0.3);
+    const helpers = Array.from(b.bones.values()).filter(
+      (j) => j.userData.bendFrom,
+    );
+    expect(helpers.length).toBe(24);
+    const sleeves = (b.bones.get("BrushedCotton") as T.Mesh)
+      .morphTargetInfluences!;
+    const legs = (b.bones.get("Twill") as T.Mesh).morphTargetInfluences!;
+    const length = () => b.point("lowerarm_l").distanceTo(b.point("hand_l"));
+    const rest = length();
+    let separate = 0,
+      knee = 0,
+      drift = 0,
+      gap = 0;
+    for (let frame = 0; frame < 140; frame++) {
+      b.speed = frame < 44 ? 4.2 : 0;
+      b.z += b.speed / 60;
+      b.focus = frame >= 44;
+      b.twoHands = frame >= 88;
+      if (frame === 112) b.shoot();
+      b.update(1 / 60, -0.3, -0.3);
+      drift = Math.max(drift, Math.abs(length() - rest));
+      if (frame < 44) knee = Math.max(knee, Math.abs(legs[0] - legs[1]));
+      if (frame >= 80 && frame < 88)
+        separate = Math.max(separate, sleeves[0] - sleeves[1]);
+      if (frame > 109)
+        gap = Math.max(
+          gap,
+          b.point("middle_01_l").distanceTo(b.point("middle_01_r")),
+        );
+    }
+    expect(separate, b.id).toBeGreaterThan(0.5);
+    expect(knee, b.id).toBeGreaterThan(0.23);
+    expect(gap, b.id).toBeLessThan(0.095);
+    expect(drift, b.id).toBeLessThan(0.001);
+    for (const j of helpers) expect(j.quaternion.length()).toBeCloseTo(1, 4);
+  }
+});

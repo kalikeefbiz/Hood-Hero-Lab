@@ -1,3 +1,5 @@
+import { Reach } from "./reach";
+import { Bends } from "./bends";
 import * as T from "three";
 import { dressSurface } from "./fabrics";
 import { accessories, type Inertia } from "./inertia";
@@ -38,6 +40,16 @@ class Take {
       );
       const obj = bones.get(nodeName);
       if (!obj || propertyName === "scale") continue;
+      // Some takes bake stretch into the forearm and shin translations.
+      // Keep each fitted skeleton's actual segment lengths through blends.
+      if (
+        propertyName === "position" &&
+        bones.has("cervical1") &&
+        /^(upperarm_twist|lowerarm|lowerarm_twist|hand|thigh_twist|calf|calf_twist|foot|ball)_[lr]$/.test(
+          nodeName,
+        )
+      )
+        continue;
       this.channels.push({
         obj,
         property: propertyName,
@@ -111,6 +123,8 @@ export class Body {
   private lean = 0;
   private glance = 0;
   private neck?: Neck;
+  private reach?: Reach;
+  private bends?: Bends;
   private legs: Leg[] = [];
   private shuffle = 0;
   private vx = 0;
@@ -170,6 +184,10 @@ export class Body {
       this.legs = [new Leg(this.bones, 1), new Leg(this.bones, -1)];
     if (!bystander && gl !== base)
       this.talking = new Conversation(this.bones, id === "lil-deuce", model);
+    if (!bystander) {
+      this.bends = new Bends(this.bones);
+      this.reach = new Reach(this.bones, id);
+    }
     if (this.bones.has("cervical1")) this.neck = new Neck(this.bones);
     this.expression = Expression.on(model);
     if (!bystander) this.floats = accessories(this.bones);
@@ -346,7 +364,8 @@ export class Body {
     const old = Math.floor(this.phase * 2);
     this.phase = (this.phase + (dt * this.speed) / stride) % 1;
     idle.apply(this.rng % idle.duration);
-    let reading = 0;
+    let reading = 0,
+      occupied = 0;
     if (this.fidget) {
       const action = this.take(this.fidget);
       if (
@@ -364,6 +383,7 @@ export class Body {
         smooth(1 - this.interrupted / 0.32) *
         (1 - this.blend);
       action.apply(this.clock, f);
+      occupied = f;
       if (this.fidget === "IdlePhone") reading = f;
       if (this.clock >= action.duration || this.interrupted >= 0.32)
         this.fidget = "";
@@ -485,12 +505,42 @@ export class Body {
     this.twist("neck_01", this.glance * 0.44);
     this.twist("head", this.glance * 0.43);
     this.bones.get("head")!.rotateX(0.17 * reaction + 0.12 * this.panic);
+    const live = smooth(1 - this.down / 0.24);
+    const carry = smooth((this.ready - 0.42) / 0.5) * live;
+    const holding =
+      carry *
+      (1 - lower) *
+      (1 - smooth((1.63 - this.reload) * 6) * smooth(this.reload * 5));
+    const resting =
+      (1 - occupied) * (1 - this.blend) * (1 - smooth(this.ready * 3)) * live;
+    this.reach?.pose(
+      this.yaw,
+      holding,
+      smooth(this.stance),
+      reading * live,
+      lower * carry,
+      resting,
+      pulse,
+      this.rng,
+      this.alertness,
+      this.kick,
+    );
     this.talking?.pose(
       dt,
       this.yaw,
       smooth(1 - this.ready * 2) * smooth(1 - this.down * 4) * (1 - this.panic),
     );
     this.talking?.holdPhone(reading);
+    const tracking = Math.max(
+      this.alertness * 0.79,
+      holding * 0.932,
+      drive * 0.49,
+    );
+    this.reach?.look(
+      this.yaw + this.glance * 0.88 - 0.056 * reading,
+      0.047 + 0.032 * holding + 0.51 * reading + 0.041 * drive,
+      Math.max(tracking, reading * 0.93) * live * (1 - reaction * 0.9),
+    );
     this.landed = false;
     if (this.down) {
       const t = this.down,
@@ -524,6 +574,7 @@ export class Body {
       }
     }
     this.neck?.solve();
+    this.bends?.solve();
     this.expression?.update(
       dt,
       wrap(look - this.yaw) - this.glance * 0.87,

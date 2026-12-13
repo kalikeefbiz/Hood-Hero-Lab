@@ -85,8 +85,8 @@ export class Conversation {
     this.model.worldToLocal(p);
     device.position.copy(p);
     device.position.y += 0.014;
-    device.position.z += 0.015;
-    device.rotation.set(-0.43 * weight, Math.PI, 0.17 * (1 - weight), "YXZ");
+    device.position.z -= 0.007;
+    device.rotation.set(0.33 * weight, Math.PI, 0.17 * (1 - weight), "YXZ");
     device.scale.setScalar(smooth((weight - 0.18) / 0.25));
   }
   pose(dt: number, yaw: number, free: number) {
