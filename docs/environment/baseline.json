@@ -1,0 +1,24 @@
+{
+ "_doc": "Environment audit baseline (tests/strip-environment.spec.ts). Counts may only go down: lower a number in the PR that fixes the defects behind it. Lil Bit Lane (the benchmark) must have none. Defects: docs/environment/DEFECT_REGISTER.md.",
+ "date": "2026-12-13",
+ "counts": {
+  "Rio Gabriel major fence-no-collision": 25,
+  "Rio Gabriel major floating": 7,
+  "Rio Gabriel minor collision-mismatch": 19,
+  "Rio Gabriel minor uneven-ground": 8,
+  "Southside critical no-collision": 1,
+  "Southside major collision-mismatch": 9,
+  "Southside major in-road": 2,
+  "Southside major overlap": 2,
+  "Southside minor collision-mismatch": 28,
+  "Southside minor overlap": 6,
+  "The Reservoir critical no-collision": 1,
+  "The Reservoir major anchor-in-road": 1,
+  "The Reservoir major collision-mismatch": 1,
+  "The Reservoir major fence-no-collision": 23,
+  "The Reservoir minor in-road": 6
+ },
+ "budget": {
+  "cityTriangles": 300000
+ }
+}

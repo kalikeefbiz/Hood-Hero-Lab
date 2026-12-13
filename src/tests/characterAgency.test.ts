@@ -172,6 +172,7 @@ describe("BHWE Phase 1 — Character Personality, Two-Controller Autonomy & Terr
     const qNpc = sim.getNpc("quanny")!;
     const lNpc = sim.getNpc("mr-lewis")!;
     const tNpc = sim.getNpc("ty-ty")!;
+    const tyAt = { x: tNpc.x, z: tNpc.z };
     sim.triggerDisturbance({
       kind: "commotion",
       x: qNpc.x,
@@ -204,7 +205,12 @@ describe("BHWE Phase 1 — Character Personality, Two-Controller Autonomy & Terr
     expect(lNpc.goal.activity).toBe("react_disturbance");
     expect(lNpc.goal.reason.toLowerCase()).toContain("safety");
     expect(tNpc.goal.activity).toBe("react_disturbance");
-    expect(tNpc.goal.reason.toLowerCase()).toMatch(/safety|peeling off/);
+    // Where the run leaves the twins depends on the map (small anchor moves change it). If Quanny
+    // is inside the twin's commotion, the kin policy must hold: Ty Ty backs his brother. Otherwise
+    // the lower-risk Ty Ty steps clear.
+    const twinNear = Math.hypot(qNpc.x - tyAt.x, qNpc.z - tyAt.z) <= 15 + 8;
+    if (twinNear) expect(tNpc.goal.reason.toLowerCase()).toContain("watching over quanny");
+    else expect(tNpc.goal.reason.toLowerCase()).toMatch(/safety|peeling off/);
   });
 
   it("3. enforces relationship-aware GroupSession avoidance (grievance overrides shared faction) and voluntary solitude", () => {

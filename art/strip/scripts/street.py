@@ -1,14 +1,26 @@
-"""Street, sidewalks, yards, fences, poles, lamps and props for the Reservoir strip.
+"""Street, sidewalks, yards, fences, poles, lamps and props for the Reservoir strip (Lil Bit Lane).
 
 Blender coords: property line at y=0, street toward -Y. Road surface z=-0.15,
 sidewalk top z=0. Lil Jay's occupies x -4..4, y 0..10; side street at x>6.6.
+Three.js world: x is the same, z = -y.
+
+HH-ENV-01 benchmark pass (docs/environment/STANDARD.md): every lot is laid out from the house
+that stands on it (walk and gate on the porch steps, fences that close), both sides of the street
+are dressed, the west end is a finished dead end, and every fence and solid prop written here is
+also written to src/strip/generated/lilBitLane.json, which cityMap.ts reads as collision. Visual and
+collision come from this one script, so they cannot drift apart.
+
+python street.py -- out.blend [collision.json]
 """
-import sys, math, random
+import sys, math, random, json
 sys.path.insert(0, "/tmp/lj")  # lib3d.py + textures in /tmp/lj/tex
 import bpy
 from lib3d import Builder, material, srgb, reset
 
-OUT = sys.argv[sys.argv.index("--") + 1]
+ARGS = sys.argv[sys.argv.index("--") + 1:]
+OUT = ARGS[0]
+COLLISION_OUT = ARGS[1] if len(ARGS) > 1 else None
+COLLISION = {"fences": [], "solids": []}   # three.js world coords (x, z = -y)
 reset()
 random.seed(4)
 M = {
@@ -76,9 +88,6 @@ for yy in (-7.82, -7.98):
     B.quad((X0, yy - 0.05, RZ + 0.004), (SX0 - 2.5, yy - 0.05, RZ + 0.004), (SX0 - 2.5, yy + 0.05, RZ + 0.004), (X0, yy + 0.05, RZ + 0.004), "paint_y", (1, 1))
     B.quad((SX1 + 2.5, yy - 0.05, RZ + 0.004), (X1, yy - 0.05, RZ + 0.004), (X1, yy + 0.05, RZ + 0.004), (SX1 + 2.5, yy + 0.05, RZ + 0.004), "paint_y", (1, 1))
 # crosswalk across the side street (ladder) and stop bar
-for i in range(9):
-    x = SX0 + 0.5 + i * 0.8
-    B.quad((x, CURB - 0.4, RZ + 0.004), (x + 0.45, CURB - 0.4, RZ + 0.004), (x + 0.45, CURB + 0.0 - 0.05, RZ + 0.004) if False else (x + 0.45, -0.6 + CURB + 3.2 - 3.2 + 0.0, RZ + 0.004), (x, -0.6, RZ + 0.004), "paint_w", (1, 1)) if False else None
 for i in range(8):
     x = SX0 + 0.55 + i * 0.9
     B.quad((x, -2.9, RZ + 0.004), (x + 0.5, -2.9, RZ + 0.004), (x + 0.5, -0.5, RZ + 0.004), (x, -0.5, RZ + 0.004), "paint_w", (1, 1))
@@ -89,20 +98,53 @@ for i in range(8):
 for x in (-20.0, 3.0):
     B.box(x - 0.45, x + 0.45, CURB - 0.02, CURB + 0.35, RZ, RZ + 0.01, "metal")
 
+# West end: a finished dead end instead of asphalt cut off into the field. The curb returns
+# across the road, a sidewalk joins the two sides, and a guardrail with an end marker closes it.
+WEND = X0 - 3.2
+ground(WEND, X0, FAR, 0.0, SZ, "walk", (3, 3))
+B.box(X0, X0 + 0.18, ROAD_B, CURB, RZ, SZ, "curb", (1, 0.3))   # curb lip across the road end
+GR_X = X0 - 1.0
+for yy in [ROAD_B - 0.3 + i * ((CURB + 0.3) - (ROAD_B - 0.3)) / 5 for i in range(6)]:
+    B.box(GR_X - 0.08, GR_X + 0.08, yy - 0.08, yy + 0.08, 0.0, 0.75, "pole")      # timber posts
+B.box(GR_X + 0.08, GR_X + 0.14, ROAD_B - 0.4, CURB + 0.4, 0.42, 0.72, "galv")    # W-beam rail
+# end-of-road marker: yellow plate with three red reflectors, on a post in the middle
+my = (ROAD_B + CURB) / 2
+B.box(GR_X - 0.04, GR_X + 0.04, my - 0.04, my + 0.04, 0.0, 1.55, "galv")
+B.box(GR_X + 0.05, GR_X + 0.07, my - 0.23, my + 0.23, 1.05, 1.55, "paint_y")
+for dz in (1.15, 1.3, 1.45):
+    B.cyl((GR_X + 0.07, my, dz), (GR_X + 0.09, my, dz), 0.045, "hydrant", 10)
+COLLISION["solids"].append({"id": "lil-bit-dead-end-rail", "x0": GR_X - 0.1, "x1": GR_X + 0.16, "z0": -(CURB + 0.4), "z1": -(ROAD_B - 0.4)})
+
 # ---------------------------------------------------------------- lots
 LOTS = [(-15.0, -6.0), (-24.0, -15.0), (-33.0, -24.0), (-44.0, -33.0)]
+# Lots run deep enough to hold what stands on them (the tan house's garage ends at y 21.6).
+LOT_D = 23.0
+# Porch steps of each north house, measured on the house GLBs: the walk, the gate and the
+# house's door anchor (cityMap.ts HOUSES) all line up on them.
+NORTH_STEPS = {-10.5: -10.5, -19.5: -19.5, -28.5: -27.6}
 for (a, b) in LOTS:
-    ground(a, b, 0.0, 18.0, SZ - 0.02, "yard", (4, 4))
+    ground(a, b, 0.0, LOT_D, SZ - 0.02, "yard", (4, 4))
 ground(-6.0, -4.0, 0.0, 18.0, SZ - 0.01, "gravel", (2, 2))     # alley beside the store
 ground(-4.0, 4.0, 10.0, 18.0, SZ - 0.01, "gravel", (2, 2))     # lot behind the store
 ground(-4.0, 4.0, 0.0, 10.0, SZ - 0.004, "walk", (3, 3))        # slab under the store
-ground(X0, SX0 - 2.6, 18.0, 28.0, SZ - 0.02, "yard", (4, 4))     # back field, up to Big Mouth Blvd's
+ground(X0, -44.0, 0.0, LOT_D, SZ - 0.02, "yard", (4, 4))        # beside the vacant lot, to the dead end
+ground(X0, -6.0, LOT_D, 28.0, SZ - 0.02, "yard", (4, 4))         # back field behind the lots
+ground(-6.0, SX0 - 2.6, 18.0, 28.0, SZ - 0.02, "yard", (4, 4))   # back field, up to Big Mouth Blvd's
 ground(SX1 + 2.6, X1, 18.0, 28.0, SZ - 0.02, "yard", (4, 4))     # sidewalk (Kirkwood St runs north between)
 ground(X0, SX0, -40.0, ROAD_B - 3.2, SZ - 0.02, "yard", (4, 4))  # far side lots (Kirkwood St runs south
 ground(SX1, X1, -40.0, ROAD_B - 3.2, SZ - 0.02, "yard", (4, 4))  # between them to Blocc Boy Blvd)
-# walkways from sidewalk to porches
-for cx in (-10.5, -19.5, -28.5):
+ground(X1, 27.6, -32.0, ROAD_B - 3.3, SZ - 0.02, "yard", (4, 4)) # the Kirkwood house's lot runs past x 22
+# walkways from sidewalk to porch steps (north: to the step toe; south: across the strip of lawn)
+for cx in NORTH_STEPS.values():
     ground(cx - 0.6, cx + 0.6, 0.0, 2.2, SZ + 0.003, "walk", (3, 3))
+# South side, facing north. Lots run from the sidewalk (y -15.8) back to the Blocc Boy Blvd
+# storefronts (y -33.5). (x0, x1, steps x, front fence?)
+S_FRONT, S_BACK = ROAD_B - 3.4, -32.6
+SOUTH_LOTS = [(-32.0, -20.6, -25.5, True),     # dark house, kept up
+              (-20.6, -8.2, -14.4, False),     # abandoned (the Blocc Boys' bando): fence long gone
+              (-8.2, 3.3, -2.5, True)]         # tan house by Kirkwood St
+for (_, _, cx, _) in SOUTH_LOTS + [(16.8, 27.4, 22.0, True)]:
+    ground(cx - 0.6, cx + 0.6, -17.5, ROAD_B - 3.2, SZ + 0.003, "walk", (3, 3))
 
 # ---------------------------------------------------------------- fences
 def fence(p0, p1, h=1.2, gate=None):
@@ -118,20 +160,42 @@ def fence(p0, p1, h=1.2, gate=None):
         bx, by = x0 + (x1 - x0) * s1 / L, y0 + (y1 - y0) * s1 / L
         B.face([(ax, ay, 0.02), (bx, by, 0.02), (bx, by, h), (ax, ay, h)], "fence",
                [(0, 0), ((s1 - s0) / 1.0, 0), ((s1 - s0) / 1.0, h), (0, h)])
+        COLLISION["fences"].append({"id": f"lil-bit-fence-{len(COLLISION['fences']) + 1}",
+                                    "ax": round(ax, 3), "az": round(-ay, 3), "bx": round(bx, 3), "bz": round(-by, 3)})
         B.cyl((ax, ay, h), (bx, by, h), 0.02, "galv", 6, caps=False)
         n = max(1, int((s1 - s0) / 2.4))
         for i in range(n + 1):
             t = i / n
             px, py = ax + (bx - ax) * t, ay + (by - ay) * t
             B.cyl((px, py, 0.0), (px, py, h + 0.05), 0.03, "galv", 6)
-for (a, b), cx in zip(LOTS[:3], (-10.5, -19.5, -28.5)):
+BACK = LOT_D - 0.2
+for (a, b), cx in zip(LOTS[:3], NORTH_STEPS.values()):
     fence((a + 0.1, 0.15), (b - 0.1, 0.15), gate=(cx - a - 0.7, cx - a + 0.7))
-    fence((a + 0.1, 0.15), (a + 0.1, 14.0))
+    if a == -33.0:
+        # Between the abandoned house and the vacant lot: open at the front, so the bando's yard
+        # (cityMap GATHERING_SPOTS res-yard-splash-bando) is reached past the porch, as the map says.
+        fence((a + 0.1, 2.8), (a + 0.1, BACK))
+    else:
+        fence((a + 0.1, 0.15), (a + 0.1, BACK))
 fence((-44.0, 0.15), (-33.1, 0.15), h=1.8)
-fence((-6.0, 0.15), (-6.0, 14.0))
+fence((-44.0, 0.15), (-44.0, BACK), h=1.8)        # the vacant lot was open on its west side
+fence((-6.0, 0.15), (-6.0, BACK))
 fence((4.3, 10.4), (4.3, 17.5), h=1.8)
 fence((-4.0, 17.8), (4.3, 17.8), h=1.8)
-fence((-44.0, 14.0), (-6.0, 14.0))
+fence((-44.0, BACK), (-6.0, BACK))
+# South lots: front fences with a gate on the steps (not the bando's), shared side fences, a back
+# fence short of the storefronts' service strip.
+for (a, b, cx, front) in SOUTH_LOTS:
+    if front:
+        fence((a + 0.1, S_FRONT), (b - 0.1, S_FRONT), gate=(cx - a - 0.7, cx - a + 0.7))
+for x in (-32.0, -20.6, -8.2):
+    fence((x, S_FRONT), (x, S_BACK))
+fence((3.3, S_FRONT), (3.3, S_BACK))
+fence((-32.0, S_BACK), (3.3, S_BACK))
+# The Kirkwood house: low front fence with its gate, side fences.
+fence((16.9, S_FRONT), (27.3, S_FRONT), gate=(22.0 - 16.9 - 0.7, 22.0 - 16.9 + 0.7))
+fence((16.9, S_FRONT), (16.9, -31.0))
+fence((27.3, S_FRONT), (27.3, -31.0))
 
 # ---------------------------------------------------------------- utility poles, wires, street lamps
 POLES = [-38.0, -20.5, -5.0, 16.5]
@@ -180,10 +244,15 @@ for x in (-13.0, -21.5, -23.0):
 B.obox((-2.9, 1.0, 0.0), (0.42, 0.32, 0.3), 0.3, "hydrant")
 B.obox((-2.9, 1.0, 0.3), (0.42, 0.32, 0.3), 0.1, "hydrant")
 B.obox((3.2, 0.7, 0.0), (0.45, 0.45, 1.05), 0.0, "dumpster")
-# bus-stop style bench across the street
-B.obox((-6.0, ROAD_B - 1.6, 0.42), (2.0, 0.45, 0.08), 0.0, "pole")
+# bench across the street: at the back of the sidewalk, facing the road, not in the walking line
+BY = ROAD_B - 2.85
+B.obox((-6.0, BY, 0.42), (2.0, 0.45, 0.08), 0.0, "pole")
+B.obox((-6.0, BY - 0.2, 0.5), (2.0, 0.06, 0.4), 0.0, "pole")      # backrest
 for dx in (-0.85, 0.85):
-    B.obox((-6.0 + dx, ROAD_B - 1.6, 0.0), (0.08, 0.4, 0.42), 0.0, "metal")
+    B.obox((-6.0 + dx, BY, 0.0), (0.08, 0.4, 0.42), 0.0, "metal")
+COLLISION["solids"].append({"id": "lil-bit-bench", "x0": -7.0, "x1": -5.0, "z0": -(BY + 0.25), "z1": -(BY - 0.25)})
+COLLISION["solids"].append({"id": "lil-jays-dumpster", "x0": -1.55, "x1": 0.55, "z0": -13.25, "z1": -11.75})
+
 
 # ---------------------------------------------------------------- trees + tall grass
 B.use("Foliage")
@@ -227,8 +296,20 @@ for _ in range(70):   # overgrown abandoned lot + vacant lot
     grass_tuft(random.uniform(-43.5, -24.5), random.uniform(0.6, 13.5), random.uniform(0.7, 1.4))
 for _ in range(25):
     grass_tuft(random.uniform(-14.5, -6.5), random.uniform(0.6, 3.0), random.uniform(0.4, 0.7))
-for _ in range(18):   # cracks along the curb line
-    grass_tuft(random.uniform(-44, 20), random.uniform(-0.3, -0.05), random.uniform(0.25, 0.4))
+for _ in range(18):   # cracks along the curb line (not across Kirkwood St's asphalt)
+    x = random.uniform(-44, 20)
+    y = random.uniform(-0.3, -0.05)
+    if SX0 - 0.3 < x < SX1 + 0.3:
+        continue
+    grass_tuft(x, y, random.uniform(0.25, 0.4))
+random.seed(11)
+for _ in range(45):   # the south bando's lot is going to seed too
+    grass_tuft(random.uniform(-20.2, -8.6), random.uniform(-32.2, -16.4), random.uniform(0.6, 1.2))
 
 B.finish()
 bpy.ops.wm.save_as_mainfile(filepath=OUT)
+if COLLISION_OUT:
+    with open(COLLISION_OUT, "w") as f:
+        json.dump({"_doc": "Generated by art/strip/scripts/street.py (Lil Bit Lane). Do not edit: change the script and rebuild. "
+                           "Fences and solid props as drawn, in three.js world metres (x, z).", **COLLISION}, f, indent=1)
+    print("COLLISION", COLLISION_OUT, len(COLLISION["fences"]), "fences", len(COLLISION["solids"]), "solids")

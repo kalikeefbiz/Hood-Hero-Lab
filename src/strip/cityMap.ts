@@ -1,6 +1,9 @@
 import { SOUTH_WALLS, SOUTH_FENCES, SOUTH_DOORS, SOUTH_HOMES } from "./southsideMap";
 import { EAST_WALLS, EAST_FENCES, EAST_PLACES, EAST_STOREFRONTS, EAST_HOMES, EAST_BOUNDS } from "./eastsideMap";
 import { reserveWalls, CITY_BUILT_BOUNDS, DISTRICT_FRAMES } from "./cityGeography";
+// Lil Bit Lane's fences and solid props, written by art/strip/scripts/street.py with the same
+// numbers that draw them (HH-ENV-01: visual and collision from one source).
+import LIL_BIT_LANE from "./generated/lilBitLane.json";
 // Walkable map of the Reservoir for gameplay wiring (Claude owns this file; Codex reads it).
 // Units: metres, three.js world coords (x east, z south, y up), same as layout.ts.
 // Regenerate the wall rectangles when buildings move (art/reservoir/README.md, "Map data").
@@ -40,8 +43,10 @@ export const WALLS: Rect[] = [
   { id: "lil-jays", x0: -4.04, x1: 4.79, z0: -10.05, z1: 0.95 },  // Lil Bit Lane
   { id: "house-dark", x0: -14.05, x1: -6.2, z0: -13.75, z1: -2.0 },  // Lil Bit Lane
   { id: "house-tan", x0: -23.5, x1: -15.25, z0: -15.3, z1: -2.03 },  // Lil Bit Lane
+  { id: "house-tan-garage", x0: -18.9, x1: -15.5, z0: -21.3, z1: -15.8 },  // Lil Bit Lane (its detached garage)
+  ...(LIL_BIT_LANE.solids as Rect[]),  // Lil Bit Lane: dead-end rail, bench, dumpster
   { id: "house-abandoned", x0: -32.3, x1: -24.55, z0: -14.5, z1: -2.08 },  // Lil Bit Lane
-  { id: "house-tan", x0: -6.75, x1: 1.5, z0: 17.83, z1: 31.1 },  // Lil Bit Lane
+  { id: "house-tan", x0: -6.75, x1: 1.5, z0: 17.83, z1: 30.5 },  // Lil Bit Lane (no garage on this lot)
   { id: "house-abandoned", x0: -17.45, x1: -9.7, z0: 17.88, z1: 30.3 },  // Lil Bit Lane
   { id: "house-dark", x0: -29.8, x1: -21.95, z0: 17.9, z1: 29.65 },  // Lil Bit Lane
   { id: "house-dark", x0: 17.7, x1: 25.55, z0: 17.9, z1: 29.65 },  // Lil Bit Lane
@@ -68,6 +73,7 @@ export const WALLS: Rect[] = [
 export const FENCES: Segment[] = [
   ...SOUTH_FENCES,
   ...EAST_FENCES,
+  ...(LIL_BIT_LANE.fences as Segment[]),
   // Lot Court: open gate in the middle of the front fence
   { id: "lot-court-front-w", ax: -27.98, az: 88.7, bx: -18.83, bz: 88.7 },
   { id: "lot-court-front-e", ax: -15.13, az: 88.7, bx: -5.98, bz: 88.7 },
@@ -123,14 +129,14 @@ export interface HomeProperty extends Door {
 const HOME = "reservoir.homes";
 export const HOUSES: HomeProperty[] = [
   // Lil Bit Lane, north side (fronts face south)
-  { id: "res-home-01", street: "Lil Bit Lane", look: "dark", targetId: null, locationId: HOME, label: "Lil Bit Lane, dark house", x: -10.1, z: -1.0, radius: 1.8, facing: 0 },
-  { id: "res-home-02", street: "Lil Bit Lane", look: "tan", targetId: "home.reservoir.1", locationId: HOME, label: "Lil Bit Lane, tan house", x: -19.4, z: -1.0, radius: 1.8, facing: 0 },
-  { id: "res-home-03", street: "Lil Bit Lane", look: "abandoned", targetId: null, locationId: HOME, label: "Lil Bit Lane, abandoned house", x: -28.4, z: -1.0, radius: 1.8, facing: 0 },
+  { id: "res-home-01", street: "Lil Bit Lane", look: "dark", targetId: null, locationId: HOME, label: "Lil Bit Lane, dark house", x: -10.5, z: -1.0, radius: 1.8, facing: 0 },
+  { id: "res-home-02", street: "Lil Bit Lane", look: "tan", targetId: "home.reservoir.1", locationId: HOME, label: "Lil Bit Lane, tan house", x: -19.5, z: -1.0, radius: 1.8, facing: 0 },
+  { id: "res-home-03", street: "Lil Bit Lane", look: "abandoned", targetId: null, locationId: HOME, label: "Lil Bit Lane, abandoned house", x: -27.6, z: -1.0, radius: 1.8, facing: 0 },
   // Lil Bit Lane, south side (fronts face north)
-  { id: "res-home-04", street: "Lil Bit Lane", look: "tan", targetId: null, locationId: HOME, label: "Lil Bit Lane, tan house (south)", x: -2.6, z: 16.9, radius: 1.8, facing: S },
-  { id: "res-home-05", street: "Lil Bit Lane", look: "abandoned", targetId: null, locationId: HOME, label: "Lil Bit Lane, abandoned house (south)", x: -13.6, z: 16.9, radius: 1.8, facing: S },
-  { id: "res-home-06", street: "Lil Bit Lane", look: "dark", targetId: null, locationId: HOME, label: "Lil Bit Lane, dark house (south)", x: -25.9, z: 16.9, radius: 1.8, facing: S },
-  { id: "res-home-07", street: "Lil Bit Lane", look: "dark", targetId: null, locationId: HOME, label: "Lil Bit Lane, dark house (Kirkwood)", x: 21.6, z: 16.9, radius: 1.8, facing: S },
+  { id: "res-home-04", street: "Lil Bit Lane", look: "tan", targetId: null, locationId: HOME, label: "Lil Bit Lane, tan house (south)", x: -2.5, z: 16.9, radius: 1.8, facing: S },
+  { id: "res-home-05", street: "Lil Bit Lane", look: "abandoned", targetId: null, locationId: HOME, label: "Lil Bit Lane, abandoned house (south)", x: -14.4, z: 16.4, radius: 1.8, facing: S },
+  { id: "res-home-06", street: "Lil Bit Lane", look: "dark", targetId: null, locationId: HOME, label: "Lil Bit Lane, dark house (south)", x: -25.5, z: 16.9, radius: 1.8, facing: S },
+  { id: "res-home-07", street: "Lil Bit Lane", look: "dark", targetId: null, locationId: HOME, label: "Lil Bit Lane, dark house (Kirkwood)", x: 22.0, z: 16.9, radius: 1.8, facing: S },
   // Big Mouth Blvd (south side; the boarded house at x -49.9 is its own place, reservoir.boarded-house)
   { id: "res-home-08", street: "Big Mouth Blvd", look: "dark two-story", targetId: "home.reservoir.3", locationId: HOME, label: "Big Mouth Blvd, dark two-story", x: -39.0, z: -43.3, radius: 1.8, facing: 0 },
   { id: "res-home-09", street: "Big Mouth Blvd", look: "dark", targetId: null, locationId: HOME, label: "Big Mouth Blvd, dark house", x: -29.1, z: -43.3, radius: 1.8, facing: 0 },
