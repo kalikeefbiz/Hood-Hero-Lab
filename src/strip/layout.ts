@@ -4,7 +4,11 @@ import { CITY_BUILT_BOUNDS, CONNECTOR_LAMPS } from "./cityGeography";
 // World layout for the Reservoir (metres, Y up; x east, z south). Streets run along X;
 // Kirkwood St (x 6.6..14) links them north to south. Grid: docs/RESERVOIR_LAYOUT.md.
 // Tiling textures shared by many GLBs live in assets/tex/ (see sharedTextures.ts).
-export interface Placed { file: string; x: number; z: number; rotY?: number }
+export interface Placed {
+  file: string; x: number; z: number; rotY?: number;
+  /** Named nodes of the GLB left out at this spot (a part that doesn't fit the lot, e.g. a garage). */
+  omit?: string[];
+}
 const H = "assets/strip/";
 const R = "assets/reservoir/";
 /** The Reservoir is built street by street; each street loads as a group, nearest first. */
@@ -19,7 +23,8 @@ export const STREETS: Street[] = [
       { file: H + "house-tan.glb", x: -19.5, z: -4.8 },
       { file: H + "house-abandoned.glb", x: -28.5, z: -4.7 },
       // across the street, facing back toward the store
-      { file: H + "house-tan.glb", x: -2.5, z: 20.6, rotY: Math.PI },
+      // Its detached garage stays out: this lot ends at Blocc Boy Blvd's storefronts (HH-ENV-01).
+      { file: H + "house-tan.glb", x: -2.5, z: 20.6, rotY: Math.PI, omit: ["Garage_tan"] },
       { file: H + "house-abandoned.glb", x: -13.5, z: 20.5, rotY: Math.PI },
       { file: H + "house-dark.glb", x: -25.5, z: 20.3, rotY: Math.PI },
       { file: H + "house-dark.glb", x: 22.0, z: 20.3, rotY: Math.PI },

@@ -1,0 +1,688 @@
+[
+ {
+  "id": "lbl-01-overview",
+  "eye": [
+   30,
+   22,
+   32
+  ],
+  "look": [
+   -15,
+   0,
+   6
+  ],
+  "note": "Lil Bit Lane from above Kirkwood St, looking west"
+ },
+ {
+  "id": "lbl-02-elev-west",
+  "eye": [
+   -50,
+   14,
+   8
+  ],
+  "look": [
+   -20,
+   0,
+   6
+  ],
+  "note": "Lil Bit Lane from the west end, elevated"
+ },
+ {
+  "id": "lbl-03-ped-store",
+  "eye": [
+   8,
+   1.7,
+   8
+  ],
+  "look": [
+   -10,
+   1.6,
+   -2
+  ],
+  "note": "Pedestrian: Lil Jay's and the north houses from the crosswalk"
+ },
+ {
+  "id": "lbl-04-ped-north",
+  "eye": [
+   -12,
+   1.7,
+   10
+  ],
+  "look": [
+   -22,
+   1.4,
+   -4
+  ],
+  "note": "Pedestrian: north-side houses from across the street"
+ },
+ {
+  "id": "lbl-05-ped-south",
+  "eye": [
+   -10,
+   1.7,
+   3.5
+  ],
+  "look": [
+   -14,
+   1.4,
+   20
+  ],
+  "note": "Pedestrian: south-side houses from the north sidewalk"
+ },
+ {
+  "id": "lbl-06-follow-north",
+  "follow": {
+   "at": [
+    -18,
+    1.6
+   ],
+   "yaw": 180
+  },
+  "note": "Gameplay camera walking west on the north sidewalk"
+ },
+ {
+  "id": "lbl-07-follow-south",
+  "follow": {
+   "at": [
+    -6,
+    14.4
+   ],
+   "yaw": 180
+  },
+  "note": "Gameplay camera walking west on the south sidewalk"
+ },
+ {
+  "id": "lbl-08-backyards-n",
+  "eye": [
+   -19,
+   9,
+   -30
+  ],
+  "look": [
+   -19,
+   1,
+   -12
+  ],
+  "note": "North-side back yards and lot fences"
+ },
+ {
+  "id": "lbl-09-back-s",
+  "eye": [
+   -14,
+   10,
+   22
+  ],
+  "look": [
+   -3,
+   1,
+   36
+  ],
+  "note": "South-side lots against Blocc Boy Blvd's storefront backs"
+ },
+ {
+  "id": "lbl-10-kirkwood-house",
+  "eye": [
+   30,
+   4,
+   10
+  ],
+  "look": [
+   21,
+   1,
+   24
+  ],
+  "note": "The dark house east of Kirkwood St"
+ },
+ {
+  "id": "lbl-11-west-end",
+  "eye": [
+   -38,
+   2.5,
+   8
+  ],
+  "look": [
+   -50,
+   0.5,
+   8
+  ],
+  "note": "West end of the street"
+ },
+ {
+  "id": "lbl-12-alley",
+  "eye": [
+   -5,
+   3,
+   -1
+  ],
+  "look": [
+   -5,
+   0.6,
+   -14
+  ],
+  "note": "Gravel alley beside Lil Jay's"
+ },
+ {
+  "id": "lbl-13-store-side",
+  "eye": [
+   10,
+   2.2,
+   -3
+  ],
+  "look": [
+   3,
+   1.5,
+   -9
+  ],
+  "note": "Lil Jay's side wall on Kirkwood St"
+ },
+ {
+  "id": "lbl-14-south-front",
+  "eye": [
+   -20,
+   2.2,
+   15
+  ],
+  "look": [
+   -25.5,
+   1.2,
+   19
+  ],
+  "note": "South dark house front, from its sidewalk"
+ },
+ {
+  "id": "res-01-blocc",
+  "eye": [
+   12,
+   20,
+   72
+  ],
+  "look": [
+   -12,
+   0,
+   46
+  ],
+  "note": "Blocc Boy Blvd from above"
+ },
+ {
+  "id": "res-02-bigmouth",
+  "eye": [
+   0,
+   18,
+   -20
+  ],
+  "look": [
+   -35,
+   0,
+   -42
+  ],
+  "note": "Big Mouth Blvd from above"
+ },
+ {
+  "id": "res-03-dirty",
+  "eye": [
+   10,
+   20,
+   -62
+  ],
+  "look": [
+   -22,
+   0,
+   -88
+  ],
+  "note": "Dirty Money Dr from above"
+ },
+ {
+  "id": "res-04-norefund",
+  "eye": [
+   10,
+   18,
+   112
+  ],
+  "look": [
+   -20,
+   0,
+   88
+  ],
+  "note": "No Refund Road from above"
+ },
+ {
+  "id": "res-05-tower",
+  "eye": [
+   -50,
+   1.7,
+   -33
+  ],
+  "look": [
+   -68,
+   4,
+   -36
+  ],
+  "note": "Water tower from the street"
+ },
+ {
+  "id": "res-06-kirkwood",
+  "eye": [
+   10,
+   2,
+   -62
+  ],
+  "look": [
+   10,
+   1,
+   0
+  ],
+  "note": "Kirkwood St, pedestrian, looking south"
+ },
+ {
+  "id": "res-07-follow-blocc",
+  "follow": {
+   "at": [
+    -10,
+    47
+   ],
+   "yaw": 180
+  },
+  "note": "Gameplay camera on Blocc Boy Blvd"
+ },
+ {
+  "id": "res-08-follow-dirty",
+  "follow": {
+   "at": [
+    -20,
+    -81.4
+   ],
+   "yaw": 180
+  },
+  "note": "Gameplay camera on Dirty Money Dr, south sidewalk"
+ },
+ {
+  "id": "south-mercy-a",
+  "eye": [
+   60,
+   22,
+   180
+  ],
+  "look": [
+   60,
+   0,
+   144
+  ],
+  "note": "Southside z 150: west half from above"
+ },
+ {
+  "id": "south-mercy-b",
+  "eye": [
+   140,
+   22,
+   180
+  ],
+  "look": [
+   140,
+   0,
+   144
+  ],
+  "note": "Southside z 150: east half from above"
+ },
+ {
+  "id": "south-mercy-follow",
+  "follow": {
+   "at": [
+    90,
+    148.4
+   ],
+   "yaw": 0
+  },
+  "note": "Southside z 150: gameplay camera walking east"
+ },
+ {
+  "id": "south-nolove-a",
+  "eye": [
+   60,
+   22,
+   228
+  ],
+  "look": [
+   60,
+   0,
+   192
+  ],
+  "note": "Southside z 198: west half from above"
+ },
+ {
+  "id": "south-nolove-b",
+  "eye": [
+   140,
+   22,
+   228
+  ],
+  "look": [
+   140,
+   0,
+   192
+  ],
+  "note": "Southside z 198: east half from above"
+ },
+ {
+  "id": "south-nolove-follow",
+  "follow": {
+   "at": [
+    90,
+    196.4
+   ],
+   "yaw": 0
+  },
+  "note": "Southside z 198: gameplay camera walking east"
+ },
+ {
+  "id": "south-backstreet-a",
+  "eye": [
+   60,
+   22,
+   276
+  ],
+  "look": [
+   60,
+   0,
+   240
+  ],
+  "note": "Southside z 246: west half from above"
+ },
+ {
+  "id": "south-backstreet-b",
+  "eye": [
+   140,
+   22,
+   276
+  ],
+  "look": [
+   140,
+   0,
+   240
+  ],
+  "note": "Southside z 246: east half from above"
+ },
+ {
+  "id": "south-backstreet-follow",
+  "follow": {
+   "at": [
+    90,
+    244.4
+   ],
+   "yaw": 0
+  },
+  "note": "Southside z 246: gameplay camera walking east"
+ },
+ {
+  "id": "south-hardtimes-a",
+  "eye": [
+   60,
+   22,
+   324
+  ],
+  "look": [
+   60,
+   0,
+   288
+  ],
+  "note": "Southside z 294: west half from above"
+ },
+ {
+  "id": "south-hardtimes-b",
+  "eye": [
+   140,
+   22,
+   324
+  ],
+  "look": [
+   140,
+   0,
+   288
+  ],
+  "note": "Southside z 294: east half from above"
+ },
+ {
+  "id": "south-hardtimes-follow",
+  "follow": {
+   "at": [
+    90,
+    292.4
+   ],
+   "yaw": 0
+  },
+  "note": "Southside z 294: gameplay camera walking east"
+ },
+ {
+  "id": "south-lastchance-a",
+  "eye": [
+   60,
+   22,
+   372
+  ],
+  "look": [
+   60,
+   0,
+   336
+  ],
+  "note": "Southside z 342: west half from above"
+ },
+ {
+  "id": "south-lastchance-b",
+  "eye": [
+   140,
+   22,
+   372
+  ],
+  "look": [
+   140,
+   0,
+   336
+  ],
+  "note": "Southside z 342: east half from above"
+ },
+ {
+  "id": "south-lastchance-follow",
+  "follow": {
+   "at": [
+    90,
+    340.4
+   ],
+   "yaw": 0
+  },
+  "note": "Southside z 342: gameplay camera walking east"
+ },
+ {
+  "id": "rio-cerveza-a",
+  "eye": [
+   220,
+   22,
+   35.3
+  ],
+  "look": [
+   220,
+   0,
+   -2.7
+  ],
+  "note": "Rio Gabriel z 3.3: west half from above"
+ },
+ {
+  "id": "rio-cerveza-b",
+  "eye": [
+   280,
+   22,
+   35.3
+  ],
+  "look": [
+   280,
+   0,
+   -2.7
+  ],
+  "note": "Rio Gabriel z 3.3: east half from above"
+ },
+ {
+  "id": "rio-cerveza-follow",
+  "follow": {
+   "at": [
+    230,
+    1.6999999999999997
+   ],
+   "yaw": 0
+  },
+  "note": "Rio Gabriel z 3.3: gameplay camera walking east"
+ },
+ {
+  "id": "rio-mercado-a",
+  "eye": [
+   220,
+   22,
+   -8.600000000000001
+  ],
+  "look": [
+   220,
+   0,
+   -46.6
+  ],
+  "note": "Rio Gabriel z -40.6: west half from above"
+ },
+ {
+  "id": "rio-mercado-b",
+  "eye": [
+   280,
+   22,
+   -8.600000000000001
+  ],
+  "look": [
+   280,
+   0,
+   -46.6
+  ],
+  "note": "Rio Gabriel z -40.6: east half from above"
+ },
+ {
+  "id": "rio-mercado-follow",
+  "follow": {
+   "at": [
+    230,
+    -42.2
+   ],
+   "yaw": 0
+  },
+  "note": "Rio Gabriel z -40.6: gameplay camera walking east"
+ },
+ {
+  "id": "rio-lorena-a",
+  "eye": [
+   220,
+   22,
+   80
+  ],
+  "look": [
+   220,
+   0,
+   42
+  ],
+  "note": "Rio Gabriel z 48: west half from above"
+ },
+ {
+  "id": "rio-lorena-b",
+  "eye": [
+   280,
+   22,
+   80
+  ],
+  "look": [
+   280,
+   0,
+   42
+  ],
+  "note": "Rio Gabriel z 48: east half from above"
+ },
+ {
+  "id": "rio-lorena-follow",
+  "follow": {
+   "at": [
+    230,
+    46.4
+   ],
+   "yaw": 0
+  },
+  "note": "Rio Gabriel z 48: gameplay camera walking east"
+ },
+ {
+  "id": "rio-santarosa-a",
+  "eye": [
+   220,
+   22,
+   -60
+  ],
+  "look": [
+   220,
+   0,
+   -98
+  ],
+  "note": "Rio Gabriel z -92: west half from above"
+ },
+ {
+  "id": "rio-santarosa-b",
+  "eye": [
+   280,
+   22,
+   -60
+  ],
+  "look": [
+   280,
+   0,
+   -98
+  ],
+  "note": "Rio Gabriel z -92: east half from above"
+ },
+ {
+  "id": "rio-santarosa-follow",
+  "follow": {
+   "at": [
+    230,
+    -93.6
+   ],
+   "yaw": 0
+  },
+  "note": "Rio Gabriel z -92: gameplay camera walking east"
+ },
+ {
+  "id": "rio-guapa-a",
+  "eye": [
+   220,
+   22,
+   124
+  ],
+  "look": [
+   220,
+   0,
+   86
+  ],
+  "note": "Rio Gabriel z 92: west half from above"
+ },
+ {
+  "id": "rio-guapa-b",
+  "eye": [
+   280,
+   22,
+   124
+  ],
+  "look": [
+   280,
+   0,
+   86
+  ],
+  "note": "Rio Gabriel z 92: east half from above"
+ },
+ {
+  "id": "rio-guapa-follow",
+  "follow": {
+   "at": [
+    230,
+    90.4
+   ],
+   "yaw": 0
+  },
+  "note": "Rio Gabriel z 92: gameplay camera walking east"
+ }
+]

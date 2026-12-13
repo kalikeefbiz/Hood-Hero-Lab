@@ -37,7 +37,7 @@ const SOUTH: [string, string, number][] = [
 const LINES: Line[] = [
   { id: "lilbit-n", street: "Lil Bit Lane", axis: "x", at: 2.2, from: -28.4, to: KIRKWOOD_X },
   { id: "lilbit-s", street: "Lil Bit Lane", axis: "x", at: 14.6, from: -25.9, to: KIRKWOOD_EAST_X },
-  { id: "lilbit-se", street: "Lil Bit Lane", axis: "x", at: 14.6, from: KIRKWOOD_EAST_X, to: 21.6 },
+  { id: "lilbit-se", street: "Lil Bit Lane", axis: "x", at: 14.6, from: KIRKWOOD_EAST_X, to: 22.0 },
   { id: "blocc-n", street: "Blocc Boy Blvd", axis: "x", at: 47.1, from: -27.4, to: KIRKWOOD_X },
   { id: "norefund-n", street: "No Refund Road", axis: "x", at: 91.6, from: -40.5, to: KIRKWOOD_X },
   { id: "bigmouth-n", street: "Big Mouth Blvd", axis: "x", at: -41.8, from: -60.2, to: KIRKWOOD_X },

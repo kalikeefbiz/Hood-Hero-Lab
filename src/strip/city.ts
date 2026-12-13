@@ -14,6 +14,8 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { STREETS, START, STREET_LAMPS, BOUNDS, type Placed } from "./layout";
+import { runEnvAudit } from "./envAudit";
+import { applyPlacement } from "./placement";
 import { createSharedTextures } from "./sharedTextures";
 import { WALLS, FENCES, DOORS, STOREFRONTS, HOUSES, PLAYER_START, GATHERING_SPOTS } from "./cityMap";
 import { anchorById } from "./anchors";
@@ -286,8 +288,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       try {
         const obj = await loadScene(a.file);
         if (disposed) return;
-        obj.position.set(a.x, 0, a.z);
-        obj.rotation.y = a.rotY ?? 0;
+        applyPlacement(obj, a);
         scene.add(obj);
       } catch (e) {
         if (!failed.includes(a.file)) failed.push(a.file);
@@ -729,6 +730,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       /** Sandbox clock speed (the campaign always runs at 1×). */
       setSpeed: (n: number) => { if (session.mode === "sandbox") speed.value = n; },
       dev: dev ? levers : null,
+      /** Environment audit of the loaded city (envAudit.ts, docs/environment/STANDARD.md). */
+      envAudit: () => runEnvAudit(scene, r),
     };
     (window as unknown as { __strip: unknown }).__strip = api;
 
