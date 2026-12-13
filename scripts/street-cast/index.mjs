@@ -6,6 +6,7 @@ import { denim } from "./denim.mjs";
 import { hands } from "./hands.mjs";
 import { shoes } from "./shoes.mjs";
 import { face } from "./face.mjs";
+import { bakeFolds } from "./occlusion.mjs";
 import { color } from "./surface.mjs";
 import { phoneModel } from "../street-assets.mjs";
 
@@ -46,6 +47,7 @@ export async function buildPeople(out, ids = cast) {
     hands(a);
     if (a.mookie) await print(a);
     for (const s of a.parts) s.normals();
+    bakeFolds(a);
     const path = out + "/people/" + id + ".glb";
     await a.write(path);
     if (a.player) await phoneModel(path);

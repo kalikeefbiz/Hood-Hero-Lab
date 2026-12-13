@@ -38,19 +38,26 @@ export class Follow {
   }
   update(dt: number, p: Body, target?: Body) {
     this.manual -= dt;
-    this.zoom = damp(this.zoom, p.focus && !p.sprinting ? 1 : 0, 9, dt);
+    const finish =
+      target?.down && this.manual <= 0 ? clamp((1.47 - target.down) / 0.61) : 0;
+    this.zoom = damp(
+      this.zoom,
+      p.focus && !p.sprinting ? 1 : 0.85 * finish,
+      finish ? 5.2 : 9,
+      dt,
+    );
     this.kick = damp(this.kick, 0, 12, dt);
     this.shock = damp(this.shock, 0, 4, dt);
     const c = this.cam,
       f = this.zoom,
       a = clamp((1.4 - c.aspect) / 0.91);
     const len = 3.68 + 0.66 * a - f * (1.67 + 0.17 * a);
-    const shoulder = 0.24 + (0.24 - 0.197 * a) * f;
+    const shoulder = 0.24 + (0.24 - 0.175 * a) * f + 0.14 * finish;
     if (
       target &&
       !p.sprinting &&
       this.manual <= 0 &&
-      (p.focus || p.speed < 0.2)
+      (p.focus || finish > 0 || p.speed < 0.2)
     ) {
       const d = distance(p, target);
       const angle =
@@ -61,7 +68,14 @@ export class Follow {
         wrap(angle - this.yaw) * (1 - Math.exp(-dt * (p.focus ? 11 : 4)));
       this.pitch = damp(
         this.pitch,
-        p.focus ? Math.atan2(0.56 + ground(p) - ground(target), d + len) : 0.14,
+        finish > 0
+          ? Math.atan2(
+              0.63 + clamp(target.down) * 0.91 + ground(p) - ground(target),
+              d + len,
+            )
+          : p.focus
+            ? Math.atan2(0.56 + ground(p) - ground(target), d + len)
+            : 0.14,
         8,
         dt,
       );

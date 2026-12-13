@@ -46,7 +46,9 @@ let playing = false,
   panic = 0,
   subtitle = 0,
   notice = 0;
-let lock: Resident | undefined, active: Resident | undefined;
+let lock: Resident | undefined,
+  active: Resident | undefined,
+  aftermath: Resident | undefined;
 let impact = new T.PointLight(0xffa755, 0, 5, 1.5);
 const flash = new T.Sprite(
   new T.SpriteMaterial({
@@ -145,7 +147,7 @@ function reset() {
   follow.pitch = 0.125;
   follow.zoom = 0;
   for (const n of crowd) n.reset();
-  lock = active = undefined;
+  lock = active = aftermath = undefined;
   lastReason = "";
   elapsed = cool = queue = flashLife = panic = notice = subtitle = 0;
   started = over = false;
@@ -160,6 +162,7 @@ function draw(out: boolean) {
     tell(r.reason);
     return;
   }
+  if (out) aftermath = undefined;
   player.focus = out;
   lock = out ? pick() : undefined;
   queue = 0;
@@ -223,6 +226,7 @@ function begin(n: Resident, who: "player" | "npc") {
     tell(r.reason);
     return false;
   }
+  aftermath = undefined;
   active = lock = n;
   n.set("fight");
   n.fireIn = who === "npc" ? 1.22 : 1.03;
@@ -253,6 +257,7 @@ function finish(n: Resident) {
   } else if (block.status(n.body.id) !== "active") {
     n.set("down");
     n.body.collapse();
+    aftermath = n;
     lastReason =
       n.name +
       (block.status(n.body.id) === "dead"
@@ -494,7 +499,7 @@ function hud() {
   txt("#ammo strong", player.reload > 0 ? "…" : f.loaded + " / " + f.reserve);
   txt(
     "#guide",
-    elapsed < 9 && !player.focus && !active
+    elapsed < 9 && !player.focus && !active && !aftermath && panic <= 0
       ? keyboard
         ? "WASD move   ·   Drag look   ·   E draw"
         : "Drag left to walk  ·  Swipe right to look"
@@ -610,7 +615,9 @@ function tick(dt: number) {
     (!lock || distance(player, lock.body) > 25 || lock.body.down)
   )
     lock = pick();
-  follow.update(dt, player, (lock ?? active)?.body);
+  if (aftermath && (aftermath.body.down > 1.5 || amount > 0.24))
+    aftermath = undefined;
+  follow.update(dt, player, (lock ?? active ?? aftermath)?.body);
   if (
     !player.down &&
     player.focus &&

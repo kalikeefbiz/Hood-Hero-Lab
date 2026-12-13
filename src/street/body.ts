@@ -1,4 +1,5 @@
 import * as T from "three";
+import { dressSurface } from "./fabrics";
 import { Leg } from "./feet";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { restPoseOf, retargetClip } from "../strip/skeleton/humanoidRetarget";
@@ -8,6 +9,7 @@ import { clamp, damp, ground, smooth, wrap } from "./space";
 
 const rot = new T.Quaternion(),
   vec = new T.Vector3(),
+  sole = new T.Vector3(),
   parent = new T.Quaternion(),
   up = new T.Vector3(0, 1, 0);
 
@@ -81,6 +83,7 @@ export class Body {
   root = new T.Group();
   model: T.Group;
   shadow = shadow();
+  private soles: ReturnType<typeof shadow>[] = [];
   prop?: T.Object3D;
   bones = new Map<string, T.Object3D>();
   private takes = new Map<string, Take>();
@@ -134,6 +137,7 @@ export class Body {
     model.traverse((o) => {
       this.bones.set(o.name, o);
       if (o instanceof T.Mesh) {
+        if (!bystander) dressSurface(o.material);
         o.frustumCulled = false;
 
         o.castShadow = true;
@@ -144,6 +148,14 @@ export class Body {
     if (!bystander)
       this.legs = [new Leg(this.bones, 1), new Leg(this.bones, -1)];
     this.root.add(model, this.shadow);
+    if (!bystander)
+      for (const _ of this.legs) {
+        const s = shadow();
+        s.renderOrder = 4;
+        s.scale.set(0.277, 0.52, 1);
+        this.root.add(s);
+        this.soles.push(s);
+      }
     const female = id.includes("-f-");
     this.walkSpeed =
       gl === base ? 1.6 : bystander ? (female ? 0.71 : 0.79) : 1.52;
@@ -392,12 +404,36 @@ export class Body {
         plantWeight,
         this.stance < 0.5,
       );
+    if (!this.down)
+      for (const leg of this.legs)
+        leg.stride(
+          this.phase,
+          this.gait,
+          this.blend,
+          1 - smooth(this.ready) * (1 - lower),
+        );
     if (this.prop)
       this.prop.visible =
         this.ready > (this.twoHands ? 0.32 : 0.44) && !this.down;
     const reaction = Math.sin(this.flinch * Math.PI);
     const spine = this.bones.get("spine_02")!;
-    spine.rotateX(0.19 * reaction + 0.13 * this.panic);
+    const drive = this.gait * this.blend * (1 - this.ready * (1 - lower));
+    const pulse = Math.sin(this.phase * 2 * Math.PI);
+    this.bones
+      .get("spine_01")!
+      .rotateX(drive * (0.193 - 0.028 * Math.cos(this.phase * 4 * Math.PI)));
+    spine.rotateX(0.19 * reaction + 0.102 * this.panic + drive * 0.062);
+    if (drive > 0.005) {
+      this.twist("spine_03", 0.075 * drive * pulse);
+      this.bones.get("neck_02")!.rotateX(-0.135 * drive);
+      if (lower > 0)
+        this.bones.get("upperarm_r")!.rotateX(-0.08 * lower * pulse);
+    }
+    if (!this.bystander)
+      this.bones
+        .get("neck_02")!
+        .position.fromArray(this.rest.get("neck_02")!.t)
+        .multiplyScalar(0.931);
     spine.rotateZ(this.lean + 0.085 * reaction);
     this.twist("neck_01", this.glance * 0.44);
     this.twist("head", this.glance * 0.43);
@@ -435,6 +471,26 @@ export class Body {
       model.position.y = (y - lowest) * fold;
       this.shadow.scale.set(1 + roll, 1, 1);
     } else this.shadow.scale.set(1, 1, 1);
+    for (let i = 0; i < this.soles.length; i++) {
+      const s = this.soles[i],
+        leg = this.legs[i];
+      leg.foot.getWorldPosition(vec);
+      const foot = leg.ball.getWorldPosition(sole);
+      const angle = Math.atan2(foot.x - vec.x, foot.z - vec.z) - this.yaw;
+      const floor = ground(foot);
+      const clearance = Math.max(
+        0,
+        Math.min(foot.y - 0.008, vec.y - 0.075) - floor,
+      );
+      s.material.opacity = 0.98 * smooth(1 - clearance / 0.235);
+      s.visible = s.material.opacity > 0.02;
+      if (s.visible) {
+        vec.lerp(foot, 0.51);
+        vec.y = floor + 0.009;
+        s.position.copy(this.root.worldToLocal(vec));
+        s.rotation.set(-Math.PI / 2, angle, 0, "YXZ");
+      }
+    }
     const contact =
       plantWeight > 0.5
         ? prior !== Math.floor(this.shuffle * 2)

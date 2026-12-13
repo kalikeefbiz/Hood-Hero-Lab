@@ -22,6 +22,11 @@ export class Leg {
   hip: Object3D;
   shin: Object3D;
   foot: Object3D;
+  ball: Object3D;
+  private contact = new Vector3();
+  private planted = false;
+  private footHeight: number;
+  private toeHeight: number;
   private h = new Vector3();
   private k = new Vector3();
   private f = new Vector3();
@@ -37,9 +42,46 @@ export class Leg {
     this.hip = bones.get("thigh" + side)!;
     this.shin = bones.get("calf" + side)!;
     this.foot = bones.get("foot" + side)!;
+    this.ball = bones.get("ball" + side)!;
+    this.footHeight = this.foot.getWorldPosition(a).y;
+    this.toeHeight = this.ball.getWorldPosition(a).y;
   }
   reset() {
     this.last = -1;
+  }
+  // Anchor the ball through toe-off. Let the heel roll around it instead of
+  // freezing the whole foot. Fore-aft motion comes from the source cycle.
+  stride(cycle: number, running: number, movement: number, weight: number) {
+    const phase = (cycle + (this.sign === 1 ? 0 : 0.5)) % 1;
+    this.ball.getWorldPosition(b);
+    this.foot.getWorldPosition(a);
+    const floor = ground(b);
+    const clearance =
+      Math.min(b.y - this.toeHeight, a.y - this.footHeight) - floor;
+    const start = 0.061 + running * 0.053,
+      end = 0.58 - 0.225 * running;
+    const support =
+      smooth((phase - start) / 0.065) * smooth((end - phase) / 0.062);
+    if (weight < 0.05 || support === 0 || movement < 0.48) this.planted = false;
+    else if (!this.planted) {
+      this.contact.copy(b);
+      this.planted = true;
+    }
+    const ideal = this.target.copy(a);
+    if (this.planted) {
+      const rigid = support * movement * weight;
+      const dx = this.contact.x - b.x,
+        dz = this.contact.z - b.z;
+      const lag = Math.max(0, 1 - 0.107 / Math.max(0.001, Math.hypot(dx, dz)));
+      this.contact.x -= dx * lag;
+      this.contact.z -= dz * lag;
+      ideal.x += dx * (1 - lag) * rigid;
+      ideal.z += dz * (1 - lag) * rigid;
+    }
+    const influence = Math.max(1 - movement, support);
+    const sink = clearance < 0 ? 1 : influence;
+    ideal.y -= clamp(clearance + 0.003, -0.16, 0.158) * sink * weight;
+    if (ideal.distanceToSquared(a) > 1e-7) this.solve(ideal);
   }
   solve(target: Vector3) {
     const { h, k, f, hip, shin, foot } = this;

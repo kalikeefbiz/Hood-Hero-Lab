@@ -8,6 +8,7 @@ import { ground, visible, walk } from "../street/space";
 
 const rig = new Map<string, T.Object3D>();
 let model: T.Group, mix: T.AnimationMixer;
+let clips: T.AnimationClip[];
 beforeAll(async () => {
   const bytes = await readFile(
     "public/assets/models/characters/anim-walk-idle-v2.glb",
@@ -19,6 +20,7 @@ beforeAll(async () => {
       "",
     );
   model = gl.scene;
+  clips = gl.animations;
   model.traverse((o) => {
     rig.set(o.name, o);
   });
@@ -76,3 +78,40 @@ it("the opening composition has clear sight, a walkable path and a curb", () => 
   expect(ground(q)).toBeCloseTo(0);
   expect(walk(p, q.x - p.x, q.z - p.z, []).x).toBeCloseTo(q.x, 1);
 });
+it.each([
+  ["Walk", 1.6],
+  ["Run", 4.2],
+] as const)(
+  "preserves toe contact through consecutive %s cycles",
+  (name, speed) => {
+    mix.stopAllAction();
+    model.position.set(0, 0, 0);
+    model.rotation.y = 0;
+    const clip = clips.find((c) => c.name === name)!;
+    mix.clipAction(clip).play();
+    const leg = new Leg(rig, 1),
+      prev = new T.Vector3(),
+      pos = new T.Vector3();
+    let slip = 0,
+      min = 10,
+      n = 0;
+    const run = name === "Run";
+    for (let frame = 0; frame < 210; frame++) {
+      const time = frame / 60,
+        phase = (time / clip.duration) % 1;
+      mix.setTime(time);
+      model.position.z = time * speed;
+      leg.stride(phase, Number(run), 1, 1);
+      leg.ball.getWorldPosition(pos);
+      if (phase > (run ? 0.21 : 0.15) && phase < (run ? 0.28 : 0.45)) {
+        slip = Math.max(slip, Math.hypot(pos.x - prev.x, pos.z - prev.z));
+        n++;
+      }
+      min = Math.min(min, pos.y);
+      prev.copy(pos);
+    }
+    expect(n).toBeGreaterThan(8);
+    expect(min).toBeGreaterThan(-0.01);
+    expect(slip).toBeLessThan(0.012);
+  },
+);
