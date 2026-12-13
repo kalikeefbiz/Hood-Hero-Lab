@@ -1,3 +1,4 @@
+import { Continuity } from "./continuity";
 import { Rhythm } from "./rhythm";
 import { Awareness } from "./awareness";
 import { Reach } from "./reach";
@@ -131,6 +132,7 @@ export class Body {
   private hurt = false;
   private reach?: Reach;
   private bends?: Bends;
+  private continuity?: Continuity;
   private rhythm?: Rhythm;
   private support?: Support;
   private load = 0;
@@ -194,6 +196,7 @@ export class Body {
     if (!bystander && gl !== base)
       this.talking = new Conversation(this.bones, id === "lil-deuce", model);
     if (!bystander) {
+      this.continuity = new Continuity(this.bones);
       this.rhythm = new Rhythm(this.bones, id);
       this.awareness = new Awareness();
       this.support = new Support(this.legs, this.bones.get("pelvis")!);
@@ -266,6 +269,7 @@ export class Body {
     this.root.position.set(x, ground(this), z);
     this.load = 0;
     this.awareness?.reset();
+    this.continuity?.reset();
     this.rhythm?.reset();
     this.support?.reset();
     this.hurt = false;
@@ -540,6 +544,16 @@ export class Body {
         this.gait,
         1 - smooth(this.ready) * (1 - lower),
       );
+    if (this.talking) {
+      const free =
+        smooth(1 - this.ready * 2) *
+        smooth(1 - this.down * 4) *
+        (1 - this.panic) *
+        (1 - occupied);
+      const turn = this.talking.prepare(dt, this.alertness, free, this.blend);
+      this.twist("spine_02", turn);
+      this.twist("neck_01", -turn * 0.58);
+    }
     const reaction = Math.sin(this.flinch * Math.PI);
     const fold = reaction * (this.hurt ? 1 : 0.48);
     const squeeze =
@@ -653,10 +667,11 @@ export class Body {
       this.kick,
       squeeze,
     );
-    this.talking?.pose(
+    this.talking?.pose(this.yaw);
+    this.continuity?.apply(
       dt,
-      this.yaw,
-      smooth(1 - this.ready * 2) * smooth(1 - this.down * 4) * (1 - this.panic),
+      Math.max(holding, reading, lower * carry, smooth(this.ready * 1.53)),
+      this.down,
     );
     this.talking?.holdPhone(reading);
     const pitch = (this.awareness?.pitch ?? 0) * (1 - holding) * (1 - reading);

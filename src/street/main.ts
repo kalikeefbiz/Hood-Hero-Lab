@@ -67,7 +67,14 @@ function say(n: Resident, line: string, duration = 2.4) {
     0.091 * line.split("/").at(-1)!.length,
   );
   n.body.expression?.say(seconds);
-  n.body.talking?.speak(seconds + 0.175);
+  n.body.talking?.speak(
+    seconds + 0.175,
+    n.stage === "warn"
+      ? "challenge"
+      : n.stage === "commit"
+        ? "commit"
+        : "dismiss",
+  );
   txt("#sub", line);
   subtitle = duration;
 }

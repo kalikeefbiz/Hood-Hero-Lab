@@ -1,6 +1,6 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { clamp, smooth } from "./space";
+import { clamp, damp, smooth } from "./space";
 
 const origin = new T.Vector3(),
   from = new T.Vector3(),
@@ -34,7 +34,19 @@ export function direct(
   joint.quaternion.premultiply(neutral.identity().slerp(q, alpha));
 }
 
+// Progress through a spoken phrase, including preparation and release.
+function accent(t: number, begin: number, peak: number, end: number) {
+  return (
+    smooth((t - begin) / (peak - begin)) * smooth((end - t) / (end - peak))
+  );
+}
 export class Conversation {
+  private attitude = 0;
+  private purpose: "challenge" | "dismiss" | "commit" = "challenge";
+  private address = 0;
+  private claim = 0;
+  private sweep = 0;
+  private strength = 0;
   private seconds = 0;
   private duration = 0;
   private variation = 0;
@@ -67,7 +79,18 @@ export class Conversation {
     group.visible = false;
     model.add(group);
   }
-  speak(time: number) {
+  speak(
+    time: number,
+    purpose: "challenge" | "dismiss" | "commit" = "challenge",
+  ) {
+    this.purpose = purpose;
+    if (!time)
+      this.attitude =
+        this.address =
+        this.claim =
+        this.sweep =
+        this.strength =
+          0;
     this.seconds = 0;
     this.duration = time;
     this.variation = Math.random();
@@ -89,27 +112,68 @@ export class Conversation {
     device.rotation.set(0.33 * weight, Math.PI, 0.17 * (1 - weight), "YXZ");
     device.scale.setScalar(smooth((weight - 0.18) / 0.25));
   }
-  pose(dt: number, yaw: number, free: number) {
+  // Shift weight before the hands arrive. Deuce starts with an outward
+  // challenge and draws it back to himself. Mookie waits and opens a palm.
+  prepare(dt: number, alert: number, free: number, moving: number) {
     this.seconds += dt;
-    const t = this.seconds,
-      d = this.duration,
-      fast = this.deuce;
-    if (t >= d || free < 0.008) return;
-    const beat = smooth(t / 0.271) * smooth((d - t) / 0.415) * free;
-    const accent = Math.sin(t * 5.2 + 0.1) * 0.5 + 0.5;
+    const t = this.duration > 0 ? this.seconds / this.duration : 1;
+    const timing = 0.05 * (this.variation - 0.5);
+    const fast = this.deuce;
+    const dismiss = this.purpose === "dismiss";
+    const challenge = this.purpose === "challenge";
+    this.address = challenge
+      ? accent(t, 0, (fast ? 0.17 : 0.35) + timing, fast ? 0.52 : 0.76)
+      : 0;
+    this.claim = challenge
+      ? accent(t, fast ? 0.35 : 0.56, (fast ? 0.61 : 0.74) + timing, 1)
+      : 0;
+    this.sweep = dismiss ? accent(t, 0, 0.38, 0.94) : 0;
+    this.strength = free * clamp(this.address + this.claim + this.sweep);
+    this.attitude = damp(
+      this.attitude,
+      free * alert,
+      alert > 0.25 ? 6 : 3.8,
+      dt,
+    );
     const sign = fast ? -1 : 1;
+    const weight =
+      sign *
+      (this.attitude * 0.036 + this.strength * 0.024) *
+      (1 - moving) *
+      free;
+    const pelvis = this.bones.get("pelvis")!;
+    pelvis.position.x += weight;
+    pelvis.position.z -= Math.abs(weight) * 0.34;
+    const nod = accent(t, 0.04, 0.19, 0.39) + 0.6 * accent(t, 0.47, 0.63, 0.93);
+    this.bones.get("spine_01")!.rotateZ(weight * 1.1);
+    this.bones
+      .get("spine_03")!
+      .rotateX(
+        free * this.attitude * (fast ? 0.097 : 0.041) +
+          this.strength * (fast ? 0.062 : 0.035),
+      );
+    this.bones
+      .get("neck_02")!
+      .rotateX(free * (0.092 * nod - 0.065 * this.attitude));
+    this.bones
+      .get("head")!
+      .rotateZ(sign * free * (this.attitude * 0.062 + this.strength * 0.052));
+    return sign * free * (this.attitude * 0.125 + this.strength * 0.145);
+  }
+  pose(yaw: number) {
+    const fast = this.deuce,
+      sign = fast ? -1 : 1;
+    const amount = this.strength;
+    if (amount < 0.001) return;
+    const forward = this.address,
+      claim = this.claim,
+      away = this.sweep;
+    const beat = smooth(amount * 1.43);
     const side = sign > 0 ? "_l" : "_r";
     const arm = this.bones.get("upperarm" + side)!;
     const forearm = this.bones.get("lowerarm" + side)!;
     const hand = this.bones.get("hand" + side)!;
     const knuckle = this.bones.get("middle_01" + side)!;
-    this.bones.get("spine_03")!.rotateX(beat * (0.042 + accent * 0.061));
-    this.bones
-      .get("neck_02")!
-      .rotateX(beat * (0.069 * Math.sin(t * 7.2) - 0.044));
-    this.bones
-      .get("head")!
-      .rotateZ(sign * beat * (0.041 + this.variation * 0.043));
     arm.getWorldPosition(root);
     forearm.getWorldPosition(elbow);
     hand.getWorldPosition(tip);
@@ -117,9 +181,13 @@ export class Conversation {
       b = elbow.distanceTo(tip);
     axis
       .set(
-        sign * (fast ? 0.022 : -0.101) + sign * 0.073 * Math.sin(3 * t),
-        -0.214 + 0.12 * accent,
-        (fast ? 0.39 : 0.31) + 0.057 * accent + 0.04 * this.variation,
+        sign * (0.035 - 0.16 * claim + 0.219 * away - 0.072 * forward),
+        -0.325 + (fast ? 0.22 : 0.124) * forward + 0.243 * claim + 0.164 * away,
+        0.222 +
+          (fast ? 0.254 : 0.141) * forward +
+          0.038 * claim +
+          0.068 * away +
+          0.018 * this.variation,
       )
       .applyAxisAngle(up, yaw);
     const reach = clamp(axis.length(), 0.08, a + b - 0.011);
@@ -134,7 +202,13 @@ export class Conversation {
       .addScaledVector(pole, Math.sqrt(Math.max(0, a * a - along * along)));
     direct(arm, forearm, elbow, beat);
     direct(forearm, hand, target, beat);
-    tip.set(-sign * 0.54, 0.22 + accent * 0.45, 1).applyAxisAngle(up, yaw);
+    tip
+      .set(
+        -sign * (0.48 + 0.26 * claim - 0.79 * away),
+        0.1 + forward * 0.32 + claim * 0.62,
+        0.94 - 0.57 * claim,
+      )
+      .applyAxisAngle(up, yaw);
     hand.getWorldPosition(target);
     target.add(tip);
     direct(hand, knuckle, target, beat * 0.79);
