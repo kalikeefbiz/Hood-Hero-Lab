@@ -1,3 +1,4 @@
+import { neckline } from "./neck.mjs";
 import {
   v,
   axisZ,
@@ -65,8 +66,12 @@ function torsoSkin(p, t) {
   w = weights(w, "spine_02", ease(0.255, 0.406, t));
   w = weights(w, "spine_03", ease(0.36, 0.66, t));
   const arm = ease(0.08, 0.231, abs(p.x)) * ease(0.59, 0.88, t);
-  w = weights(w, "clavicle" + side, ease(0.68, 0.94, t) * 0.44 + arm * 0.31);
-  w = weights(w, "shoulder_helper" + side, arm * 0.56);
+  w = weights(
+    w,
+    "clavicle" + side,
+    ease(0.033, 0.172, abs(p.x)) * ease(0.66, 0.94, t) * 0.61 + arm * 0.2,
+  );
+  w = weights(w, "shoulder_helper" + side, arm * 0.37);
   return w;
 }
 const fold = (d, r) => bell(d + r * 0.9, r * 1.1) - 0.86 * bell(d, r * 0.63);
@@ -125,7 +130,8 @@ export function jacket(a) {
       backHem +
         ySpan * t +
         yShift * (1 - ease(0.51, 0.94, t)) -
-        0.016 * side * ease(0.78, 1, t),
+        0.016 * side * ease(0.78, 1, t) -
+        (a.mookie ? 0.028 : 0.043) * front * ease(0.875, 1, t),
       centre +
         spow(z, 0.91) * (d * build + displacement) +
         0.009 * front * bell(t - 0.75, 0.095) * side -
@@ -205,7 +211,11 @@ export function jacket(a) {
         3,
         30,
         (u, t) => {
-          const s = cloth(side * (opening(t) + 0.012 * u), t, -0.035 * u);
+          const s = cloth(
+            side * (opening(t) + 0.012 * u),
+            t,
+            -0.027 * u * ease(1, 0.86, t),
+          );
           s.c = shade(outer, 0.54);
           return s;
         },
@@ -251,7 +261,7 @@ export function jacket(a) {
     );
     sleeve(a, side);
   }
-  collar(a, cloth, cotton);
+  collar(a, cloth, cotton, opening);
   if (a.mookie) a.printPanel = cloth;
 }
 
@@ -361,124 +371,115 @@ function sleeve(a, side) {
   );
 }
 
-function collar(a, cloth, cotton) {
+function collar(a, cloth, cotton, opening) {
   const h = a.height,
     b = a.build,
     hood = a.fleece;
   const hoodPivot = v(0, h + 0.04, -0.092);
   a.bone("hoodFold", "spine_03", hoodPivot);
-  // Down the back from an under-collar to the pouch. The open rim turns
-  // inside and is actually lined, so the neckline survives a close orbit.
+  // A single fabric cross section continues out of the jacket's actual
+  // neckline. Both folds and the turned-under ends share its weights. The
+  // outer pouch responds to acceleration while the front stays on the yoke.
+  const start = a.mookie ? 0.38 : opening(1);
   const cowl = (u, t) => {
-    const angle = mix(0.514, tau - 0.514, u),
+    const angle = mix(start, tau - start, u),
       x = sin(angle),
       z = cos(angle);
-    const rear = (1 - z) * 0.5,
-      side = abs(x),
-      mid = bell(angle - PI, 0.38);
-    const throat = v(
-      x * 0.114 * b,
-      h - 0.024 + 0.12 * rear,
-      0.018 + z * 0.123 * b,
+    const side = abs(x),
+      rear = ease(0.53, -0.99, z),
+      end = ease(0.16, 0, Math.min(u, 1 - u));
+    const base = cloth(angle, 1);
+    const lift = 0.034 + 0.038 * rear + 0.005 * x - 0.022 * end;
+    const edge = v(
+      x * (0.143 + 0.024 * rear) * b,
+      h + lift + 0.022 * side,
+      0.016 + z * (0.145 + 0.024 * rear) * b,
     );
-    const lip = v(
-      x * (0.155 + 0.019 * rear) * b,
-      h - 0.031 + 0.156 * rear + 0.025 * side + 0.008 * x,
-      0.011 + z * (0.165 + 0.012 * rear) * b,
+    const bottom = v(
+      x * (0.171 - 0.027 * rear) * b,
+      h - 0.06 - 0.121 * rear + 0.031 * side + 0.01 * x,
+      0.013 + z * (0.144 + 0.026 * rear) * b,
     );
-    const pouch = v(
-      x * (0.15 - 0.021 * mid) * b,
-      h - 0.051 - 0.113 * rear ** 3 + 0.025 * side - 0.01 * x,
-      0.009 + z * 0.162 * b,
-    );
-    let p = throat.clone().lerp(lip, ease(0, 0.3, t));
-    p.lerp(pouch, mix(ease(0.3, 1, t), ease(0.24, 0.86, t), 0.32));
+    const f = ease(0.0, 0.38, t);
+    const p = base.p
+      .clone()
+      .lerp(edge, f)
+      .lerp(bottom, ease(0.36, 0.994, t));
+    const volume = sin(t * PI);
     const roll =
-      bell(t - 0.39, 0.098) * 0.021 +
-      0.022 * bell(t - 0.698 + 0.047 * x, 0.11) -
-      0.01 * bell(t - 0.529 + 0.042 * sin(angle * 3), 0.051) +
-      0.013 * bell(t - 0.921, 0.062);
-    const depth =
-      ease(0.18, 0.39, t) *
-      (0.011 * sin(5 * angle + 4 * t) + 0.005 * cos(9 * angle + t * 6));
-    p.y -= 0.033 * rear;
-    p.x += x * (roll + depth) * 0.82;
-    p.y += 0.013 * bell(t - 0.287, 0.078) + 0.014 * cos(angle * 4 + 3 * t) * t;
-    p.z += z * (roll + depth + 0.006 * mid) - 0.012 * rear * ease(0.41, 0.8, t);
+      (0.009 * bell(t - 0.46, 0.071) +
+        0.016 * bell(t - 0.69 + 0.031 * x, 0.107) -
+        0.008 * bell(t - 0.565, 0.072) +
+        0.013 * bell(t - 0.899, 0.075)) *
+      (1 - 0.62 * end);
+    const rumple =
+      (0.011 * sin(5 * angle + 3 * t) + 0.004 * cos(9 * angle + t * 6)) *
+      volume;
+    p.x += x * (roll + rumple + 0.012 * volume);
+    p.y +=
+      volume * (0.012 * cos(angle * 4 + 3 * t) + 0.008 * sin(angle * 2 + 1.2)) +
+      0.005 * bell(t - 0.36, 0.072);
+    p.z += z * (roll + rumple + 0.012 * volume) - 0.012 * rear * volume;
+    // Pull the rim back into each zipper stop. This removes the sharp
+    // cut across the throat when one shoulder travels across the chest.
+    const gather = ease(0.087, 0, Math.min(u, 1 - u));
+    const stop = cloth((u > 0.5 ? -1 : 1) * opening(0.943), 0.943, 0.003);
+    if (a.mookie)
+      stop.p.set((u > 0.5 ? -1 : 1) * 0.024 * b, h - 0.008, 0.145 * b);
+    p.lerp(stop.p, gather * (0.76 + 0.22 * t));
     let w = weights(
-      "spine_03",
+      base.w,
       "clavicle" + (x > 0 ? "_l" : "_r"),
-      side * 0.52,
+      0.25 * side * volume,
     );
-    w = weights(w, "hoodFold", rear * ease(0.29, 0.9, t) * 0.92);
+    w = weights(w, "hoodFold", rear * ease(0.2, 0.82, t) * 0.9);
+    w = weights(w, stop.w, gather);
     const c = shade(
       a.outer,
-      (t < 0.275 ? 0.45 : 1) + roll * 6 + 0.059 * cos(angle * 7 + t * 4),
+      0.38 +
+        0.62 * ease(0.24, 0.4, t) +
+        roll * 7 +
+        0.04 * cos(7 * angle + 4 * t),
     );
-    return stitch(p, w, c, [u * 0.93, t * 0.455]);
+    return stitch(p, w, c, [u * 0.94, t * 0.436]);
   };
-  hood.grid(34, 21, cowl, { flip: true });
-  for (const end of [0, 1]) {
+  hood.grid(42, 22, cowl, { flip: true });
+  for (const endpoint of [0, 1]) {
     hood.grid(
-      4,
-      14,
+      3,
+      22,
       (u, t) => {
-        const s = cowl(end, t),
-          edge = cloth(
-            (end ? -1 : 1) * (0.677 + 0.23 * t),
-            0.87 - 0.017 * t,
-            0.005,
-          );
-        s.p.lerp(edge.p, u);
-        s.w = weights(s.w, edge.w, u);
+        const s = cowl(endpoint, t);
+        const a = cowl(endpoint, 0),
+          b = cowl(endpoint, 1);
+        s.p.lerp(a.p.lerp(b.p, t), u);
+        s.c.multiplyScalar(0.77);
         return s;
       },
-      { flip: end === 1 },
+      { flip: endpoint === 1 },
     );
   }
-  hood.cord((u) => cowl(u, 0.302), 0.0044, 42, 6);
+  hood.cord((u) => cowl(u, 0.36), 0.0041, 42, 6);
   hood.cord((t) => cowl(0.5, t), 0.0027, 23, 4);
-  const neckProfile = profile([
-    [0, 0.115, 0.098, 0.02],
-    [0.285, 0.089, 0.083, 0.017],
-    [0.59, 0.06, 0.068, 0.019],
-    [0.8, 0.058, 0.06, 0.022],
-    [0.9, 0.047, 0.052, 0.023],
-    [1, 0.039, 0.046, 0.031],
-  ]);
-  const neck = (u, t) => {
-    const theta = u * tau,
-      [w, d, z] = neckProfile(t);
-    const centre = v(
-      w * b * sin(theta),
-      h - 0.11 + 0.211 * t,
-      z + d * b * cos(theta),
-    );
-    let weightsAt = weights("spine_03", "neck_01", ease(0.077, 0.494, t));
-    weightsAt = weights(weightsAt, "neck_02", ease(0.486, 0.857, t));
-    weightsAt = weights(weightsAt, "head", ease(0.77, 1, t) * 0.8);
-    centre.z +=
-      0.0035 *
-      bell(t - 0.638, 0.143) *
-      cos(theta * 5) *
-      ease(0.45, 0.94, cos(theta));
-    return stitch(
-      centre,
-      weightsAt,
-      shade(
-        a.skinColor,
-        0.9 -
-          0.22 * ease(0.63, 0.88, t) +
-          0.075 * sin(4 * theta) +
-          0.06 * sin(theta * 6 + 3 * t),
-      ),
-    );
-  };
-  a.skin.grid(24, 14, neck, { closed: true });
+  // Connect the facing to the undershirt. The left and right bones must
+  // have zero influence at the sternum, including during an arm reach.
+  hood.grid(
+    42,
+    6,
+    (u, t) => {
+      const theta = mix(opening(1), tau - opening(1), u);
+      const o = cloth(theta, 1),
+        i = cloth(theta, 0.95, -0.015);
+      const lining = o.p.clone().lerp(i.p, t);
+      lining.z -= 0.014 * ease(0, 0.53, cos(theta)) * sin(PI * t);
+      return stitch(lining, weights(o.w, i.w, t), shade(a.outer, 0.37));
+    },
+    { flip: true },
+  );
   function crew(u, t) {
     const angle = u * tau;
-    const outer = cotton(angle, 0.977),
-      inner = neck(u, 0.592 - 0.164 * cos(angle));
+    const outer = cotton(angle, 1),
+      inner = neckline(a, u);
     outer.p.lerp(inner.p, t * 0.986);
     outer.w = weights(outer.w, inner.w, t);
     outer.c = shade(a.tee, 0.93 + 0.027 * sin(7 * angle));
@@ -488,8 +489,9 @@ function collar(a, cloth, cotton) {
   hood.cord((u) => crew(u, 0.86), 0.0056, 32, 6);
   // Cord roots, tips and pendant are independently articulated.
   for (const side of [-1, 1]) {
-    const root = cowl(side > 0 ? 0.022 : 0.978, 0.345).p;
-    root.z += 0.021;
+    const anchor = cowl(side > 0 ? 0.02 : 0.98, 0.395);
+    const root = anchor.p;
+    root.z += 0.007;
     const name = "drawstring" + (side > 0 ? "_l" : "_r");
     a.bone(name, "spine_03", root);
     const length = (side > 0 ? 0.216 : 0.177) + (a.deuce ? 0.024 : 0);
@@ -505,34 +507,57 @@ function collar(a, cloth, cotton) {
         );
       return stitch(
         p,
-        weights("spine_03", name, ease(0, 0.275, t)),
+        weights(anchor.w, name, ease(0, 0.33, t)),
         shade(a.outer, 1.22),
       );
     };
     hood.cord(c, 0.00365, 14, 5);
     const tip = c(1);
-    a.silver.ovum(
-      root,
-      [0.009, 0.009, 0.004],
-      "spine_03",
-      color(0x9d968a),
-      9,
-      4,
-    );
+    a.silver.ovum(root, [0.009, 0.009, 0.004], anchor.w, color(0x9d968a), 9, 4);
     a.silver.ovum(tip.p, [0.0036, 0.013, 0.0036], name, color(0xe5ded0), 7, 4);
   }
   const jewelry = a.silver;
   a.bone("pendant", "spine_03", v(0, h, 0.141));
+  // Drape over the actual neckline. Once outside the front panel the
+  // cord inherits the cloth at that point, including its shoulder motion.
   const chain = (t) => {
-    const k = t * 2 - 1;
-    const p = v(
-      k * 0.096 * b,
-      h - (a.player ? 0.096 : 0.117) + 0.13 * abs(k) ** 1.6,
-      (0.161 - 0.074 * abs(k) ** 3.4) * b + (a.mookie ? 0.02 : 0),
-    );
-    const w = weights("spine_03", "pendant", 1 - ease(0.12, 0.94, abs(k)));
-    return stitch(p, w, color(a.deuce ? 0xdaae6b : 0xd5d5d8));
+    const k = 2 * t - 1,
+      s = abs(k),
+      side = Math.sign(k);
+    let panel;
+    if (a.mookie) {
+      panel = cloth(
+        k * (0.43 + 0.28 * s * s),
+        0.752 + 0.235 * s ** 1.45,
+        0.007,
+      );
+    } else if (s < 0.48) {
+      panel = cotton(
+        k * 0.605,
+        mix(a.player ? 0.831 : 0.792, 1, (s / 0.48) ** 1.45),
+      );
+      panel.p.z += 0.012;
+    } else {
+      const tt = (s - 0.48) / 0.52;
+      panel = crew((side * (0.2904 + 0.66 * tt + 0.53 * tt * tt)) / tau, tt);
+      panel.p.z += 0.012 * (1 - tt) + 0.008 * sin(PI * tt);
+      panel.p.y += 0.011 * tt;
+      panel.p.x += side * 0.002 * tt;
+    }
+    panel.w = weights(panel.w, "pendant", 1 - ease(0.13, 0.63, s));
+    panel.c = color(a.deuce ? 0xdaae6b : 0xd5d5d8);
+    return panel;
   };
+  for (const side of [-1, 1]) {
+    const end = chain(side === 1 ? 1 : 0);
+    const buried = spline([
+      end.p,
+      v(side * 0.068 * b, h + 0.018, 0.008),
+      v(side * 0.055 * b, h + 0.024, -0.046),
+      v(0, h + 0.035, -0.054),
+    ]);
+    jewelry.cord((t) => stitch(buried(t), end.w, end.c), 0.0037, 14, 5);
+  }
   jewelry.cord(chain, 0.0037, 36, 5);
   for (let j = 0; j <= 38; j++) {
     const s = chain(j / 38);

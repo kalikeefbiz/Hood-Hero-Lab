@@ -787,10 +787,13 @@ async function boot() {
           range = 2.6,
           height = 1,
           elevation = 0,
+          joint?: string,
         ) {
           const b = bodies[index];
           const camera = world.camera;
-          const focus = new T.Vector3(b.x, b.root.position.y + height, b.z);
+          const focus = joint
+            ? b.point(joint).addScaledVector(new T.Vector3(0, 1, 0), height)
+            : new T.Vector3(b.x, b.root.position.y + height, b.z);
           camera.position
             .copy(focus)
             .add(

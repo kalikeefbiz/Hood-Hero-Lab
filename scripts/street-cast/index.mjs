@@ -52,25 +52,30 @@ async function print(a) {
     return s;
   });
 }
+export async function fitActor(id) {
+  const a = await readActor(id);
+  if (a.player)
+    motions(
+      a,
+      await io.read("public/assets/models/characters/anim-walk-idle-v2.glb"),
+    );
+  a.removeGarments();
+  face(a);
+  hair(a);
+  jacket(a);
+  denim(a);
+  shoes(a);
+  hands(a);
+  if (!a.player) await print(a);
+  for (const s of a.parts) s.normals();
+  bakeFolds(a);
+  a.finish();
+  return a;
+}
 export async function buildPeople(out, ids = cast) {
   await mkdir(out + "/people", { recursive: true });
   for (const id of ids) {
-    const a = await readActor(id);
-    if (a.player)
-      motions(
-        a,
-        await io.read("public/assets/models/characters/anim-walk-idle-v2.glb"),
-      );
-    a.removeGarments();
-    face(a);
-    hair(a);
-    jacket(a);
-    denim(a);
-    shoes(a);
-    hands(a);
-    if (!a.player) await print(a);
-    for (const s of a.parts) s.normals();
-    bakeFolds(a);
+    const a = await fitActor(id);
     const path = out + "/people/" + id + ".glb";
     await a.write(path);
     if (a.player) await phoneModel(path);

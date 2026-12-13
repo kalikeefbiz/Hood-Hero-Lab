@@ -205,9 +205,11 @@ export class Actor {
     const mesh = doc.createMesh(s.name).addPrimitive(prim);
     this.rig.addChild(doc.createNode(s.name).setSkin(skin).setMesh(mesh));
   }
-  async write(path) {
+  finish() {
     const skin = this.bind();
     for (const s of this.parts) if (s.points.length) this.mesh(s, skin);
+  }
+  async write(path) {
     this.doc
       .createExtension(EXTMeshoptCompression)
       .setRequired(true)

@@ -4,6 +4,7 @@ import { accessories, type Inertia } from "./inertia";
 import { Expression } from "./expression";
 import { Conversation } from "./acting";
 import { Fall } from "./fall";
+import { Neck } from "./neck";
 import { Leg } from "./feet";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { restPoseOf, retargetClip } from "../strip/skeleton/humanoidRetarget";
@@ -57,19 +58,23 @@ class Take {
     }
   }
 }
-let blob: T.CanvasTexture;
+let blob: T.DataTexture;
 function shadow() {
   if (!blob) {
-    const c = document.createElement("canvas");
-    c.width = c.height = 64;
-    const g = c.getContext("2d")!,
-      grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grad.addColorStop(0, "rgba(20,10,10,.64)");
-    grad.addColorStop(0.6, "rgba(20,10,10,.24)");
-    grad.addColorStop(1, "rgba(20,10,10,0)");
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 64, 64);
-    blob = new T.CanvasTexture(c);
+    const n = 64,
+      rgba = new Uint8Array(n * n * 4);
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const r = Math.hypot(x - 31.5, y - 31.5) / 32;
+        const falloff =
+          r < 0.6 ? 0.64 - (0.4 * r) / 0.6 : 0.24 * clamp((1 - r) / 0.4);
+        rgba.set([20, 10, 10, Math.round(255 * falloff)], (y * n + x) * 4);
+      }
+    blob = new T.DataTexture(rgba, n, n);
+    blob.magFilter = T.LinearFilter;
+    blob.minFilter = T.LinearMipmapLinearFilter;
+    blob.generateMipmaps = true;
+    blob.needsUpdate = true;
   }
   const s = new T.Mesh(
     new T.PlaneGeometry(1.18, 0.91),
@@ -105,6 +110,7 @@ export class Body {
   private floats: Inertia[] = [];
   private lean = 0;
   private glance = 0;
+  private neck?: Neck;
   private legs: Leg[] = [];
   private shuffle = 0;
   private vx = 0;
@@ -164,6 +170,7 @@ export class Body {
       this.legs = [new Leg(this.bones, 1), new Leg(this.bones, -1)];
     if (!bystander && gl !== base)
       this.talking = new Conversation(this.bones, id === "lil-deuce", model);
+    if (this.bones.has("cervical1")) this.neck = new Neck(this.bones);
     this.expression = Expression.on(model);
     if (!bystander) this.floats = accessories(this.bones);
     this.root.add(model, this.shadow);
@@ -474,13 +481,6 @@ export class Body {
       if (lower > 0)
         this.bones.get("upperarm_r")!.rotateX(-0.08 * lower * pulse);
     }
-    if (!this.bystander)
-      this.bones
-        .get("neck_02")!
-        .position.fromArray(this.rest.get("neck_02")!.t)
-        .multiplyScalar(
-          this.id === "lil-deuce" ? 0.86 : this.id === "mookie" ? 0.922 : 0.9,
-        );
     spine.rotateZ(this.lean + 0.085 * reaction);
     this.twist("neck_01", this.glance * 0.44);
     this.twist("head", this.glance * 0.43);
@@ -523,6 +523,7 @@ export class Body {
         this.shadow.scale.set(1.36, 1.35, 1);
       }
     }
+    this.neck?.solve();
     this.expression?.update(
       dt,
       wrap(look - this.yaw) - this.glance * 0.87,

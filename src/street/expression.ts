@@ -1,6 +1,7 @@
 import {
   MeshStandardMaterial,
   SkinnedMesh,
+  Vector3,
   Vector4,
   type Object3D,
 } from "three";
@@ -12,12 +13,21 @@ import { clamp, damp, smooth } from "./space";
 // Scales here are anatomical millimetres, independent of texture resolution.
 const features = /* glsl */ `
 varying vec3 facePoint;
+varying float throat;
+uniform vec3 complexion;
 uniform vec4 focusFace;
 uniform vec4 sockets;
 uniform vec4 speech;
 float disc(float d,float r,float w){return 1.-smoothstep(r-w,r+w,d);}
 void articulate(inout vec3 tint){
   vec3 p=facePoint;
+  if(throat>0.){
+    float collar=.28+.72*smoothstep(-35.,29.,p.y+0.26*(p.z-76.));
+    float chin=1.-.4*smoothstep(14.,86.,p.y);
+    float grain=fract(52.982*fract(dot(floor(p*1.4),vec3(.0671,.00584,.0369))))-.5;
+    float warmth=.75+.016*sin(p.x*.24+p.y*.13+p.z*.17)+grain*.104;
+    tint=mix(tint,complexion*warmth*collar*chin,throat);
+  }
   float x=abs(p.x);
   if(p.z<102.||x>61.||p.y<119.||p.y>235.)return;
   if(p.y<165.){
@@ -78,23 +88,31 @@ export class Expression {
     const [ex, ey, width, lip, mouth] = material.userData.face;
     const anchors = new Vector4(ex, ey, width, lip);
     this.speech.x = mouth;
-    material.customProgramCacheKey = () => "streetFace2";
+    material.customProgramCacheKey = () => "streetFace3";
     material.onBeforeCompile = (shader) => {
       shader.uniforms.sockets = { value: anchors };
+      shader.uniforms.complexion = {
+        value: new Vector3().fromArray(material.userData.complexion),
+      };
       shader.uniforms.focusFace = { value: this.eyes };
       shader.uniforms.speech = { value: this.speech };
       shader.vertexShader =
-        "attribute vec3 _landmark;\nvarying vec3 facePoint;\n" +
+        "attribute float _throat;\nvarying float throat;\nattribute vec3 _landmark;\nvarying vec3 facePoint;\n" +
         shader.vertexShader.replace(
           "#include <begin_vertex>",
-          "#include <begin_vertex>\nfacePoint=_landmark;",
+          "#include <begin_vertex>\nfacePoint=_landmark;throat=_throat;",
         );
       shader.fragmentShader =
         features +
-        shader.fragmentShader.replace(
-          "#include <map_fragment>",
-          "#include <map_fragment>\narticulate(diffuseColor.rgb);",
-        );
+        shader.fragmentShader
+          .replace(
+            "#include <normal_fragment_maps>",
+            "vec3 neckNormal=normal;\n#include <normal_fragment_maps>\nnormal=normalize(mix(normal,neckNormal,throat));",
+          )
+          .replace(
+            "#include <map_fragment>",
+            "#include <map_fragment>\narticulate(diffuseColor.rgb);",
+          );
     };
   }
   static on(root: Object3D) {
