@@ -9,3 +9,4 @@ __pycache__/
 
 # character pipeline working files (art/pipeline/character/build_character.py)
 art/incoming/*/work/
+dist-street/

@@ -19,13 +19,13 @@ import {
 } from "../systems/Combat";
 
 export const stories = {
-  "contact-blips": {
-    name: "Keem",
-    reason: "You named his cousin in the Chains dispute.",
+  "lil-deuce": {
+    name: "Lil Deuce",
+    reason: "You put his name on the missing chains.",
     heat: 93,
   },
-  "contact-muds": {
-    name: "Lo",
+  mookie: {
+    name: "Mookie",
     reason: "You walked off with his cut of the door money.",
     heat: 79,
   },
@@ -103,7 +103,7 @@ export class Block {
     };
   }
   advance(ms: number) {
-    this.state = advanceActiveTime(this.state, ms);
+    this.state = advanceActiveTime(this.state, ms, { inPlace: true });
   }
   start(id: Rival, initiator: "npc" | "player") {
     const defensive = initiator === "npc";

@@ -1,0 +1,352 @@
+import * as T from "three";
+import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { dressMC } from "../strip/player/avatar";
+import { restPoseOf, retargetClip } from "../strip/skeleton/humanoidRetarget";
+import type { SkeletonSpec } from "../strip/skeleton/humanoidSkeleton";
+import skeleton from "../strip/skeleton/humanoid_v1.json";
+import { clamp, damp, ground, smooth, wrap } from "./space";
+
+const rot = new T.Quaternion(),
+  vec = new T.Vector3(),
+  parent = new T.Quaternion(),
+  up = new T.Vector3(0, 1, 0);
+const TWO = Math.PI * 2;
+type Channel = {
+  obj: T.Object3D;
+  property: string;
+  sample: T.Interpolant;
+  upper: boolean;
+};
+class Take {
+  channels: Channel[] = [];
+  constructor(
+    public duration: number,
+    clip: T.AnimationClip,
+    bones: Map<string, T.Object3D>,
+    upper: Set<string>,
+  ) {
+    for (const key of clip.tracks) {
+      const { nodeName, propertyName } = T.PropertyBinding.parseTrackName(
+        key.name,
+      );
+      const obj = bones.get(nodeName);
+      if (!obj || propertyName === "scale") continue;
+      this.channels.push({
+        obj,
+        property: propertyName,
+        sample: key.createInterpolant(),
+        upper: upper.has(nodeName),
+      });
+    }
+  }
+  apply(t: number, weight = 1, legs = weight) {
+    for (const c of this.channels) {
+      const alpha = c.upper ? weight : legs;
+      if (alpha <= 0) continue;
+      const v = c.sample.evaluate(t);
+      if (c.property === "quaternion") {
+        if (alpha >= 1) c.obj.quaternion.fromArray(v);
+        else c.obj.quaternion.slerp(rot.fromArray(v), alpha);
+      } else c.obj.position.lerp(vec.fromArray(v), alpha);
+    }
+  }
+}
+let blob: T.CanvasTexture;
+function shadow() {
+  if (!blob) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d")!,
+      grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, "rgba(20,10,10,.64)");
+    grad.addColorStop(0.6, "rgba(20,10,10,.24)");
+    grad.addColorStop(1, "rgba(20,10,10,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    blob = new T.CanvasTexture(c);
+  }
+  const s = new T.Mesh(
+    new T.PlaneGeometry(1.18, 0.91),
+    new T.MeshBasicMaterial({
+      map: blob,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  s.rotation.x = -Math.PI / 2;
+  s.position.y = 0.012;
+  return s;
+}
+export class Body {
+  root = new T.Group();
+  model: T.Group;
+  shadow = shadow();
+  prop?: T.Object3D;
+  bones = new Map<string, T.Object3D>();
+  private takes = new Map<string, Take>();
+  private upper = new Set<string>();
+  private rest;
+  private walkSpeed: number;
+  private runSpeed: number;
+  private fidget = "";
+  private clock = 0;
+  private gait = 0;
+  private lean = 0;
+  private glance = 0;
+  private turn = 0;
+  private blend = 0;
+  private panic = 0;
+  private kick = 10;
+  private rng = Math.random() * 8;
+  x = 0;
+  z = 0;
+  yaw = 0;
+  speed = 0;
+  phase = 0;
+  focus = false;
+  ready = 0;
+  reload = 0;
+  down = 0;
+  flinch = 0;
+  side = 1;
+  constructor(
+    public id: string,
+    private gl: GLTF,
+    private base: GLTF,
+    public bystander = false,
+  ) {
+    const model = (this.model = gl.scene);
+    if (gl === base) dressMC(model);
+    else if (!bystander)
+      model
+        .getObjectByName("hand_r")!
+        .add(base.scene.getObjectByName("prop_weapon_r")!.clone());
+    this.prop = model.getObjectByName("Law19");
+    if (this.prop) this.prop.visible = false;
+    this.rest = restPoseOf(model);
+    model.traverse((o) => {
+      this.bones.set(o.name, o);
+      if (o instanceof T.Mesh) {
+        o.frustumCulled = false;
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+    this.bones.get("spine_01")!.traverse((o) => this.upper.add(o.name));
+    this.root.add(model, this.shadow);
+    const female = id.includes("-f-");
+    this.walkSpeed =
+      gl === base ? 1.58 : bystander ? (female ? 0.71 : 0.79) : 1.52;
+    this.runSpeed =
+      gl === base
+        ? 4.2
+        : bystander
+          ? female
+            ? 3.73
+            : 4.12
+          : id === "mookie"
+            ? 4.07
+            : 4.17;
+  }
+  private take(key: string) {
+    let take = this.takes.get(key);
+    if (!take) {
+      const local = this.gl.animations.find((c) => c.name === key);
+      const clip =
+        local ??
+        retargetClip(
+          this.base.animations.find((c) => c.name === key)!,
+          this.rest,
+          skeleton as unknown as SkeletonSpec,
+        );
+      take = new Take(clip.duration, clip, this.bones, this.upper);
+      this.takes.set(key, take);
+    }
+    return take;
+  }
+  place(x: number, z: number, yaw: number) {
+    this.x = x;
+    this.z = z;
+    this.yaw = yaw;
+    this.speed =
+      this.phase =
+      this.ready =
+      this.down =
+      this.flinch =
+      this.reload =
+        0;
+    this.turn = this.lean = this.glance = this.blend = this.panic = 0;
+    this.kick = 10;
+    this.focus = false;
+    this.fidget = "";
+    this.root.visible = true;
+  }
+  shoot() {
+    this.kick = 0;
+  }
+  stagger() {
+    this.flinch = 1;
+  }
+  collapse() {
+    this.side = Math.random() > 0.5 ? 1 : -1;
+    this.down = 0.001;
+    this.focus = false;
+  }
+  gesture(name: string) {
+    this.fidget = name;
+    this.clock = 0;
+  }
+  point(name = "hand_r") {
+    return this.bones.get(name)!.getWorldPosition(new T.Vector3());
+  }
+  private twist(name: string, angle: number) {
+    const bone = this.bones.get(name)!;
+    bone.parent!.getWorldQuaternion(parent);
+    bone.quaternion.premultiply(
+      rot.setFromAxisAngle(
+        vec.copy(up).applyQuaternion(parent.invert()),
+        angle,
+      ),
+    );
+  }
+  update(dt: number, heading: number, look: number, panic = false) {
+    const model = this.model;
+    const diff = wrap(heading - this.yaw);
+    const step = clamp(
+      diff * (1 - Math.exp(-dt * (this.focus ? 18 : 12))),
+      -dt * 8,
+      dt * 8,
+    );
+    if (!this.down) this.yaw = wrap(this.yaw + step);
+    this.lean = damp(
+      this.lean,
+      clamp((-step / Math.max(0.001, dt)) * this.speed * 0.014, -0.18, 0.18),
+      8,
+      dt,
+    );
+    this.glance = damp(
+      this.glance,
+      clamp(wrap(look - this.yaw), -1.1, 1.1),
+      10,
+      dt,
+    );
+    this.panic = damp(this.panic, panic ? 1 : 0, 7, dt);
+    this.kick += dt;
+    this.flinch = Math.max(0, this.flinch - dt * 2.65);
+    this.reload = Math.max(0, this.reload - dt);
+    this.ready = clamp(this.ready + (this.focus ? 1.85 : -2.2) * dt);
+    if (this.down) this.down += dt;
+    this.rng += dt;
+    this.clock += dt;
+    const y = ground(this);
+    this.root.position.set(this.x, y, this.z);
+    this.root.rotation.y = this.yaw;
+    model.position.set(0, 0, 0);
+    model.rotation.set(0, 0, 0);
+    const moving = smooth(this.speed / (this.walkSpeed * 0.65)),
+      running = smooth(
+        (this.speed - this.walkSpeed) / (this.runSpeed - this.walkSpeed),
+      );
+    this.blend = damp(this.blend, moving, 18, dt);
+    this.gait = damp(this.gait, running, 12, dt);
+    const idle = this.take("Idle"),
+      walk = this.take("Walk"),
+      run = this.take("Run");
+    const stride = T.MathUtils.lerp(
+      this.walkSpeed * walk.duration,
+      this.runSpeed * run.duration,
+      this.gait,
+    );
+    const old = Math.floor(this.phase * 2);
+    this.phase = (this.phase + (dt * this.speed) / stride) % 1;
+    idle.apply(this.rng % idle.duration);
+    if (this.fidget) {
+      const action = this.take(this.fidget);
+      action.apply(
+        this.clock,
+        smooth(this.clock * 3) *
+          smooth((action.duration - this.clock) * 3) *
+          (1 - this.blend),
+      );
+      if (this.clock >= action.duration || this.speed > 0.7) this.fidget = "";
+    }
+    walk.apply(this.phase * walk.duration, this.blend);
+    run.apply(this.phase * run.duration, this.gait * this.blend);
+    if (this.ready > 0) {
+      const single = this.id !== "mookie";
+      const draw = this.take(single ? "DrawOneHand" : "DrawTwoHand");
+      const aim = this.take(single ? "AimOneHand" : "AimRaised");
+      const weight = smooth(this.ready * 4);
+      const legs = 1 - this.blend;
+      draw.apply(this.ready * (single ? 1.97 : 1.45), weight, weight * legs);
+      const hold = smooth((this.ready - 0.72) / 0.28);
+      aim.apply(0.85 + 0.37 * Math.sin(this.rng * 2), hold, hold * legs);
+      // The planted take rotates its hips. Keep its chest heading as stride takes over.
+      const torso = this.bones.get("spine_01")!;
+      if (this.kick < 0.34)
+        this.take(single ? "RecoilOneHand" : "RecoilRaised").apply(
+          this.kick,
+          smooth((0.34 - this.kick) * 12),
+          0,
+        );
+      if (this.reload > 0)
+        this.take("Reload").apply(
+          1.63 - this.reload,
+          smooth((1.63 - this.reload) * 6) * smooth(this.reload * 5),
+          0,
+        );
+      if (single && hold) {
+        const amount =
+          hold * (this.kick < 0.34 ? smooth((0.34 - this.kick) * 12) : 0);
+        this.twist(
+          torso.name,
+          0.93 * (hold * this.blend - amount) * (1 - smooth(this.reload * 5)),
+        );
+      }
+    }
+    if (this.prop)
+      this.prop.visible =
+        this.ready > (this.id === "mookie" ? 0.32 : 0.52) && !this.down;
+    const reaction = Math.sin(this.flinch * Math.PI);
+    const spine = this.bones.get("spine_02")!;
+    spine.rotateX(0.19 * reaction + 0.13 * this.panic);
+    spine.rotateZ(this.lean + 0.085 * reaction);
+    this.twist("neck_01", this.glance * 0.44);
+    this.twist("head", this.glance * 0.43);
+    this.bones.get("head")!.rotateX(0.17 * reaction + 0.12 * this.panic);
+    if (this.down) {
+      const t = this.down,
+        fold = smooth(t / 0.55),
+        roll = smooth((t - 0.22) / 0.8);
+      this.take("Squat").apply(fold * 1.23, fold);
+      spine.rotateX(0.38 * Math.sin(Math.PI * fold) + 0.16 * roll);
+      spine.rotateZ(this.side * (0.2 * fold - 0.38 * roll));
+      this.bones.get("head")!.rotateX(0.35 * fold);
+      this.bones.get("upperarm_l")!.rotateZ(-0.42 * roll);
+      this.bones.get("upperarm_r")!.rotateZ(0.18 * roll);
+      model.rotation.z =
+        this.side * (roll * 1.46 + 0.075 * Math.sin(roll * Math.PI));
+      model.rotation.x = roll * 0.27;
+      model.position.x = this.side * 0.28 * roll;
+      model.updateMatrixWorld(true);
+      let lowest = Infinity;
+      for (const [name, r] of [
+        ["foot_l", 0.07],
+        ["foot_r", 0.07],
+        ["pelvis", 0.14],
+        ["head", 0.12],
+        ["upperarm_l", 0.092],
+        ["upperarm_r", 0.092],
+        ["calf_l", 0.07],
+        ["calf_r", 0.07],
+      ] as const)
+        lowest = Math.min(
+          lowest,
+          this.bones.get(name)!.getWorldPosition(vec).y - r,
+        );
+      model.position.y = (y - lowest) * fold;
+      this.shadow.scale.set(1 + roll, 1, 1);
+    } else this.shadow.scale.set(1, 1, 1);
+    return old !== Math.floor(this.phase * 2) && this.speed > 0.4 && !this.down;
+  }
+}

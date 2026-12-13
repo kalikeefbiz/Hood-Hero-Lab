@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#151519" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="icon" href="data:," />
+    <title>Hood Hero • Blocc Boy Boulevard</title>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="film"></div>
+    <main id="play" hidden>
+      <header>
+        <div id="location"><b>THE RESERVOIR</b><span>Blocc Boy Blvd</span></div>
+        <button id="pause" aria-label="Pause" data-act="pause">
+          <svg viewBox="0 0 24 24">
+            <path d="M8 5v14M16 5v14" stroke-width="4" />
+          </svg>
+        </button>
+      </header>
+      <div id="callout" hidden><b></b><span></span></div>
+      <div id="sight"></div>
+      <div id="alert" role="status"></div>
+      <div id="sub" aria-live="polite"></div>
+      <div id="pad"><div id="knob"></div></div>
+      <div id="actions">
+        <button id="center" data-act="center" aria-label="Face nearest rival">
+          <svg viewBox="0 0 24 24">
+            <path d="M6 4H2v5m16-5h4v5M6 20H2v-5m16 5h4v-5" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </button>
+        <button id="focus" data-act="focus" aria-label="Draw">
+          <svg viewBox="0 0 32 32">
+            <circle cx="16" cy="16" r="10" />
+            <path d="M16 1v10m0 10v10M1 16h10m10 0h10" /></svg
+          ><span>Draw</span>
+        </button>
+        <button id="fire" aria-label="Fire">
+          <svg viewBox="0 0 32 32">
+            <path
+              d="M16 1l2.5 10L27 5l-6 9 10 2-10 2 6 9-9-6-2 10-2-10-9 6 6-9-10-2 10-2-6-9 9 6Z"
+              fill="currentColor"
+            /></svg
+          >Fire
+        </button>
+        <button id="ammo" data-act="reload" aria-label="Reload">
+          <svg viewBox="0 0 24 24">
+            <path d="M20 10a8 8 0 1 0 0 5m0-11v6h-6" /></svg
+          ><strong></strong>
+        </button>
+      </div>
+      <div id="guide"></div>
+    </main>
+    <section id="menu">
+      <div class="title">
+        <div class="stamp">STIXX CITY &nbsp; / &nbsp; THE RESERVOIR</div>
+        <h1>HOOD <em>HERO</em></h1>
+      </div>
+      <div class="sheet">
+        <div id="eyebrow">BLOCC BOY BOULEVARD</div>
+        <h2 id="headline">Missing chains</h2>
+        <p id="story">
+          You put Lil Deuce’s name on those missing chains. Word got back to
+          him. Mookie’s still waiting on his cut.
+        </p>
+        <p id="help"></p>
+        <button id="resume" data-act="pause" disabled>
+          Loading the block…
+        </button>
+        <div class="links">
+          <button data-act="sound" id="sound">Sound on</button
+          ><span id="note">Separate playtest</span
+          ><button id="restart" data-act="reset" hidden>New run</button>
+        </div>
+      </div>
+    </section>
+    <script type="module" src="/src/street/main.ts"></script>
+  </body>
+</html>
