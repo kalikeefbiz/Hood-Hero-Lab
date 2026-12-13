@@ -61,7 +61,13 @@ flash.scale.setScalar(0.14);
 let flashLife = 0;
 let lastReason = "";
 const keyboard = matchMedia("(pointer:fine)").matches;
-function say(line: string, duration = 2.4) {
+function say(n: Resident, line: string, duration = 2.4) {
+  const seconds = Math.min(
+    duration - 0.14,
+    0.091 * line.split("/").at(-1)!.length,
+  );
+  n.body.expression?.say(seconds);
+  n.body.talking?.speak(seconds + 0.175);
   txt("#sub", line);
   subtitle = duration;
 }
@@ -410,6 +416,7 @@ function npc(n: Resident, dt: number) {
         if (n.approaches) block.memory(n.rival, "challenged");
         n.set("warn");
         say(
+          n,
           n.witnessed
             ? n.name + "  /  I saw what went down at the deli."
             : n.deuce
@@ -434,6 +441,7 @@ function npc(n: Resident, dt: number) {
         n.body.focus = true;
         block.carry(b.id, true);
         say(
+          n,
           n.deuce
             ? "Deuce  /  You ain’t hear me?"
             : "Mookie  /  We done talking.",
@@ -444,6 +452,7 @@ function npc(n: Resident, dt: number) {
         if (n.stage === "warn") {
           block.memory(n.rival, "backedOff");
           say(
+            n,
             n.deuce
               ? "Deuce  /  Keep walking."
               : "Mookie  /  Don’t make me ask twice.",
@@ -475,6 +484,14 @@ function npc(n: Resident, dt: number) {
     if (d < 4) look = angle;
   }
   if (n.stage === "down") return;
+  b.alertness =
+    n.stage === "watch"
+      ? 0.36
+      : n.stage === "warn"
+        ? 0.76
+        : n.stage === "routine"
+          ? 0
+          : 0.94;
   if (goal === b || distance(b, goal) < 0.23) speed = 0;
   const heading = travel(
     b,
@@ -589,11 +606,28 @@ function tick(dt: number) {
     bodies,
     tight ? (lock ? toward(player, lock.body) : follow.yaw) : undefined,
   );
+  const speaker =
+    active ??
+    crowd.find(
+      (n) => n.stage === "warn" || n.stage === "commit" || n.stage === "watch",
+    );
+  const pull =
+    speaker && visible(player, speaker.body)
+      ? wrap(toward(player, speaker.body) - player.yaw)
+      : Infinity;
+  const noticeOther = !player.focus && !player.down && Math.abs(pull) < 1.62;
+  player.alertness = noticeOther ? 0.58 : panic > 0 ? 0.9 : 0;
   if (
     player.update(
       dt,
       heading,
-      player.focus ? heading : amount ? dir : follow.yaw,
+      player.focus
+        ? heading
+        : noticeOther
+          ? player.yaw + pull * 0.9
+          : amount
+            ? dir
+            : follow.yaw,
     )
   )
     audio.step(player.speed, 1, 0);

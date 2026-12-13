@@ -206,7 +206,6 @@ export class Actor {
     this.rig.addChild(doc.createNode(s.name).setSkin(skin).setMesh(mesh));
   }
   async write(path) {
-    this.removeGarments();
     const skin = this.bind();
     for (const s of this.parts) if (s.points.length) this.mesh(s, skin);
     this.doc

@@ -1,3 +1,4 @@
+import { Inertia } from "../street/inertia";
 import { readFile } from "node:fs/promises";
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -113,5 +114,29 @@ it.each([
     expect(n).toBeGreaterThan(8);
     expect(min).toBeGreaterThan(-0.01);
     expect(slip).toBeLessThan(0.012);
+  },
+);
+
+it.each([1 / 30, 1 / 60, 0.1])(
+  "bounds accessory rotation and lets it settle across a stop at dt=%d",
+  (dt) => {
+    const parent = new T.Object3D(),
+      pivot = new T.Bone();
+    parent.add(pivot);
+    const motion = new Inertia(pivot, 14, 3.6, 0.46, 1),
+      rest = new T.Quaternion();
+    motion.update(dt, 0, 0);
+    let peak = 0;
+    for (let f = 0; f < 3 / dt; f++) {
+      if (f < 0.4 / dt) parent.position.x += 2.8 * dt;
+      motion.update(dt, 0.29, 0);
+      peak = Math.max(peak, rest.angleTo(pivot.quaternion));
+    }
+    expect(peak).toBeGreaterThan(0.022);
+    expect(peak).toBeLessThan(0.461);
+    expect(rest.angleTo(pivot.quaternion)).toBeLessThan(0.001);
+    parent.position.x += 8;
+    motion.update(dt, 0.29, 0);
+    expect(rest.angleTo(pivot.quaternion)).toBeLessThan(0.001);
   },
 );

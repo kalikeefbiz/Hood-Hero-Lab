@@ -288,9 +288,9 @@ function sleeve(a, side) {
       core *
       (0.006 * fold(t - 0.276 - 0.064 * along, 0.023) +
         0.005 * fold(t - 0.345 + 0.053 * along, 0.025) +
-        0.008 * fold(t - 0.421 - 0.045 * along, 0.024) * (0.85 + 0.48 * front) +
-        0.009 * fold(t - 0.501 + 0.057 * along, 0.022) * (0.8 + 0.56 * front) +
-        0.0065 * fold(t - 0.562 - 0.034 * along, 0.023) +
+        0.006 * fold(t - 0.421 - 0.045 * along, 0.031) * (0.85 + 0.48 * front) +
+        0.006 * fold(t - 0.501 + 0.057 * along, 0.032) * (0.8 + 0.56 * front) +
+        0.0049 * fold(t - 0.562 - 0.034 * along, 0.023) +
         0.004 * fold(t - 0.663 - 0.067 * along, 0.03) +
         0.005 * fold(t - 0.775 + 0.047 * along + 0.016 * front, 0.021) +
         0.0085 * fold(t - 0.857 - 0.016 * along, 0.016) +
@@ -442,8 +442,8 @@ function collar(a, cloth, cotton) {
     [0, 0.115, 0.098, 0.02],
     [0.285, 0.089, 0.083, 0.017],
     [0.59, 0.06, 0.068, 0.019],
-    [0.8, 0.058, 0.066, 0.022],
-    [0.9, 0.051, 0.059, 0.023],
+    [0.8, 0.058, 0.06, 0.022],
+    [0.9, 0.047, 0.052, 0.023],
     [1, 0.039, 0.046, 0.031],
   ]);
   const neck = (u, t) => {
@@ -451,7 +451,7 @@ function collar(a, cloth, cotton) {
       [w, d, z] = neckProfile(t);
     const centre = v(
       w * b * sin(theta),
-      h - 0.11 + 0.215 * t,
+      h - 0.11 + 0.211 * t,
       z + d * b * cos(theta),
     );
     let weightsAt = weights("spine_03", "neck_01", ease(0.077, 0.494, t));
@@ -467,8 +467,8 @@ function collar(a, cloth, cotton) {
       weightsAt,
       shade(
         a.skinColor,
-        0.87 -
-          0.19 * ease(0.63, 0.88, t) +
+        0.9 -
+          0.22 * ease(0.63, 0.88, t) +
           0.075 * sin(4 * theta) +
           0.06 * sin(theta * 6 + 3 * t),
       ),

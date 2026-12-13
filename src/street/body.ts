@@ -1,5 +1,8 @@
 import * as T from "three";
 import { dressSurface } from "./fabrics";
+import { accessories, type Inertia } from "./inertia";
+import { Expression } from "./expression";
+import { Conversation } from "./acting";
 import { Leg } from "./feet";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { restPoseOf, retargetClip } from "../strip/skeleton/humanoidRetarget";
@@ -92,8 +95,13 @@ export class Body {
   private walkSpeed: number;
   private runSpeed: number;
   private fidget = "";
+  private interrupted = 0;
+  talking?: Conversation;
   private clock = 0;
   private gait = 0;
+  expression?: Expression;
+  alertness = 0;
+  private floats: Inertia[] = [];
   private lean = 0;
   private glance = 0;
   private legs: Leg[] = [];
@@ -147,6 +155,10 @@ export class Body {
     this.bones.get("spine_01")!.traverse((o) => this.upper.add(o.name));
     if (!bystander)
       this.legs = [new Leg(this.bones, 1), new Leg(this.bones, -1)];
+    if (!bystander && gl !== base)
+      this.talking = new Conversation(this.bones, id === "lil-deuce", model);
+    this.expression = Expression.on(model);
+    if (!bystander) this.floats = accessories(this.bones);
     this.root.add(model, this.shadow);
     if (!bystander)
       for (const _ of this.legs) {
@@ -209,12 +221,18 @@ export class Body {
         0;
     this.root.position.set(x, ground(this), z);
     this.legs.forEach((leg) => leg.reset());
+    for (const part of this.floats) part.reset();
     this.kick = 10;
     this.focus = this.sprinting = false;
     this.low = 0;
     this.twoHands = this.id === "mookie";
     this.stance = Number(this.twoHands);
     this.fidget = "";
+    this.expression?.say(0);
+    this.talking?.speak(0);
+    this.talking?.holdPhone(0);
+    this.interrupted = 0;
+    this.alertness = 0;
     this.root.visible = true;
   }
   shoot() {
@@ -230,6 +248,7 @@ export class Body {
   }
   gesture(name: string) {
     this.fidget = name;
+    this.interrupted = 0;
     this.clock = 0;
   }
   point(name = "hand_r") {
@@ -306,15 +325,27 @@ export class Body {
     const old = Math.floor(this.phase * 2);
     this.phase = (this.phase + (dt * this.speed) / stride) % 1;
     idle.apply(this.rng % idle.duration);
+    let reading = 0;
     if (this.fidget) {
       const action = this.take(this.fidget);
-      action.apply(
-        this.clock,
+      if (
+        this.interrupted ||
+        this.alertness > 0.1 ||
+        this.focus ||
+        this.speed > 0.12 ||
+        panic ||
+        this.down
+      )
+        this.interrupted += dt;
+      const f =
         smooth(this.clock * 3) *
-          smooth((action.duration - this.clock) * 3) *
-          (1 - this.blend),
-      );
-      if (this.clock >= action.duration || this.speed > 0.7) this.fidget = "";
+        smooth((action.duration - this.clock) * 3) *
+        smooth(1 - this.interrupted / 0.32) *
+        (1 - this.blend);
+      action.apply(this.clock, f);
+      if (this.fidget === "IdlePhone") reading = f;
+      if (this.clock >= action.duration || this.interrupted >= 0.32)
+        this.fidget = "";
     }
     walk.apply(this.phase * walk.duration, this.blend);
     run.apply(this.phase * run.duration, this.gait * this.blend);
@@ -433,11 +464,19 @@ export class Body {
       this.bones
         .get("neck_02")!
         .position.fromArray(this.rest.get("neck_02")!.t)
-        .multiplyScalar(0.931);
+        .multiplyScalar(
+          this.id === "lil-deuce" ? 0.86 : this.id === "mookie" ? 0.922 : 0.9,
+        );
     spine.rotateZ(this.lean + 0.085 * reaction);
     this.twist("neck_01", this.glance * 0.44);
     this.twist("head", this.glance * 0.43);
     this.bones.get("head")!.rotateX(0.17 * reaction + 0.12 * this.panic);
+    this.talking?.pose(
+      dt,
+      this.yaw,
+      smooth(1 - this.ready * 2) * smooth(1 - this.down * 4) * (1 - this.panic),
+    );
+    this.talking?.holdPhone(reading);
     if (this.down) {
       const t = this.down,
         fold = smooth(t / 0.55),
@@ -471,6 +510,14 @@ export class Body {
       model.position.y = (y - lowest) * fold;
       this.shadow.scale.set(1 + roll, 1, 1);
     } else this.shadow.scale.set(1, 1, 1);
+    this.expression?.update(
+      dt,
+      wrap(look - this.yaw) - this.glance * 0.87,
+      Math.max(this.ready * 0.87, this.alertness),
+      reaction,
+      this.down,
+    );
+    for (const part of this.floats) part.update(dt, this.yaw, this.down);
     for (let i = 0; i < this.soles.length; i++) {
       const s = this.soles[i],
         leg = this.legs[i];
