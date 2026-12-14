@@ -102,7 +102,19 @@ export function mountDevInspector(
     }
 
     const proposalCount = snap.autonomousProposals?.length ?? 0;
+    const nh = snap.navHealth;
+    const navHealthSummary = nh
+      ? `ok ${nh.routesCompleted}/${nh.routesPlanned} · fail ${nh.routesFailed} · stalls ${nh.stallRecoveries} · recovering ${nh.activeRecovering}`
+      : "n/a";
+    const districtSummary = nh
+      ? Object.entries(nh.districtCounts)
+          .map(([z, c]) => `${z}:${c}`)
+          .join(" ")
+      : "";
     presenceEl.innerHTML = `
+      <div class="inspector-subhead">Nav Health</div>
+      <div class="inspector-kv" data-testid="inspector-nav-health"><span>Routes:</span><code>${navHealthSummary}</code></div>
+      ${districtSummary ? `<div class="inspector-kv"><span>Districts:</span><code>${districtSummary}</code></div>` : ""}
       <div class="inspector-subhead">Active GroupSessions (${snap.groupSessions.length}) · Proposals (${proposalCount})</div>
       <div class="inspector-presence-list" data-testid="inspector-group-sessions">
         ${

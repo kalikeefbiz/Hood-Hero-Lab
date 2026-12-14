@@ -64,6 +64,7 @@ export function findNavPath(
   nodeCostPredicate?: (node: NavNode) => number,
 ): string[] | null {
   if (!index.nodeById.has(startId) || !index.nodeById.has(goalId)) return null;
+  if (index.componentByNodeId.get(startId) !== index.componentByNodeId.get(goalId)) return null;
   if (blockedNodes?.has(goalId)) return null;
   const goal = index.nodeById.get(goalId)!;
   if (nodeCostPredicate && !Number.isFinite(nodeCostPredicate(goal))) return null;

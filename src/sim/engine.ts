@@ -70,6 +70,7 @@ import {
   type SimClockState,
   type SimGoal,
   type SimInspectorSnapshot,
+  type SimNavHealthStats,
   type SimNpcProfile,
   type SimNpcState,
   type SimPerformanceStats,
@@ -236,7 +237,14 @@ export class LivingBlockSim {
   >();
   private disturbances: DisturbanceEvent[] = [];
   private blockedNodes = new Set<string>();
+  private blockedRouteRetries = new Map<string, number>();
   private decisions: DecisionLogEntry[] = [];
+  private navMetrics = {
+    routesPlanned: 0,
+    routesFailed: 0,
+    routesCompleted: 0,
+    stallRecoveries: 0,
+  };
 
   private accumulator = 0;
   private sessionTickAccumSec = 0;
@@ -1592,8 +1600,17 @@ export class LivingBlockSim {
   }
 
   blockNode(nodeId: string, blocked: boolean): void {
-    if (blocked) this.blockedNodes.add(nodeId);
-    else this.blockedNodes.delete(nodeId);
+    if (blocked) {
+      this.blockedNodes.add(nodeId);
+    } else {
+      this.blockedNodes.delete(nodeId);
+      this.blockedRouteRetries.clear();
+      for (const npc of this.npcs) {
+        if (npc.goal.activity === "recover_route" && npc.goal.remainingSec !== null) {
+          npc.goal.remainingSec = Math.min(npc.goal.remainingSec, 1.0);
+        }
+      }
+    }
   }
 
   getBlockedNodes(): string[] {
@@ -2076,6 +2093,7 @@ export class LivingBlockSim {
       ? this.territorial.createRouteCostPredicate(bp, purpose, goal.authorizationRef)
       : undefined;
 
+    this.navMetrics.routesPlanned += 1;
     const path = findNavPath(
       this.navIndex,
       startId,
@@ -2084,6 +2102,7 @@ export class LivingBlockSim {
       routePred,
     );
     if (path) {
+      this.blockedRouteRetries.delete(npc.id);
       npc.goal = { ...goal, movementPurpose: purpose };
       npc.path = path;
       npc.pathIndex = path.length > 1 ? 1 : path.length;
@@ -2098,15 +2117,23 @@ export class LivingBlockSim {
       return;
     }
 
-    // Recovery: target became unreachable or territorially disallowed. Pick a reachable fallback.
-    this.logDecision(
-      npc.id,
-      "route_unreachable",
-      `Cannot reach ${goal.targetNodeId}; initiating recovery route`,
-    );
-    const fallback = this.pickReachableFallback(npc, profile, goal.targetNodeId);
-    const recoveryPath =
-      (fallback && findNavPath(this.navIndex, startId, fallback.id, this.blockedNodes)) || [startId];
+    // Recovery: target became unreachable or territorially disallowed. Pick a reachable fallback
+    // with bounded backoff so persistent blockages never cause repeated A* or log storms.
+    this.navMetrics.routesFailed += 1;
+    const retries = this.blockedRouteRetries.get(npc.id) ?? 0;
+    this.blockedRouteRetries.set(npc.id, Math.min(retries + 1, 4));
+    const backoffSec = 6.0 * Math.min(4, 2 ** retries);
+
+    if (retries === 0) {
+      this.logDecision(
+        npc.id,
+        "route_unreachable",
+        `Cannot reach ${goal.targetNodeId}; initiating recovery route`,
+      );
+    }
+    const fallbackResult = this.pickReachableFallback(npc, profile, goal.targetNodeId);
+    const fallback = fallbackResult?.node ?? null;
+    const recoveryPath = fallbackResult?.path ?? [startId];
     npc.goal = {
       slotId: `recover:${goal.slotId}`,
       targetNodeId: fallback?.id ?? startId,
@@ -2115,35 +2142,63 @@ export class LivingBlockSim {
       activity: "recover_route",
       reason: `Rerouting after ${goal.destinationLabel} became unreachable`,
       priority: BEHAVIOR_PRIORITY.recovery,
-      remainingSec: 6.0,
+      remainingSec: backoffSec,
       movementPurpose: "forced_or_emergency",
     };
     npc.path = recoveryPath;
     npc.pathIndex = recoveryPath.length > 1 ? 1 : recoveryPath.length;
+    npc.blockedTicks = 0;
   }
 
   private pickReachableFallback(
     npc: SimNpcState,
     profile: SimNpcProfile,
     blockedTargetId: string,
-  ) {
+  ): { node: import("./types").NavNode; path: string[] } | null {
+    // Fast O(degree) boxed-in check: if every neighbor of currentNodeId is blocked, no path can leave.
+    const adj = this.navIndex.adjacency.get(npc.currentNodeId);
+    if (!adj || adj.every(({ to }) => this.blockedNodes.has(to))) {
+      return null;
+    }
+
+    const startComp = this.navIndex.componentByNodeId.get(npc.currentNodeId);
+    const curNode = this.navIndex.nodeById.get(npc.currentNodeId);
+    const curZone = curNode ? resolveHoodHeroNodeZone(curNode, this.navMap.hood) : this.navMap.hood;
     const bp = this.behavioralProfiles.get(npc.id);
-    const candidates = [
-      this.navIndex.nodeById.get(profile.homeNodeId),
-      ...this.navMap.nodes.filter(
-        (n) =>
-          (n.kind === "sidewalk" || n.kind === "door") &&
-          resolveHoodHeroNodeZone(n, this.navMap.hood) === this.navMap.hood,
-      ),
-    ];
-    for (const node of candidates) {
-      if (!node || node.id === blockedTargetId || this.blockedNodes.has(node.id)) continue;
+
+    const tryCandidate = (node: import("./types").NavNode | undefined) => {
+      if (!node || node.id === blockedTargetId || this.blockedNodes.has(node.id)) return null;
+      if (this.navIndex.componentByNodeId.get(node.id) !== startComp) return null;
       if (bp && !this.territorial.isNodeDestinationEligible(bp, node, "forced_or_emergency").allowed) {
-        continue;
+        return null;
       }
-      if (findNavPath(this.navIndex, npc.currentNodeId, node.id, this.blockedNodes)) {
-        return node;
-      }
+      const path = findNavPath(this.navIndex, npc.currentNodeId, node.id, this.blockedNodes);
+      return path ? { node, path } : null;
+    };
+
+    // Prefer home node first when reachable.
+    const homeHit = tryCandidate(this.navIndex.nodeById.get(profile.homeNodeId));
+    if (homeHit) return homeHit;
+
+    // Otherwise check a bounded shortlist of the nearest unblocked sidewalk/door nodes in
+    // the NPC's current district or home district (avoids O(V) full-graph A* loops).
+    const shortlist = this.navMap.nodes
+      .filter((n) => {
+        if (n.id === blockedTargetId || n.id === npc.currentNodeId || this.blockedNodes.has(n.id)) {
+          return false;
+        }
+        if (n.kind !== "sidewalk" && n.kind !== "door") return false;
+        if (this.navIndex.componentByNodeId.get(n.id) !== startComp) return false;
+        const zone = resolveHoodHeroNodeZone(n, this.navMap.hood);
+        return zone === curZone || zone === this.navMap.hood;
+      })
+      .map((n) => ({ n, d: Math.hypot(n.x - npc.x, n.z - npc.z) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 12);
+
+    for (const { n } of shortlist) {
+      const hit = tryCandidate(n);
+      if (hit) return hit;
     }
     return null;
   }
@@ -2366,12 +2421,16 @@ export class LivingBlockSim {
         if (sd > 0.05) {
           const step = Math.min(sd, profile.walkSpeed * dt);
           const r = resolveWorldCollision(npc.x + (sdx / sd) * step, npc.z + (sdz / sd) * step, this.navMap, NPC_COLLISION_RADIUS);
+          const moved = Math.hypot(r.x - npc.x, r.z - npc.z);
           npc.x = r.x;
           npc.z = r.z;
-          npc.facing = turnToward(npc.facing, Math.atan2(sdx, sdz), 8.0 * dt);
-          npc.speed = profile.walkSpeed;
-          npc.locomotion = "walk";
-          return;
+          if (moved > 1e-3) {
+            npc.facing = turnToward(npc.facing, Math.atan2(sdx, sdz), 8.0 * dt);
+            npc.speed = dt > 0 ? Math.min(profile.walkSpeed, moved / dt) : 0;
+            npc.locomotion = "walk";
+            return;
+          }
+          // Blocked from reaching the exact lateral slot; settle cleanly where collision stopped.
         }
         if (targetNode.facing !== undefined && npc.goal.activity !== "react_disturbance") {
           npc.facing = turnToward(npc.facing, targetNode.facing, 4.5 * dt);
@@ -2400,6 +2459,9 @@ export class LivingBlockSim {
       npc.goal.activity === "react_disturbance" && profile.traits.caution >= 60;
     const moveSpeed = running ? profile.runSpeed : profile.walkSpeed;
     let remainingMove = moveSpeed * dt;
+    const startX = npc.x;
+    const startZ = npc.z;
+    const startPathIndex = npc.pathIndex;
     npc.atDestinationId = null;
 
     while (remainingMove > 1e-4 && npc.pathIndex < npc.path.length) {
@@ -2435,10 +2497,43 @@ export class LivingBlockSim {
       }
     }
 
+    // Detect physical movement stalls (e.g. obstacle corner pin) and recover cleanly.
+    const movedDist = Math.hypot(npc.x - startX, npc.z - startZ);
+    if (
+      npc.pathIndex === startPathIndex &&
+      movedDist < Math.min(0.02, moveSpeed * dt * 0.1)
+    ) {
+      npc.blockedTicks += 1;
+      if (npc.blockedTicks >= 8) {
+        npc.blockedTicks = 0;
+        this.navMetrics.stallRecoveries += 1;
+        const nearest = findNearestNavNode(this.navMap, npc.x, npc.z, this.blockedNodes);
+        if (nearest) {
+          const distToNearest = Math.hypot(nearest.x - npc.x, nearest.z - npc.z);
+          if (distToNearest <= 2.5) {
+            const safe = resolveWorldCollision(nearest.x, nearest.z, this.navMap, NPC_COLLISION_RADIUS);
+            npc.x = safe.x;
+            npc.z = safe.z;
+          }
+          npc.currentNodeId = nearest.id;
+        }
+        this.logDecision(
+          npc.id,
+          "route_stall_recovered",
+          `Recovered from movement stall near ${npc.currentNodeId}; replanning to ${npc.goal.destinationLabel}`,
+        );
+        this.assignGoalWithRouting(npc, profile, npc.goal, "stall_recovery");
+        return;
+      }
+    } else {
+      npc.blockedTicks = 0;
+    }
+
     npc.speed = moveSpeed;
     npc.locomotion = running ? "run" : "walk";
 
     if (npc.pathIndex >= npc.path.length) {
+      this.navMetrics.routesCompleted += 1;
       const destNode = this.navIndex.nodeById.get(npc.goal.targetNodeId);
       npc.atDestinationId =
         destNode?.homeId ?? destNode?.locationId ?? npc.goal.destinationId;
@@ -2540,6 +2635,35 @@ export class LivingBlockSim {
 
   getPerformanceStats(): Readonly<SimPerformanceStats> {
     return this.perf;
+  }
+
+  getNavHealthStats(): SimNavHealthStats {
+    const districtCounts: Partial<Record<ZoneId, number>> = {};
+    let activeRecovering = 0;
+    for (const npc of this.npcs) {
+      if (npc.goal.activity === "recover_route") activeRecovering += 1;
+      const curNode = this.navIndex.nodeById.get(npc.currentNodeId);
+      const zone = resolveHoodHeroNodeZone(
+        {
+          id: npc.currentNodeId,
+          locationId: curNode?.locationId,
+          homeId: curNode?.homeId,
+          street: curNode?.street,
+          x: npc.x,
+          z: npc.z,
+        },
+        this.navMap.hood,
+      );
+      districtCounts[zone] = (districtCounts[zone] ?? 0) + 1;
+    }
+    return {
+      routesPlanned: this.navMetrics.routesPlanned,
+      routesFailed: this.navMetrics.routesFailed,
+      routesCompleted: this.navMetrics.routesCompleted,
+      stallRecoveries: this.navMetrics.stallRecoveries,
+      activeRecovering,
+      districtCounts,
+    };
   }
 
   /** Authoritative controller routing kind ("hero" | "ordinary") for a given character ID. */
@@ -2781,6 +2905,7 @@ export class LivingBlockSim {
       speedMultiplier: this.speedMultiplier,
       cameraInArea: this.cameraInArea,
       perf: { ...this.perf },
+      navHealth: this.getNavHealthStats(),
       npcs: this.npcs.map((n) => ({
         ...n,
         path: [...n.path],
