@@ -120,8 +120,8 @@ body:has(#prompt-door:not([hidden])) .hint { display: none; }
 .sim-inspector-host { position: fixed; left: 8px; right: 8px; top: calc(110px + env(safe-area-inset-top)); max-height: 38vh; overflow: auto;
   background: #0f1116e6; border: 1px solid #ffffff22; border-radius: 12px; padding: 8px; font: 11px/1.35 ui-monospace, monospace; z-index: 4; }
 
-/* Lab playtest note button: on the right under the clock, clear of the stick and the prompt. */
-body[data-view] .devfb-fab { left: auto; right: 12px; bottom: auto; top: calc(64px + env(safe-area-inset-top)); width: 44px; height: 44px; }
+/* Lab playtest note button: on the right under the Gear and Menu row, clear of the stick and the prompt. */
+body[data-view] .devfb-fab { left: auto; right: 12px; bottom: auto; top: calc(116px + env(safe-area-inset-top)); width: 44px; height: 44px; }
 .place .dialogue { display: flex; gap: 12px; align-items: flex-start; margin: 10px 0 4px; padding: 12px 14px; border-radius: 14px; background: #ffffff10; border: 1px solid #ffffff22; }
 .place .dialogue .copy { flex: 1; min-width: 0; }
 .place .dialogue.has-group { flex-direction: column; }
