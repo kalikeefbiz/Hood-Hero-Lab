@@ -1,0 +1,258 @@
+{
+  "config": {
+    "ok": true,
+    "garments": [
+      "sneaker-low-v1",
+      "cargo-pants-v1",
+      "hoodie-pullover-v1",
+      "bandana-face-v1"
+    ]
+  },
+  "body": {
+    "ok": true,
+    "body": "body-male-young-lean-v1",
+    "from_m": 1.7997,
+    "to_m": 1.7997,
+    "scale": 1.0,
+    "clips": 14
+  },
+  "head": {
+    "ok": true,
+    "align": {
+      "scale_body_per_scan": 0.20401,
+      "rotation_deg": 20.44,
+      "face_points": 2232,
+      "median_residual_mm": 2.68,
+      "scan_faces": 249091
+    },
+    "graft": {
+      "z_cut": 1.5382,
+      "skin_ref": [
+        0.5059999823570251,
+        0.34700000286102295,
+        0.23499999940395355
+      ],
+      "hair_ref": [
+        0.03500000014901161,
+        0.03500000014901161,
+        0.03500000014901161
+      ],
+      "bald": false,
+      "painted": [
+        1479,
+        113322
+      ],
+      "nontri": 0,
+      "lo_name": "baby-canon_Head",
+      "zmin": 1.5382,
+      "body_ring_rgb": [
+        0.5180000066757202,
+        0.3610000014305115,
+        0.2370000034570694
+      ],
+      "skin_from": {
+        "face_px": 972,
+        "ring_px": 1566,
+        "ring_all": 4170
+      },
+      "skin_vert_share": 0.036,
+      "tris": 14882,
+      "verts": 7776,
+      "head_only_verts": 7123,
+      "mesh_fixed": false,
+      "unweighted_verts": 0,
+      "body_verts_left": 9197,
+      "tex": 1024
+    }
+  },
+  "fit": {
+    "ok": true,
+    "sneaker-low-v1": {
+      "objects": [
+        "baby-canon_Shoe_L",
+        "baby-canon_Shoe_R"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "cargo-pants-v1": {
+      "objects": [
+        "baby-canon_CargoPants"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "hoodie-pullover-v1": {
+      "objects": [
+        "baby-canon_WD_HoodiePullover"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    },
+    "bandana-face-v1": {
+      "objects": [
+        "baby-canon_WD_Bandana_Face"
+      ],
+      "too_close_after": 0,
+      "inside_body": 0
+    }
+  },
+  "prints": {
+    "ok": true,
+    "garments": {}
+  },
+  "tattoos": {
+    "ok": true,
+    "applied": 5,
+    "targets": {
+      "body": [
+        {
+          "index": 0,
+          "pixels": 7053,
+          "region": "forearm_l"
+        },
+        {
+          "index": 1,
+          "pixels": 7154,
+          "region": "forearm_r"
+        },
+        {
+          "index": 2,
+          "pixels": 2997,
+          "region": "hand_l"
+        },
+        {
+          "index": 3,
+          "pixels": 3030,
+          "region": "hand_r"
+        },
+        {
+          "index": 4,
+          "pixels": 3163,
+          "region": "neck"
+        }
+      ]
+    }
+  },
+  "deform": {
+    "ok": true,
+    "clips": {
+      "Idle": {},
+      "Walk": {
+        "ankles": {
+          "verts": 1,
+          "max_mm": 3.0
+        }
+      },
+      "Run": {},
+      "AimOneHand": {},
+      "AimRaised": {},
+      "IdleRubHead": {}
+    },
+    "seconds": 17.9
+  },
+  "export": {
+    "ok": true,
+    "glb": "/home/antigravity/kalikeefbiz/Hood-Hero-Lab/art/incoming/baby-canon/baby-canon_uncompressed.glb",
+    "tris_before": 88244,
+    "tris": 29094,
+    "budget": 30000,
+    "scale": 0.393,
+    "removed": [
+      "foot_l",
+      "foot_r",
+      "forearm_l",
+      "forearm_r",
+      "hips",
+      "shin_l",
+      "shin_r",
+      "thigh_l",
+      "thigh_r",
+      "torso",
+      "upperarm_l",
+      "upperarm_r"
+    ],
+    "kept": [
+      "hand_l",
+      "hand_r",
+      "neck"
+    ],
+    "materials": 7,
+    "clips": {
+      "Idle": {
+        "seconds": 4.0,
+        "frames": 120,
+        "speedMps": 0.0
+      },
+      "Walk": {
+        "seconds": 1.067,
+        "frames": 32,
+        "speedMps": 1.37
+      },
+      "Run": {
+        "seconds": 0.667,
+        "frames": 20,
+        "speedMps": 3.99
+      }
+    },
+    "parts": {
+      "baby-canon_Body": [
+        6436,
+        2024
+      ],
+      "baby-canon_CargoPants": [
+        20792,
+        3680
+      ],
+      "baby-canon_Head": [
+        14882,
+        14882
+      ],
+      "baby-canon_Shoe_L": [
+        7998,
+        1258
+      ],
+      "baby-canon_Shoe_R": [
+        7998,
+        1258
+      ],
+      "baby-canon_WD_Bandana_Face": [
+        3456,
+        746
+      ],
+      "baby-canon_WD_HoodiePullover": [
+        26682,
+        5246
+      ]
+    }
+  },
+  "compress": {
+    "ok": true,
+    "bytes": 2293112,
+    "materials": [
+      "material \"baby-canon_SkinTattoo\": baseColor 1024x1024 | metallic 0 roughness 0.550000011920929",
+      "material \"baby-canon_cargo-pants-v1_Cargo twill\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1",
+      "material \"baby-canon_HeadSkin\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.550000011920929",
+      "material \"baby-canon_HeadHair\": baseColor 1024x1024, normal 512x512 | metallic 0 roughness 0.800000011920929",
+      "material \"baby-canon_sneaker-low-v1_MC_Sneaker\": baseColor 512x512, normal 512x512 | metallic 0 roughness 0.5",
+      "material \"WD_bandana-face-v1_Paisley\": baseColor 512x512, normal 512x512 | metallic 0 roughness 0.8600000143051147",
+      "material \"baby-canon_hoodie-pullover-v1_WD_HoodiePullover\": baseColor 512x512, normal 512x512, metalRough 512x512 | metallic 1 roughness 1"
+    ]
+  },
+  "skeleton": {
+    "ok": true,
+    "result": "PASS /home/antigravity/kalikeefbiz/Hood-Hero-Lab/art/incoming/baby-canon/baby-canon.glb: Hood Hero humanoid skeleton v1"
+  },
+  "previews": {
+    "ok": true,
+    "sheets": [
+      "/home/antigravity/kalikeefbiz/Hood-Hero-Lab/art/incoming/baby-canon/previews/baby-canon_contact.png",
+      "/home/antigravity/kalikeefbiz/Hood-Hero-Lab/art/incoming/baby-canon/previews/baby-canon_head.png",
+      "/home/antigravity/kalikeefbiz/Hood-Hero-Lab/art/incoming/baby-canon/previews/baby-canon_motion.png"
+    ]
+  },
+  "check": {
+    "ok": true,
+    "result": "PASS  baby-canon: 0 problems"
+  }
+}

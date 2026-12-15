@@ -1,0 +1,56 @@
+{
+  "id": "baby-canon",
+  "displayName": "Baby Canon",
+  "profile": "npc",
+  "heightM": 1.817,
+  "bindPose": "A",
+  "skeleton": "humanoid_v1",
+  "facing": "+Z",
+  "body": "body-male-young-lean-v1",
+  "outfit": [
+    "sneaker-low-v1",
+    "cargo-pants-v1",
+    "hoodie-pullover-v1",
+    "bandana-face-v1"
+  ],
+  "sourceArt": [
+    "art/reference/characters/baby-canon/baby-canon-head-front.png",
+    "art/reference/characters/baby-canon/baby-canon-head-side.png",
+    "art/reference/characters/baby-canon/baby-canon-front.png",
+    "art/reference/characters/baby-canon/baby-canon-garments.png"
+  ],
+  "approvedBy": "owner",
+  "meshyTaskIds": [
+    "01a2595a-4a49-74e0-9a36-64558fa0eff3"
+  ],
+  "meshyCreditsSpent": 30,
+  "clips": {
+    "Idle": {
+      "seconds": 4.0,
+      "frames": 120,
+      "speedMps": 0.0
+    },
+    "Walk": {
+      "seconds": 1.067,
+      "frames": 32,
+      "speedMps": 1.37
+    },
+    "Run": {
+      "seconds": 0.667,
+      "frames": 20,
+      "speedMps": 3.99
+    }
+  },
+  "triangles": 29094,
+  "materials": [
+    "WD_bandana-face-v1_Paisley",
+    "baby-canon_HeadHair",
+    "baby-canon_HeadSkin",
+    "baby-canon_SkinTattoo",
+    "baby-canon_cargo-pants-v1_Cargo twill",
+    "baby-canon_hoodie-pullover-v1_WD_HoodiePullover",
+    "baby-canon_sneaker-low-v1_MC_Sneaker"
+  ],
+  "process": "docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md",
+  "thirdParty": []
+}

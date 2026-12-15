@@ -1,0 +1,23 @@
+{
+ "file": "baby-canon_tattooed.blend",
+ "clips": {
+  "Idle": {},
+  "Walk": {
+   "ankles": {
+    "verts": 1,
+    "max_mm": 3.0
+   }
+  },
+  "Run": {},
+  "AimOneHand": {},
+  "AimRaised": {},
+  "IdleRubHead": {}
+ },
+ "fails": [],
+ "pairs": 8,
+ "by_pair": {
+  "Walk": {
+   "baby-canon_Shoe_L>baby-canon_CargoPants": 1
+  }
+ }
+}
