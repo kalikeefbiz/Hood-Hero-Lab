@@ -1,0 +1,32 @@
+{
+  "id": "dizzy",
+  "displayName": "Dizzy",
+  "profile": "npc",
+  "body": {
+    "id": "body-male-young-lean-v1",
+    "file": "art/incoming/body-male-young-lean-v1/source/body-male-young-lean-v1_game.blend"
+  },
+  "head": {
+    "scan": "art/incoming/dizzy/meshy/head.glb",
+    "tris": 14000,
+    "skin_tris": 8000,
+    "z_cut_offset": 0.008,
+    "meshyTaskIds": ["01a25946-42e5-7036-bd82-cf843774fa9e"],
+    "credits": 30
+  },
+  "outfit": [
+    {"garment": "sneaker-low-v1", "tint": "#d9b21f"},
+    {"garment": "jeans-straight-v1", "tint": "#181818"},
+    {"garment": "tee-crew-v1"},
+    {"garment": "windbreaker-hooded-v1"},
+    {"garment": "chain-curb-v1", "tint": "#d4af37"}
+  ],
+  "sourceArt": [
+    "art/reference/characters/dizzy/dizzy-head-front.png",
+    "art/reference/characters/dizzy/dizzy-head-side.png",
+    "art/reference/characters/dizzy/dizzy-front.png",
+    "art/reference/characters/dizzy/dizzy-garments.png"
+  ],
+  "approvedBy": "owner",
+  "notes": "Built from Vesper's proposal on the owner's instruction, 2026-12-09; canon not final. Tee skyline print awaits Codex's garment-print extension."
+}

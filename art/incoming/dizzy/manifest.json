@@ -1,0 +1,58 @@
+{
+  "id": "dizzy",
+  "displayName": "Dizzy",
+  "profile": "npc",
+  "heightM": 1.831,
+  "bindPose": "A",
+  "skeleton": "humanoid_v1",
+  "facing": "+Z",
+  "body": "body-male-young-lean-v1",
+  "outfit": [
+    "sneaker-low-v1",
+    "jeans-straight-v1",
+    "tee-crew-v1",
+    "windbreaker-hooded-v1",
+    "chain-curb-v1"
+  ],
+  "sourceArt": [
+    "art/reference/characters/dizzy/dizzy-head-front.png",
+    "art/reference/characters/dizzy/dizzy-head-side.png",
+    "art/reference/characters/dizzy/dizzy-front.png",
+    "art/reference/characters/dizzy/dizzy-garments.png"
+  ],
+  "approvedBy": "owner",
+  "meshyTaskIds": [
+    "01a25946-42e5-7036-bd82-cf843774fa9e"
+  ],
+  "meshyCreditsSpent": 30,
+  "clips": {
+    "Idle": {
+      "seconds": 4.0,
+      "frames": 120,
+      "speedMps": 0.0
+    },
+    "Walk": {
+      "seconds": 1.067,
+      "frames": 32,
+      "speedMps": 1.37
+    },
+    "Run": {
+      "seconds": 0.667,
+      "frames": 20,
+      "speedMps": 3.99
+    }
+  },
+  "triangles": 30000,
+  "materials": [
+    "MC_Tee",
+    "WD_Windbreaker.001",
+    "dizzy_HeadHair",
+    "dizzy_HeadSkin",
+    "dizzy_Skin",
+    "dizzy_chain-curb-v1_MC_Silver",
+    "dizzy_jeans-straight-v1_MC_Jeans",
+    "dizzy_sneaker-low-v1_MC_Sneaker"
+  ],
+  "process": "docs/character-foundation/CHARACTER_LIKENESS_PROCESS.md",
+  "thirdParty": []
+}
