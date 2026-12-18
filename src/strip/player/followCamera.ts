@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import type { PlayerView } from "./controller";
 import { firstWallHit } from "./collision";
+import { localWalls } from "../wallIndex";
 import { streetHeight } from "../centralMap";
 import { WALLS, type Rect } from "../cityMap";
 
@@ -103,7 +104,7 @@ export class FollowCamera {
     // constructing per-wall ray data, preserving the original order for every candidate.
     const x0 = Math.min(p.x, ex), x1 = Math.max(p.x, ex);
     const z0 = Math.min(p.z, ez), z1 = Math.max(p.z, ez);
-    for (const w of this.occluders) {
+    for (const w of localWalls(this.occluders, p.x, p.z, want)) {
       if (w.x0 > x1 || w.x1 < x0 || w.z0 > z1 || w.z1 < z0) continue;
       const hit = firstWallHit(p.x, p.z, ex, ez, [w]);
       if (hit >= t) continue;

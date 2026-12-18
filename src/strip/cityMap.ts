@@ -1,3 +1,4 @@
+import { indexCityWalls } from "./wallIndex";
 import { SOUTH_WALLS, SOUTH_FENCES, SOUTH_DOORS, SOUTH_HOMES } from "./southsideMap";
 import { EAST_WALLS, EAST_FENCES, EAST_PLACES, EAST_STOREFRONTS, EAST_HOMES, EAST_BOUNDS } from "./eastsideMap";
 import { CENTRAL_WALLS } from "./centralMap";
@@ -70,6 +71,7 @@ export const WALLS: Rect[] = [
   { id: "westside-warehouse", x0: -44.08, x1: -31.92, z0: 66.75, z1: 89.33 },  // No Refund Road
   { id: "no-refund-auto", x0: -4.9, x1: 3.9, z0: 76.75, z1: 89.9 },  // No Refund Road
 ];
+indexCityWalls(WALLS);
 
 /** Thin solid lines: chain-link fences you can see through but not walk through. */
 export const FENCES: Segment[] = [

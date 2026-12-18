@@ -8,7 +8,12 @@ import {
 } from "../strip/centralMap";
 import { districtAt, planStreets } from "../strip/districts";
 import { STREETS } from "../strip/layout";
-import { blocked, moveCircle, MAP_SOLIDS } from "../strip/player/collision";
+import {
+  blocked,
+  moveCircle,
+  resolveCircle,
+  MAP_SOLIDS,
+} from "../strip/player/collision";
 import { DOORS, HOUSES, STOREFRONTS } from "../strip/cityMap";
 
 function traverse(x: number, z: number, endX: number, endZ: number) {
@@ -41,6 +46,20 @@ describe("Stixx City exterior routes", () => {
     traverse(98, -308.98, 66, -308.98);
     traverse(83, 9, 83, -5);
     traverse(83, -5, 83, 9);
+  });
+  it("keeps indexed collision equivalent to the full list at every new footprint", () => {
+    const full = { ...MAP_SOLIDS, rects: [...MAP_SOLIDS.rects] };
+    for (const w of CENTRAL_WALLS) {
+      for (const [x, z] of [
+        [w.x0 - 0.14, w.z0 - 0.15],
+        [w.x1 + 0.11, w.z1 + 0.16],
+        [(w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2],
+      ]) {
+        expect(resolveCircle(x, z, 0.3, MAP_SOLIDS), w.id).toEqual(
+          resolveCircle(x, z, 0.3, full),
+        );
+      }
+    }
   });
   it("streams the right scenery at each arrival, keeping door lists unchanged", () => {
     const streets = [...DOWNTOWN_STREETS, ...NAWF_STREETS];
