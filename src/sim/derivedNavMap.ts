@@ -1,5 +1,6 @@
 // Navigation helpers for the NPC simulation: node-id scheme shared with Claude's authored graph
 // (src/strip/navMap.ts) and circle-vs-world collision. The graph itself is RESERVOIR_NAV_MAP.
+import { localWalls } from "../strip/wallIndex";
 import type { Rect, Segment } from "../strip/cityMap";
 import type { NavMap } from "./types";
 
@@ -126,7 +127,7 @@ export function segmentBlockedByWorld(
   fences: readonly Segment[],
   margin = NPC_COLLISION_RADIUS,
 ): boolean {
-  for (const w of walls) {
+  for (const w of localWalls(walls, ax, az, Math.max(Math.abs(bx - ax), Math.abs(bz - az)) + margin)) {
     if (segmentIntersectsRect(ax, az, bx, bz, w, margin)) return true;
   }
   for (const f of fences) {
@@ -156,7 +157,7 @@ export function isPointWalkable(
     return false;
   }
   const marginSq = margin * margin;
-  for (const w of navMap.obstacles) {
+  for (const w of localWalls(navMap.obstacles, x, z, margin)) {
     const cx = Math.max(w.x0, Math.min(x, w.x1));
     const cz = Math.max(w.z0, Math.min(z, w.z1));
     const dx = x - cx;
@@ -189,7 +190,7 @@ export function resolveWorldCollision(
 
   for (let pass = 0; pass < 2; pass++) {
     let passHit = false;
-    for (const w of navMap.obstacles) {
+    for (const w of localWalls(navMap.obstacles, rx, rz, pushRadius)) {
       const cx = Math.max(w.x0, Math.min(rx, w.x1));
       const cz = Math.max(w.z0, Math.min(rz, w.z1));
       const dx = rx - cx;

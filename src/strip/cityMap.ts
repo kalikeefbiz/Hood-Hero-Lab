@@ -1,6 +1,8 @@
+import { indexCityWalls } from "./wallIndex";
 import { SOUTH_WALLS, SOUTH_FENCES, SOUTH_DOORS, SOUTH_HOMES } from "./southsideMap";
 import { EAST_WALLS, EAST_FENCES, EAST_PLACES, EAST_STOREFRONTS, EAST_HOMES, EAST_BOUNDS } from "./eastsideMap";
-import { reserveWalls, CITY_BUILT_BOUNDS, DISTRICT_FRAMES } from "./cityGeography";
+import { CENTRAL_WALLS } from "./centralMap";
+import { CITY_BUILT_BOUNDS, DISTRICT_FRAMES } from "./cityGeography";
 // Lil Bit Lane's fences and solid props, written by art/strip/scripts/street.py with the same
 // numbers that draw them (HH-ENV-01: visual and collision from one source).
 import LIL_BIT_LANE from "./generated/lilBitLane.json";
@@ -9,7 +11,7 @@ import LIL_BIT_LANE from "./generated/lilBitLane.json";
 // Regenerate the wall rectangles when buildings move (art/reservoir/README.md, "Map data").
 // Check it visually: open strip.html?map — walls draw red, fences orange, doors green.
 
-export interface Rect { id: string; x0: number; x1: number; z0: number; z1: number }
+export interface Rect { id: string; top?: number; x0: number; x1: number; z0: number; z1: number }
 export interface Segment { id: string; ax: number; az: number; bx: number; bz: number }
 export interface Door {
   /** Game location id from src/board/locations.ts, or null for scenery/unassigned. */
@@ -38,8 +40,9 @@ export const WALLS: Rect[] = [
   { id: "edge-west-of-southside", x0: -66, x1: -2, z0: 112, z1: 380 },
   // Southside's east edge: the land south of Rio Gabriel is unbuilt (docs/CITY_GEOGRAPHY.md).
   { id: "edge-east-of-southside", x0: DISTRICT_FRAMES.south.bounds.x1, x1: EAST_BOUNDS.x1 + 8, z0: 112, z1: 380 },
-  // Downtown's reserved footprint (src/strip/cityGeography.ts): solid except the temporary connectors.
-  ...reserveWalls(),
+  ...CENTRAL_WALLS,
+  // The Nawf extends farther west. Keep the Reservoir boundary below the junction.
+  { id: "edge-west-of-reservoir", x0: -84, x1: -62, z0: -118, z1: 112 },
   { id: "lil-jays", x0: -4.04, x1: 4.79, z0: -10.05, z1: 0.95 },  // Lil Bit Lane
   { id: "house-dark", x0: -14.05, x1: -6.2, z0: -13.75, z1: -2.0 },  // Lil Bit Lane
   { id: "house-tan", x0: -23.5, x1: -15.25, z0: -15.3, z1: -2.03 },  // Lil Bit Lane
@@ -68,6 +71,7 @@ export const WALLS: Rect[] = [
   { id: "westside-warehouse", x0: -44.08, x1: -31.92, z0: 66.75, z1: 89.33 },  // No Refund Road
   { id: "no-refund-auto", x0: -4.9, x1: 3.9, z0: 76.75, z1: 89.9 },  // No Refund Road
 ];
+indexCityWalls(WALLS);
 
 /** Thin solid lines: chain-link fences you can see through but not walk through. */
 export const FENCES: Segment[] = [
@@ -315,7 +319,5 @@ export const HOUSEHOLDS: Household[] = [
 /** Player spawn on Lil Bit Lane's sidewalk, by Lil Jay's. */
 export const PLAYER_START = { x: 6.0, z: 2.4, rotY: -Math.PI / 2 };
 
-/** Walkable area: everything inside this box that isn't a wall or fence. Spans the built districts
- *  and Downtown's reserve (cityGeography.ts); the west, north and south limits are the Reservoir's
- *  and the Southside's own edges. */
-export const WALK_BOUNDS = { x0: -62, x1: CITY_BUILT_BOUNDS.x1 + 2, z0: -112, z1: 376 };
+/** The Nawf defines the north and west limits. Edge walls retain the narrower districts. */
+export const WALK_BOUNDS = { x0: CITY_BUILT_BOUNDS.x0, x1: CITY_BUILT_BOUNDS.x1, z0: CITY_BUILT_BOUNDS.z0, z1: 376 };

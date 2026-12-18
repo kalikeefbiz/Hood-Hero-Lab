@@ -555,12 +555,12 @@ describe("G2 — City Simulation and Navigation Reliability", () => {
     );
     expect(okRestore.restoredFromSnapshot).toBe(true);
 
-    // Reject stale pre-C2 coordinates inside a solid Downtown reserve wall (even if drift < 40m).
+    // Reject stale pre-C2 coordinates inside the Central Precinct (even if drift < 40m).
     const insideWallSnap = structuredClone(campSnap);
     insideWallSnap.npcs[0] = {
       ...insideWallSnap.npcs[0]!,
-      x: 106,
-      z: 25, // inside downtown-reserve wall
+      x: 129,
+      z: 25, // inside the precinct
     };
     expect(isSnapshotNavCompatible(insideWallSnap, RESERVOIR_NAV_MAP)).toBe(false);
     expect(restoreSimFromSave({ day: 1, sim: insideWallSnap }).restoredFromSnapshot).toBe(false);

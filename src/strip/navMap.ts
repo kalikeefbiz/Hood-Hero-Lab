@@ -59,11 +59,8 @@ const LINES: Line[] = [
   ...SOUTH.slice(0, -1).map(([id, , zn], i): Line => (
     { id: `kirk-${id}`, street: "Kirkwood St", axis: "z", at: KIRKWOOD_X, from: zn + 11.0, to: SOUTH[i + 1][2] - 1.6 })),
 ];
-// Eastside (src/strip/eastsideMap.ts), east of the reserved Downtown footprint (cityGeography.ts).
-// On the three streets with a temporary connector across Downtown, the north sidewalk carries on
-// from its Reservoir street's line at Kirkwood St (same z) along the connector into Rio Gabriel; on
-// the other two it starts at Rio Gabriel's west edge. The south sidewalks and the avenues' west
-// sidewalks join them at crosswalks. When Downtown is built, its streets replace the connectors here.
+// Keep the three existing through-sidewalk routes and their stable node IDs across Downtown.
+// The walkable pavement extends to all five Rio streets. No new NPC routes are registered here.
 const EAST = [...EAST_GRID].sort((a, b) => a.zn - b.zn).map((g) => {
   const connected = DEV_CONNECTORS.some((c) => c.east === g.street);
   const res = connected ? LINES.find((l) => l.axis === "x" && l.to === KIRKWOOD_X && l.at > g.zn - 3.2 && l.at < g.zn) : undefined;
@@ -234,7 +231,7 @@ export function buildReservoirNavMap(): NavMap {
   }
 
   missing.push(
-    "No district portals yet: the Nawf is not built and Downtown is a reserved footprint; the Southside joins by Kirkwood St, and Rio Gabriel by the temporary connectors across Downtown on Lil Bit Lane, Big Mouth Blvd and Blocc Boy Blvd (cityGeography.ts).",
+    "No district portals yet. Downtown and the Nawf have exterior geometry without new destination anchors. Existing paths cross Downtown on Lil Bit Lane, Big Mouth Blvd and Blocc Boy Blvd.",
     "No back alleys or Baylor Ave: the as-built Reservoir has neither; all north-south travel is Kirkwood St.",
   );
   return {

@@ -1,6 +1,7 @@
 import { SOUTH_STREETS } from "./southsideMap";
 import { EAST_STREETS, EAST_LAMPS } from "./eastsideMap";
-import { CITY_BUILT_BOUNDS, CONNECTOR_LAMPS } from "./cityGeography";
+import { CENTRAL_LAMPS, DOWNTOWN_STREETS, NAWF_STREETS } from "./centralMap";
+import { CITY_BUILT_BOUNDS } from "./cityGeography";
 // World layout for the Reservoir (metres, Y up; x east, z south). Streets run along X;
 // Kirkwood St (x 6.6..14) links them north to south. Grid: docs/RESERVOIR_LAYOUT.md.
 // Tiling textures shared by many GLBs live in assets/tex/ (see sharedTextures.ts).
@@ -84,8 +85,10 @@ export const STREETS: Street[] = [
   // ---- Southside (Back Street territory): generated from art/southside/placement.json.
   ...SOUTH_STREETS,
   // ---- Eastside (Rio Gabriel, Gabriel's Angels territory): Gemini's manifest, placed at its district
-  // origin east of the reserved Downtown footprint (cityGeography.json, eastsideMap.ts).
+  // origin east of Downtown (cityGeography.json, eastsideMap.ts).
   ...EAST_STREETS,
+  ...DOWNTOWN_STREETS,
+  ...NAWF_STREETS,
 ];
 export const STRIP_ASSETS: Placed[] = STREETS.flatMap((s) => s.assets);
 export interface StripNpc {
@@ -116,9 +119,8 @@ export const STREET_LAMPS: [number, number, number][] = [
   [30, 6.1, 350.0], [54, 6.1, 350.0], [78, 6.1, 350.0], [102, 6.1, 350.0], [126, 6.1, 350.0], [150, 6.1, 350.0], [174, 6.1, 350.0],
   // Eastside: the lamp heads on the south side of each street (art/eastside/streets.json lights_s)
   ...EAST_LAMPS,
-  // Temporary Downtown connectors (development infrastructure, cityGeography.ts)
-  ...CONNECTOR_LAMPS,
+  ...CENTRAL_LAMPS,
 ];
 export const START = { eye: [12.5, 2.3, 10.5], target: [-1.5, 2.4, 0.5] };
-/** Where the developer camera's target may go: the built districts and Downtown's reserve. */
-export const BOUNDS = { x0: -64, x1: CITY_BUILT_BOUNDS.x1, z0: -104, z1: 372 };
+/** Where the developer camera's target may go: the built districts. */
+export const BOUNDS = { x0: CITY_BUILT_BOUNDS.x0, x1: CITY_BUILT_BOUNDS.x1, z0: CITY_BUILT_BOUNDS.z0, z1: 372 };
