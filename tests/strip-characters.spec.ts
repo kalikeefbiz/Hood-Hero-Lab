@@ -18,6 +18,8 @@ for (const id of ["justice", "quanny", "mookie", "lil-deuce"]) {
       for (let i = 0; i < 60 * 10; i++) {
         r.update(dt);
         r.root.updateMatrixWorld(true);
+        // Characters on Astra's body (AstraAvatar) have no bone nodes: they report their feet themselves.
+        if (r.avatar.feetWorld) { rows.push(r.avatar.feetWorld()); continue; }
         rows.push(feet.map((f) => { const p = f.getWorldPosition(f.position.clone()); return { x: p.x, y: p.y, z: p.z }; }));
       }
       // While walking (4.5 s to 9.5 s into the programme), the lower foot's speed over the ground.
