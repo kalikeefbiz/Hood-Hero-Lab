@@ -148,9 +148,57 @@ def station(m):
         m.light(0, 9.83, -25.03)
         label(m, 0, 9.02, -13.05, 4.36, 0.98, 1)
         label(m, 0, 7.79, -31.77, 3.91, 0.87, 25)
-    for a in [82, 88, 94]:
-        label(m, a, 4.25, -306.12, 4.71, 1.09, 1)
-        label(m, a, 7.83, -306.11, 4.71, 1.09, 1)
+    # Both sides of the retained deck carry brick service arches and iron grille inserts.
+    # The trim is shallower than the sidewalk clearance. Nothing opens into the plinth.
+    for side in [-1, 1]:
+        with m.local(89.3, -308.98 + 2.77 * side, 0 if side == 1 else pi):
+            m.panel(0, 0, 0.014, 19.4, 6.84, "a46d50", "Brick")
+            m.box(0, 0.04, 0.073, 19.4, 0.53, 0.14, "918578", "Stone")
+            m.box(0, 5.87, 0.098, 19.51, 0.39, 0.2, STEEL)
+            m.box(0, 6.56, 0.071, 19.47, 0.26, 0.18, "bdad95", "Stone")
+            for k in range(5):
+                x = (k - 2) * 4.72
+                m.box(x, 0, 0.067, 0.39, 5.88, 0.15, "ac8e74", "Stone")
+                m.box(x, 3.16, 0.11, 0.61, 0.24, 0.21, "b7a691", "Stone")
+            for k in range(4):
+                with m.local((k - 1.5) * 4.72, 0):
+                    m.panel(0, 0.59, 0.043, 3.63, 2.69, "252927")
+                    for j in range(16):
+                        a, b = j * pi / 16, (j + 1) * pi / 16
+
+                        def pt(t, r):
+                            return (r * cos(t), 3.28 + r * sin(t), 0.047)
+
+                        m.face([(0, 3.28, 0.047), pt(a, 1.83), pt(b, 1.83)], "252927")
+                        m.face(
+                            [pt(a, 1.83), pt(a, 2.15), pt(b, 2.15), pt(b, 1.83)],
+                            "d3b390" if j % 2 else "b59170",
+                            "Stone",
+                        )
+                        m.beam((0, 3.28, 0.086), pt(a, 1.79), 0.031, STEEL, sides=4)
+                    for h in [0.63, 3.19]:
+                        m.box(0, h, 0.105, 3.89, 0.11, 0.17, PATINA)
+                    if k == 1:
+                        m.panel(0, 0.74, 0.068, 3.47, 2.39, "868779", "Shutter")
+                        label(m, 0, 1.56, 0.137, 2.62, 0.64, 31)
+                    else:
+                        for j in range(-8, 9):
+                            m.box(0.209 * j, 0.74, 0.089, 0.036, 2.46, 0.039, "646b69")
+                        for y in [1.05, 2.63]:
+                            m.box(0, y, 0.106, 3.67, 0.043, 0.056, STEEL)
+                    m.box(0, 5.59, 0.122, 1.12, 0.092, 0.24, STEEL)
+                    m.box(0, 5.53, 0.149, 0.92, 0.052, 0.144, CREAM, "Bulb")
+            for x, sign in [(-5.47, 1), (5.47, 25)]:
+                label(m, x, 7.83, 0.07, 4.71, 1.09, sign)
+    for side in [-1, 1]:
+        with m.local(73.3, -308.98 + 2.77 * side, 0 if side == 1 else pi):
+            a = side * 6.27
+            pts = [(-a, 0, 0.012), (a, 0, 0.012), (a, 6.69, 0.012)]
+            m.face(pts if side == 1 else pts[::-1], "a46d50", "Brick")
+            m.beam((-a, 0.04, 0.058), (a, 6.73, 0.058), 0.103, STEEL, sides=4)
+            for k in range(1, 6):
+                m.box((k - 3) * 2.06 * side, 0, 0.048, 0.165, k * 1.09, 0.086, "856f62")
+            label(m, 3.6 * side, 1.76, 0.135, 3.73, 0.88, 25)
     for a in [65.5, 68]:
         m.box(a, 0, -304.35, 0.12, 3.27, 0.12, STEEL, solid="station-sign")
     label(m, 66.75, 2.3, -304.26, 3.72, 0.95, 1)
