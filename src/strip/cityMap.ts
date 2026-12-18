@@ -1,6 +1,7 @@
 import { SOUTH_WALLS, SOUTH_FENCES, SOUTH_DOORS, SOUTH_HOMES } from "./southsideMap";
 import { EAST_WALLS, EAST_FENCES, EAST_PLACES, EAST_STOREFRONTS, EAST_HOMES, EAST_BOUNDS } from "./eastsideMap";
-import { reserveWalls, CITY_BUILT_BOUNDS, DISTRICT_FRAMES } from "./cityGeography";
+import { CENTRAL_WALLS } from "./centralMap";
+import { CITY_BUILT_BOUNDS, DISTRICT_FRAMES } from "./cityGeography";
 // Lil Bit Lane's fences and solid props, written by art/strip/scripts/street.py with the same
 // numbers that draw them (HH-ENV-01: visual and collision from one source).
 import LIL_BIT_LANE from "./generated/lilBitLane.json";
@@ -38,8 +39,7 @@ export const WALLS: Rect[] = [
   { id: "edge-west-of-southside", x0: -66, x1: -2, z0: 112, z1: 380 },
   // Southside's east edge: the land south of Rio Gabriel is unbuilt (docs/CITY_GEOGRAPHY.md).
   { id: "edge-east-of-southside", x0: DISTRICT_FRAMES.south.bounds.x1, x1: EAST_BOUNDS.x1 + 8, z0: 112, z1: 380 },
-  // Downtown's reserved footprint (src/strip/cityGeography.ts): solid except the temporary connectors.
-  ...reserveWalls(),
+  ...CENTRAL_WALLS,
   { id: "lil-jays", x0: -4.04, x1: 4.79, z0: -10.05, z1: 0.95 },  // Lil Bit Lane
   { id: "house-dark", x0: -14.05, x1: -6.2, z0: -13.75, z1: -2.0 },  // Lil Bit Lane
   { id: "house-tan", x0: -23.5, x1: -15.25, z0: -15.3, z1: -2.03 },  // Lil Bit Lane
@@ -316,6 +316,6 @@ export const HOUSEHOLDS: Household[] = [
 export const PLAYER_START = { x: 6.0, z: 2.4, rotY: -Math.PI / 2 };
 
 /** Walkable area: everything inside this box that isn't a wall or fence. Spans the built districts
- *  and Downtown's reserve (cityGeography.ts); the west, north and south limits are the Reservoir's
+ *  and Downtown (cityGeography.ts); the west, north and south limits are the Reservoir's
  *  and the Southside's own edges. */
 export const WALK_BOUNDS = { x0: -62, x1: CITY_BUILT_BOUNDS.x1 + 2, z0: -112, z1: 376 };

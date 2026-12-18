@@ -1,0 +1,182 @@
+"""Downtown, between the Reservoir and Rio Gabriel. Run from any working directory."""
+from mesh import Block, ROOT, WHITE
+from architecture import commercial,hall,entrance,roof,bays
+from public_realm import *
+from textures import window
+import json
+
+def precinct(m):
+    with m.local(129,31,pi):
+        m.box(0,0,0,26,12.7,20,'9f9a90','Stone',solid='precinct')
+        m.box(0,12.7,0,26.62,.4,20.62,IRON)
+        roof(m,24,18,13.1,Random(11))
+        for span,turn in bays(m,26,20):
+            n=int(span/3)
+            for k in range(n):
+                x=(k-(n-1)*.5)*(span-1)/n
+                for y in [1.08,5.07,9.12]:
+                    if not turn and y<2 and abs(x)<5:continue
+                    m.panel(x,y,.036,2.19,2.54,WHITE,'Glass',window(16+k))
+                    m.box(x,y-.2,.13,2.48,.174,.35,'68665f')
+                m.box(x+1.4,0,.083,.29,12.71,.19,'cbc7ba','Stone')
+            m.box(0,4.14,.08,span,.71,.21,'203751')
+        m.box(0,0,10.38,9.55,5,.76,'313e50',solid='entry')
+        for x in [-1.45,1.45]:entrance(m,x,0,10.78,2.59,3.4,'c7d5df')
+        m.box(0,3.69,11.87,10.63,.28,3.15,'223852')
+        placard(m,0,3.27,13.49,7.1,1.35,1)
+        for x in [-4.93,4.93]:
+            m.box(x,0,13,.46,3.72,.46,'aca594','Stone',solid='pillar')
+            m.box(x,2.6,13.25,.22,.79,.13,CREAM,'Bulb')
+        for i in range(-5,6):
+            if abs(i)!=1:bollard(m,i*2.24,14.18)
+        for a in [-1,1]:
+            m.beam((a*9,0,11),(a*9,10,11),.089,'a79d83')
+            m.solid('flag',a*9,11,.21,.21)
+            for j in range(9):m.panel(a*9+1.43,8.18+j*.18,11,2.86,.18,'943635' if j%2==0 else CREAM)
+            m.panel(a*9+.51,8.91,11.01,1.03,.89,'263c60')
+
+def depot(m,x,z,w,d,index):
+    m.box(x,0,z,w,7.3,d,'bd9a79','Brick',solid='depot')
+    m.box(x,7.3,z,w+.6,.37,d+.6,IRON)
+    with m.local(x,z):
+        for span,turn in bays(m,w,d):
+            m.box(0,4.7,.12,span+.29,.35,.25,'b18a61')
+            if abs(turn)==pi/2:
+                for j in range(4):m.panel((j-1.5)*span/4,5.34,.06,span/4-.27,1.55,WHITE,'Glass',window(19+j))
+            else:
+                for i in range(3):
+                    a=(i-1)*w*.29
+                    m.panel(a,0,.022,w*.235,4.1,'b3b5ad','Shutter')
+                    m.box(a,4.14,.37,w*.25,.24,.82,IRON)
+                    m.box(a,4,.55,1.96,.12,.13,CREAM,'Bulb')
+                    for side in [-1,1]:
+                        m.box(a+side*w*.123,0,.33,.16,.94,.17,'dfa73b',solid='guard')
+                placard(m,0,5.23,.09,7,1.39,index)
+
+def port(m):
+    depot(m,129,-108,25,13,2)
+    with m.local(170,-106):
+        for x in [-5,5]:
+            for z in [-4,4]:
+                m.box(x,0,z,1.26,.8,1.7,IRON,solid='crane')
+                m.beam((x,.8,z),(x*.65,10,z*.84),.54,'b6562a',sides=4)
+                m.beam((x,1,z),(x*.65,9,-z*.84),.15,'ad5026',sides=4)
+            m.box(x,0,0,.32,.15,19.6,IRON)
+        m.box(0,10,0,10,1.16,8,'ad5123')
+        m.box(0,11,0,4,3,4,IRON)
+        m.box(0,14,.5,3,11,2,'be5a25')
+        m.box(-2.84,13.2,1.75,3.6,3.5,3,'c6682f')
+        m.panel(-2.84,14.68,3.27,3.21,1.73,WHITE,'Glass',window(17))
+        for z in [-1,1]:
+            for y in [15,17]:m.box(-8,y,z,40,.29,.29,'dc783f')
+            for i in range(20):
+                m.beam((12-i*2,15+(i%2)*2,z),(10-i*2,17-(i%2)*2,z),.12,'d06b36',sides=4)
+            for a in [-26,-16,10]:m.beam((0,25,z),(a,17,z),.047,IRON,sides=4)
+        m.box(9,12,0,4.5,3,3.85,'625f53')
+        for a in [-24,-23]:m.box(a,7,0,.05,8,.05,IRON)
+        m.box(-23.5,6.42,0,2,.67,.7,'f1b440')
+        for i in range(3):
+            with m.local(-9+i*7,8):
+                m.box(0,0,0,6.24,2.58,2.4,['604336','35636c','a94b31'][i],solid='container')
+                for k in range(17):m.box(-2.86+k*.36,0,1.21,.085,2.57,.08,'443f38')
+                placard(m,0,.89,1.28,3.4,.82,22)
+
+def fountain(m,x,z):
+    with m.local(x,z):
+        m.solid('fountain',0,0,6.7,6.7)
+        m.beam((0,0,0),(0,.5,0),3.5,CREAM,'Stone',24)
+        m.beam((0,.5,0),(0,.53,0),3.21,'4f8388',sides=24)
+        m.beam((0,.53,0),(0,1.97,0),1.32,'465f58',sides=12,end=.47)
+        m.beam((0,1.97,0),(0,2.4,0),.54,'526e62',sides=16,end=1.74)
+        m.beam((0,2.4,0),(0,2.49,0),1.74,BRONZE,sides=16)
+        m.beam((0,2.49,0),(0,4.42,0),.36,'42665c',sides=8,end=.05)
+        for i in range(12):
+            with m.local(0,0,i*pi/6):
+                m.beam((0,2.44,1.7),(0,2.08,1.98),.041,'92c2c1',sides=4)
+                m.beam((0,2.08,1.98),(0,.55,2.19),.045,'92c2c1',sides=4)
+
+def plaza(m,x,z):
+    fountain(m,x,z)
+    for s in [-1,1]:
+        for i in [-1,1]:
+            tree(m,x+s*8,z+i*8,12+s+i)
+            bench(m,x+s*7,z+i*4.5,-s*pi/2)
+            m.box(x+s*10.82,0,z+i*7,2.54,.54,5,CREAM,'Stone',solid='planter')
+            m.box(x+s*10.82,.54,z+i*7,2.21,.5,4.72,'637e3c','Lawn')
+        lamp(m,x+s*7,z,s*pi/2,True)
+
+def build():
+    streets=[]
+    xs=[(28,55.3),(64.7,101.3),(110.7,147.3),(156.7,184)]
+    zs=[(-118,-92),(-82.6,-40.6),(-31.2,3.3),(12.7,48),(57.4,92),(101.4,112)]
+    names=['Pier Street','Exchange Row','Civic Plaza','Central Avenue','Market Street','South Promenade']
+    # Each street loads in two groups; geometry is batched by material within each group.
+    towers=[
+        [(4,2,[11]),(8,3,[28]),None,None],
+        [(10,3,[30,6]),(19,1,[7,9,10]),(15,0,[23,26]),(5,2,[25,15])],
+        [(7,2,[11,8]),None,(17,3,[6,27]),None],
+        [(13,0,[12,10]),None,None,(6,1,[13,11])],
+        [(5,2,[24,15]),(11,3,[4,10]),(15,1,[7,9,8]),(9,0,[26,23])]]
+    for j,(z0,z1) in enumerate(zs):
+        z=(z0+z1)/2
+        for half in range(2):
+            m=Block(f'downtown-{j}-{half}',64+half*83,z)
+            if j:
+                join=22 if not half else 184
+                w=6 if not half else 4
+                m.ground(join+w/2,-.15,z0-4.7,w,9.4,'eeeef0','Road')
+                m.level(join+w/2,z0-4.7,w,9.4,-.15)
+                for k in [z0-11,z0+1.6]:pavement(m,join+w/2,k,w,3.2)
+            if j==0 and half:port(m)
+            for i in range(half*2,half*2+2):
+                x0,x1=xs[i]
+                x=(x0+x1)/2
+                w,d=x1-x0,z1-z0
+                street_grid(m,x0,x1,z0,z1,i,j)
+                if j:
+                    for a in [x0+5.4,x1-5.4]:lamp(m,a,z0+.53,pi,True)
+                    if i and j in [1,2,3,4]:
+                        signal(m,x0+.44,z0+.51,pi,15+j)
+                    manhole(m,x+1,z0-3.55)
+                    if j!=5:
+                        hydrant(m,x0+2.7,z0+.68)
+                        if j<4:newsrack(m,x+2,z0+3.11,pi)
+                        tree(m,x0+10,z0+2.97,91*i+j)
+                        bin_(m,x1-7,z0+3.28)
+                if i and j!=5:
+                    lamp(m,x0+.54,z, -pi/2,True)
+                    if j or i!=3:tree(m,x0+2.05,z1-6,44*i+j)
+                if j==5:
+                    if i in (0,2):shelter(m,x,108.1,pi)
+                    for k in (-1,1):
+                        tree(m,x+k*8,107,i*7+k)
+                        bench(m,x+k*5,107,pi)
+                    continue
+                if not j and half:continue
+                if j==2 and i==1:
+                    hall(m,83,.23)
+                    for a in [71.5,94.5]:tree(m,a,-.82,37+int(a),5.6)
+                    for a in [74.5,77.5,80.5,85.5,88.5,91.5]:bollard(m,a,.88)
+                elif j==3 and i==1:plaza(m,x,z)
+                elif j==3 and i==2:precinct(m)
+                elif j==2 and i==3:depot(m,x,z-3,19,18,3)
+                else:
+                    floors,style,labels=towers[j][i]
+                    if j==1 and i==1:
+                        commercial(m,x,z0+11.4,w-10,13,pi,labels,floors,style,i)
+                        commercial(m,x,z1-10.6,w-10,12,0,[5,25],5,2,18)
+                    elif (j,i) in [(1,0),(4,1),(1,3),(3,3)]:
+                        for k in [-1,1]:
+                            commercial(m,x+k*(w/4-1.12),z,(w-12)*.5,d-10,0 if k==1 else pi,[labels[(k+1)//2]],floors-(k+1),style if k==1 else 2,j*16+i+k)
+                    else:
+                        commercial(m,x,z,w-9,d-10,pi if j in [3,4] else 0,labels,floors,style,j*4+i)
+                    if j in [1,2,3,4]:
+                        bench(m,x+1,z1-2.57)
+                        tree(m,x+7,z1-2.3,i+j*7)
+            contact(m)
+            record=m.save('downtown')
+            record['name']=names[j]+(' East' if half else ' West')
+            streets.append(record)
+    (ROOT/'src/strip/generated/downtown.json').write_text(json.dumps(streets,indent=2)+'\n')
+
+if __name__=='__main__':build()

@@ -33,7 +33,6 @@ import { mountSimControls } from "./simControls";
 import { mountGearPanel } from "./gearPanel";
 import { PreviewSession, type PresenceSource } from "./previewSession";
 import { loadNeighborhood } from "./neighborhoodPreview";
-import { buildDevConnectors } from "./devConnectors";
 import { districtAt, filesOf, planStreets, type District } from "./districts";
 import { LoadError, type CityHandle, type Reporter, type StartChoice } from "./loading";
 
@@ -346,13 +345,6 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         if (title) title.textContent = n.name;
       }
     }
-    // Temporary connector roads across Downtown's reserved footprint (development infrastructure).
-    if (streets === STREETS) {
-      const connectors = buildDevConnectors();
-      scene.add(connectors);
-      emissiveMats.push({ m: connectors.userData.lampLens, night: 6, dusk: 2.5 });
-    }
-
     // ------------------------------------------------------------ stage: campaign
     report({ stage: "campaign" });
     let livingRef: ReturnType<typeof startLiving> | null = null;
@@ -381,7 +373,10 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
 
     // Where the player stands when the city opens: the door of the place the engine has them at.
     const at = anchorById(session.placeId);
-    const start = at && session.mode === "campaign"
+    // Review arrival only. Use the normal player, streamed city and camera, never a campaign save.
+    const districtStart = session.mode === "sandbox" ? params.get("district") : null;
+    const start = districtStart === "downtown" ? { x: 103, z: 24, heading: Math.PI + .45, pitch: -.075 }
+      : at && session.mode === "campaign"
       ? { x: at.x + Math.sin(at.facing) * 1.6, z: at.z + Math.cos(at.facing) * 1.6, heading: at.facing + Math.PI }
       : undefined;
     const startPoint = view === "walk"

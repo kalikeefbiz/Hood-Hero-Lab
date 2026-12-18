@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import type { PlayerView } from "./controller";
 import { firstWallHit } from "./collision";
+import { streetHeight } from "../centralMap";
 import { WALLS, type Rect } from "../cityMap";
 
 /** Rough roof height per footprint, for deciding whether a wall can hide the player. */
@@ -68,7 +69,7 @@ export class FollowCamera {
     if (this.pointers.size === 1) {
       const k = 2.6 / Math.max(320, this.el.clientWidth);
       this.yaw -= (cur.x - prev.x) * k * Math.PI;
-      this.pitch = THREE.MathUtils.clamp(this.pitch + (cur.y - prev.y) * k * 1.6, 0.05, 1.15);
+      this.pitch = THREE.MathUtils.clamp(this.pitch + (cur.y - prev.y) * k * 1.6, -0.12, 1.15);
       this.lastManual = performance.now();
     } else if (this.pointers.size === 2 && this.pinch0 > 0) {
       const [a, b] = [...this.pointers.values()];
@@ -89,7 +90,7 @@ export class FollowCamera {
       const d = Math.atan2(Math.sin(behind - this.yaw), Math.cos(behind - this.yaw));
       this.yaw += d * Math.min(1, dt * (p.motion === "run" ? 2.2 : 1.2));
     }
-    const headY = 1.45;
+    const headY = 1.45 + streetHeight(p.x, p.z);
     this.look.set(p.x, headY, p.z);
     // Camera sits opposite the look direction.
     const horiz = Math.cos(this.pitch), lift = Math.sin(this.pitch);
@@ -117,7 +118,7 @@ export class FollowCamera {
     else { this.look.x += rx; this.look.z += rz; }
     this.camera.position.set(
       p.x - Math.sin(this.yaw) * horiz * d + rx,
-      Math.max(0.5, headY + lift * d),
+      Math.max(0.5 + streetHeight(p.x - Math.sin(this.yaw) * horiz * d + rx, p.z - Math.cos(this.yaw) * horiz * d + rz), headY + lift * d),
       p.z - Math.cos(this.yaw) * horiz * d + rz,
     );
     this.camera.lookAt(this.look);

@@ -1,6 +1,7 @@
+import { CENTRAL_LAMPS, DOWNTOWN_STREETS, streetHeight } from "../strip/centralMap";
 import { describe, expect, it } from "vitest";
 import {
-  CITY_BUILT_BOUNDS, CONNECTOR_LAMPS, DEV_CONNECTORS, DISTRICT_FRAMES, RIO_ASPHALT_START, inBounds, reserveWalls, toLocal, toWorld,
+  CITY_BUILT_BOUNDS, DEV_CONNECTORS, DISTRICT_FRAMES, RIO_ASPHALT_START, inBounds, toLocal, toWorld,
   type Bounds,
 } from "../strip/cityGeography";
 import { STREETS, STREET_LAMPS } from "../strip/layout";
@@ -23,7 +24,7 @@ describe("Stixx City geography (cityGeography.json, docs/CITY_GEOGRAPHY.md)", ()
     expect(F.downtown.bounds.x1).toBe(F.rio.bounds.x0);
     expect(F.south.bounds.z0).toBeGreaterThanOrEqual(F.downtown.bounds.z1);
     expect(F.nawf.bounds.z1).toBeLessThanOrEqual(Math.min(F.reservoir.bounds.z0, F.downtown.bounds.z0, F.rio.bounds.z0));
-    expect(F.downtown.status).toBe("reserved");
+    expect(F.downtown.status).toBe("built");
     expect(F.nawf.status).toBe("planned");
   });
 
@@ -61,27 +62,25 @@ describe("Stixx City geography (cityGeography.json, docs/CITY_GEOGRAPHY.md)", ()
     for (const d of [...EAST_PLACES, ...EAST_HOMES]) expect(districtAt(d.x, d.z).id, d.label).toBe("rio");
   });
 
-  it("builds nothing in Downtown: no assets, doors, homes, people or gathering spots", () => {
+  it("adds Downtown scenery without interactive locations or people", () => {
     const b = F.downtown.bounds;
-    for (const s of STREETS) for (const a of s.assets) expect(strictlyIn(b, a.x, a.z), `${s.name} ${a.file}`).toBe(false);
+    expect(DOWNTOWN_STREETS.length).toBeGreaterThan(0);
+    for (const s of DOWNTOWN_STREETS) for (const a of s.assets) expect(strictlyIn(b, a.x, a.z), a.file).toBe(true);
     for (const p of [...DOORS, ...STOREFRONTS, ...HOUSES, ...NPC_SPOTS, ...GATHERING_SPOTS]) expect(strictlyIn(b, p.x, p.z), JSON.stringify(p)).toBe(false);
     for (const a of CITY_ANCHORS) expect(strictlyIn(b, a.x, a.z), a.id).toBe(false);
     for (const n of RESERVOIR_NAV_MAP.nodes) if (n.kind !== "sidewalk" && n.kind !== "crosswalk") expect(strictlyIn(b, n.x, n.z), n.id).toBe(false);
-    // The only walls in it are its reserve, and no fence crosses it.
-    for (const w of WALLS) if (overlap(w, { ...b, x0: b.x0 + 0.01, x1: b.x1 - 0.01 })) expect(w.id, w.id).toMatch(/^downtown-reserve-|^house-dark$/);
+    // No legacy reserve or cross-district fences.
+    for (const w of WALLS) if (overlap(w, { ...b, x0: b.x0 + 0.01, x1: b.x1 - 0.01 })) expect(w.id, w.id).toMatch(/^downtown-\d|^house-dark$/);
     for (const f of FENCES) expect(strictlyIn(b, f.ax, f.az) || strictlyIn(b, f.bx, f.bz), f.id).toBe(false);
   });
 
-  it("makes Downtown's reserve solid except the connector corridors", () => {
-    const walls = reserveWalls();
-    expect(walls.length).toBe(DEV_CONNECTORS.length + 1);
-    for (const w of walls) expect(WALLS).toContainEqual(w);
-    const b = F.downtown.bounds;
-    // Off the corridors you can't stand in Downtown.
-    for (let z = b.z0 + 6; z < b.z1 - 1; z += 3) {
-      const inCorridor = DEV_CONNECTORS.some((c) => z > c.corridor.z0 - 0.5 && z < c.corridor.z1 + 0.5);
-      if (!inCorridor) expect(blocked(106, z, 0.3), `z ${z}`).toBe(true);
-    }
+  it("opens Grand Avenue north to south and seats the civic steps on the rendered portico", () => {
+    for (let z = -111; z < 112; z++) expect(blocked(106, z, .35, MAP_SOLIDS)).toBe(false);
+    expect(streetHeight(106, 8)).toBe(-.15);
+    expect(streetHeight(83, 1.6)).toBe(0);
+    expect(streetHeight(83, -3)).toBe(1.44);
+    expect(blocked(83, -3, .35, MAP_SOLIDS)).toBe(false);
+    expect(blocked(83, -7, .35, MAP_SOLIDS)).toBe(true);
   });
 
   it("lets the player walk each connector from the Reservoir to Rio Gabriel and back", () => {
@@ -151,16 +150,16 @@ describe("Lab saves across a district move", () => {
   });
 });
 
-describe("temporary connectors: lamps and levels (C2 defects)", () => {
+describe("Downtown street lamps", () => {
   it("every connector is lit along its length, over its own road, and the lamps join the night light pool", () => {
     const dt = DISTRICT_FRAMES.downtown.bounds;
     for (const c of DEV_CONNECTORS) {
-      const mine = CONNECTOR_LAMPS.filter(([, , z]) => z > c.zn && z < c.zn + 9.4);
+      const mine = CENTRAL_LAMPS.filter(([, , z]) => z > c.zn && z < c.zn + 9.4);
       expect(mine.length).toBeGreaterThanOrEqual(6);
       for (const [x] of mine) expect(x > dt.x0 && x < dt.x1).toBe(true);
       const xs = mine.map(([x]) => x).sort((a, b) => a - b);
       for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeLessThanOrEqual(26);
     }
-    for (const l of CONNECTOR_LAMPS) expect(STREET_LAMPS).toContainEqual(l);
+    for (const l of CENTRAL_LAMPS) expect(STREET_LAMPS).toContainEqual(l);
   });
 });

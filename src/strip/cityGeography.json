@@ -12,7 +12,7 @@
     "downtown": {
       "name": "Downtown",
       "side": "Downtown",
-      "status": "reserved",
+      "status": "built",
       "origin": [106, 0],
       "bounds": { "x0": 28, "x1": 184, "z0": -118, "z1": 112 }
     },

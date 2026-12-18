@@ -1,0 +1,163 @@
+"""Static city meshes. Y up, metres. Primitives are grouped by material per block."""
+from collections import defaultdict
+from contextlib import contextmanager
+from functools import lru_cache
+from math import sin, cos, pi, sqrt
+import json, os, struct, subprocess, tempfile
+from pathlib import Path
+from array import array
+
+ROOT = Path(__file__).resolve().parents[2]
+ASSETS = ROOT/'public/assets'
+TILES = {
+    'Road': ('asphalt_albedo', 'asphalt_normal', None, 4),
+    'Paving': ('sidewalk_albedo', 'sidewalk_normal', None, 3),
+    'Stone': ('concrete_albedo', 'concrete_normal', None, 3),
+    'Brick': ('south_brick_albedo', 'south_brick_normal', None, 3.5),
+    'Lawn': ('yard_albedo', None, None, 4),
+    'Shutter': ('south_rollup', None, None, 3),
+    'Glass': ('civic_windows', None, 'civic_lights', 1),
+    'Lettering': ('civic_signs', None, None, 1),
+    'Leaves': ('civic_leaves', None, None, 1),
+}
+WHITE='ffffff'
+@lru_cache(None)
+def rgb(col):
+    return tuple(round((v/255)**2.2*255) for v in bytes.fromhex(col))
+
+class Block:
+    def __init__(self, name, x, z):
+        self.name,self.x,self.z=name,x,z
+        self.frame=(0,0,1,0)
+        self.walls=[]
+        self.lamps=[]
+        self.surfaces=[]
+        self.parts=defaultdict(lambda:(array('f'),array('f'),array('f'),bytearray(),array('I')))
+
+    def transform(self,x,z):
+        a,b,c,s=self.frame
+        return a+c*x+s*z,b+c*z-s*x
+
+    @contextmanager
+    def local(self,x,z,turn=0):
+        old=self.frame
+        _,_,a,b=old
+        c,s=cos(turn),sin(turn)
+        self.frame=(*self.transform(x,z),a*c-b*s,a*s+b*c)
+        try: yield
+        finally: self.frame=old
+
+    def bounds(self,x,z,w,d):
+        a,b=self.transform(x-w/2,z-d/2)
+        c,e=self.transform(x+w/2,z+d/2)
+        return dict(x0=round(min(a,c),4),x1=round(max(a,c),4),z0=round(min(b,e),4),z1=round(max(b,e),4))
+
+    def solid(self,label,x,z,w,d):
+        self.walls.append(dict(id=f'{self.name}-{label}-{len(self.walls)}',**self.bounds(x,z,w,d)))
+
+    def level(self,x,z,w,d,y):
+        self.surfaces.append(dict(**self.bounds(x,z,w,d),y=round(y,4)))
+
+    def face(self,points,col=WHITE,mat='Metal',uv=None,shade=1):
+        p,n,t,colors,idx=self.parts[mat]
+        i=len(p)//3
+        a,b,c=points[:3]
+        u,v,w=[j-k for j,k in zip(b,a)]
+        r,s,h=[j-k for j,k in zip(c,a)]
+        nx,ny,nz=v*h-w*s,w*r-u*h,u*s-v*r
+        length=sqrt(nx*nx+ny*ny+nz*nz)
+        if length<1e-8:return
+        _,_,co,si=self.frame
+        normal=((nx*co+nz*si)/length,ny/length,(nz*co-nx*si)/length)
+        if uv is None:
+            scale=TILES.get(mat,(0,0,0,1))[3]
+            uv=(0,0,sqrt(u*u+v*v+w*w)/scale,sqrt(sum((j-k)**2 for j,k in zip(points[-1],a)))/scale)
+        l,top,right,bottom=uv
+        color=rgb(col)
+        for k,(x,y,z) in enumerate(points):
+            X,Z=self.transform(x,z)
+            p.extend((X-self.x,y,Z-self.z))
+            n.extend(normal)
+            t.extend(((l,right,right,l)[k],(bottom,bottom,top,top)[k]))
+            factor=shade[k] if isinstance(shade,tuple) else shade
+            colors.extend(round(val*factor) for val in color)
+            colors.append(255)
+        idx.extend((i,i+1,i+2))
+        if len(points)==4:idx.extend((i,i+2,i+3))
+
+    def panel(self,x,y,z,w,h,col=WHITE,mat='Metal',uv=None,shade=1):
+        a,b=x-w/2,x+w/2
+        self.face([(a,y,z),(b,y,z),(b,y+h,z),(a,y+h,z)],col,mat,uv,shade)
+
+    def ground(self,x,y,z,w,d,col=WHITE,mat='Paving',uv=None,shade=1):
+        a,b=x-w/2,x+w/2
+        l,r=z-d/2,z+d/2
+        self.face([(a,y,r),(b,y,r),(b,y,l),(a,y,l)],col,mat,uv,shade)
+
+    def box(self,x,y,z,w,h,d,col,mat='Metal',solid=None,base=.78,cap=True):
+        if solid:self.solid(solid,x,z,w,d)
+        a,b=x-w/2,x+w/2
+        l,r=z-d/2,z+d/2
+        e=y+h
+        for X,Z,U,V in [(a,r,b,r),(b,r,b,l),(b,l,a,l),(a,l,a,r)]:
+            self.face([(X,y,Z),(U,y,V),(U,e,V),(X,e,Z)],col,mat,shade=(base,base,1,1))
+        if cap:self.ground(x,e,z,w,d,col,mat)
+        if y>.01:self.ground(x,y,z,-w,d,col,mat,shade=.57)
+
+    def beam(self,a,b,r,col,mat='Metal',sides=6,end=None):
+        # Parallel rings in the plane perpendicular to the beam.
+        x,y,z=[j-k for j,k in zip(b,a)]
+        L=sqrt(x*x+y*y+z*z)
+        if not L:return
+        q=sqrt(x*x+z*z)
+        u,v,w=(z/q,0,-x/q) if q else (1,0,0)
+        t=((y*w-z*v)/L,(z*u-x*w)/L,(x*v-y*u)/L)
+        def ring(o,r):
+            return [tuple(k+r*(cos(i*2*pi/sides)*m+sin(i*2*pi/sides)*n) for k,m,n in zip(o,(u,v,w),t)) for i in range(sides)]
+        A,B=ring(a,r),ring(b,end if end is not None else r)
+        for i in range(sides):
+            self.face([A[i-1],A[i],B[i],B[i-1]],col,mat,shade=(.76,.76,1,1))
+            if sides>5:self.face([b,B[i-1],B[i]],col,mat)
+
+    def save(self,folder):
+        target=ASSETS/folder/(self.name+'.glb')
+        target.parent.mkdir(exist_ok=True,parents=True)
+        blob=bytearray()
+        views,acc,mats,prims=[],[],[],[]
+        def accessor(data,typ,ct,dim):
+            while len(blob)%4:blob.append(0)
+            offset=len(blob)
+            blob.extend(bytes(data))
+            views.append(dict(buffer=0,byteOffset=offset,byteLength=len(blob)-offset))
+            d=dict(bufferView=len(views)-1,componentType=ct,type=typ,count=len(data)//dim)
+            if ct==5121:d['normalized']=True
+            if typ=='VEC3':
+                d.update(min=[min(data[i::3]) for i in range(3)],max=[max(data[i::3]) for i in range(3)])
+            acc.append(d)
+            return len(acc)-1
+        for name,(p,n,t,c,i) in self.parts.items():
+            if not i:continue
+            spec=dict(name='SC_'+{'Road':'Asphalt','Paving':'Sidewalk','Lawn':'Yard'}.get(name,name),pbrMetallicRoughness=dict(metallicFactor=.24 if name in ('Metal','Glass') else 0,roughnessFactor={'Glass':.21,'Road':.54,'Metal':.56}.get(name,.87)))
+            attr=dict(POSITION=accessor(p,'VEC3',5126,3),NORMAL=accessor(n,'VEC3',5126,3),COLOR_0=accessor(c,'VEC4',5121,4))
+            if name in TILES:
+                albedo,normal,light,_=TILES[name]
+                shared={'map':albedo}
+                if normal:shared.update(normalMap=normal,normalScale=.6)
+                if light:
+                    shared.update(emissiveMap=light)
+                    spec.update(emissiveFactor=[1,1,1])
+                spec.update(extras=dict(shared=shared))
+                attr['TEXCOORD_0']=accessor(t,'VEC2',5126,2)
+            if name=='Bulb':spec.update(emissiveFactor=[1,.58,.21])
+            if name=='Neon':spec.update(emissiveFactor=[.85,.06,.03])
+            if name=='Leaves':spec.update(alphaMode='MASK',doubleSided=True)
+            prims.append(dict(attributes=attr,indices=accessor(i,'SCALAR',5125,1),material=len(mats)))
+            mats.append(spec)
+        gltf=dict(asset={'version':'2.0'},scene=0,scenes=[dict(nodes=[0])],nodes=[dict(name=self.name,mesh=0)],meshes=[dict(primitives=prims)],materials=mats,accessors=acc,bufferViews=views,buffers=[dict(byteLength=len(blob))])
+        raw=json.dumps(gltf).encode()
+        raw+=b' '*(-len(raw)%4)
+        with tempfile.TemporaryDirectory() as tmp:
+            src=Path(tmp)/'source.glb'
+            src.write_bytes(struct.pack('<4s4I',b'glTF',2,28+len(raw)+len(blob),len(raw),0x4e4f534a)+raw+struct.pack('<2I',len(blob),0x004e4942)+blob)
+            subprocess.run(['gltfpack','-i',str(src),'-o',str(target),'-c','-ke','-km','-kv','-vp','16','-vtf'],check=True)
+        return dict(name=self.name,z=self.z,assets=[dict(file=f'assets/{folder}/{target.name}',x=self.x,z=self.z)],walls=self.walls,lamps=self.lamps,surfaces=self.surfaces)

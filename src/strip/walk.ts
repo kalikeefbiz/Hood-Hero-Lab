@@ -1,3 +1,4 @@
+import { streetHeight } from "./centralMap";
 // Walk mode: the protagonist on the five streets, driven by the touch stick (or WASD),
 // colliding with the map, followed by the camera. Walking up to a door offers the place (the same
 // engine-backed card as the developer selector, after the engine's normal arrival there). Walking
@@ -32,7 +33,7 @@ export interface WalkHost {
   living: ReturnType<typeof startLiving>;
   avatar?: AvatarSpec;
   /** Where the player stands when the city opens (defaults to the map's player start). */
-  start?: { x: number; z: number; heading: number };
+  start?: { x: number; z: number; heading: number; pitch?: number };
   /** Ends this walk's window listeners when the city closes. */
   signal?: AbortSignal;
 }
@@ -73,6 +74,7 @@ export function startWalk(host: WalkHost) {
   preview.session.onChange(dress);
   scene.add(avatar.root);
   const cam = new FollowCamera(camera, canvas, start.heading);
+  if (host.start?.pitch !== undefined) cam.pitch = host.start.pitch;
   const focus = new THREE.Vector3();
   preview.setFocus(() => focus.set(player.x, 0, player.z));
 
@@ -375,6 +377,7 @@ export function startWalk(host: WalkHost) {
     }
     player.update(dt, { x, y, cameraYaw: cam.groundYaw, run: !blocked && keys.has("shift") });
     avatar.update(dt, player);
+    avatar.root.position.y += streetHeight(player.x, player.z);
     cam.update(dt, player);
     // Walking away (or them being taken off the street, or combat starting) ends the conversation.
     if (people.open && (combat.active || !living.peopleNear(player.x, player.z, KEEP_RADIUS).some((p) => p.characterId === people.current))) people.hide();
