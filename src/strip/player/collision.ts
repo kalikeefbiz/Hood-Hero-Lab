@@ -2,6 +2,7 @@
 // people standing at their spots, and the walkable box (WALK_BOUNDS). Plain 2D circle-vs-shape
 // maths on the ground plane, no physics engine. The NPC simulation can import the same
 // `blocked` / `resolveCircle` so both agree on what is solid.
+import { localWalls } from "../wallIndex";
 import { WALLS, FENCES, WALK_BOUNDS, type Rect, type Segment } from "../cityMap";
 
 export interface Circle { x: number; z: number; r: number }
@@ -19,7 +20,7 @@ export const MAP_SOLIDS: Solids = { rects: WALLS, segments: FENCES, circles: [],
 export function resolveCircle(x: number, z: number, r: number, solids: Solids): { x: number; z: number } {
   for (let pass = 0; pass < 4; pass++) {
     let moved = false;
-    for (const w of solids.rects) {
+    for (const w of localWalls(solids.rects, x, z, r)) {
       const cx = Math.min(Math.max(x, w.x0), w.x1), cz = Math.min(Math.max(z, w.z0), w.z1);
       let dx = x - cx, dz = z - cz;
       const d2 = dx * dx + dz * dz;

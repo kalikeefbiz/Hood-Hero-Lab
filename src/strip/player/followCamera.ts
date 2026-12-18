@@ -4,10 +4,12 @@
 import * as THREE from "three";
 import type { PlayerView } from "./controller";
 import { firstWallHit } from "./collision";
+import { localWalls } from "../wallIndex";
+import { streetHeight } from "../centralMap";
 import { WALLS, type Rect } from "../cityMap";
 
 /** Rough roof height per footprint, for deciding whether a wall can hide the player. */
-const roofOf = (w: Rect) => (w.id.includes("water-tower") ? 30 : w.id.includes("warehouse") ? 9 : 7.5);
+const roofOf = (w: Rect) => w.top ?? (w.id.includes("water-tower") ? 30 : w.id.includes("warehouse") ? 9 : 7.5);
 
 export class FollowCamera {
   yaw: number;
@@ -68,7 +70,7 @@ export class FollowCamera {
     if (this.pointers.size === 1) {
       const k = 2.6 / Math.max(320, this.el.clientWidth);
       this.yaw -= (cur.x - prev.x) * k * Math.PI;
-      this.pitch = THREE.MathUtils.clamp(this.pitch + (cur.y - prev.y) * k * 1.6, 0.05, 1.15);
+      this.pitch = THREE.MathUtils.clamp(this.pitch + (cur.y - prev.y) * k * 1.6, -0.12, 1.15);
       this.lastManual = performance.now();
     } else if (this.pointers.size === 2 && this.pinch0 > 0) {
       const [a, b] = [...this.pointers.values()];
@@ -89,7 +91,7 @@ export class FollowCamera {
       const d = Math.atan2(Math.sin(behind - this.yaw), Math.cos(behind - this.yaw));
       this.yaw += d * Math.min(1, dt * (p.motion === "run" ? 2.2 : 1.2));
     }
-    const headY = 1.45;
+    const headY = 1.45 + streetHeight(p.x, p.z);
     this.look.set(p.x, headY, p.z);
     // Camera sits opposite the look direction.
     const horiz = Math.cos(this.pitch), lift = Math.sin(this.pitch);
@@ -98,7 +100,12 @@ export class FollowCamera {
     const ez = p.z - Math.cos(this.yaw) * horiz * want;
     // Occlusion: find the first footprint between player and camera that is taller than the line there.
     let t = 1;
-    for (const w of this.occluders) {
+    // Most blocks are nowhere near the short camera boom. Reject those bounds before
+    // constructing per-wall ray data, preserving the original order for every candidate.
+    const x0 = Math.min(p.x, ex), x1 = Math.max(p.x, ex);
+    const z0 = Math.min(p.z, ez), z1 = Math.max(p.z, ez);
+    for (const w of localWalls(this.occluders, p.x, p.z, want)) {
+      if (w.x0 > x1 || w.x1 < x0 || w.z0 > z1 || w.z1 < z0) continue;
       const hit = firstWallHit(p.x, p.z, ex, ez, [w]);
       if (hit >= t) continue;
       const yAtHit = headY + lift * want * hit;
@@ -115,11 +122,9 @@ export class FollowCamera {
     const rx = -Math.cos(this.yaw) * this.shoulderShown, rz = Math.sin(this.yaw) * this.shoulderShown;
     if (this.aimAhead > 0) this.look.set(p.x + Math.sin(this.yaw) * this.aimAhead, headY, p.z + Math.cos(this.yaw) * this.aimAhead);
     else { this.look.x += rx; this.look.z += rz; }
-    this.camera.position.set(
-      p.x - Math.sin(this.yaw) * horiz * d + rx,
-      Math.max(0.5, headY + lift * d),
-      p.z - Math.cos(this.yaw) * horiz * d + rz,
-    );
+    const x = p.x - Math.sin(this.yaw) * horiz * d + rx;
+    const z = p.z - Math.cos(this.yaw) * horiz * d + rz;
+    this.camera.position.set(x, Math.max(.5 + streetHeight(x, z), headY + lift * d), z);
     this.camera.lookAt(this.look);
   }
 }
