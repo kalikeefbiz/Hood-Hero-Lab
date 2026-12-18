@@ -8,7 +8,7 @@ import { streetHeight } from "../centralMap";
 import { WALLS, type Rect } from "../cityMap";
 
 /** Rough roof height per footprint, for deciding whether a wall can hide the player. */
-const roofOf = (w: Rect) => (w.id.includes("water-tower") ? 30 : w.id.includes("warehouse") ? 9 : 7.5);
+const roofOf = (w: Rect) => w.top ?? (w.id.includes("water-tower") ? 30 : w.id.includes("warehouse") ? 9 : 7.5);
 
 export class FollowCamera {
   yaw: number;
@@ -99,7 +99,12 @@ export class FollowCamera {
     const ez = p.z - Math.cos(this.yaw) * horiz * want;
     // Occlusion: find the first footprint between player and camera that is taller than the line there.
     let t = 1;
+    // Most blocks are nowhere near the short camera boom. Reject those bounds before
+    // constructing per-wall ray data, preserving the original order for every candidate.
+    const x0 = Math.min(p.x, ex), x1 = Math.max(p.x, ex);
+    const z0 = Math.min(p.z, ez), z1 = Math.max(p.z, ez);
     for (const w of this.occluders) {
+      if (w.x0 > x1 || w.x1 < x0 || w.z0 > z1 || w.z1 < z0) continue;
       const hit = firstWallHit(p.x, p.z, ex, ez, [w]);
       if (hit >= t) continue;
       const yAtHit = headY + lift * want * hit;
@@ -116,11 +121,9 @@ export class FollowCamera {
     const rx = -Math.cos(this.yaw) * this.shoulderShown, rz = Math.sin(this.yaw) * this.shoulderShown;
     if (this.aimAhead > 0) this.look.set(p.x + Math.sin(this.yaw) * this.aimAhead, headY, p.z + Math.cos(this.yaw) * this.aimAhead);
     else { this.look.x += rx; this.look.z += rz; }
-    this.camera.position.set(
-      p.x - Math.sin(this.yaw) * horiz * d + rx,
-      Math.max(0.5 + streetHeight(p.x - Math.sin(this.yaw) * horiz * d + rx, p.z - Math.cos(this.yaw) * horiz * d + rz), headY + lift * d),
-      p.z - Math.cos(this.yaw) * horiz * d + rz,
-    );
+    const x = p.x - Math.sin(this.yaw) * horiz * d + rx;
+    const z = p.z - Math.cos(this.yaw) * horiz * d + rz;
+    this.camera.position.set(x, Math.max(.5 + streetHeight(x, z), headY + lift * d), z);
     this.camera.lookAt(this.look);
   }
 }

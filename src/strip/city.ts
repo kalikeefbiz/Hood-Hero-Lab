@@ -33,6 +33,7 @@ import { mountSimControls } from "./simControls";
 import { mountGearPanel } from "./gearPanel";
 import { PreviewSession, type PresenceSource } from "./previewSession";
 import { loadNeighborhood } from "./neighborhoodPreview";
+import { streetDetail } from "./streetDetail";
 import { districtAt, filesOf, planStreets, type District } from "./districts";
 import { LoadError, type CityHandle, type Reporter, type StartChoice } from "./loading";
 
@@ -282,12 +283,14 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       return p.then((s) => s.clone());
     };
     let onBytes: (() => void) | null = null;
+    const detail = streetDetail();
     const failed: string[] = [];
     const place = async (a: Placed) => {
       try {
         const obj = await loadScene(a.file);
         if (disposed) return;
         applyPlacement(obj, a);
+        if (/^assets\/(downtown|nawf)\//.test(a.file)) detail.register(obj);
         scene.add(obj);
       } catch (e) {
         if (!failed.includes(a.file)) failed.push(a.file);
@@ -375,10 +378,18 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     const at = anchorById(session.placeId);
     // Review arrival only. Use the normal player, streamed city and camera, never a campaign save.
     const districtStart = session.mode === "sandbox" ? params.get("district") : null;
-    const start = districtStart === "downtown" ? { x: 103, z: 24, heading: Math.PI + .45, pitch: -.075 }
+    const portrait = window.innerHeight > window.innerWidth;
+    const arrivals: Record<string, { x: number; z: number; heading: number; pitch: number }> = {
+      downtown: { x: 103, z: 24, heading: Math.PI + (portrait ? .53 : .45), pitch: -.075 },
+      nawf: portrait ? { x: 9, z: -207, heading: .60, pitch: -.04 }
+        : { x: 13.65, z: -201.5, heading: .53, pitch: -.075 },
+      station: { x: 63.8, z: -303.2, heading: 1.88, pitch: -.085 },
+    };
+    const start = districtStart && Object.hasOwn(arrivals, districtStart)
+      ? arrivals[districtStart]
       : at && session.mode === "campaign"
-      ? { x: at.x + Math.sin(at.facing) * 1.6, z: at.z + Math.cos(at.facing) * 1.6, heading: at.facing + Math.PI }
-      : undefined;
+        ? { x: at.x + Math.sin(at.facing) * 1.6, z: at.z + Math.cos(at.facing) * 1.6, heading: at.facing + Math.PI }
+        : undefined;
     const startPoint = view === "walk"
       ? { x: start?.x ?? PLAYER_START.x, z: start?.z ?? PLAYER_START.z }
       : { x: start0.target[0], z: start0.target[2] };
@@ -564,6 +575,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     report({ stage: "shaders" });
     applyMode();
     followSun(true);
+    detail.update(camera.position);
     await r.compileAsync(scene, camera);
     alive();
     r.render(scene, camera);
@@ -637,6 +649,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       const here = walk ? walk.focus() : controls!.target;
       placeLampLights(here, dt);
       updateDistrict(here, dt);
+      detail.update(camera.position);
       sky.position.copy(camera.position);   // keep the dome inside the far plane anywhere in the city
       living.update(dt, here, camera);
       review?.update(dt);

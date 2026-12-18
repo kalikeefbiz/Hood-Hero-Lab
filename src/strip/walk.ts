@@ -1,9 +1,9 @@
-import { streetHeight } from "./centralMap";
 // Walk mode: the protagonist on the five streets, driven by the touch stick (or WASD),
 // colliding with the map, followed by the camera. Walking up to a door offers the place (the same
 // engine-backed card as the developer selector, after the engine's normal arrival there). Walking
 // up to a person, standing or mid-walk, offers whatever gameplay says you can do with them
 // (Greet, Talk, Talk business, Continue conversation) through the street-conversation API.
+import { streetHeight } from "./centralMap";
 import { uiRoot } from "./uiRoot";
 import { playerCondition } from "./playerCondition";
 import * as THREE from "three";

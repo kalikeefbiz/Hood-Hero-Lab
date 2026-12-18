@@ -10,7 +10,7 @@ import LIL_BIT_LANE from "./generated/lilBitLane.json";
 // Regenerate the wall rectangles when buildings move (art/reservoir/README.md, "Map data").
 // Check it visually: open strip.html?map — walls draw red, fences orange, doors green.
 
-export interface Rect { id: string; x0: number; x1: number; z0: number; z1: number }
+export interface Rect { id: string; top?: number; x0: number; x1: number; z0: number; z1: number }
 export interface Segment { id: string; ax: number; az: number; bx: number; bz: number }
 export interface Door {
   /** Game location id from src/board/locations.ts, or null for scenery/unassigned. */
@@ -40,6 +40,8 @@ export const WALLS: Rect[] = [
   // Southside's east edge: the land south of Rio Gabriel is unbuilt (docs/CITY_GEOGRAPHY.md).
   { id: "edge-east-of-southside", x0: DISTRICT_FRAMES.south.bounds.x1, x1: EAST_BOUNDS.x1 + 8, z0: 112, z1: 380 },
   ...CENTRAL_WALLS,
+  // The Nawf extends farther west. Keep the Reservoir boundary below the junction.
+  { id: "edge-west-of-reservoir", x0: -84, x1: -62, z0: -118, z1: 112 },
   { id: "lil-jays", x0: -4.04, x1: 4.79, z0: -10.05, z1: 0.95 },  // Lil Bit Lane
   { id: "house-dark", x0: -14.05, x1: -6.2, z0: -13.75, z1: -2.0 },  // Lil Bit Lane
   { id: "house-tan", x0: -23.5, x1: -15.25, z0: -15.3, z1: -2.03 },  // Lil Bit Lane
@@ -315,7 +317,5 @@ export const HOUSEHOLDS: Household[] = [
 /** Player spawn on Lil Bit Lane's sidewalk, by Lil Jay's. */
 export const PLAYER_START = { x: 6.0, z: 2.4, rotY: -Math.PI / 2 };
 
-/** Walkable area: everything inside this box that isn't a wall or fence. Spans the built districts
- *  and Downtown (cityGeography.ts); the west, north and south limits are the Reservoir's
- *  and the Southside's own edges. */
-export const WALK_BOUNDS = { x0: -62, x1: CITY_BUILT_BOUNDS.x1 + 2, z0: -112, z1: 376 };
+/** The Nawf defines the north and west limits. Edge walls retain the narrower districts. */
+export const WALK_BOUNDS = { x0: CITY_BUILT_BOUNDS.x0, x1: CITY_BUILT_BOUNDS.x1, z0: CITY_BUILT_BOUNDS.z0, z1: 376 };

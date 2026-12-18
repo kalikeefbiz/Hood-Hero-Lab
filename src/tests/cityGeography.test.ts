@@ -25,7 +25,7 @@ describe("Stixx City geography (cityGeography.json, docs/CITY_GEOGRAPHY.md)", ()
     expect(F.south.bounds.z0).toBeGreaterThanOrEqual(F.downtown.bounds.z1);
     expect(F.nawf.bounds.z1).toBeLessThanOrEqual(Math.min(F.reservoir.bounds.z0, F.downtown.bounds.z0, F.rio.bounds.z0));
     expect(F.downtown.status).toBe("built");
-    expect(F.nawf.status).toBe("planned");
+    expect(F.nawf.status).toBe("built");
   });
 
   it("keeps the Reservoir and Rio Gabriel apart: no shared boundary, Downtown's width between them", () => {

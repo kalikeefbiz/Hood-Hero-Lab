@@ -33,7 +33,7 @@
     "nawf": {
       "name": "The Nawf",
       "side": "Northside",
-      "status": "planned",
+      "status": "built",
       "origin": [106, -248],
       "bounds": { "x0": -82, "x1": 310, "z0": -378, "z1": -118 }
     }

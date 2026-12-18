@@ -1,7 +1,7 @@
 // Stixx City's canonical district layout (Claude, AGENTS.md 00A; owner decision 2026-12-08).
 // One source for where each district stands: src/strip/cityGeography.json. Docs: docs/CITY_GEOGRAPHY.md.
 //
-//                 The Nawf (north, planned)
+//                 The Nawf (north)
 //   The Reservoir | Downtown | Rio Gabriel
 //      (west)     |      (central)      |    (east)
 //                 Southside (south)
