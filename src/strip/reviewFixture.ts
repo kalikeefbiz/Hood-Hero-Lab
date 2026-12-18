@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Avatar, type AvatarSpec } from "./player/avatar";
+import { AstraAvatar, ASTRA_CAST } from "./player/astraAvatar";
 import { CITY_CHARACTER_ASSETS, LIKENESS_CHARACTERS } from "./characterAssets";
 import type { Motion } from "./player/controller";
 
@@ -16,19 +17,20 @@ const PROGRAMME: { speed: number; secs: number }[] = [
   { speed: 0, secs: 4 }, { speed: WALK, secs: 30 / WALK }, { speed: RUN, secs: 40 / RUN }, { speed: WALK, secs: 20 / WALK },
 ];
 
-export interface ReviewFixture { root: THREE.Group; update(dt: number): void; avatar: Avatar; readonly phase: string }
+export interface ReviewFixture { root: THREE.Group; update(dt: number): void; avatar: Avatar | AstraAvatar; readonly phase: string }
 
 export function startReviewFixture(
   id: string, at: { x: number; z: number; heading: number }, scene: THREE.Scene, loader: GLTFLoader,
   url: (p: string) => string,
 ): ReviewFixture | null {
   const e = CITY_CHARACTER_ASSETS[id];
-  if (!e?.clips.walk || !e.clips.run) return null;
-  const spec: AvatarSpec = {
-    model: e.modelUrl, clips: { idle: e.clips.idle, walk: e.clips.walk, run: e.clips.run },
+  const astra = ASTRA_CAST[id];
+  if (!astra && (!e?.clips.walk || !e.clips.run)) return null;
+  const spec: AvatarSpec | null = astra || !e ? null : {
+    model: e.modelUrl, clips: { idle: e.clips.idle, walk: e.clips.walk!, run: e.clips.run! },
     height: e.heightM ?? 1.8, clipSpeed: e.clipSpeedMps ?? { walk: 1.4, run: 3.6 }, phaseSync: LIKENESS_CHARACTERS.has(id),
   };
-  const avatar = new Avatar(spec, loader, url);
+  const avatar = astra ? new AstraAvatar(astra, loader, url) : new Avatar(spec!, loader, url);
   avatar.root.name = `review:${id}`;
   scene.add(avatar.root);
   // The loop starts 3 m in front of the player and runs to their right, in the city's frame.

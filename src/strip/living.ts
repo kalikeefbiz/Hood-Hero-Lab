@@ -15,6 +15,7 @@ import { queryGangWorld } from "../systems/gang";
 import { withSimulationSnapshot } from "../persistence/SimulationSnapshot";
 import { RESERVOIR_NAV_MAP } from "./navMap";
 import { Avatar, type AvatarSpec, type CombatPose } from "./player/avatar";
+import { AstraAvatar, ASTRA_CAST } from "./player/astraAvatar";
 import type { PresenceSource } from "./previewSession";
 import type { Motion } from "./player/controller";
 import { createCityCharacterAssets, LIKENESS_CHARACTERS } from "./characterAssets";
@@ -141,7 +142,7 @@ const SETTLE_EVERY = 8;
 /** At most this many NPC intentions per hand-off; each resolution copies the campaign once. */
 const SETTLE_MAX = 12;
 
-interface Figure { draw: Avatar | PlaceholderPerson; tag: THREE.Sprite; temporary: boolean }
+interface Figure { draw: Avatar | AstraAvatar | PlaceholderPerson; tag: THREE.Sprite; temporary: boolean }
 
 export function startLiving(host: LivingHost) {
   // Restore the saved checkpoint when it is still valid for this campaign minute, otherwise rebuild
@@ -173,8 +174,11 @@ export function startLiving(host: LivingHost) {
   function figureFor(p: AvatarPose): Figure {
     let f = figures.get(p.id);
     if (f) return f;
-    const spec = specFor(p.id, p.assets);
-    const draw = spec ? new Avatar(spec, host.loader, host.url) : new PlaceholderPerson(p.accentColor);
+    // Characters rebuilt on Astra's body (owner 2026-12-18) replace their canonical-skeleton models.
+    const astra = ASTRA_CAST[p.id];
+    const spec = astra ? null : specFor(p.id, p.assets);
+    const draw = astra ? new AstraAvatar(astra, host.loader, host.url)
+      : spec ? new Avatar(spec, host.loader, host.url) : new PlaceholderPerson(p.accentColor);
     draw.root.name = `npc:${p.id}`;
     const tag = nameTag(p.displayName, p.isTemporaryVisual);
     tag.name = `tag:${p.id}`;

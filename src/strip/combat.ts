@@ -23,6 +23,7 @@ import { WALLS } from "./cityMap";
 import { firstWallHit } from "./player/collision";
 import type { PlayerController } from "./player/controller";
 import type { Avatar } from "./player/avatar";
+import type { AstraAvatar } from "./player/astraAvatar";
 import type { PreviewSession } from "./previewSession";
 import type { startLiving } from "./living";
 import { CombatVfxPool } from "./weaponVisuals";
@@ -155,7 +156,7 @@ export interface CombatHostDeps {
   session: PreviewSession;
   living: ReturnType<typeof startLiving>;
   player: PlayerController;
-  avatar: Avatar;
+  avatar: Avatar | AstraAvatar;
   onClosePanels: () => void;
   onResetScenario?: () => void;
 }

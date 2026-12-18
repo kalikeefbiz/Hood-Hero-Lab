@@ -82,8 +82,8 @@ test("walk and run with the touch stick, collide with a wall, camera follows and
   const start = await player(page);
   expect(start.motion).toBe("idle");
   expect(start.anim).toBe("idle");
-  // The player is the MC, one complete model in his approved outfit.
-  expect(await page.evaluate(() => (window as any).__strip.walk.avatarModel())).toContain("protagonist-mc/protagonist-mc.glb");
+  // The player is the MC on Astra's body (owner 2026-12-18), one complete model in his outfit.
+  expect(await page.evaluate(() => (window as any).__strip.walk.avatarModel())).toContain("astra/mc.glb");
 
   const stick = await makeStick(page);
 
