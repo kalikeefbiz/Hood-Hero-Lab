@@ -23,7 +23,7 @@ These came up while consolidating. Each brief gives a default that production ca
 
 | Topic | Why it matters | Brief |
 | --- | --- | --- |
-| Studio venue and entry | Week 3 playback needs a physical place or an authored transition from Mega's invitation. | [STUDIO_VENUE.md](questions/STUDIO_VENUE.md) |
+| Studio venue and entry | **Decided 2026-12-19:** a walkable Downtown location; entering it plays the fixed script as a cutscene. | [STUDIO_VENUE.md](questions/STUDIO_VENUE.md) |
 | What Southside family roots mean in play | Before this PR, fresh campaigns defaulted to a Southside home. Now the origin is the Reservoir, so the player has no home standing in Southside, and Southside community actions need earned standing there. | [SOUTHSIDE_ROOTS.md](questions/SOUTHSIDE_ROOTS.md) |
 | Ty Ty's residence | The map still houses unaffiliated Ty Ty in a Blocc Boys bando (`res-home-15`). | [TY_TY_RESIDENCE.md](questions/TY_TY_RESIDENCE.md) |
 
