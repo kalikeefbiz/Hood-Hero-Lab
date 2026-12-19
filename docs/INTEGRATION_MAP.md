@@ -51,7 +51,7 @@
 | --- | --- | --- | --- | --- |
 | **C5** Remaining Season 1 presentation | Claude | queued | Gameplay contracts as they land (D3, D4); studio venue answer | Each presentation need from D3/D4 integrated with an iPhone link. |
 | **D3** Week 1 campaign flow | Codex | queued | — | The Chains is the normal opening again, with the post-opening developer bypass kept (00B). Mega's request, participant presence, deadline and resolution are validated. The approved Quanny introduction is kept. Exact presentation dependencies for Claude are listed. |
-| **D4** Weeks 2 to 4 sequencing | Codex | queued | Studio venue (`docs/questions/STUDIO_VENUE.md`) for Week 3 | The Station Incident is validated. Studio eligibility and durable completion follow the approved script. Recruitment and delegation progress through existing systems. Open canon goes back to Vesper. |
+| **D4** Weeks 2 to 4 sequencing | Codex | queued | Studio venue decided 2026-12-19 (Downtown location + cutscene, `docs/questions/STUDIO_VENUE.md`); needs the Downtown studio door anchor | The Station Incident is validated. Studio eligibility and durable completion follow the approved script. Recruitment and delegation progress through existing systems. Open canon goes back to Vesper. |
 | **G3** Combat-behaviour integration review | Gemini | queued | — | NPC combat decisions, reaction timing and behavioural ownership audited. Host logic that belongs in the simulation is identified. The smallest correction through existing contracts is proposed. No new combat engine. |
 
 | **T1** City transportation: personal vehicles and public transit | TBD — Vesper to assign on release | queued (design approved; not released) | Current production priorities unchanged; scope and sequencing to be set before release | Own, purchase, customize and park personal vehicles at designated locations; enter an accessible vehicle to fast travel between neighborhoods, without manual driving or vehicle physics. Public transit provides a primary, affordable alternative through designated stops. Walking/running remains local exploration. Preserve the established vehicle economy and license-plate identity; no bicycle or scooter implementation. Fares, travel time, parking rules, customization depth, eligibility and restrictions remain design decisions. Validate authoritative costs, time, location and vehicle state through existing contracts, with an iPhone playtest on eventual release. |
@@ -63,7 +63,7 @@
 | ID | Blocked on | Owner of the unblock |
 | --- | --- | --- |
 | **MC puffer gloss** (iPhone memory itself fixed 2026-12-10) | The MC now runs as the owner-approved 1024 KTX2 copy (~25 MB of textures instead of ~350 MB), so Safari stops reloading. Still open: the puffer comes out glossier after compression, and there's no texture-memory gate on deliveries. Brief: `docs/handoff/mc-mobile-memory.md` | Character chat (Claude) |
-| D4 (Week 3) | Studio venue: `docs/questions/STUDIO_VENUE.md` | Owner / Vesper |
+| D4 (Week 3) | Studio door anchor in Downtown (venue decided 2026-12-19: Downtown location with a cutscene, `docs/questions/STUDIO_VENUE.md`) | Downtown builder |
 | NPC body assignments in the city | `docs/questions/NPC_BODIES_FOR_VESPER.md` | Owner / Vesper |
 
 ## Completed
@@ -141,6 +141,6 @@ Every human character goes through the same stages. C3 sets the benchmark and wr
 ## Questions for the owner or Vesper
 
 No new ones from C1 or C2. Open ones that block items above:
-- `docs/questions/STUDIO_VENUE.md` (D4, C5);
+- ~~`docs/questions/STUDIO_VENUE.md` (D4, C5)~~ answered 2026-12-19: a Downtown location that plays the dialogue as a cutscene;
 - `docs/questions/NPC_BODIES_FOR_VESPER.md` (body assignments);
 - `docs/questions/VESPER_BRIEF_2026-12-08.md` (open questions, looks list).
