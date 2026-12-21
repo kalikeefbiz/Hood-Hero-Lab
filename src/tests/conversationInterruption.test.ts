@@ -3,7 +3,7 @@ import { newCampaign } from "../core/Simulation";
 import { describe, expect, it } from "vitest";
 import { executeLocationAction, queryLocation } from "../city/LocationInteractions";
 import { executeStreetConversationAction, queryStreetConversation } from "../city/StreetInteractions";
-import { worldTime } from "../core/TimeSystem";
+import { advanceDay, worldTime } from "../core/TimeSystem";
 import { command, interruptionFixture, targetId } from "./conversationInterruptionFixture";
 
 describe("conversation interruption", () => {
@@ -42,7 +42,7 @@ describe("conversation interruption", () => {
 
 it("marks an authored Quanny response interrupted when it settles in observed harm", () => {
   const market = "reservoir.lil-jays";
-  const state = moveTo(newCampaign("Player", 2026, { openCity: true }), market);
+  const state = moveTo(advanceDay(newCampaign("Player", 2026, { openCity: true })), market);
   const context = { actorId: state.playerId, locationId: market, peopleHere: ["quanny"] };
   const met = executeLocationAction(state, context, { type: "meetQuanny", targetId: "quanny" }).state;
   const claim = queryLocation(met, context).actions.find(action => action.command.responseId === "claim:angels")!;

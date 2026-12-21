@@ -140,6 +140,7 @@ test("walk and run with the touch stick, collide with a wall, camera follows and
   expect(cam.z, JSON.stringify(cam)).toBeGreaterThan(LIL_JAYS_FRONT);
   expect(cam.shown).toBeLessThan(1);
 
+  await page.evaluate(() => (window as any).__strip.session.skip(1440));
   // Use the door: the engine's arrival runs and its real actions show.
   await door.click();
   const card = page.locator(".place:not(.person)");
@@ -196,6 +197,7 @@ test("the Reservoir population lives on the campaign clock; walk up to Quanny an
   test.setTimeout(420_000);
   // The Lab campaign (fresh in a new browser context), with the developer clock lever.
   await ready(page, "?dev");
+  await page.evaluate(() => (window as any).__strip.session.skip(1440));
   const npcs = () => page.evaluate(() => (window as any).__strip.sim.getNpcs().map((n: any) => ({ id: n.id, x: n.x, z: n.z })));
   const first = await npcs();
   // The whole canonical Reservoir cast from gameplay, with Ty Ty and without the retired contact.
@@ -257,6 +259,7 @@ for (const input of ["pointer", "Space"] as const) {
   test(`conversation keeps the pressed Quanny target when Lewis moves closer (${input})`, async ({ page }) => {
     // Through the main menu like every other campaign test: ?dev alone no longer skips it.
     await ready(page, "?dev");
+    await page.evaluate(() => (window as any).__strip.session.skip(1440));
     const prompt = page.locator("#prompt");
     await placeConversationPair(page, 1.2, 8);
     await expect(prompt).toHaveAttribute("data-person", "quanny");
@@ -283,6 +286,7 @@ for (const input of ["pointer", "Space"] as const) {
 
 test("conversation cancels when the pressed NPC leaves range", async ({ page }) => {
   await ready(page, "?dev");
+  await page.evaluate(() => (window as any).__strip.session.skip(1440));
   const prompt = page.locator("#prompt");
   await placeConversationPair(page, 1.2, 8);
   await expect(prompt).toHaveAttribute("data-person", "quanny");

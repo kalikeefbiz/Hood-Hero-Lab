@@ -40,10 +40,14 @@ test("menu → New Game → loading → play → Menu → Continue, with one cit
   const first = await page.evaluate(() => ({
     name: (window as any).__strip.session.player.name,
     origin: (window as any).__strip.session.origin,
+    opening: (window as any).__strip.session.state.incidents["the-chains"]?.status,
+    quannyMet: (window as any).__strip.session.state.quanny.met,
     play: (window as any).__app.metrics.plays[0],
   }));
   expect(first.origin).toBe("fresh");
   expect(first.name).toBe("Dre");
+  expect(first.opening).toBe("active");
+  expect(first.quannyMet).toBe(false);
   expect(Object.keys(first.play.stages)).toEqual(["code", "renderer", "campaign", "simulation", "environment", "characters", "shaders"]);
   expect(first.play.envFiles).toBeGreaterThan(0);
 
@@ -64,6 +68,7 @@ test("menu → New Game → loading → play → Menu → Continue, with one cit
   expect(await app(page)).toMatchObject({ phase: "playing", live: 1, canvases: 1, news: 1 });
   expect(await page.evaluate(() => (window as any).__strip.session.origin)).toBe("autosave");
   expect(await page.evaluate(() => (window as any).__strip.session.player.name)).toBe("Dre");
+  expect(await page.evaluate(() => (window as any).__strip.session.state.incidents["the-chains"]?.status)).toBe("active");
 
   // A second round trip leaks nothing either.
   await page.locator("#menu-btn").click();

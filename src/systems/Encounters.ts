@@ -13,20 +13,29 @@ import {
   requestActivity,
 } from "./CrewAgency";
 import type { EncounterInstance, GameState } from "../core/GameState";
-import { encounterDefinition, syncEncounters } from "./EncounterLifecycle";
+import { encounterDefinition, isChainsConversation, syncEncounters } from "./EncounterLifecycle";
 export {
   encounterDefinition,
+  canResumeChainsRequest,
   syncEncounters,
   currentEncounter,
   openEncounter,
+  openStoryline,
   dismissEncounter,
 } from "./EncounterLifecycle";
 import { resolveWorkplace } from "./Workplace";
 import { performAction, validateAction } from "../core/ActionEngine";
 import { acknowledgeEvent, record } from "../core/EventLog";
 import { promiseHelp } from "./Commitments";
+import { worldCharacterStatus } from "./CharacterAvailability";
 import type { EncounterResponse } from "../core/Encounter";
 import type { DayEndDecision, TimedActionResult } from "../core/ActionTiming";
+export function chainsSpeakerAvailable(s: GameState, e: EncounterInstance) {
+  if (!isChainsConversation(e)) return true;
+  const mega = s.characters.mega;
+  return !!mega && worldCharacterStatus(s, mega) === "active";
+}
+
 export function responseError(
   s: GameState,
   e: EncounterInstance,
@@ -37,6 +46,7 @@ export function responseError(
     return "You’re still in the hospital.";
   if (!encounterDefinition(e).eligible(s, e))
     return "That moment has passed";
+  if (!chainsSpeakerAvailable(s, e)) return "Mega isn’t available right now.";
   if (e.status !== "active") return "Start the conversation first";
   if (r.effect.type === "action") return validateAction(s, r.effect.action);
   return r.requirement?.(s, e) ?? null;
