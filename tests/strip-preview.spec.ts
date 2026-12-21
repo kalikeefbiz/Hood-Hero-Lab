@@ -59,7 +59,7 @@ test("tap Lil Jay's: people come from the NPC simulation, answers and purchases 
 test("presence follows the simulation: Quanny walks off and his actions go; Mr. Lewis arrives and his work appears", async ({ page }) => {
   // Mr. Lewis walks at his own animated pace (0.75 m/s) and opens up around 10:30 game time;
   // under software rendering in CI that is several real minutes away.
-  test.setTimeout(600_000);
+  test.setTimeout(900_000);
   await ready(page);
   await page.evaluate(() => (window as any).__strip.session.skip(1440));
   await tapPin(page, "reservoir.lil-jays");
@@ -74,18 +74,19 @@ test("presence follows the simulation: Quanny walks off and his actions go; Mr. 
   await expect(card.locator(".act[data-command=contact][data-target=quanny]")).toHaveCount(1);
   await expect(card.locator(".act[data-command=socialize][data-target=quanny]")).toHaveCount(0);
 
-  // Move the test clock to just before 09:30, when Quanny leaves for Blocc Boy Blvd, then speed up.
-  await page.evaluate(() => { const s = (window as any).__strip; s.session.skip(Math.max(0, 565 - s.session.time.minuteOfDay)); s.setSpeed(10); });
+  // Move the test clock to just before 09:30, when Quanny leaves for Blocc Boy Blvd. The clock stays at
+  // its real rate: at 10x, one eight-second chat on the way out lasts until his midday post at Lil Jay's.
+  await page.evaluate(() => { const s = (window as any).__strip; s.session.skip(Math.max(0, 565 - s.session.time.minuteOfDay)); });
   await page.waitForFunction(
     () => !(window as any).__strip.sim.peopleHere("reservoir.lil-jays").some((p: any) => p.characterId === "quanny"),
-    null, { timeout: 120_000 },
+    null, { timeout: 240_000 },
   );
   // The card re-reads presence: Quanny is no longer here, and the engine refuses his actions.
   await expect(card.locator(".people .chip", { hasText: "Quanny" })).toHaveCount(0, { timeout: 5_000 });
   await expect(card.locator(".act[data-target=quanny]:not([disabled])")).toHaveCount(0);
 
   // Mr. Lewis's shift: once the simulation has him at the market, the engine offers his work.
-  await page.evaluate(() => { const s = (window as any).__strip; s.session.skip(Math.max(0, 615 - s.session.time.minuteOfDay)); });
+  await page.evaluate(() => { const s = (window as any).__strip; s.session.skip(Math.max(0, 615 - s.session.time.minuteOfDay)); s.setSpeed(10); });
   await page.waitForFunction(
     () => (window as any).__strip.sim.peopleHere("reservoir.lil-jays").some((p: any) => p.characterId === "mr-lewis"),
     null, { timeout: 420_000 },
