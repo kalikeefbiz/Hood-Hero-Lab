@@ -559,7 +559,7 @@ export function expose(
   if (sheltered) return;
   // Mega asked the player to come: his request is what happens when they meet, not a chance run-in.
   const chains = s.incidents["the-chains"];
-  const megaWaiting = chains?.status === "active" && !chains.informed;
+  const megaWaiting = kind === "arrival" && chains?.status === "active" && !chains.informed && !playerConflictFor(s, "mega");
   const candidates = Object.values(s.characters).filter((npc) => {
     if (
       (npc.id === "mega" && megaWaiting) ||

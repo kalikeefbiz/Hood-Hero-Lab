@@ -11,11 +11,11 @@
 // It invents no new times or places and makes no decision of its own: the windows are the
 // authored schedule's, the places are Codex's. Outside those windows the simulation decides.
 // When gameplay supplies obligations itself (the Phase 2 obligation contract), this goes away.
-import { CHARACTER_LOCATION_INTERACTIONS } from "../content/characterInteractions";
 //
 // The story cast from other districts (src/sim/storyCast.ts) keep their whole authored routine this
 // way. While Mega has something to say about the Chains (the request, or the aftermath the player
 // hasn't heard), he stays at his base, so the objective always leads to him.
+import { CHARACTER_LOCATION_INTERACTIONS } from "../content/characterInteractions";
 import type { GameState } from "../core/GameState";
 import type { NarrativeObligation } from "../sim/agency/types";
 import { STORY_CAST } from "../sim/storyCast";

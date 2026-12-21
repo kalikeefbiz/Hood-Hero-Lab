@@ -17,6 +17,10 @@ Open `strip.html?playtest=open-city` and select New Game to start past the openi
 
 A fresh campaign keeps the first-contact action unavailable during Day 1. Day 2 enables the existing introduction when the player meets available Quanny. The walkable host supplies verified presence on mapped arrival and can use `meetQuanny` at Lil Jay's if he arrives after the player. `beginQuanny` in `src/systems/Quanny.ts` creates the one-time encounter. `src/content/quannyEncounters.ts` supplies its existing choices. The resolved branch, disclosed meeting place and subsequent availability persist. The host should use the same location and street actions for the introduction and later business.
 
-## Live-city dependency
+## In the walkable city (since 2026-12-21)
 
-The live host initializes `RESERVOIR_NAV_MAP` in `src/strip/living.ts`. The population filter in `src/sim/population.ts` hydrates characters whose home matches that map's Reservoir hood. Mega is a Southside character, so the current live simulation cannot attest to his presence. The Week 1 engine and verified-presence APIs can settle the storyline, and the legacy board already has its storyline entry. The walkable city still needs Claude and Gemini to supply a verified Mega meeting and render the authored scenes before the full Week 1 route can be played there. There is no instruction here to place him at an invented address or broaden access to Pablo.
+- **Presence:** `src/sim/storyCast.ts` adds Mega and Flacco to the live simulation at doors that already exist on the Southside. While The Chains is open Mega stays at Southside Towers (`src/strip/storyPosts.ts`); afterwards he keeps his routine. Nobody else from another district is added, and Pablo's access is unchanged.
+- **What the player sees:** `src/strip/story/chains.ts` reads the campaign and returns the objective, the message and the closing card. It decides nothing. `src/strip/story/opening.ts` draws them.
+- **First meeting:** on arrival Mega's own request comes before any chance run-in with him (`expose` in `src/systems/Danger.ts`).
+- **Ending the day:** the manual End Day of World Clock V3 is offered from the clock's sheet, and beside the objective when the player is out of AP.
+- **Look at it without a save:** `strip.html?sandbox&opening`. **Skip it:** `strip.html?playtest=open-city`, then New Game.

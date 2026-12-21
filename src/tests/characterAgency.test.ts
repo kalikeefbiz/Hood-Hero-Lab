@@ -1,3 +1,4 @@
+import { isStoryCast } from "../sim/storyCast";
 import { describe, expect, it } from "vitest";
 import { newGame } from "../core/Simulation";
 import { advanceActiveTime, advanceDay, advanceWorldTime, worldTime } from "../core/TimeSystem";
@@ -468,6 +469,8 @@ describe("BHWE Phase 1 — Character Personality, Two-Controller Autonomy & Terr
     // Also confirm no Reservoir NPC ever selects a Southside (`south`) node during normal Reservoir play
     // even though RESERVOIR_NAV_MAP physically connects Kirkwood St to Southside!
     for (const npc of sim.getNpcs()) {
+      // The opening's Southside people live there (storyCast.ts); everyone else stays in the Reservoir.
+      if (isStoryCast(npc.id)) continue;
       const targetNode = sim.navIndex.nodeById.get(npc.goal.targetNodeId)!;
       expect(resolveHoodHeroNodeZone(targetNode, "reservoir")).toBe("reservoir");
     }
