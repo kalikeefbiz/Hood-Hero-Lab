@@ -162,12 +162,12 @@ export function startLiving(host: LivingHost) {
     const world = queryGangWorld(state, undefined, sim.getEventCursor() ?? undefined);
     sim.syncCampaignState(world, { setMemberIds: state.crew.members });
     // Who exists can change on a sync, so the authored meeting-place windows are re-read too.
-    sim.setNarrativeObligations(storyPostObligations(sim.profiles));
+    sim.setNarrativeObligations(storyPostObligations(sim.profiles, state));
     lastSync = { revision: host.revision(), day: state.day };
   }
   // At boot the simulation has already picked everyone's first move; let the people with an
   // authored meeting-place window choose again now that it's known.
-  const posts = storyPostObligations(sim.profiles);
+  const posts = storyPostObligations(sim.profiles, host.state());
   sim.setNarrativeObligations(posts);
   for (const id of new Set(posts.map((o) => o.characterId))) sim.evaluateNpcAgencyNow(id);
 

@@ -5,12 +5,14 @@ import { newCampaign } from "../core/Simulation";
 import { reconcileSimFromCampaign } from "../sim";
 import { RESERVOIR_NAV_MAP } from "../strip/navMap";
 import { worldTime } from "../core/TimeSystem";
+import { isStoryCast } from "../sim/storyCast";
 import { storyPostObligations } from "../strip/storyPosts";
 
 describe("authored meeting places under Hero autonomy", () => {
   it("turns only authored schedule slots at Codex-registered places into obligations", () => {
     const { sim } = reconcileSimFromCampaign(newCampaign("Test", 2026), { navMap: RESERVOIR_NAV_MAP });
-    const posts = storyPostObligations(sim.profiles);
+    // The Southside story cast keep their own routine (storyCast.test.ts); these are the Reservoir's.
+    const posts = storyPostObligations(sim.profiles).filter((o) => !isStoryCast(o.characterId));
     expect(posts.map((o) => `${o.characterId}@${o.startMinute}-${o.endMinute}`)).toEqual([
       "quanny@0-570", "quanny@690-870", "quanny@1020-1320", "mr-lewis@450-690", "mr-lewis@810-1140",
     ]);

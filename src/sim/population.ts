@@ -3,6 +3,7 @@ import type { GangWorldView } from "../systems/gang";
 import { HOUSEHOLDS, HOUSES } from "../strip/cityMap";
 import { doorNodeId, homeNodeId, npcSpotNodeId } from "./derivedNavMap";
 import { createReservoirNpcProfiles } from "./schedules";
+import { isStoryCast, storyPlacement } from "./storyCast";
 import type { NavMap, NpcStatusRecord, ScheduleSlot, SimNpcProfile } from "./types";
 
 type GangWorldCharacter = GangWorldView["characters"][number];
@@ -355,8 +356,9 @@ export function hydratePopulationFromGangWorld(
   );
 
   // Sort deterministically by canonical id to prevent duplicate or order-dependent hydration.
+  // Story-critical people from other districts join them (storyCast.ts), when the map has their places.
   const hoodChars = world.characters
-    .filter((c) => !c.isPlayer && c.home === hood)
+    .filter((c) => !c.isPlayer && (c.home === hood || (isStoryCast(c.id) && storyPlacement(c.id, navMap) !== null)))
     .sort((a, b) => a.id.localeCompare(b.id));
 
   const seen = new Set<string>();
@@ -403,10 +405,12 @@ function readAuthoritativeClassification(
 
     const explicitHome = findExplicitHouseholdProperty(actor.id);
     const legacy = legacyBaseline.get(actor.id);
+    const story = actor.home === hood ? null : storyPlacement(actor.id, navMap);
 
     // Determine fallback public anchor when no explicit household exists in cityMap.ts.
     const workAnchor = resolveOccupationAnchor(actor, nodeIds);
     const fallbackNodeId =
+      story?.homeNodeId ??
       (explicitHome && nodeIds.has(homeNodeId(explicitHome)) ? homeNodeId(explicitHome) : null) ??
       (legacy && nodeIds.has(legacy.homeNodeId) ? legacy.homeNodeId : null) ??
       workAnchor?.nodeId ??
@@ -418,12 +422,15 @@ function readAuthoritativeClassification(
         : navMap.nodes[0]?.id ?? "door:reservoir.lil-jays");
 
     const homeDestId =
+      story?.homeDestinationId ??
       explicitHome ??
       legacy?.homeDestinationId ??
       workAnchor?.destinationId ??
       (actor.affiliation === "blocks" ? "reservoir.lil-jays" : "reservoir.lot-court");
 
-    const homeDestLabel = explicitHome
+    const homeDestLabel = story
+      ? story.homeDestinationLabel
+      : explicitHome
       ? houseLabel(explicitHome)
       : workAnchor?.label ??
         (actor.affiliation === "blocks" ? "Outside Lil Jay's Market" : "Reservoir Lot Court");
@@ -441,7 +448,9 @@ function readAuthoritativeClassification(
     const sociability = Math.max(20, Math.min(95, Math.round((actor.traits.loyalty + (100 - actor.traits.risk) * 0.4) * 0.7)));
     const punctuality = Math.max(20, Math.min(95, actor.traits.lawful));
 
-    const schedule = legacy
+    const schedule = story
+      ? story.schedule
+      : legacy
       ? legacy.schedule.map((slot) => ({ ...slot }))
       : buildPhase1CanonicalSchedule(actor, fallbackNodeId, homeDestId, homeDestLabel, nodeIds);
 
