@@ -29,7 +29,7 @@ const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM 
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 page.on("pageerror", (e) => console.error("pageerror", e.message));
 const first = resolve(views[0]);
-await page.goto(`${base}strip.html?select&sandbox&eye=${first.eye.join(",")}&look=${first.look.join(",")}${rest.includes("--map") ? "&map" : ""}`);
+await page.goto(`${base}strip.html?select&sandbox&full&eye=${first.eye.join(",")}&look=${first.look.join(",")}${rest.includes("--map") ? "&map" : ""}`);
 await page.waitForFunction(() => (window).__strip && !document.querySelector("#progress"), null, { timeout: 600_000 });
 await page.evaluate((m) => (window).__strip.setMode(m), mode);
 // Hide every overlay: the review is of the world only.

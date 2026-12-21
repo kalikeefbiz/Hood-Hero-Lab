@@ -14,6 +14,7 @@ import type { InformationPropagationSnapshot } from "../sim/informationPropagati
 import { queryGangWorld } from "../systems/gang";
 import { withSimulationSnapshot } from "../persistence/SimulationSnapshot";
 import { RESERVOIR_NAV_MAP } from "./navMap";
+import { LABEL_LAYER } from "./pins";
 import { Avatar, type AvatarSpec, type CombatPose } from "./player/avatar";
 import { AstraAvatar, ASTRA_CAST } from "./player/astraAvatar";
 import type { PresenceSource } from "./previewSession";
@@ -117,6 +118,7 @@ function nameTag(text: string, temporary: boolean) {
   tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, sizeAttenuation: false, transparent: true }));
   s.renderOrder = 997;
+  s.layers.set(LABEL_LAYER);
   s.userData.aspect = c.width / c.height;
   return s;
 }

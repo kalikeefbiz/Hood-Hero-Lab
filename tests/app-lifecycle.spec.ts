@@ -51,6 +51,10 @@ test("menu → New Game → loading → play → Menu → Continue, with one cit
   expect(Object.keys(first.play.stages)).toEqual(["code", "renderer", "campaign", "simulation", "environment", "characters", "shaders"]);
   expect(first.play.envFiles).toBeGreaterThan(0);
 
+  // Past the opening's arrival shot and message (strip-opening.spec.ts covers them).
+  await page.locator(".story-title .skip").click();
+  await page.locator(".story-message .go").click();
+
   // Menu: the city saves and is torn down; its simulation stops.
   await page.evaluate(() => { (window as any).__oldSim = (window as any).__strip.sim; });
   await page.locator("#menu-btn").click();

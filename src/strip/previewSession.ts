@@ -220,6 +220,21 @@ export class PreviewSession {
     return true;
   }
 
+  /** Why the player can't turn in right now, or null (they can sleep any time nothing is holding them). */
+  dayEndError(): string | null {
+    if (this.state.end) return "This life is over.";
+    if (this.player.status !== "active") return "You can’t do that from here.";
+    if (this.inCombat()) return "Not in the middle of this.";
+    const b = this.blocker();
+    return b ? `Finish with ${b.name} first.` : null;
+  }
+  /** Manual End Day (World Clock V3): the engine's one daily settlement, then dawn. */
+  endDay(): string | null {
+    const error = this.dayEndError();
+    if (!error) this.commit(advanceDay(this.state), "dawn");
+    return error;
+  }
+
   /** Developer time skip (?dev): advances the campaign clock by in-world minutes. */
   skip(minutes: number) { this.commit(advanceWorldTime(this.state, minutes), "time"); }
 
