@@ -696,7 +696,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     const reach = params.has("full") ? Infinity : STREAM_RADIUS;
     let streaming = false;
     const stream = async () => {
-      if (streaming || disposed || !waiting.size) return;
+      if (streaming || disposed) return;
       const at = walk ? walk.focus() : controls!.target;
       const [street] = streetsInReach([...waiting.keys()].filter((s) => waiting.get(s)!.at <= performance.now()), at, reach);
       if (!street) { progress.remove(); return; }
@@ -712,7 +712,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       else waiting.delete(street);
       void stream();
     };
-    const streamTimer = setInterval(() => void stream(), 700);
+    const streamTimer = setInterval(() => { if (waiting.size) void stream(); else clearInterval(streamTimer); }, 700);
     cleanups.push(() => clearInterval(streamTimer));
     void stream();
 
