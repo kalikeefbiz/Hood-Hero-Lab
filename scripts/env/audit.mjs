@@ -8,7 +8,7 @@ const base = rest.includes("--base") ? rest[rest.indexOf("--base") + 1] : "http:
 const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM ?? (fs.existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined), args: ["--use-gl=angle", "--use-angle=swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
 page.on("pageerror", (e) => console.error("pageerror", e.message));
-await page.goto(`${base}strip.html?select&sandbox`);
+await page.goto(`${base}strip.html?select&sandbox&full`);
 await page.waitForFunction(() => window.__strip && !document.querySelector("#progress"), null, { timeout: 600_000 });
 await page.waitForTimeout(2000);
 const report = await page.evaluate(() => window.__strip.envAudit());

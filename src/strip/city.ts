@@ -29,12 +29,14 @@ import { startLiving } from "./living";
 import { startReviewFixture, type ReviewFixture } from "./reviewFixture";
 import { mountNewsPanel } from "./newsPanel";
 import { mountConditionPanel } from "./conditionPanel";
+import { LABEL_LAYER } from "./pins";
+import { mountOpening } from "./story/opening";
 import { mountSimControls } from "./simControls";
 import { mountGearPanel } from "./gearPanel";
 import { PreviewSession, type PresenceSource } from "./previewSession";
 import { loadNeighborhood } from "./neighborhoodPreview";
 import { streetDetail } from "./streetDetail";
-import { districtAt, filesOf, planStreets, type District } from "./districts";
+import { districtAt, filesOf, planStreets, streetsInReach, STREAM_RADIUS, type District } from "./districts";
 import { LoadError, type CityHandle, type Reporter, type StartChoice } from "./loading";
 
 type Mode = "dusk" | "night";
@@ -132,6 +134,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // the other neighborhoods' streets are culled instead of drawn as fog.
     const FAR = 180;
     const camera = new THREE.PerspectiveCamera(55, 1, 0.1, FAR);
+    camera.layers.enable(LABEL_LAYER);
     pmrem = new THREE.PMREMGenerator(r);
     envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
@@ -276,7 +279,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
           tune(g.scene, file);
           onFileDone?.(file, true);
           return g.scene;
-        }, (e) => { onFileDone?.(file, false); throw e; });
+        }, (e) => { sceneCache.delete(file); onFileDone?.(file, false); throw e; });
         sceneCache.set(file, p);
         return p;
       }
@@ -285,23 +288,27 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     let onBytes: (() => void) | null = null;
     const detail = streetDetail();
     const failed: string[] = [];
-    const place = async (a: Placed) => {
+    const place = async (a: Placed): Promise<boolean> => {
       try {
         const obj = await loadScene(a.file);
-        if (disposed) return;
+        if (disposed) return true;
         applyPlacement(obj, a);
         if (/^assets\/(downtown|nawf)\//.test(a.file)) detail.register(obj);
         scene.add(obj);
+        return true;
       } catch (e) {
         if (!failed.includes(a.file)) failed.push(a.file);
         console.error("strip asset failed", a.file, e);
+        return false;
       }
     };
-    const runQueue = async (items: Placed[], width: number, after?: () => void) => {
+    const runQueue = async (items: Placed[], width: number): Promise<Placed[]> => {
       let i = 0;
+      const missing: Placed[] = [];
       await Promise.all(Array.from({ length: width }, async () => {
-        while (i < items.length && !disposed) { await place(items[i++]); after?.(); }
+        while (i < items.length && !disposed) { const a = items[i++]; if (!(await place(a))) missing.push(a); }
       }));
+      return missing;
     };
 
     // Street lamps at night: a fixed pool of lamp lights moves to the lamps nearest the player, so
@@ -354,9 +361,10 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     let review: ReviewFixture | null = null;
     const presence: PresenceSource = { peopleAt: (id) => livingRef?.presence.peopleAt(id) ?? [] };
     const choice = opts.choice;
+    const openCity = params.get("playtest") === "open-city";
     const session = choice.kind === "sandbox"
-      ? new PreviewSession(presence, { mode: "sandbox" })
-      : new PreviewSession(presence, { mode: "campaign", start: choice.kind, name: choice.kind === "new" ? choice.name : undefined });
+      ? new PreviewSession(presence, { mode: "sandbox", openCity })
+      : new PreviewSession(presence, { mode: "campaign", start: choice.kind, openCity, name: choice.kind === "new" ? choice.name : undefined });
     report({ stage: "campaign", detail: `${session.origin === "autosave" ? "Autosave" : session.origin === "manual" ? "Saved game" : session.origin === "sandbox" ? "Test campaign" : "New campaign"} · day ${session.state.day}` });
     await Promise.resolve();
     alive();
@@ -528,7 +536,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       walk = startWalk({ scene, camera, canvas, loader, url, preview: preview.api, living, start, signal });
       sunFollows = walk.focus();
     }
-    cleanups.push(() => document.body.classList.remove("in-combat"));
+    cleanups.push(() => document.body.classList.remove("in-combat", "talking"));
     // Custody, a hospital stay or a death: the condition card over the city (C4).
     const condition = walk ? mountConditionPanel({
       session,
@@ -536,9 +544,17 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       onMenu: () => opts.onMenu(),
     }) : null;
     if (condition) cleanups.push(() => condition.dispose());
+    // Season 1's opening (story/opening.ts): in the player's campaign, or ?sandbox&opening to look at it
+    // without touching a save. The arrival shot only plays for a new life.
+    const opening = walk && (session.mode === "campaign" || params.has("opening")) ? mountOpening({
+      session, scene, camera, living, walk,
+      intro: session.mode === "sandbox" || session.origin === "fresh",
+    }) : null;
+    if (opening) cleanups.push(() => opening.dispose());
     const simUi = mountSimControls({
       sim: living.sim, session, speed, dev, save: () => save("manual"), signal,
       where: () => (walk ? walk.focus() : controls!.target),
+      endDay: opening ? () => opening.askEndDay() : undefined,
       launchScenario: walk ? (kind, opts) => { walk!.combat.launchScenario(kind, opts); } : undefined,
     });
     // Reproducible sandbox combat scenarios (?sandbox&scenario=offensive|defensive[&unarmed=1]).
@@ -625,7 +641,9 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       const dt = Math.min(0.05, clock.getDelta());
       if (notePaused) return;
       if (walk) {
+        walk.api.hold(opening?.paused() ?? false);
         walk.update(dt);
+        opening?.craneCamera();
         walk.focus();
       } else if (controls && move) {
         const kx = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
@@ -642,7 +660,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         }
       }
       // Foreground play time moves the campaign clock (World Clock V3); the simulation follows it.
-      session.advance(dt * 1000 * (session.mode === "sandbox" ? speed.value : 1));
+      if (!opening?.paused()) session.advance(dt * 1000 * (session.mode === "sandbox" ? speed.value : 1));
       // Lighting follows the clock at dawn and dusk (the Dusk / Night button still overrides between).
       const daytime = session.time.isDaytime;
       if (daytime !== wasDaytime) { wasDaytime = daytime; mode = daytime ? "dusk" : "night"; applyMode(); }
@@ -655,6 +673,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       review?.update(dt);
       walk?.updateCombat(dt);
       condition?.update();
+      opening?.update(dt);
       saveTimer += dt;
       if (saveDue || saveTimer > 30) { saveDue = false; saveTimer = 0; save(); }
       simUi.update(dt);
@@ -669,24 +688,33 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     clock.getDelta();
     frame();
 
-    // The rest of the city arrives while you play, nearest first (the small line above the stick).
-    const backgroundFiles = filesOf(plan.background).filter((f) => !requiredFiles.has(f));
-    if (plan.background.length) {
-      progress.classList.add("background");
-      let doneBg = 0;
-      onFileDone = (file) => {
-        if (!backgroundFiles.includes(file)) return;
-        doneBg++;
-        progress.textContent = `Loading more of the city… ${doneBg}/${backgroundFiles.length}`;
-      };
-      progress.textContent = `Loading more of the city…`;
-      void runQueue(plan.background.flatMap((s) => s.assets), 4).then(() => {
-        if (disposed) return;
-        applyMode();
-        progress.remove();
-        if (failed.length) console.error(`City files that didn't load: ${failed.join(", ")}`);
-      });
-    } else progress.remove();
+    // The rest of the city arrives as you come near it, nearest first (the small line above the stick
+    // counts the first batch, around where you start).
+    progress.classList.add("background");
+    const waiting = new Map(plan.background.map((street) => [street, { assets: street.assets, tries: 0, at: 0 }]));
+    // ?full fetches every street at once (the environment audit and its ratchet test measure all of it).
+    const reach = params.has("full") ? Infinity : STREAM_RADIUS;
+    let streaming = false;
+    const stream = async () => {
+      if (streaming || disposed) return;
+      const at = walk ? walk.focus() : controls!.target;
+      const [street] = streetsInReach([...waiting.keys()].filter((s) => waiting.get(s)!.at <= performance.now()), at, reach);
+      if (!street) { progress.remove(); return; }
+      streaming = true;
+      const job = waiting.get(street)!;
+      progress.textContent = `Loading ${street.name}…`;
+      const missing = await runQueue(job.assets, 4);
+      streaming = false;
+      if (disposed) return;
+      applyMode();
+      // A file that didn't arrive (a phone between signals) is asked for again a little later.
+      if (missing.length && job.tries < 4) waiting.set(street, { assets: missing, tries: job.tries + 1, at: performance.now() + 4000 * 2 ** job.tries });
+      else waiting.delete(street);
+      void stream();
+    };
+    const streamTimer = setInterval(() => { if (waiting.size) void stream(); else clearInterval(streamTimer); }, 700);
+    cleanups.push(() => clearInterval(streamTimer));
+    void stream();
 
     // Developer levers for checking the world reacts to real engine outcomes (?dev only). The
     // throwaway-sandbox ones refuse a real campaign.
@@ -725,7 +753,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       if (reviewId) review = startReviewFixture(reviewId, walk.api.player(), scene, loader, url);
       const meet = params.get("meet");
       const npc = meet ? living.sim.getNpc(meet) : undefined;
-      if (npc) walk.api.standNear(npc.x, npc.z);
+      if (npc) { walk.api.standNear(npc.x, npc.z); walk.api.face(npc.x, npc.z); }
       const cond = params.get("condition");
       if (cond === "custody") levers.arrest(session.state.playerId);
       else if (cond === "hospital") levers.hospitalize("shooting");
@@ -734,7 +762,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
 
     api = {
       scene, camera, controls, renderer: r, view, preview: preview.api, walk: walk?.api ?? null, sim: living.sim,
-      session, living, save, combat: walk?.combat ?? null, gear, condition, get review() { return review; }, setMode: (m: Mode) => { mode = m; applyMode(); },
+      session, living, save, combat: walk?.combat ?? null, gear, condition, opening, get review() { return review; }, setMode: (m: Mode) => { mode = m; applyMode(); },
       /** Sandbox clock speed (the campaign always runs at 1×). */
       setSpeed: (n: number) => { if (session.mode === "sandbox") speed.value = n; },
       dev: dev ? levers : null,

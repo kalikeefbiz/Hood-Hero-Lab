@@ -28,7 +28,10 @@ import {
 import { combatEngaged } from "../systems/CombatState";
 import {
   encounterDefinition,
+  canResumeChainsRequest,
+  chainsSpeakerAvailable,
   openEncounter,
+  openStoryline,
   respondEncounter,
   responseError,
   syncEncounters,
@@ -469,7 +472,10 @@ function inspect(state: GameState, context: LocationContext) {
   }
 
   for (const encounter of state.encounters) {
-    if (encounter.status !== "active" && encounter.status !== "pending")
+    if (
+      !["active", "pending"].includes(encounter.status) &&
+      !canResumeChainsRequest(state, encounter)
+    )
       continue;
     const scene = state.danger.scenes.find(
       (s) => s.id === encounter.dangerSceneId,
@@ -497,6 +503,7 @@ function inspect(state: GameState, context: LocationContext) {
             encounter.definitionId.startsWith("life-");
     if (
       !here ||
+      !chainsSpeakerAvailable(state, encounter) ||
       !encounter.participants.every((id) => id === actorId || people.has(id))
     )
       continue;
@@ -505,13 +512,17 @@ function inspect(state: GameState, context: LocationContext) {
     const targetId = encounter.id;
     const detail = definition.dialogue(state, encounter);
     const dialogue = encounterDialogue(state, encounter, definition, detail);
-    if (encounter.status === "pending")
+    if (encounter.status !== "active")
       add(
         { type: "openEncounter", targetId },
         "Continue conversation",
         0,
         () => (safeStory(state) ? null : "Finish what you’re doing first."),
-        () => fromState(openEncounter(state, targetId)),
+        () => fromState(
+          encounter.status === "acknowledged"
+            ? openStoryline(state, encounter.incidentId!)
+            : openEncounter(state, targetId),
+        ),
         {
           detail,
           dialogue,
@@ -536,6 +547,9 @@ function inspect(state: GameState, context: LocationContext) {
             respondEncounter(state, targetId, response.id, decision),
           {
             detail: response.detail ?? detail,
+            cash: response.effect.type === "action" && response.effect.action.type === "buyback"
+              ? state.incidents[response.effect.action.incidentId!]?.demand
+              : undefined,
             dialogue,
             timing: { durationMinutes, endsDay },
             interaction: {

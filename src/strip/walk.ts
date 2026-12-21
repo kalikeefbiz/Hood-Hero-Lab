@@ -192,6 +192,11 @@ export function startWalk(host: WalkHost) {
   function talkTo(id: string, destinationId: string | null, nearbyIds: string[]) {
     return preview.session.talk(preview.session.observe(nearbyIds, destinationId, id), id);
   }
+  /** The mapped place someone is standing at with you, when the engine still has you elsewhere. */
+  function sharedPlace(destinationId: string | null) {
+    const place = destinationId ? anchorById(destinationId) : undefined;
+    return place && isInteractive(place) && within(place, 6) && preview.session.placeId !== place.locationId ? place : null;
+  }
   function personOffer(p: ReturnType<typeof living.peopleNear>[number], engageOnly = false) {
     const now = performance.now();
     if (personCache && personCache.id === p.characterId && now - personCache.at < 400 && Boolean(personCache.engage) === engageOnly) return personCache;
@@ -205,14 +210,21 @@ export function startWalk(host: WalkHost) {
     }
     const view = talkTo(p.characterId, p.destinationId, living.peopleNear(player.x, player.z, KEEP_RADIUS).map((x) => x.characterId));
     const pref = view.prompts.find((x) => x.kind === view.preferredPrompt);
-    const name = view.target?.name ?? p.displayName;
+    // The street name on their tag (Mega goes by Cuzzo).
+    const name = p.displayName;
+    // What they have to say belongs to the place you both stand at, and the engine hasn't seen you
+    // arrive there yet. Pressing Talk does that first (Cuzzo's request at Southside Towers).
+    if (!pref && sharedPlace(p.destinationId) && !preview.session.blocker()) {
+      personCache = { id: p.characterId, at: now, text: `Talk · ${name}`, disabled: false };
+      return personCache;
+    }
     if (!pref && combat.offensiveErrorFor(p.characterId) === null) {
       personCache = { id: p.characterId, at: now, text: `Engage · ${name} (1 AP)`, disabled: false, engage: true };
       return personCache;
     }
     personCache = pref
       ? { id: p.characterId, at: now, text: `${pref.label} · ${name}`, disabled: false }
-      : { id: p.characterId, at: now, text: `${name} · ${view.error ?? "busy"}`, disabled: true };
+      : { id: p.characterId, at: now, text: preview.session.state.ap > 0 ? `${name} · ${view.error ?? "busy"}` : `${name} · you’re done for today`, disabled: true };
     return personCache;
   }
 
@@ -335,14 +347,16 @@ export function startWalk(host: WalkHost) {
     if (id) {
       const nearby = living.peopleNear(player.x, player.z, KEEP_RADIUS);
       const who = nearby.find((p) => p.characterId === id);
+      // Standing at a place together: the engine's normal arrival there first, so that place's
+      // services and scenes with this person can come back too.
+      const place = who && sharedPlace(who.destinationId);
+      if (place) preview.session.arrive(place);
       if (!who || !talkTo(id, who.destinationId, nearby.map((p) => p.characterId)).preferredPrompt) {
+        personCache = null;
+        offerKey = "";
         offer();
         return;
       }
-      // Standing at a place together: the engine's normal arrival there first, so that place's
-      // services and scenes with this person can come back too.
-      const place = who.destinationId ? anchorById(who.destinationId) : undefined;
-      if (place && isInteractive(place) && within(place, 6)) preview.session.arrive(place);
       preview.panel.open && preview.panel.hide();
       people.show(id);
       offerKey = "";
@@ -365,13 +379,38 @@ export function startWalk(host: WalkHost) {
   // Held, admitted or dead (C4): the player is off the street, so the avatar is too. The condition
   // card (conditionPanel.ts) says where they are; this reads the same engine view, once per change.
   let conditionRev = -1, offStreet = false;
+  /** A story card is up: stand still and offer nothing until it's closed. */
+  let held = false;
+  // In a conversation the camera steps in beside the player and frames the other person's face in the
+  // part of the screen the card leaves free, then steps back out when it closes.
+  let talking = 0;
+  const talkEye = new THREE.Vector3(), talkLook = new THREE.Vector3(), walkLook = new THREE.Vector3(), other = new THREE.Vector3();
+  function talkCamera(dt: number) {
+    const npc = people.open && people.current ? living.sim.getNpc(people.current) : null;
+    document.body.classList.toggle("talking", Boolean(npc));
+    if (npc) other.set(npc.x, streetHeight(npc.x, npc.z), npc.z);
+    talking = THREE.MathUtils.clamp(talking + (npc ? dt : -dt) / 0.55, 0, 1);
+    if (!talking) return;
+    const dx = other.x - player.x, dz = other.z - player.z, d = Math.hypot(dx, dz) || 1;
+    const fx = dx / d, fz = dz / d;
+    // 1.7 m from their face, a little to the player's right of the line between them.
+    talkEye.set(other.x - fx * 1.7 - fz * 0.5, other.y + 1.62, other.z - fz * 1.7 + fx * 0.5);
+    // Aim below the face so it sits a sixth of the way down a portrait screen.
+    const drop = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * (camera.aspect < 1 ? 0.62 : 0.2) * 1.77;
+    talkLook.set(other.x, other.y + 1.62 - drop, other.z);
+    const t = talking * talking * (3 - 2 * talking);
+    camera.getWorldDirection(walkLook).multiplyScalar(4).add(camera.position);
+    camera.position.lerp(talkEye, t);
+    camera.lookAt(walkLook.lerp(talkLook, t));
+  }
+
   function update(dt: number) {
     if (conditionRev !== preview.session.revision) {
       conditionRev = preview.session.revision;
       offStreet = playerCondition(preview.session.state) !== null;
       avatar.root.visible = !offStreet;
     }
-    const blocked = combat.isPlayerMovementBlocked();
+    const blocked = held || combat.isPlayerMovementBlocked();
     const kx = blocked ? 0 : (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
     const ky = blocked ? 0 : (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
     const kLen = Math.hypot(kx, ky) || 1;
@@ -385,9 +424,11 @@ export function startWalk(host: WalkHost) {
     avatar.update(dt, player);
     avatar.root.position.y += streetHeight(player.x, player.z);
     cam.update(dt, player);
+    talkCamera(dt);
     // Walking away (or them being taken off the street, or combat starting) ends the conversation.
     if (people.open && (combat.active || !living.peopleNear(player.x, player.z, KEEP_RADIUS).some((p) => p.characterId === people.current))) people.hide();
-    offer();
+    if (held) { prompt.hidden = doorPrompt.hidden = true; offerKey = "held"; }
+    else offer();
   }
 
   return {
@@ -426,6 +467,11 @@ export function startWalk(host: WalkHost) {
       },
       people,
       combat,
+      hold: (on: boolean) => { held = on; },
+      /** Turn the camera to look at a point (review arrivals). */
+      face: (x: number, z: number) => { cam.yaw = Math.atan2(x - player.x, z - player.z); },
+      /** Turn the player on the spot, with the camera behind them (the opening shot). */
+      turnTo: (heading: number) => { player.heading = cam.yaw = heading; },
       camera: () => ({ yaw: cam.yaw, distance: cam.distance, shown: cam.shown, x: camera.position.x, y: camera.position.y, z: camera.position.z }),
       onArrive: (fn: (a: CityAnchor) => void) => player.onArrive(fn),
       onLeave: (fn: (a: CityAnchor) => void) => player.onLeave(fn),

@@ -1,7 +1,7 @@
 // Stixx City's built districts and which streets belong to each (Claude). The loader uses this to
 // decide what must be in memory before play starts (the district you start in) and what can arrive
-// afterwards (the rest). District streaming will grow from here: load a district on approach and
-// release one you've left, through `planStreets`, without changing the application lifecycle.
+// afterwards (the rest). What isn't near you isn't fetched: each remaining street arrives as you
+// come within reach of it (`streetsInReach`), so a phone downloads the city you actually visit.
 import { DOWNTOWN_STREETS, NAWF_STREETS } from "./centralMap";
 import { STREETS, type Street } from "./layout";
 import { SOUTH_STREETS } from "./southsideMap";
@@ -49,7 +49,7 @@ export const REQUIRED_RADIUS = 60;
 export interface StreetPlan {
   /** Loaded before play begins, nearest first: the start district's streets near you. */
   required: Street[];
-  /** Loaded during play: the rest of the start district first, then the other districts, nearest first. */
+  /** Loaded during play, each when the player comes within STREAM_RADIUS of it (streetsInReach). */
   background: Street[];
   /** The district play starts in, or null for a neighborhood preview (all of it is required). */
   district: District | null;
@@ -74,6 +74,30 @@ export function planStreets(streets: readonly Street[], start: { x: number; z: n
     background: [...home.filter((s) => !required.includes(s)), ...near.filter((s) => !district.streets.includes(s))],
     district,
   };
+}
+
+/** How far (metres) from a point to where a street's buildings stand, along its whole length. */
+export function streetDistance(s: Street, at: { x: number; z: number }): number {
+  const buildings = s.assets.length > 1 ? s.assets.slice(1) : s.assets;
+  const xs = buildings.map((a) => a.x), zs = [s.z, ...buildings.map((a) => a.z)];
+  const dx = Math.max(Math.min(...xs) - at.x, 0, at.x - Math.max(...xs));
+  const dz = Math.max(Math.min(...zs) - at.z, 0, at.z - Math.max(...zs));
+  return Math.hypot(dx, dz);
+}
+
+/**
+ * Streets are fetched when you come this close (metres). Fog hides everything past 160 m and most of
+ * what is past 130 m, so even at a run there are ten seconds or more for a street to arrive unseen.
+ */
+export const STREAM_RADIUS = 200;
+
+/** The streets to fetch now, nearest first. */
+export function streetsInReach(streets: Iterable<Street>, at: { x: number; z: number }, radius = STREAM_RADIUS): Street[] {
+  return [...streets]
+    .map((s) => ({ s, d: streetDistance(s, at) }))
+    .filter(({ d }) => d < radius)
+    .sort((a, b) => a.d - b.d)
+    .map(({ s }) => s);
 }
 
 /** Distinct files in a set of streets (a house used five times downloads once). */

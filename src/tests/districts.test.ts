@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STREETS } from "../strip/layout";
 import { PLAYER_START } from "../strip/cityMap";
-import { DISTRICTS, districtAt, districtOfStreet, filesOf, planStreets } from "../strip/districts";
+import { DISTRICTS, districtAt, districtOfStreet, filesOf, planStreets, streetsInReach, STREAM_RADIUS } from "../strip/districts";
 
 describe("districts and the street plan", () => {
   it("puts every city street in exactly one district", () => {
@@ -25,6 +25,19 @@ describe("districts and the street plan", () => {
     const firstOther = plan.background.findIndex((s) => districtOfStreet(s)?.id !== "reservoir");
     const lastHome = plan.background.map((s) => districtOfStreet(s)?.id).lastIndexOf("reservoir");
     expect(lastHome).toBeLessThan(firstOther === -1 ? Infinity : firstOther);
+  });
+
+  it("fetches a street before the fog could reveal it, and leaves far neighborhoods alone", () => {
+    const near = (at: { x: number; z: number }) => streetsInReach(STREETS, at);
+    const names = (at: { x: number; z: number }) => near(at).map((s) => districtOfStreet(s)!.id);
+    expect(STREAM_RADIUS).toBeGreaterThan(160);
+    const atStart = names(PLAYER_START);
+    expect(atStart[0]).toBe("reservoir");
+    expect(atStart.filter((d) => d === "reservoir")).toHaveLength(DISTRICTS.find((d) => d.id === "reservoir")!.streets.length);
+    expect(near(PLAYER_START).some((s) => /North End|Last Chance/.test(s.name))).toBe(false);
+    const atTowers = names({ x: 40, z: 211 });
+    expect(atTowers.filter((d) => d === "south")).toHaveLength(DISTRICTS.find((d) => d.id === "south")!.streets.length);
+    expect(atTowers).not.toContain("rio");
   });
 
   it("requires all of a neighborhood preview, whose streets are in no district", () => {

@@ -514,7 +514,7 @@ export function expose(
     quannyConversation(s)
   )
     return;
-  if (beginQuanny(s, location, kind)) return;
+  if ((!verifiedPeople || verifiedPeople.includes("quanny")) && beginQuanny(s, location, kind)) return;
   const ex = s.danger.exposure;
   if (ex.day !== s.day) {
     ex.day = s.day;
@@ -557,8 +557,12 @@ export function expose(
     }
   }
   if (sheltered) return;
+  // Mega asked the player to come: his request is what happens when they meet, not a chance run-in.
+  const chains = s.incidents["the-chains"];
+  const megaWaiting = kind === "arrival" && chains?.status === "active" && !chains.informed && !playerConflictFor(s, "mega");
   const candidates = Object.values(s.characters).filter((npc) => {
     if (
+      (npc.id === "mega" && megaWaiting) ||
       (npc.id === "quanny" && (!s.quanny.met || !s.quanny.claim)) ||
       npc.id === p.id ||
       (verifiedPeople && !verifiedPeople.includes(npc.id)) ||

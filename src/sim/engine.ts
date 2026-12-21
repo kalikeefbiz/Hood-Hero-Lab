@@ -1189,6 +1189,22 @@ export class LivingBlockSim {
 
       const freshGoal = this.buildGoalForScheduleSlot(npc, profile, currentSlot);
 
+      // Held at one place by the same authored obligation before and after the skip: they never left,
+      // whatever their ordinary schedule says about the slot in between.
+      if (
+        freshGoal.priority === BEHAVIOR_PRIORITY.narrativeObligation &&
+        npc.goal.priority === BEHAVIOR_PRIORITY.narrativeObligation &&
+        freshGoal.authorizationRef === npc.goal.authorizationRef &&
+        freshGoal.targetNodeId === npc.goal.targetNodeId &&
+        npc.pathIndex >= npc.path.length
+      ) {
+        npc.goal = freshGoal;
+        npc.prevX = npc.x;
+        npc.prevZ = npc.z;
+        npc.prevFacing = npc.facing;
+        continue;
+      }
+
       // 2d. Schedule slot changed or day wrapped: determine elapsed time inside the current slot
       //     and where the NPC departed from when this slot began.
       const minutesIntoCurrentSlot =

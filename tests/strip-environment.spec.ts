@@ -12,7 +12,7 @@ const LIL_BIT = { x0: -52, x1: 28, z0: -24, z1: 33.4 };
 
 test("environment audit: Lil Bit Lane stays clean and the rest of the city gets no worse", async ({ page }) => {
   test.setTimeout(600_000);
-  await page.goto("strip.html?select&sandbox");
+  await page.goto("strip.html?select&sandbox&full");
   await page.waitForFunction(() => (window as any).__strip && !document.querySelector("#progress"), null, { timeout: 480_000 });
   const report = await page.evaluate(() => (window as any).__strip.envAudit());
   type F = { check: string; severity: string; district: string; street: string; asset: string; at: number[]; detail: string };

@@ -6,14 +6,19 @@ import { test, expect, type Page, type CDPSession } from "@playwright/test";
 
 const LIL_JAYS_FRONT = 0.95; // z of Lil Jay's front wall (cityMap WALLS "lil-jays")
 
-/** Opens strip.html. On the main menu it resumes the saved game if there is one, else starts a new one. */
+/** Opens strip.html. On the main menu it resumes the saved game if there is one, else starts a new one
+ *  (past the arrival shot and Cuzzo's message, which strip-opening.spec.ts covers). */
 async function ready(page: Page, query = "") {
   await page.goto("strip.html" + query);
   await page.waitForFunction(() => !!(window as any).__app);
   if (await page.evaluate(() => (window as any).__app.phase === "menu")) {
     const resume = page.locator("#menu button.secondary");
     if (await resume.count()) await resume.click();
-    else await page.locator("#menu button.primary").click();
+    else {
+      await page.locator("#menu button.primary").click();
+      if (!query.includes("open-city")) await page.locator(".story-title .skip").click({ timeout: 180_000 });
+      if (!query.includes("open-city")) await page.locator(".story-message .go").click();
+    }
   }
   await page.waitForFunction(
     () => (window as any).__app?.phase === "playing" && !document.querySelector("#progress") && (window as any).__strip?.walk?.avatarLoaded(),
@@ -140,6 +145,7 @@ test("walk and run with the touch stick, collide with a wall, camera follows and
   expect(cam.z, JSON.stringify(cam)).toBeGreaterThan(LIL_JAYS_FRONT);
   expect(cam.shown).toBeLessThan(1);
 
+  await page.evaluate(() => (window as any).__strip.session.skip(1440));
   // Use the door: the engine's arrival runs and its real actions show.
   await door.click();
   const card = page.locator(".place:not(.person)");
@@ -180,7 +186,8 @@ test("the temporary connector leads east out of the Reservoir across Downtown's 
 
 test("pins point the way in walk mode; they never teleport the player", async ({ page }) => {
   test.setTimeout(300_000);
-  await ready(page);
+  // Past the opening, where the player starts facing Lil Jay's (the opening turns them south).
+  await ready(page, "?playtest=open-city");
   const before = await player(page);
   const pos = await page.evaluate(() => (window as any).__strip.preview.screenOf("reservoir.lil-jays"));
   expect(pos.visible).toBe(true);
@@ -196,6 +203,7 @@ test("the Reservoir population lives on the campaign clock; walk up to Quanny an
   test.setTimeout(420_000);
   // The Lab campaign (fresh in a new browser context), with the developer clock lever.
   await ready(page, "?dev");
+  await page.evaluate(() => (window as any).__strip.session.skip(1440));
   const npcs = () => page.evaluate(() => (window as any).__strip.sim.getNpcs().map((n: any) => ({ id: n.id, x: n.x, z: n.z })));
   const first = await npcs();
   // The whole canonical Reservoir cast from gameplay, with Ty Ty and without the retired contact.
@@ -218,6 +226,7 @@ test("the Reservoir population lives on the campaign clock; walk up to Quanny an
   before, { timeout: 120_000 });
 
   // Quanny is posted up outside Lil Jay's in the morning; walk toward him until he is offered.
+  await page.evaluate(() => { const s = (window as any).__strip, q = s.sim.getNpc("quanny"); s.walk.face(q.x, q.z); });
   const stick = await makeStick(page);
   await stick.hold(0, 0.5);
   await page.waitForFunction(() => (window as any).__strip.walk.offeredPerson() === "quanny", null, { timeout: 120_000 });
@@ -231,7 +240,7 @@ test("the Reservoir population lives on the campaign clock; walk up to Quanny an
   // His authorized portrait, as gameplay's dialogue contract resolves it, beside his name.
   const face = card.locator('header .portrait[data-portrait="quanny"] img');
   await expect(face).toHaveAttribute("src", /assets\/characters\/quanny\/quanny-/);
-  await expect.poll(() => face.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  await expect.poll(() => face.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0), { timeout: 30_000 }).toBe(true);
   // He stops to talk: the simulation pauses his routine for the conversation.
   expect(await page.evaluate(() => (window as any).__strip.sim.getNpc("quanny").goal.activity)).toBe("player_talk");
   // A Hero's authored content, never a blanket dialogue verb.
@@ -255,8 +264,10 @@ async function placeConversationPair(page: Page, quannyOffset: number, lewisOffs
 
 for (const input of ["pointer", "Space"] as const) {
   test(`conversation keeps the pressed Quanny target when Lewis moves closer (${input})`, async ({ page }) => {
+    test.setTimeout(300_000); // the city alone can take ready()'s 180 s to load under software rendering
     // Through the main menu like every other campaign test: ?dev alone no longer skips it.
     await ready(page, "?dev");
+    await page.evaluate(() => (window as any).__strip.session.skip(1440));
     const prompt = page.locator("#prompt");
     await placeConversationPair(page, 1.2, 8);
     await expect(prompt).toHaveAttribute("data-person", "quanny");
@@ -282,7 +293,9 @@ for (const input of ["pointer", "Space"] as const) {
 }
 
 test("conversation cancels when the pressed NPC leaves range", async ({ page }) => {
+  test.setTimeout(300_000); // the city alone can take ready()'s 180 s to load under software rendering
   await ready(page, "?dev");
+  await page.evaluate(() => (window as any).__strip.session.skip(1440));
   const prompt = page.locator("#prompt");
   await placeConversationPair(page, 1.2, 8);
   await expect(prompt).toHaveAttribute("data-person", "quanny");

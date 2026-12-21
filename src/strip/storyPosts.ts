@@ -11,12 +11,47 @@
 // It invents no new times or places and makes no decision of its own: the windows are the
 // authored schedule's, the places are Codex's. Outside those windows the simulation decides.
 // When gameplay supplies obligations itself (the Phase 2 obligation contract), this goes away.
+//
+// The story cast from other districts (src/sim/storyCast.ts) keep their whole authored routine this
+// way. While Mega has something to say about the Chains (the request, or the aftermath the player
+// hasn't heard), he stays at his base, so the objective always leads to him.
 import { CHARACTER_LOCATION_INTERACTIONS } from "../content/characterInteractions";
+import type { GameState } from "../core/GameState";
 import type { NarrativeObligation } from "../sim/agency/types";
+import { STORY_CAST } from "../sim/storyCast";
 import type { SimNpcProfile } from "../sim/types";
+import { chainsOpen } from "./story/chains";
 
-export function storyPostObligations(profiles: ReadonlyMap<string, SimNpcProfile>): NarrativeObligation[] {
+function storyCastObligations(state: GameState | undefined, profiles: ReadonlyMap<string, SimNpcProfile>): NarrativeObligation[] {
   const out: NarrativeObligation[] = [];
+  for (const [characterId, routine] of Object.entries(STORY_CAST)) {
+    const profile = profiles.get(characterId);
+    // Someone hydrated without the authored routine (a test map) isn't held to it.
+    if (!profile || profile.homeDestinationId !== routine.base.locationId) continue;
+    const hold = characterId === "mega" && state !== undefined && chainsOpen(state);
+    const slots = hold
+      ? [{ ...profile.schedule[0], id: "mega-chains", targetNodeId: profile.homeNodeId, destinationId: routine.base.locationId,
+          destinationLabel: routine.base.label, reason: "Waiting on word about his chain", startMinute: 0, endMinute: 1440 }]
+      : profile.schedule;
+    for (const slot of slots) out.push({
+      id: `story-cast:${slot.id}`,
+      characterId,
+      targetNodeId: slot.targetNodeId,
+      destinationId: slot.destinationId,
+      destinationLabel: slot.destinationLabel,
+      activity: slot.activity,
+      movementPurpose: "personal_obligation",
+      reason: slot.reason,
+      authorizationRef: `story-cast:${characterId}`,
+      startMinute: slot.startMinute,
+      endMinute: slot.endMinute,
+    });
+  }
+  return out;
+}
+
+export function storyPostObligations(profiles: ReadonlyMap<string, SimNpcProfile>, state?: GameState): NarrativeObligation[] {
+  const out: NarrativeObligation[] = storyCastObligations(state, profiles);
   const done = new Set<string>();
   for (const { characterId, locationId } of CHARACTER_LOCATION_INTERACTIONS) {
     const key = `${characterId}|${locationId}`;

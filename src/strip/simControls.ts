@@ -16,6 +16,8 @@ export interface SimControlsHost {
   speed: { value: number };
   save: () => string | null;
   dev: boolean;
+  /** Ask to end the day (the player's campaign). */
+  endDay?: () => void;
   /** Stops the dev inspector's timer when the city closes. */
   signal?: AbortSignal;
   launchScenario?: (kind: "offensive" | "defensive", opts?: { unarmed?: boolean }) => void;
@@ -98,6 +100,16 @@ export function mountSimControls(host: SimControlsHost) {
 
   const note = sheet.querySelector<HTMLElement>(".savenote")!;
   const saves = sheet.querySelector<HTMLElement>(".saves")!;
+  if (host.endDay) {
+    const b = btn("pick", "End the day", () => {
+      const err = session.dayEndError();
+      if (err) { note.textContent = err; return; }
+      sheet.hidden = true;
+      host.endDay!();
+    });
+    b.dataset.endDay = "";
+    saves.append(b);
+  }
   if (!sandbox) {
     const b = btn("pick", "Save game", () => {
       const err = host.save();
@@ -105,8 +117,8 @@ export function mountSimControls(host: SimControlsHost) {
     });
     b.dataset.save = "manual";
     saves.append(b);
-  } else saves.remove();
-  if (session.loadNote) note.textContent = `${session.loadNote} A new campaign started past the opening.`;
+  } else if (!host.endDay) saves.remove();
+  if (session.loadNote) note.textContent = `${session.loadNote} A new campaign started.`;
 
   uiRoot().append(sheet);
   chip.onclick = () => { sheet.hidden = !sheet.hidden; paint(); };

@@ -55,6 +55,9 @@ function pinTexture(style: string, label: string) {
   return { tex, aspect: c.width / c.height, dotFrac: H / c.width };
 }
 
+/** Place pins and name tags draw on this camera layer, so a story shot can leave them out. */
+export const LABEL_LAYER = 1;
+
 export interface ExtraPin { anchor: CityAnchor; style: string; label: string; y: number }
 interface Pin { anchor: CityAnchor; sprite: THREE.Sprite; aspect: number; dotFrac: number; px: number }
 
@@ -78,6 +81,7 @@ export class Pins {
     const { tex, aspect, dotFrac } = pinTexture(style, label);
     const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, sizeAttenuation: false, transparent: true });
     const sprite = new THREE.Sprite(mat);
+    sprite.layers.set(LABEL_LAYER);
     // Anchor the sprite at its dot (left end) so the label hangs to the right of the door.
     sprite.center.set(dotFrac / 2, 0.5);
     sprite.position.set(anchor.x, y, anchor.z);

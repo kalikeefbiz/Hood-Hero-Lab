@@ -288,3 +288,84 @@ body.in-combat #waiting { display: none !important; }
 body.off-street #pad, body.off-street .hint, body.off-street #prompt { visibility: hidden; }
 .hud small.hurt { color: #e8a39b; }
 .hud small.hurt[hidden] { display: none; }
+
+/* ---------------------------------------------------------------- Season 1's opening (story/opening.ts) */
+.objective { position: fixed; z-index: 3; left: 12px; right: 68px; top: calc(116px + env(safe-area-inset-top)); max-width: 330px;
+  display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 2px 10px; padding: 9px 12px 10px 10px; border-radius: 14px;
+  background: #0f1116d9; border: 1px solid #ffffff1f; border-left: 3px solid #f0c24b; backdrop-filter: blur(6px);
+  color: #f4f2ec; pointer-events: none; }
+.objective[hidden] { display: none; }
+.objective .arrow { display: grid; place-items: center; width: 34px; height: 34px; color: #f0c24b; }
+.objective .text { min-width: 0; }
+.objective strong { display: block; font: 700 17px/1.1 "Barlow Condensed", system-ui, sans-serif; letter-spacing: .02em; }
+.objective p { margin: 3px 0 0; font: 500 12px/1.35 system-ui; color: #d8d6cf; }
+.objective small { align-self: start; font: 700 13px/1.4 system-ui; color: #f0c24b; font-variant-numeric: tabular-nums; }
+.objective .rest { pointer-events: auto; grid-column: 2 / -1; margin-top: 6px; min-height: 44px; border-radius: 10px; border: 1px solid #f0c24b77;
+  background: #f0c24b1f; color: #f6e7b8; font: 600 14px system-ui; }
+.objective .rest[hidden] { display: none; }
+.objective.fresh { animation: objective-in .7s cubic-bezier(.2,.8,.2,1); }
+@keyframes objective-in { 0% { transform: translateX(-24px); opacity: 0; } 55% { background: #3b2f12f0; } 100% { transform: none; opacity: 1; } }
+#game:has(.objective:not([hidden])) #progress.background { inset: auto auto calc(134px + env(safe-area-inset-bottom)) 14px; max-width: 120px; }
+#game:has(.objective:not([hidden])) .newstoast, #game:has(.objective:not([hidden])) #waiting { top: calc(214px + env(safe-area-inset-top)); }
+
+.story { position: fixed; inset: 0; z-index: 30; color: #f4f2ec; }
+.story .go, .story .ghost { min-height: 50px; padding: 12px 18px; border-radius: 14px; border: 1px solid #f0c24b; background: #f0c24b; color: #15120a;
+  font: 700 16px system-ui; }
+.story .ghost { background: transparent; color: #f2f1ed; border-color: #ffffff3a; }
+.story h2 { margin: 0; font: 700 30px/1 "Barlow Condensed", system-ui, sans-serif; letter-spacing: .03em; text-transform: uppercase; }
+body.story-intro .hud, body.story-intro #pad, body.story-intro .hint, body.story-intro #fps, body.story-intro #progress,
+body.story-intro .newstoast, body.story-intro .devfb-fab { visibility: hidden; }
+.story-title { pointer-events: none; }
+.story-title::before, .story-title::after { content: ""; position: absolute; left: 0; right: 0; height: 11vh; background: #000; animation: bar-in .9s ease-out both; }
+.story-title::before { top: 0; transform-origin: top; }
+.story-title::after { bottom: 0; transform-origin: bottom; }
+@keyframes bar-in { from { transform: scaleY(0); } }
+.story-title .words { position: absolute; left: 24px; right: 24px; bottom: calc(11vh + 34px); text-shadow: 0 2px 18px #000c; opacity: 0; }
+.story-title small { display: block; margin-bottom: 8px; font: 600 13px/1 system-ui; letter-spacing: .1em; text-transform: uppercase; color: #f0c24b; }
+.story-title h2 { font-size: clamp(52px, 17vw, 84px); line-height: .9; }
+.story-title .skip { pointer-events: auto; position: absolute; z-index: 1; right: 14px; bottom: calc(10px + env(safe-area-inset-bottom)); min-width: 64px; min-height: 44px;
+  border: 0; background: transparent; color: #ffffffb8; font: 600 15px system-ui; }
+
+.story-message { display: flex; align-items: flex-end; justify-content: center; padding: 16px 12px calc(16px + env(safe-area-inset-bottom));
+  background: linear-gradient(#0000 10%, #050608c7 60%, #050608f0); }
+.story-message .phone { width: 100%; max-width: 400px; max-height: 100%; overflow-y: auto; display: grid; gap: 12px; padding: 14px; border-radius: 26px;
+  background: #14161c; border: 1px solid #ffffff24; box-shadow: 0 20px 60px #000a; animation: phone-in .55s cubic-bezier(.2,.9,.25,1.05) both; }
+@keyframes phone-in { from { transform: translateY(60px); opacity: 0; } }
+.story-message header { display: flex; align-items: center; gap: 12px; }
+.story-message .face { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; object-position: 50% 8%; background: #23262e; }
+.story-message strong { display: block; font: 700 18px/1.2 system-ui; }
+.story-message small { font: 500 12px/1.3 system-ui; color: #a9adb8; }
+.story-message .evidence { width: 100%; height: 170px; object-fit: cover; border-radius: 16px; }
+.story-message .bubble { margin: 0; padding: 12px 15px; border-radius: 18px 18px 18px 5px; background: #2a2e38; font: 500 17px/1.42 system-ui; }
+
+.story-sheet { display: flex; align-items: flex-end; justify-content: center; padding: 12px 12px calc(16px + env(safe-area-inset-bottom)); background: #05060899; }
+.story-sheet .box { width: 100%; max-width: 420px; padding: 20px 18px 18px; border-radius: 20px; background: #0f1116; border: 1px solid #ffffff22; }
+.story-sheet p { margin: 10px 0 0; font: 500 15px/1.45 system-ui; color: #d8d6cf; }
+.story-sheet .warn { color: #ffb4a8; }
+.story-sheet .row { display: flex; gap: 10px; margin-top: 18px; }
+.story-sheet .row button { flex: 1; }
+.story-night { position: fixed; inset: 0; z-index: 40; display: grid; place-content: center; justify-items: center; gap: 6px; background: #000; color: #f4f2ec;
+  animation: night 2.4s ease both; }
+.story-night strong { font: 700 56px/1 "Barlow Condensed", system-ui, sans-serif; }
+.story-night small { font: 600 14px/1 system-ui; color: #f0c24b; }
+@keyframes night { 0%, 60% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+
+.story-ending { display: flex; align-items: flex-start; justify-content: center; background: #050608; overflow-y: auto; }
+.story-ending .box { position: relative; width: 100%; max-width: 460px; min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+.story-ending .hero, .story-ending .evidence { position: absolute; inset: 0 0 auto; width: 100%; height: 56vh; object-fit: cover; object-position: 50% 0;
+  -webkit-mask-image: linear-gradient(#000 62%, #0000); mask-image: linear-gradient(#000 62%, #0000); animation: ending-in 1.6s ease both; }
+.story-ending .evidence { filter: grayscale(1) brightness(.55); }
+@keyframes ending-in { from { opacity: 0; transform: scale(1.05); } }
+.story-ending .copy { position: relative; display: grid; gap: 10px; padding: 34vh 20px calc(20px + env(safe-area-inset-bottom)); }
+.story-ending .copy > small { font: 600 13px/1 system-ui; color: #f0c24b; }
+.story-ending h2 { font-size: 46px; line-height: .95; }
+.story-ending.lost h2 { color: #e8a39b; }
+.story-ending p { margin: 0; font: 500 16px/1.45 system-ui; color: #e6e4de; }
+.story-ending ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0; padding: 0; list-style: none; }
+.story-ending li { padding: 7px 12px; border-radius: 10px; background: #ffffff12; font: 600 13px/1.3 system-ui; }
+.story-ending .next { color: #a9adb8; font-size: 15px; }
+.story-ending .go { margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) { .story *, .story-title::before, .story-title::after, .objective.fresh { animation-duration: .01s !important; animation-delay: 0s !important; } }
+
+/* A conversation: the other person's face has the top of the screen to itself (walk.ts talkCamera). */
+body.talking .hud button, body.talking #progress, body.talking .hud h1, body.talking .hud small { visibility: hidden; }

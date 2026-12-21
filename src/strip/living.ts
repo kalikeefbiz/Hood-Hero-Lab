@@ -14,6 +14,7 @@ import type { InformationPropagationSnapshot } from "../sim/informationPropagati
 import { queryGangWorld } from "../systems/gang";
 import { withSimulationSnapshot } from "../persistence/SimulationSnapshot";
 import { RESERVOIR_NAV_MAP } from "./navMap";
+import { LABEL_LAYER } from "./pins";
 import { Avatar, type AvatarSpec, type CombatPose } from "./player/avatar";
 import { AstraAvatar, ASTRA_CAST } from "./player/astraAvatar";
 import type { PresenceSource } from "./previewSession";
@@ -117,6 +118,7 @@ function nameTag(text: string, temporary: boolean) {
   tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, sizeAttenuation: false, transparent: true }));
   s.renderOrder = 997;
+  s.layers.set(LABEL_LAYER);
   s.userData.aspect = c.width / c.height;
   return s;
 }
@@ -162,12 +164,12 @@ export function startLiving(host: LivingHost) {
     const world = queryGangWorld(state, undefined, sim.getEventCursor() ?? undefined);
     sim.syncCampaignState(world, { setMemberIds: state.crew.members });
     // Who exists can change on a sync, so the authored meeting-place windows are re-read too.
-    sim.setNarrativeObligations(storyPostObligations(sim.profiles));
+    sim.setNarrativeObligations(storyPostObligations(sim.profiles, state));
     lastSync = { revision: host.revision(), day: state.day };
   }
   // At boot the simulation has already picked everyone's first move; let the people with an
   // authored meeting-place window choose again now that it's known.
-  const posts = storyPostObligations(sim.profiles);
+  const posts = storyPostObligations(sim.profiles, host.state());
   sim.setNarrativeObligations(posts);
   for (const id of new Set(posts.map((o) => o.characterId))) sim.evaluateNpcAgencyNow(id);
 
