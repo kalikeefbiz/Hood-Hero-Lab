@@ -52,39 +52,44 @@ const move = (kind: MoveKind, blendIn: number, blendOut: number, keys: MoveKey[]
  */
 export function vaultMove(top: number, depth: number, from: number, speed: number, flip = false): Move {
   const h = top, d = depth, rail = h + PALM;
-  // Low things need no more lift than the legs' own thickness.
-  const peak = Math.max(h + 0.24, 1.0);
+  const peak = Math.max(h + 0.41, 1.02);
   const quick = speed > 2.4, pace = quick ? 0.74 : 1; // at a run the same vault, quicker, and never stopping
-  const near = Math.max(from + 0.02, -0.42), palm = [-0.24, rail, d * 0.5 - 0.02] as const;
+  const near = Math.max(from + 0.02, -0.42), palm = [-0.26, rail, d * 0.5 - 0.02] as const;
+  // Positive roll tips the body over the planted right arm: head and shoulders to that side, legs trailing
+  // out to the other in line with the spine. The hips stay between the two, never out past the hand.
   const keys: MoveKey[] = [
     { t: 0, hip: [0, HIP - 0.02, from], turn: [0.08, 0, 0], back: [0.12, 0, 0], head: [-0.05, 0],
       handL: [0.26, 0.98, from + 0.16, 0], handR: [-0.26, 1.14, from + 0.34, 0],
       footL: [0.1, SOLE + 0.04, from - 0.2, 0.4], footR: [-0.1, SOLE, from + 0.14, 0] },
-    { t: 0.16, hip: [0.02, HIP - 0.09, quick ? -0.52 : near], turn: [0.22, 0.05, 0], back: [0.3, 0, -0.06], head: [-0.1, 0],
-      handL: [0.36, 1.12, near + 0.26, 0], handR: [...palm, 0.9],
-      footL: [0.15, 0.24, near - 0.3, 0.7], footR: [-0.08, SOLE, near + 0.02, 0.1] },
-    { t: 0.32, hip: [0.06, HIP + 0.05, quick ? -0.34 : near + 0.06], turn: [0.2, 0.12, -0.22], back: [0.24, 0, -0.16], head: [-0.05, -0.1],
-      handL: [0.6, 1.72, near + 0.24, 0], handR: [...palm, 1],
-      footL: [0.52, 0.56, near - 0.12, 0.5], footR: [-0.02, SOLE + 0.07, near - 0.06, 0.75] },
-    { t: 0.46, hip: [0.12, peak - 0.1, quick ? -0.17 : -0.2], turn: [0.24, 0.24, -0.5], back: [0.24, 0, -0.2], head: [0, -0.15],
-      handL: [0.7, h + 1.0, -0.06, 0], handR: [...palm, 1],
-      footL: [0.8, h + 0.12, -0.24, 0.45], footR: [0.26, h - 0.62, -0.4, 0.9] },
-    { t: 0.6, hip: [0.14, peak + 0.02, d * 0.5 - 0.04], turn: [0.32, 0.3, -0.74], back: [0.24, 0, -0.18], head: [0.05, -0.15],
-      handL: [0.76, h + 0.92, d * 0.5 + 0.04, 0], handR: [...palm, 1],
-      footL: [0.88, h + 0.24, d * 0.5 + 0.04, 0.45], footR: [0.74, h + 0.12, d * 0.5 - 0.18, 0.7] },
-    { t: 0.74, hip: [0.12, peak - 0.03, d + 0.2], turn: [0.24, 0.24, -0.56], back: [0.24, 0, -0.12], head: [0.05, -0.1],
-      handL: [0.82, h + 0.72, d + 0.14, 0], handR: [...palm, 1],
-      footL: [0.6, h - 0.06, d + 0.52, 0.35], footR: [0.52, h + 0.1, d + 0.36, 0.5] },
-    { t: 0.88, hip: [0.07, HIP + 0.1, d + 0.42], turn: [0.14, 0.1, -0.26], back: [0.22, 0, -0.06], head: [0.1, 0],
-      handL: [0.74, 1.4, d + 0.44, 0], handR: [-0.24, rail, d * 0.5, 0.75],
-      footL: [0.2, 0.32, d + 0.68, 0.25], footR: [0, 0.44, d + 0.56, 0.45] },
-    { t: 1.0, hip: [0.02, HIP - 0.13, d + (quick ? 0.62 : 0.66)], turn: [0.24, 0.02, -0.04], back: [0.3, 0, 0], head: [0.05, 0],
-      handL: [0.52, 1.02, d + 0.66, 0], handR: [-0.38, 1.05, d + 0.42, 0],
-      footL: [0.11, SOLE, d + 0.74, 0.02], footR: [-0.08, 0.2, d + 0.72, 0.3] },
-    { t: 1.12, hip: [0, HIP - 0.15, d + (quick ? 0.86 : 0.92)], turn: [0.24, 0, 0], back: [0.26, 0, 0], head: [-0.02, 0],
-      handL: [0.36, 0.9, d + 0.86, 0], handR: [-0.32, 0.92, d + 1.0, 0],
+    // Load: sink onto the right leg, palm down.
+    { t: 0.17, hip: [0, HIP - 0.17, quick ? -0.52 : near], turn: [0.3, -0.08, 0.05], back: [0.36, -0.1, 0.05], head: [-0.25, 0],
+      handL: [0.34, 0.86, near - 0.02, 0], handR: [...palm, 0.9],
+      footL: [0.14, 0.22, near - 0.36, 0.8], footR: [-0.08, SOLE, near + 0.02, 0.1] },
+    // Pop: the free arm throws up, the left leg kicks out.
+    { t: 0.32, hip: [0.08, HIP + 0.08, quick ? -0.34 : near + 0.08], turn: [0.26, -0.05, 0.3], back: [0.22, -0.1, 0.12], head: [-0.2, 0],
+      handL: [0.56, 1.72, near + 0.2, 0], handR: [...palm, 1],
+      footL: [0.6, 0.6, near - 0.1, 0.6], footR: [0, SOLE + 0.08, near - 0.04, 0.8] },
+    { t: 0.44, hip: [0.2, peak - 0.08, quick ? -0.19 : -0.22], turn: [0.3, 0, 0.72], back: [0.18, -0.06, 0.14], head: [-0.2, 0.05],
+      handL: [0.5, h + 1.18, -0.08, 0], handR: [...palm, 1],
+      footL: [0.98, h + 0.08, -0.16, 0.5], footR: [0.52, h - 0.42, -0.36, 1.0] },
+    // Hang: stacked over the arm, both legs out.
+    { t: 0.58, hip: [0.25, peak + 0.02, d * 0.5 - 0.03], turn: [0.3, 0.06, 0.95], back: [0.16, 0, 0.1], head: [-0.15, 0.1],
+      handL: [0.42, h + 1.2, d * 0.5 + 0.06, 0], handR: [...palm, 1],
+      footL: [1.02, h + 0.36, d * 0.5 + 0.14, 0.5], footR: [0.9, h + 0.19, d * 0.5 - 0.08, 0.8] },
+    { t: 0.72, hip: [0.21, peak - 0.03, d + 0.19], turn: [0.16, 0.14, 0.72], back: [0.2, 0.05, 0.1], head: [-0.05, 0.05],
+      handL: [0.58, h + 1.04, d + 0.16, 0], handR: [...palm, 1],
+      footL: [0.72, h + 0.02, d + 0.5, 0.35], footR: [0.66, h + 0.16, d + 0.38, 0.5] },
+    { t: 0.88, hip: [0.1, HIP + 0.12, d + 0.42], turn: [0.06, 0.08, 0.3], back: [0.22, 0, 0.05], head: [0.1, 0],
+      handL: [0.7, 1.52, d + 0.38, 0], handR: [-0.26, rail, d * 0.5, 0.75],
+      footL: [0.2, 0.3, d + 0.68, 0.2], footR: [0.02, 0.44, d + 0.58, 0.4] },
+    // Land: a deep, soft catch on the left foot, arms late.
+    { t: 1.02, hip: [0.02, HIP - 0.24, d + 0.66], turn: [0.34, 0, 0.03], back: [0.4, 0, 0], head: [-0.2, 0],
+      handL: [0.54, 1.02, d + 0.6, 0], handR: [-0.44, 1.02, d + 0.42, 0],
+      footL: [0.12, SOLE, d + 0.74, 0.02], footR: [-0.1, 0.16, d + 0.76, 0.3] },
+    { t: 1.15, hip: [0, HIP - 0.17, d + (quick ? 0.88 : 0.93)], turn: [0.26, 0, 0], back: [0.28, 0, 0], head: [-0.12, 0],
+      handL: [0.36, 0.82, d + 0.76, 0], handR: [-0.34, 0.92, d + 1.02, 0],
       footL: [0.1, SOLE, d + 0.74, 0.1], footR: [-0.1, SOLE + 0.03, d + 1.12, -0.05] },
-    { t: 1.32, hip: [0, HIP - 0.04, d + 1.28], turn: [0.1, 0, 0], back: [0.12, 0, 0], head: [0, 0],
+    { t: 1.36, hip: [0, HIP - 0.04, d + 1.28], turn: [0.1, 0, 0], back: [0.12, 0, 0], head: [0, 0],
       handL: [0.27, 0.9, d + 1.42, 0], handR: [-0.27, 0.88, d + 1.2, 0],
       footL: [0.1, SOLE + 0.09, d + 0.92, 0.6], footR: [-0.1, SOLE, d + 1.34, 0] },
   ];
@@ -125,7 +130,7 @@ export function climbMove(top: number, depth: number, from: number): Move {
     { t: 1.18, hip: [0.02, h + 0.25, d * 0.5], turn: [0.7, 0.4, -0.16], back: [0.42, 0, 0], head: [-0.4, -0.2],
       handL: [0.27, rail, -0.02, 1], handR: [-0.13, rail, 0, 1],
       footL: [0.2, h - 0.38, -0.36, 0.9], footR: [-0.34, h - 0.2, d + 0.26, 0.5] },
-    { t: 1.4, hip: [0.04, h + 0.14, d + 0.2], turn: [0.55, 0.35, -0.22], back: [0.35, 0, 0], head: [-0.2, -0.1],
+    { t: 1.4, hip: [0.04, h + 0.14, d + 0.2], turn: [0.55, 0.35, 0.1], back: [0.35, 0, 0], head: [-0.2, -0.1],
       handL: [0.27, rail, 0, 1], handR: [-0.2, rail + 0.03, 0.02, 0.6],
       footL: [0.34, h + 0.12, d + 0.02, 0.6], footR: [-0.16, h - 0.62, d + 0.28, 0.5] },
     { t: 1.58, hip: [0.02, Math.max(h - 0.3, HIP), d + 0.42], turn: [0.25, 0.12, 0], back: [0.2, 0, 0], head: [0.15, 0],
