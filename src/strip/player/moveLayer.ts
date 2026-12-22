@@ -13,10 +13,15 @@ import { fingers } from "../../astra/grip.js";
 import type { MovePose } from "./moves";
 
 const Y = V(0, 1, 0);
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Height of the pelvis over the rig's root bone (motion.js hips()). */
 const PELVIS = 0.937;
 /** Shoulder to wrist with the elbow just soft. */
 const ARM = 0.555;
+/** Fastest a free limb turns at each joint, in radians a second. */
+const LIMB_SPEED = 19;
+/** How far the wrist bends. */
+const WRIST = 1.45;
 const SIDES = [[1, ".L"], [-1, ".R"]] as const;
 
 /** A move's pose and where its frame sits, in the rig's own space. */
@@ -38,6 +43,8 @@ export interface Ground {
 }
 
 export class MoveLayer {
+  /** Where each limb was last frame, for drag(). */
+  private trail = new Map<string, { q: Quaternion; time: number }>();
   private saved: Quaternion[] | null = null;
   private savedRoot = V();
 
@@ -145,6 +152,7 @@ export class MoveLayer {
       const pole = V(0.22 * s, 0.05, 1).applyQuaternion(body);
       const ref = body.clone().multiply(rot(0, 0.12 * s));
       rig.solve("thigh" + sd, "shin" + sd, "foot" + sd, at(foot), pole, ref, 2.5, 0);
+      this.drag(rig, ["thigh" + sd, "shin" + sd], g.time, 1 - smooth(0.12, 0.35, foot[1]));
       const ankle = rig.world("foot" + sd, face.clone().multiply(rot(foot[3], 0.1 * s)));
       const strain = ankle.local.angleTo(Q());
       if (strain > 0.95) { ankle.local.rotateTowards(Q(), strain - 0.95); rig.update(ankle); }
@@ -153,6 +161,7 @@ export class MoveLayer {
       const hold = clamp(hand[3]);
       const flat = palm(s, V(0, 0, 1).applyQuaternion(face), Y);
       this.arm(rig, s, at(hand), hold > 0 ? flat : null, body, 1, hold);
+      this.drag(rig, ["upperArm" + sd, "forearm" + sd, "twist" + sd, "hand" + sd], g.time, smooth(0.5, 0.95, hold));
       fingers(rig, s, { curl: 0.45 - 0.15 * hold, grip: 0, radius: 0.02, time: g.time, flat: 0.35 * hold, opposition: 0.3 * (1 - hold) });
     }
     rig.fk();
@@ -167,6 +176,20 @@ export class MoveLayer {
     }
   }
 
+  /** A free limb can only turn so fast, so it trails the body a little and an elbow or knee never snaps
+   *  round in one frame. `held` 1: planted, and exactly where the move puts it. */
+  private drag(rig: Rig, names: string[], time: number, held: number) {
+    for (const n of names) {
+      const b = rig.b[n], was = this.trail.get(n), dt = was ? time - was.time : 0;
+      if (was && dt >= 0 && dt < 0.12) {
+        const turn = was.q.angleTo(b.local), most = LIMB_SPEED * dt;
+        if (turn > most) b.local.copy(was.q.clone().rotateTowards(b.local, most + (turn - most) * held));
+      }
+      this.trail.set(n, { q: b.local.clone(), time });
+    }
+    rig.fk();
+  }
+
   /** One arm to a wrist position. A null `hand` lets the hand hang in line with the forearm. */
   private arm(rig: Rig, s: 1 | -1, wrist: Vector3, hand: Quaternion | null, body: Quaternion, weight: number, hold = 1, out = 0) {
     const sd = s > 0 ? ".L" : ".R", bones = ["upperArm", "forearm", "twist", "hand"].map((n) => rig.b[n + sd]);
@@ -179,16 +202,23 @@ export class MoveLayer {
     rig.solve("upperArm" + sd, "forearm" + sd, "twist" + sd, wrist, pole, ref, 2.5, 0);
     const fore = rig.b["forearm" + sd].q;
     rig.local("twist" + sd, Q());
-    const free = rig.b["twist" + sd].q.clone();
-    const goal = hand ? free.slerp(hand, hold) : free;
-    // Share the turn of the palm between the forearm and the wrist, as the live motion does.
-    const axis = V(0.5 * s, -Math.sqrt(0.75), 0);
-    const rel = fore.clone().invert().multiply(goal);
-    const spin = clamp(2 * Math.atan2(rel.x * axis.x + rel.y * axis.y, rel.w), -2.6, 2.6);
-    rig.local("twist" + sd, Q().setFromAxisAngle(axis, 0.72 * spin));
-    const h = rig.world("hand" + sd, goal);
-    const strain = h.local.angleTo(Q());
-    if (strain > 1.45) h.local.rotateTowards(Q(), strain - 1.45);
+    // A planted palm, split into the forearm's roll and the wrist's bend. Each blends in on its own, and a
+    // palm the arm can't hold (the body gone past it) eases off the rail: blending whole rotations or
+    // clamping them passes through half a turn, and the wrist flips in one frame.
+    let bend = Q();
+    if (hand && hold > 0) {
+      const axis = V(0.5 * s, -Math.sqrt(0.75), 0);
+      const rel = fore.clone().invert().multiply(hand);
+      const spin = wrap(2 * Math.atan2(rel.x * axis.x + rel.y * axis.y, rel.w));
+      const swing = Q().setFromAxisAngle(axis, spin).invert().multiply(rel), angle = swing.angleTo(Q());
+      const can = hold * (1 - smooth(1.9, 2.9, angle)) * (1 - smooth(1.9, 3.1, Math.abs(spin)));
+      const roll = spin * can;
+      bend = Q().rotateTowards(swing, Math.min(angle, WRIST) * can);
+      rig.local("twist" + sd, Q().setFromAxisAngle(axis, 0.72 * roll));
+      // The bend was measured after the whole roll, so the wrist takes the rest of the roll first.
+      bend.premultiply(Q().setFromAxisAngle(axis, 0.28 * roll));
+    }
+    rig.local("hand" + sd, bend);
     if (weight < 1) bones.forEach((b, i) => { const g = b.local.clone(); b.local.copy(keep[i]).slerp(g, weight); });
     rig.fk();
   }
