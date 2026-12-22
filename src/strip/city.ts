@@ -27,6 +27,7 @@ import { startPreview } from "./preview";
 import { startWalk } from "./walk";
 import { startLiving } from "./living";
 import { startReviewFixture, type ReviewFixture } from "./reviewFixture";
+import { SHOW_START, startMovesShow } from "./movesShow";
 import { mountNewsPanel } from "./newsPanel";
 import { mountConditionPanel } from "./conditionPanel";
 import { LABEL_LAYER } from "./pins";
@@ -395,7 +396,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       station: { x: 63.8, z: -303.2, heading: 1.88, pitch: -.085 },
     };
     const movesReview = session.mode === "sandbox" && params.has("moves");
-    const start = movesReview ? MOVES_START
+    const start = movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
       : districtStart && Object.hasOwn(arrivals, districtStart)
       ? arrivals[districtStart]
       : at && session.mode === "campaign"
@@ -754,7 +755,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       // ?sandbox&meet=<character id>: stand three metres from wherever the simulation has that person now,
       // so a newly registered character can be reviewed on an iPhone. Only moves the throwaway avatar.
       const reviewId = params.get("review");
-      if (reviewId) review = startReviewFixture(reviewId, walk.api.player(), scene, loader, url);
+      if (reviewId) review = (movesReview && startMovesShow(reviewId, scene, loader, url)) || startReviewFixture(reviewId, walk.api.player(), scene, loader, url);
       const meet = params.get("meet");
       const npc = meet ? living.sim.getNpc(meet) : undefined;
       if (npc) { walk.api.standNear(npc.x, npc.z); walk.api.face(npc.x, npc.z); }

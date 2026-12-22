@@ -17,8 +17,9 @@ import { RESERVOIR_NAV_MAP } from "./navMap";
 import { LABEL_LAYER } from "./pins";
 import { Avatar, type AvatarSpec, type CombatPose } from "./player/avatar";
 import { AstraAvatar, ASTRA_CAST } from "./player/astraAvatar";
+import { NpcMoves } from "./player/npcMoves";
 import type { PresenceSource } from "./previewSession";
-import type { Motion } from "./player/controller";
+import type { Motion, PlayerView } from "./player/controller";
 import { createCityCharacterAssets, LIKENESS_CHARACTERS } from "./characterAssets";
 import { storyPostObligations } from "./storyPosts";
 import { firearmState } from "../systems/Combat";
@@ -139,12 +140,20 @@ export interface LivingHost {
   settle?: (proposals: readonly AutonomousIntentionProposal[], info: InformationPropagationSnapshot) => void;
 }
 
+/** Jewelry that is part of the story: it is on its owner only while the campaign says they have it. */
+const STORY_JEWELRY = [{ owner: "mega", piece: "mega-chain", property: "chains" }] as const;
+
 /** How often (real seconds) the simulation's proposals and rumors are handed to the engine. */
 const SETTLE_EVERY = 8;
 /** At most this many NPC intentions per hand-off; each resolution copies the campaign once. */
 const SETTLE_MAX = 12;
 
-interface Figure { draw: Avatar | AstraAvatar | PlaceholderPerson; tag: THREE.Sprite; temporary: boolean }
+interface Figure {
+  draw: Avatar | AstraAvatar | PlaceholderPerson; tag: THREE.Sprite; temporary: boolean;
+  /** Heroes use the action moves by themselves. */
+  moves: NpcMoves | null;
+  last: { x: number; z: number };
+}
 
 export function startLiving(host: LivingHost) {
   // Restore the saved checkpoint when it is still valid for this campaign minute, otherwise rebuild
@@ -185,7 +194,7 @@ export function startLiving(host: LivingHost) {
     const tag = nameTag(p.displayName, p.isTemporaryVisual);
     tag.name = `tag:${p.id}`;
     host.scene.add(draw.root, tag);
-    f = { draw, tag, temporary: p.isTemporaryVisual };
+    f = { draw, tag, temporary: p.isTemporaryVisual, moves: astra?.hero ? new NpcMoves() : null, last: { x: p.x, z: p.z } };
     figures.set(p.id, f);
     return f;
   }
@@ -206,6 +215,38 @@ export function startLiving(host: LivingHost) {
     peopleAt: (locationId) => sim.peopleHere(locationId).map((p) => p.characterId),
   };
 
+  /** In a fight, off to somewhere across a fence: a hero goes over it. True while they are doing it. */
+  function goOver(id: string, to?: { x: number; z: number }): boolean {
+    const f = figures.get(id), npc = sim.getNpc(id);
+    if (!f?.moves || !npc || !f.draw.root.visible) return false;
+    return f.moves.busy || Boolean(to && f.moves.tryOver(npc, to, npc.speed));
+  }
+  /** Someone started to reload: a hero gets down for it. */
+  const reloading = (id: string) => figures.get(id)?.moves?.down(1.4);
+
+  /** While someone is going over a fence, that move says where they are; then the simulation takes over again. */
+  const crossing = new Map<string, PlayerView>();
+  function advanceCrossings(dt: number) {
+    crossing.clear();
+    for (const [id, f] of figures) {
+      if (!f.moves) continue;
+      const npc = sim.getNpc(id);
+      const view = f.moves.advance(dt);
+      if (!npc) continue;
+      if (view) {
+        npc.x = npc.prevX = view.x; npc.z = npc.prevZ = view.z;
+        npc.facing = npc.prevFacing = view.heading;
+        npc.blockedTicks = 0;
+        crossing.set(id, view);
+      } else if (f.moves.astray && npc.goal.activity !== "combat_engage") {
+        // The fight left them in somebody's yard: back over the fence between them and their route.
+        const next = sim.navIndex.nodeById.get(npc.path[npc.pathIndex] ?? "");
+        if (next && Math.hypot(next.x - npc.x, next.z - npc.z) > 0.6) f.moves.tryOver(npc, next, npc.speed);
+        else f.moves.astray = false;
+      }
+    }
+  }
+
   const tmp = new THREE.Vector3();
   const live = new Set<string>();
   const tagCandidates: { f: Figure; d: number; x: number; z: number }[] = [];
@@ -220,6 +261,7 @@ export function startLiving(host: LivingHost) {
     for (const n of sim.getNpcs()) nearest = Math.min(nearest, Math.hypot(n.x - player.x, n.z - player.z));
     sim.setCameraInArea(nearest < 60);
     const alpha = sim.updateWithClock(dt, worldTime(state));
+    advanceCrossings(dt);
     settleTimer += dt;
     if (host.settle && settleTimer >= SETTLE_EVERY) {
       settleTimer = 0;
@@ -246,7 +288,18 @@ export function startLiving(host: LivingHost) {
         const engaged = ch ? combatEngaged(state, p.id) : false;
         f.draw.setWeaponDrawn(drawn);
         f.draw.setCombatPose(drawn ? (engaged ? "aim" : "carry") : "none");
-        f.draw.update(dt, { x: p.x, z: p.z, heading: p.facing, speed: p.speed, motion: motionOf(p), nearby: [] });
+        if (f.draw instanceof AstraAvatar) {
+          f.draw.setDistance(d);
+          for (const j of STORY_JEWELRY) if (j.owner === p.id) f.draw.setWorn(j.piece, state.properties[j.property]?.possession.id === j.owner);
+        }
+        const moved = Math.hypot(p.x - f.last.x, p.z - f.last.z);
+        f.draw.update(dt, crossing.get(p.id) ?? {
+          x: p.x, z: p.z, heading: p.facing, speed: p.speed, motion: motionOf(p), nearby: [],
+          // In a fight people back off and sidestep while facing the other side.
+          ...(engaged && p.speed > 0.15 && moved > 1e-4 ? { travel: Math.atan2(p.x - f.last.x, p.z - f.last.z) } : {}),
+          ...f.moves?.low(p, p.facing, engaged && drawn && p.speed < 0.15),
+        });
+        f.last.x = p.x; f.last.z = p.z;
       }
       f.tag.visible = false;
       if (visible && d < TAG_RANGE) tagCandidates.push({ f, d, x: p.x, z: p.z });
@@ -287,5 +340,5 @@ export function startLiving(host: LivingHost) {
     return withSimulationSnapshot(state, extractSimSnapshot(sim));
   }
 
-  return { sim, boot, presence, update, peopleNear, figures, assets, withCheckpoint, sync };
+  return { sim, boot, presence, update, peopleNear, goOver, reloading, figures, assets, withCheckpoint, sync };
 }

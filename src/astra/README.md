@@ -1,9 +1,13 @@
 # Astra runtime (Motion Lab III) for the city
 
-Copied unchanged from BHLab `main` at a5afbde (`character/3/{rig,motion,gait,world,grip,contact}.js`,
-`rig.json`, `support.json`; `hero/deform.js` and `hero/pose.js` with their import paths shortened).
-BHLab is the source of truth: when Astra's body or motion changes there, copy the files again.
+Copied from BHLab `main` at 64c1dbf by `node scripts/sync-astra.mjs ../BHLab`: the runtime
+(`character/3`, `hero/deform.js`, `hero/pose.js`), the body types (`bodies/`) and the outfits and
+jewelry (`wardrobe/`). The script only rewrites import paths and packs the garments for phones.
+BHLab is the source of truth: when something changes there, run the script again, don't edit the copies.
 The `.d.ts` files are this repository's own, typing only what the city calls.
+
+A changed head or body is a new model file. For Mega, from BHLab's `mega/Mega.glb`:
+`node scripts/compress-astra.mjs ../BHLab/mega/Mega.glb public/assets/models/characters/astra/mega.glb --drop Hoodie,Denim,Chain --thin MG_Head=0.35`
 
 `src/strip/player/astraAvatar.ts` draws a character on this runtime: Astra's 68-joint skeleton and
 live motion (dual-quaternion skinning, 13 corrective shapes), not the canonical city skeleton.

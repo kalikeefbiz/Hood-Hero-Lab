@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { names } from './rig.js'
 
 // Antipodal correction uses the highest-weight joint, sorted first at export.

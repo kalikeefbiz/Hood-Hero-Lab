@@ -48,6 +48,9 @@ export class MoveLayer {
   private saved: Quaternion[] | null = null;
   private savedRoot = V();
 
+  /** fold: how far this body bends at the waist (1 = the athletic one). A big stomach gets in the way sooner. */
+  constructor(private fold = 1) {}
+
   apply(rig: Rig, g: Ground, act: Act | null) {
     this.saved = rig.list.map((b) => b.local.clone());
     this.savedRoot.copy(rig.root);
@@ -93,14 +96,14 @@ export class MoveLayer {
   }
 
   private crouch(rig: Rig, g: Ground) {
-    const w = g.crouch, cover = g.cover;
+    const w = g.crouch, cover = g.cover, f = w * this.fold;
     const tuck = cover?.weight ?? 0;
     // Hips stay where the squat put them; the back folds over the knees and the eyes stay up.
-    this.bend(rig, "lumbar", rot((0.2 + 0.06 * tuck) * w));
-    this.bend(rig, "spine", rot((0.2 + 0.08 * tuck) * w));
-    this.bend(rig, "chest", rot(0.1 * w));
-    this.bend(rig, "neck", rot(-0.24 * w));
-    this.bend(rig, "head", rot(-0.16 * w));
+    this.bend(rig, "lumbar", rot((0.2 + 0.06 * tuck) * f));
+    this.bend(rig, "spine", rot((0.2 + 0.08 * tuck) * f));
+    this.bend(rig, "chest", rot(0.1 * f));
+    this.bend(rig, "neck", rot(-0.24 * f));
+    this.bend(rig, "head", rot(-0.16 * f));
     rig.fk();
     if (!g.empty) return;
     const face = rot(0, g.yaw);
@@ -130,7 +133,7 @@ export class MoveLayer {
     rig.root.copy(centre).sub(V(0, PELVIS, 0).applyQuaternion(body));
     rig.local("root", body);
     rig.local("pelvis", Q());
-    const [bend, twist, side] = p.back;
+    const [bend, twist, side] = [p.back[0] * this.fold, p.back[1], p.back[2]];
     rig.local("lumbar", rot(bend * 0.33, twist * 0.25, side * 0.3));
     rig.local("spine", rot(bend * 0.4, twist * 0.41, side * 0.4));
     rig.local("chest", rot(bend * 0.27, twist * 0.34, side * 0.3));

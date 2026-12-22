@@ -677,6 +677,9 @@ export function startCombatHost(deps: CombatHostDeps) {
       const myPos = actorPosition(npcId);
       if (!myPos) continue;
 
+      // Going over a fence: nothing else until they land.
+      if (living.goOver(npcId)) continue;
+
       const foes = liveOpponentsOf(live.encounter, npcId);
       if (!foes.length) continue;
 
@@ -712,10 +715,9 @@ export function startCombatHost(deps: CombatHostDeps) {
         const awayX = myPos.x - nearestFoePos.x;
         const awayZ = myPos.z - nearestFoePos.z;
         const len = Math.hypot(awayX, awayZ) || 1;
-        living.sim.updateCombatTactics(npcId, {
-          moveTo: { x: myPos.x + (awayX / len) * 6, z: myPos.z + (awayZ / len) * 6 },
-          run: true,
-        });
+        const moveTo = { x: myPos.x + (awayX / len) * 6, z: myPos.z + (awayZ / len) * 6 };
+        const over = living.goOver(npcId, moveTo);
+        living.sim.updateCombatTactics(npcId, over ? {} : { moveTo, run: true });
         continue;
       }
 
@@ -736,6 +738,10 @@ export function startCombatHost(deps: CombatHostDeps) {
           z: myPos.z + (toZ / dist) * 3 + perpZ * (losClear ? 1 : 3),
         };
         run = dist > 13;
+        if (living.goOver(npcId, moveTo)) {
+          living.sim.updateCombatTactics(npcId, {});
+          continue;
+        }
       } else if (dist < 4.5) {
         // Back off slightly for firing space.
         moveTo = {
@@ -770,6 +776,7 @@ export function startCombatHost(deps: CombatHostDeps) {
         );
         if (res.ok) {
           living.figures.get(npcId)?.draw.triggerReload();
+          living.reloading(npcId);
         }
         continue;
       }
