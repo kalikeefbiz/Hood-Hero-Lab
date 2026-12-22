@@ -137,7 +137,7 @@ export function climbMove(top: number, depth: number, from: number): Move {
       handL: [0.28, rail + 0.02, d + 0.02, 0.8], handR: [-0.3, h + 0.12, d + 0.4, 0],
       footL: [0.14, Math.max(SOLE, h - 1.05), d + 0.44, 0.45], footR: [-0.12, Math.max(SOLE, h - 1.14), d + 0.4, 0.45] },
     { t: 1.76, hip: [0, HIP - 0.24, d + 0.56], turn: [0.36, 0, 0], back: [0.36, 0, 0], head: [-0.1, 0],
-      handL: [0.36, 0.86, d + 0.86, 0], handR: [-0.36, 0.86, d + 0.86, 0],
+      handL: [0.62, 1.04, d + 0.5, 0], handR: [-0.6, 0.98, d + 0.62, 0], // arms out wide: straight down, they'd fold past the shoulder
       footL: [0.13, SOLE, d + 0.62, 0], footR: [-0.13, SOLE, d + 0.52, 0] },
     { t: 2.02, hip: [0, HIP - 0.03, d + 0.72], turn: [0.08, 0, 0], back: [0.08, 0, 0], head: [0, 0],
       handL: [0.27, 0.86, d + 0.86, 0], handR: [-0.27, 0.86, d + 0.84, 0],
