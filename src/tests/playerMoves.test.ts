@@ -184,4 +184,18 @@ describe("on the rig", () => {
     expect(miss, `a planted hand is off the top at ${missAt.toFixed(2)} s`).toBeLessThan(0.08);
     expect(low, `a foot is in the ground at ${lowAt.toFixed(2)} s`).toBeGreaterThan(-0.035);
   });
+
+  it.each([[false, 1], [true, -1]])("a vault tips the body over the planted arm, legs out the other way (left hand: %s)", (flip, legs) => {
+    const m = new Motion(0, street), layer = new MoveLayer();
+    for (const [top, depth] of [[1.2, 0.05], [0.75, 0.2], [1.33, 0.7]]) {
+      const move = vaultMove(top, depth, -0.44, 1, flip);
+      const pose = sampleMove(move, 0.58), hips = V(0, 0, pose.hip[2]);
+      layer.apply(m.rig, { at: hips, yaw: 0, speed: 0, stride: 0, time: 0, crouch: 0, cover: null, empty: true }, { pose, origin: V(), yaw: 0, hips, weight: 1 });
+      const side = (n: string) => (m.rig.b[n].p.x - m.rig.b["pelvis"].p.x) * legs;
+      expect(side("head")).toBeLessThan(-0.3);
+      expect(side("foot.L")).toBeGreaterThan(0.4);
+      expect(side("foot.R")).toBeGreaterThan(0.4);
+      layer.restore(m.rig);
+    }
+  });
 });

@@ -72,7 +72,7 @@ Two buttons over the prompts on the right (Space and C on a keyboard). They say 
 | Move | When | What happens |
 | --- | --- | --- |
 | **Jump** | nothing to go over in front | On the spot from standing; a running jump from a run. About 0.45 m high, 0.6 s in the air. |
-| **Vault** | something 0.45 to 1.35 m high and up to 0.75 m deep: the yard fences, benches, barriers | A one-hand side vault: one palm stays planted, the other arm flies up, the legs swing out to the side and over, and the walk or run carries on. The leading hand alternates. |
+| **Vault** | something 0.45 to 1.35 m high and up to 0.75 m deep: the yard fences, benches, barriers | A one-hand side vault: one palm stays planted and the body tips over it, the other arm flies up, and the legs swing out the opposite side and over, and the walk or run carries on. The leading hand alternates. |
 | **Climb** | the same, from 1.35 to 2.05 m | Up on the hands with a foot on the mesh, one leg over, then the other, and a drop. |
 | **Crouch / Cover** | always / within reach of something solid 0.75 to 1.6 m high | A low walk. In cover he stays against it, one hand on it, and moves along it; pull away to leave. Chain link is not cover. With a gun out he keeps low and comes up to shoot. |
 
