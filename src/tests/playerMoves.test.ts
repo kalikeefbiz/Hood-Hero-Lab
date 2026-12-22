@@ -1,5 +1,6 @@
 // Jump, fence vault, fence climb, crouch and cover: where they can happen on the real map, where they
 // land, and that hands and feet meet what they touch on Astra's rig.
+import type { Quaternion } from "three";
 import { describe, expect, it } from "vitest";
 import { FENCES } from "../strip/cityMap";
 import fenceTops from "../strip/generated/fenceTops.json";
@@ -197,5 +198,22 @@ describe("on the rig", () => {
       expect(side("foot.R")).toBeGreaterThan(0.4);
       layer.restore(m.rig);
     }
+  });
+
+  const all = [...cases, ["deep vault", vaultMove(1.33, 0.7, -0.44, 1), 1.33], ["left-hand run vault", vaultMove(1.2, 0.05, -0.74, 4.2, true), 1.2]] as const;
+  it.each(all)("%s: no joint snaps round between two frames", (_name, move) => {
+    const m = new Motion(0, street), layer = new MoveLayer(), was = new Map<string, Quaternion>();
+    const snaps: string[] = [];
+    for (let t = 0; t <= move.duration; t += DT) {
+      const pose = sampleMove(move, t), hips = V(0, 0, pose.hip[2]);
+      layer.apply(m.rig, { at: hips, yaw: 0, speed: 0, stride: 0, time: t, crouch: 0, cover: null, empty: true }, { pose, origin: V(), yaw: 0, hips, weight: 1 });
+      for (const b of m.rig.list) {
+        const turn = ((was.get(b.name)?.angleTo(b.local) ?? 0) * 180) / Math.PI;
+        if (turn > 45) snaps.push(`${b.name} ${turn.toFixed(0)} degrees at ${t.toFixed(2)} s`);
+        was.set(b.name, b.local.clone());
+      }
+      layer.restore(m.rig);
+    }
+    expect(snaps).toEqual([]);
   });
 });
