@@ -6,10 +6,12 @@
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Motion, type AstraEnvironment } from "../../astra/motion.js";
-import { names, V } from "../../astra/rig.js";
+import { names, smooth, V } from "../../astra/rig.js";
 import { adapt } from "../../astra/deform.js";
 import { Pose, type Stance } from "../../astra/pose.js";
 import type { PlayerView } from "./controller";
+import { MoveLayer, type Act } from "./moveLayer";
+import { sampleMove } from "./moves";
 import type { CombatPose } from "./avatar";
 import type { Outfit } from "./wardrobe";
 
@@ -39,6 +41,10 @@ export class AstraAvatar {
   loaded = false;
   private m = new Motion(0, street());
   private pose = new Pose();
+  /** Jumps, vaults, climbs, crouch and cover (moveLayer.ts), under the weapon stance. */
+  private moves = new MoveLayer();
+  private crouch = 0;
+  private cover: { side: 1 | -1; gap: number; top: number; weight: number } | null = null;
   private palette = new THREE.DataTexture(new Float32Array(names.length * 8), 2 * names.length, 1, THREE.RGBAFormat, THREE.FloatType);
   private model: THREE.Object3D | null = null;
   private surfaces: THREE.Mesh[] = [];
@@ -49,6 +55,8 @@ export class AstraAvatar {
   private combatPose: CombatPose = "none";
   private hand: "one" | "two" = "one";
   private reloadT = 0;
+  /** Up out of cover to shoot, seconds left. */
+  private peek = 0;
   /** Named moments for hosts and tests (draws, holsters, the run-out); a held one lasts until released. */
   private shot: { name: string; t: number; hold: boolean } | null = null;
   private lastSpeed = 0;
@@ -112,14 +120,15 @@ export class AstraAvatar {
     if (this.lastSpeed < 0.4) this.shot = { name: drawn ? "act:drawOneHand" : "act:holster", t: 0, hold: false };
   }
   setCombatPose(pose: CombatPose) { this.combatPose = pose; }
-  /** No recoil layer on this body yet: the shot's flash and sound carry it. */
-  triggerRecoil() {}
+  /** No recoil layer on this body yet: the shot's flash and sound carry it. From a crouch, he comes up to shoot. */
+  triggerRecoil() { this.peek = 1.1; }
   /** The gun comes down to the low carry while reloading. */
   triggerReload() { this.reloadT = 0.65; }
 
   muzzleWorldPosition(out: THREE.Vector3): THREE.Vector3 {
     const gun = this.pose.gun;
-    if (this.loaded && gun.visible) {
+    const rising = this.peek > 0 && this.crouch > 0.3; // the shot leaves from where he is coming up to
+    if (this.loaded && gun.visible && !rising) {
       gun.updateWorldMatrix(true, false);
       return out.copy(MUZZLE).applyMatrix4(gun.matrixWorld);
     }
@@ -127,9 +136,9 @@ export class AstraAvatar {
     return out.set(this.root.position.x + Math.sin(h) * 0.45, 1.32, this.root.position.z + Math.cos(h) * 0.45);
   }
 
-  private stance(): Stance {
-    if (!this.drawn) return "off";
-    if (this.reloadT > 0) return "low";
+  private stance(p: PlayerView): Stance {
+    if (!this.drawn || p.action) return "off"; // both hands for a climb; it comes back out on landing
+    if (this.reloadT > 0 || (p.crouched && !this.peek)) return "low";
     return this.combatPose === "aim" ? this.hand : "low";
   }
 
@@ -161,27 +170,63 @@ export class AstraAvatar {
       if ((!sh.hold && !aimHeld && sh.t > 0.6) || (sh.name.startsWith("act:") && p.speed > 0.4)) this.shot = null;
     }
     this.reloadT = Math.max(0, this.reloadT - dt);
-    this.pose.set(this.stance());
+    this.pose.set(this.stance(p));
     const m = this.m;
     const moving = p.speed > 0.05;
     // World direction and speed from the controller; standing still, turn in place to its heading.
     const input = moving
       ? { move: V(Math.sin(p.heading), 0, Math.cos(p.heading)), speed: p.speed }
       : { move: V(), speed: 0.01, heading: p.heading, strafe: Math.abs(wrap(p.heading - m.yaw)) > 0.35 };
+    this.peek = Math.max(0, this.peek - dt);
+    m.low = Boolean(p.crouched) && !this.peek;
     this.debt += Math.min(dt, 0.1);
-    if (this.debt >= STEP) this.pose.restore(m.rig);
+    this.pose.restore(m.rig);
+    this.moves.restore(m.rig);
     while (this.debt >= STEP) {
       this.time += STEP;
       this.debt -= STEP;
       m.tick(STEP, input);
       this.secondary();
     }
-    if (!this.pose.saved) this.pose.apply(m.rig, dt, this.time, !moving);
+    this.layMoves(dt, p);
+    this.pose.apply(m.rig, dt, this.time, !moving && this.crouch < 0.3);
     (this.palette.image as unknown as { data: Float32Array }).data = m.rig.skin();
     this.palette.needsUpdate = true;
     for (const mesh of this.surfaces) (mesh.userData.weights as { value: Float32Array }).value.set(m.rig.morph);
     // Motion keeps its own world position; draw it where the controller says the character is.
     this.model.position.copy(m.pos).negate();
+  }
+
+  private layMoves(dt: number, p: PlayerView) {
+    const m = this.m;
+    this.crouch += (Number(m.low) - this.crouch) * Math.min(1, dt * 7);
+    const near = p.cover?.side ? p.cover : null;
+    // Changing sides lets go of the cover first.
+    const keep = near && (!this.cover || this.cover.side === near.side || this.cover.weight < 0.02);
+    if (keep) this.cover = { side: near.side as 1 | -1, gap: near.gap, top: near.top, weight: this.cover?.weight ?? 0 };
+    if (this.cover) {
+      this.cover.weight += ((keep ? 1 : 0) - this.cover.weight) * Math.min(1, dt * 8);
+      if (!keep && this.cover.weight < 0.01) this.cover = null;
+    }
+    const at = m.pos.clone().setY(0);
+    let act: Act | null = null;
+    if (p.action) {
+      const { move, t, over } = p.action;
+      const weight = smooth(0, move.blendIn, t) * smooth(move.duration, move.duration - move.blendOut, t);
+      act = {
+        pose: sampleMove(move, t), weight, hips: at,
+        // The rig draws the player at m.pos, so city points sit at their offset from the player.
+        origin: over ? V(over.x - p.x, 0, over.z - p.z).add(at) : at,
+        yaw: over ? Math.atan2(over.nx, over.nz) : m.yaw,
+      };
+    }
+    this.moves.apply(m.rig, { at, yaw: m.yaw, speed: p.speed, stride: m.gait.wave, time: this.time, crouch: this.crouch, cover: this.cover, empty: !this.drawn }, act);
+  }
+
+  /** Where a hand or foot is in the city: for the contact checks. */
+  boneWorld(name: string) {
+    const q = this.m.rig.b[name]!.p.clone().sub(this.m.pos);
+    return { x: q.x + this.root.position.x, y: q.y, z: q.z + this.root.position.z };
   }
 
   /** Where the balls of the feet are in the city (left, right): for the foot-slip checks. */

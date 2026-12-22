@@ -37,6 +37,7 @@ import { PreviewSession, type PresenceSource } from "./previewSession";
 import { loadNeighborhood } from "./neighborhoodPreview";
 import { streetDetail } from "./streetDetail";
 import { districtAt, filesOf, planStreets, streetsInReach, STREAM_RADIUS, type District } from "./districts";
+import { MOVES_SOLIDS, MOVES_START, addReviewCar } from "./movesReview";
 import { LoadError, type CityHandle, type Reporter, type StartChoice } from "./loading";
 
 type Mode = "dusk" | "night";
@@ -393,7 +394,9 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         : { x: 13.65, z: -201.5, heading: .53, pitch: -.075 },
       station: { x: 63.8, z: -303.2, heading: 1.88, pitch: -.085 },
     };
-    const start = districtStart && Object.hasOwn(arrivals, districtStart)
+    const movesReview = session.mode === "sandbox" && params.has("moves");
+    const start = movesReview ? MOVES_START
+      : districtStart && Object.hasOwn(arrivals, districtStart)
       ? arrivals[districtStart]
       : at && session.mode === "campaign"
         ? { x: at.x + Math.sin(at.facing) * 1.6, z: at.z + Math.cos(at.facing) * 1.6, heading: at.facing + Math.PI }
@@ -533,7 +536,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     });
     preview.api.onPanelOpen(() => gear.hide());
     if (view === "walk") {
-      walk = startWalk({ scene, camera, canvas, loader, url, preview: preview.api, living, start, signal });
+      walk = startWalk({ scene, camera, canvas, loader, url, preview: preview.api, living, start, signal, solids: movesReview ? MOVES_SOLIDS : undefined });
+      if (movesReview) void addReviewCar(scene, loader, url).catch((e) => console.error("review car", e));
       sunFollows = walk.focus();
     }
     cleanups.push(() => document.body.classList.remove("in-combat", "talking"));

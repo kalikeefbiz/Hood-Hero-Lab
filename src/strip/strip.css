@@ -102,8 +102,18 @@ body.place-open #prompt { display: none; }
 .toast { position: fixed; left: 50%; top: calc(120px + env(safe-area-inset-top)); transform: translateX(-50%); max-width: calc(100vw - 32px);
   margin: 0; padding: 10px 14px; border-radius: 12px; background: #0f1116ee; border: 1px solid #ffffff22; font: 600 13px/1.35 system-ui; color: #f2f1ed; z-index: 6; }
 .toast[hidden] { display: none; }
-body[data-view="walk"] .hint { bottom: calc(104px + env(safe-area-inset-bottom)); }
+body[data-view="walk"] .hint { left: 18px; right: auto; bottom: calc(138px + env(safe-area-inset-bottom)); max-width: 42vw; text-align: left; }
 body:has(#prompt-door:not([hidden])) .hint { display: none; }
+
+/* Jump and crouch, over the prompts on the right thumb's side; they say what they'd do here. */
+#moves { position: fixed; right: 14px; bottom: calc(160px + env(safe-area-inset-bottom)); display: flex; gap: 10px; z-index: 3; }
+#moves[hidden], body.place-open #moves, body.talking #moves { display: none; }
+#moves.off { opacity: .35; pointer-events: none; }
+#moves button { width: 64px; height: 64px; padding: 0; border-radius: 50%; border: 1px solid #ffffff3a; background: #101215b8; color: #f2f1ed;
+  font: 700 14px/1 "Barlow Condensed", system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase; touch-action: none; }
+#moves button.on { border-color: #f0c24b; color: #f6e7b8; background: #2a2210d9; }
+#moves button:active { transform: scale(.94); }
+body.in-combat #moves { bottom: calc(214px + env(safe-area-inset-bottom)); }
 
 /* ---------------------------------------------------------------- living block */
 /* Leaving for the menu sits apart from the game controls, at the far right of their row. */

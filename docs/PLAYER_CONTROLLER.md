@@ -9,6 +9,9 @@ The reusable walking controller for the city. Code lives in `src/strip/player/**
 | `player/controller.ts` | Walk/run speed, camera-relative steering, facing, collision, arrival/leave at anchors. Pure TypeScript, runs headless. | `anchors.ts`, `player/collision.ts` |
 | `player/collision.ts` | Circle vs `WALLS` rects, `FENCES` segments, people (circles) and `WALK_BOUNDS`. Sliding, sub-stepped so nothing tunnels. Also `firstWallHit` for the camera. | `cityMap.ts` |
 | `player/avatar.ts` | Loads a rigged model plus idle/walk/run clips (and optional stop/turn one-shots) and blends them by motion, with foot speed matched to ground speed. `AvatarSpec` swaps the character. | three.js |
+| `player/traverse.ts` | What can be gone over or hidden behind from where the player stands (fences, benches, barriers, dumpsters), and whether there is room to land. | `cityMap.ts`, `generated/fenceTops.json` |
+| `player/moves.ts` | The jump, running jump, vault and climb as short tables of whole-body poses. Pure numbers. | none |
+| `player/moveLayer.ts` | Puts those poses, the crouch, cover and the run's arms on Astra's rig, over her live motion. | `src/astra` |
 | `player/followCamera.ts` | Third-person follow camera. Drag orbits, pinch zooms, it eases back behind you while you walk, and pulls in when a footprint would hide you. | `collision.ts` |
 | `walk.ts` | Touch stick and WASD (Shift runs), the "Go in / Talk to" prompt, and wiring to the engine-backed place card. | all of the above, `preview.ts` |
 
@@ -61,6 +64,25 @@ The player is the playable protagonist (`protagonistMC()` in `src/strip/player/a
 - **Speeds:** clips authored at 1.08 m/s (walk) and 3.3 m/s (run).
 
 `TEMP_AVATAR`, the grey Mega mannequin, is still exported for comparisons. Any `AvatarSpec` can be passed as `WalkHost.avatar`.
+
+## Jump, vault, climb, crouch and cover (2026-12-22)
+
+Two buttons over the prompts on the right (Space and C on a keyboard). They say what they would do here.
+
+| Move | When | What happens |
+| --- | --- | --- |
+| **Jump** | nothing to go over in front | On the spot from standing; a running jump from a run. About 0.45 m high, 0.6 s in the air. |
+| **Vault** | something 0.45 to 1.35 m high and up to 0.75 m deep: the yard fences, benches, barriers | Both palms on the top, legs over to the right, and the run carries on. |
+| **Climb** | the same, from 1.35 to 2.05 m | Up on the hands with a foot on the mesh, one leg over, then the other, and a drop. |
+| **Crouch / Cover** | always / within reach of something solid 0.75 to 1.6 m high | A low walk. In cover he stays against it, one hand on it, and moves along it; pull away to leave. Chain link is not cover. With a gun out he keeps low and comes up to shoot. |
+
+- **Where:** decided from the real map. A move is only offered when there is clear ground to land on, so nobody ends up inside a house. Fences over 2.05 m (Lot Court, the Southside courts) stay closed.
+- **Fence heights** come from the street models: run `node scripts/measure-fences.mjs` after a street with fences is rebuilt or a fence is added. `src/tests/playerMoves.test.ts` fails if one has no height.
+- **Low solids** need a `top` in the map data to be vaulted or used as cover. Without one they count as full-height walls.
+- **Changing a move:** each row in `moves.ts` is one beat of the move. Reference clips are read beat by beat into those rows.
+- **Presentation only:** combat's hit rules are unchanged. A wall between two people stops a shot whether or not anyone is crouched, and a chain-link fence never does.
+- **Astra's body only:** `?avatar=mc-canonical` and the other older bodies don't have these moves.
+- **Trying them:** `strip.html?sandbox&moves` starts by a yard fence, a tall fence and a parked car. The car is a review prop (`movesReview.ts`); there are no parked cars on the streets yet.
 
 ## Speeds and feel
 

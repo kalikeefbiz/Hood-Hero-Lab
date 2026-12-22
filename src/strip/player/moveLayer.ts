@@ -1,0 +1,195 @@
+// The player's moves on Astra's rig, laid over her live motion the way pose.js lays weapon stances:
+// applied after the motion's tick and undone before the next one, so her gait and smoothing never see
+// it and src/astra stays an unchanged copy of BHLab.
+//
+//   act     - a jump, vault or climb from moves.ts, solved onto the rig hand by hand and foot by foot
+//   crouch  - folds the live squat into a low, ready crouch; in cover the near hand rests on it
+//   run     - the loose street run of Keith's reference clip (2026-12-21): the trailing arm opens out
+//             from the hip with its shoulder up, relaxed hands, feet close to one line;
+//             armed (second clip), the gun arm hangs still and low while the free arm swings
+import type { Quaternion, Vector3 } from "three";
+import { V, Q, rot, clamp, smooth, palm, type Rig } from "../../astra/rig.js";
+import { fingers } from "../../astra/grip.js";
+import type { MovePose } from "./moves";
+
+const Y = V(0, 1, 0);
+/** Height of the pelvis over the rig's root bone (motion.js hips()). */
+const PELVIS = 0.937;
+/** Shoulder to wrist with the elbow just soft. */
+const ARM = 0.555;
+const SIDES = [[1, ".L"], [-1, ".R"]] as const;
+
+/** A move's pose and where its frame sits, in the rig's own space. */
+export interface Act { pose: MovePose; origin: Vector3; yaw: number; hips: Vector3; weight: number }
+export interface Ground {
+  /** Under the hips, on the ground, in the rig's space. */
+  at: Vector3;
+  yaw: number;
+  speed: number;
+  /** The live stride, -1 to 1 (motion.d.ts gait.wave). */
+  stride: number;
+  time: number;
+  /** 0 standing to 1 crouched. */
+  crouch: number;
+  /** Cover beside the player: the side it is on, how far its face is, its top, and how much to use it. */
+  cover: { side: 1 | -1; gap: number; top: number; weight: number } | null;
+  /** Hands are free (no gun out). */
+  empty: boolean;
+}
+
+export class MoveLayer {
+  private saved: Quaternion[] | null = null;
+  private savedRoot = V();
+
+  apply(rig: Rig, g: Ground, act: Act | null) {
+    this.saved = rig.list.map((b) => b.local.clone());
+    this.savedRoot.copy(rig.root);
+    const run = smooth(2.4, 4.2, g.speed) * (1 - g.crouch);
+    if (run > 0.01) this.run(rig, g, run);
+    if (g.crouch > 0.01) this.crouch(rig, g);
+    if (act && act.weight > 0) this.act(rig, g, act);
+  }
+
+  restore(rig: Rig) {
+    if (!this.saved) return;
+    rig.list.forEach((b, i) => b.local.copy(this.saved![i]));
+    rig.root.copy(this.savedRoot);
+    rig.fk();
+    this.saved = null;
+  }
+
+  private bend(rig: Rig, bone: string, q: Quaternion) { rig.b[bone].local.multiply(q); }
+
+  private run(rig: Rig, g: Ground, w: number) {
+    const face = rot(0, g.yaw), sway = g.stride * w;
+    const feet = SIDES.map(([, side]) => ({ p: rig.b["foot" + side].p.clone(), q: rig.b["foot" + side].q.clone() }));
+    // Lean in, and let the shoulders roll and turn with the arms while the head stays level.
+    this.bend(rig, "lumbar", rot(0.04 * w, 0.03 * sway, -0.03 * sway));
+    this.bend(rig, "spine", rot(0.05 * w, 0.06 * sway, -0.05 * sway));
+    this.bend(rig, "neck", rot(-0.05 * w, -0.05 * sway, 0.05 * sway));
+    this.bend(rig, "head", rot(0, -0.04 * sway, 0.03 * sway));
+    rig.fk();
+    SIDES.forEach(([s, side], i) => {
+      const { p, q } = feet[i];
+      const goal = p.clone().add(V(-0.035 * s * w, 0, 0).applyQuaternion(face));
+      const knee = V(0.1 * s, 0, 1).applyQuaternion(face);
+      rig.solve("thigh" + side, "shin" + side, "foot" + side, goal, knee, rig.b["thigh" + side].q.clone(), 2.55, 0);
+      rig.world("foot" + side, q);
+      if (!g.empty && s < 0) return; // a drawn pistol: the gun arm hangs quiet in the low carry (Pose), the free arm still swings
+      const back = smooth(-0.1, 1, -s * g.stride), front = smooth(-0.1, 1, s * g.stride);
+      const wrist = rig.b["hand" + side].p.clone()
+        .add(V(s * (0.17 * back - 0.03 * front), -0.05 * back + 0.05 * front, -0.02 * back).applyQuaternion(face));
+      this.arm(rig, s, wrist, null, face, w, 1, 0.75 * back);
+      fingers(rig, s, { curl: 0.2 + 0.2 * w, grip: 0, radius: 0.02, time: g.time, opposition: 0.3 * w });
+    });
+    rig.fk();
+  }
+
+  private crouch(rig: Rig, g: Ground) {
+    const w = g.crouch, cover = g.cover;
+    const tuck = cover?.weight ?? 0;
+    // Hips stay where the squat put them; the back folds over the knees and the eyes stay up.
+    this.bend(rig, "lumbar", rot((0.2 + 0.06 * tuck) * w));
+    this.bend(rig, "spine", rot((0.2 + 0.08 * tuck) * w));
+    this.bend(rig, "chest", rot(0.1 * w));
+    this.bend(rig, "neck", rot(-0.24 * w));
+    this.bend(rig, "head", rot(-0.16 * w));
+    rig.fk();
+    if (!g.empty) return;
+    const face = rot(0, g.yaw);
+    const put = (x: number, y: number, z: number) => V(x, 0, z).applyQuaternion(face).add(g.at).setY(g.at.y + y);
+    for (const [s] of SIDES) {
+      const sway = 0.09 * Math.min(1, g.speed) * Math.sin(g.time * 5.2) * s;
+      this.arm(rig, s, put(0.27 * s, 0.6, 0.27 + sway + 0.05 * s), null, face, w);
+      fingers(rig, s, { curl: 0.4, grip: 0, radius: 0.02, time: g.time, opposition: 0.3 });
+      // The near hand on the cover, fingers up when it is taller than the shoulder.
+      if (cover && cover.side === s && tuck > 0.01) {
+        const across = V(s, 0, 0).applyQuaternion(face), ahead = V(0, 0, 1).applyQuaternion(face);
+        const y = Math.min(cover.top - 0.16, 0.86);
+        const wrist = put(s * (cover.gap - 0.05), y, 0.36);
+        this.arm(rig, s, wrist, palm(s, Y.clone().addScaledVector(ahead, 0.7), across.negate()), face, w * tuck);
+        fingers(rig, s, { curl: 0.12, grip: 0, radius: 0.02, time: g.time, flat: tuck });
+      }
+    }
+    rig.fk();
+  }
+
+  private act(rig: Rig, g: Ground, { pose: p, origin, yaw, hips, weight }: Act) {
+    const from = rig.list.map((b) => b.local.clone()), root = rig.root.clone();
+    const face = rot(0, yaw);
+    const at = (v: readonly number[]) => V(v[0], 0, v[2]).applyQuaternion(face).add(origin).setY(origin.y + v[1]);
+    const body = face.clone().multiply(rot(p.turn[0], p.turn[1], p.turn[2]));
+    const centre = V(p.hip[0], 0, 0).applyQuaternion(face).add(hips).setY(origin.y + p.hip[1]);
+    rig.root.copy(centre).sub(V(0, PELVIS, 0).applyQuaternion(body));
+    rig.local("root", body);
+    rig.local("pelvis", Q());
+    const [bend, twist, side] = p.back;
+    rig.local("lumbar", rot(bend * 0.33, twist * 0.25, side * 0.3));
+    rig.local("spine", rot(bend * 0.4, twist * 0.41, side * 0.4));
+    rig.local("chest", rot(bend * 0.27, twist * 0.34, side * 0.3));
+    rig.local("neck", rot(p.head[0] * 0.4, p.head[1] * 0.45));
+    rig.local("head", rot(p.head[0] * 0.6, p.head[1] * 0.55));
+    rig.fk();
+    // A planted hand carries the body: if the shoulder would drift out of its reach, the trunk follows it.
+    for (let pass = 0; pass < 2; pass++) for (const [s, sd] of SIDES) {
+      const hand = s > 0 ? p.handL : p.handR, hold = smooth(0.4, 0.95, hand[3]);
+      if (!hold) continue;
+      const pull = at(hand).sub(rig.b["upperArm" + sd].p), over = pull.length() - ARM;
+      if (over <= 0) continue;
+      rig.root.addScaledVector(pull.normalize(), over * hold);
+      rig.fk();
+    }
+    centre.copy(V(0, PELVIS, 0).applyQuaternion(body)).add(rig.root);
+    for (const [s, sd] of SIDES) {
+      const foot = s > 0 ? p.footL : p.footR, hand = s > 0 ? p.handL : p.handR;
+      const pole = V(0.22 * s, 0.05, 1).applyQuaternion(body);
+      const ref = body.clone().multiply(rot(0, 0.12 * s));
+      rig.solve("thigh" + sd, "shin" + sd, "foot" + sd, at(foot), pole, ref, 2.5, 0);
+      const ankle = rig.world("foot" + sd, face.clone().multiply(rot(foot[3], 0.1 * s)));
+      const strain = ankle.local.angleTo(Q());
+      if (strain > 0.95) { ankle.local.rotateTowards(Q(), strain - 0.95); rig.update(ankle); }
+      // On the ball of the foot the toes stay down.
+      rig.local("toe" + sd, rot(-clamp(foot[3] - 0.35, 0, 0.6) * (1 - smooth(0.2, 0.4, foot[1]))));
+      const hold = clamp(hand[3]);
+      const flat = palm(s, V(0, 0, 1).applyQuaternion(face), Y);
+      this.arm(rig, s, at(hand), hold > 0 ? flat : null, body, 1, hold);
+      fingers(rig, s, { curl: 0.45 - 0.15 * hold, grip: 0, radius: 0.02, time: g.time, flat: 0.35 * hold, opposition: 0.3 * (1 - hold) });
+    }
+    rig.fk();
+    if (weight < 1) {
+      rig.list.forEach((b, i) => { const goal = b.local.clone(); b.local.copy(from[i]).slerp(goal, weight); });
+      rig.root.lerpVectors(root, rig.root.clone(), weight);
+      // The root bone sits under the hips, so re-seat them rather than swinging the body round its feet.
+      const hip = V(0, PELVIS, 0);
+      const was = hip.clone().applyQuaternion(from[0]).add(root);
+      rig.root.copy(was.lerp(centre, weight)).sub(hip.applyQuaternion(rig.b["root"].local));
+      rig.fk();
+    }
+  }
+
+  /** One arm to a wrist position. A null `hand` lets the hand hang in line with the forearm. */
+  private arm(rig: Rig, s: 1 | -1, wrist: Vector3, hand: Quaternion | null, body: Quaternion, weight: number, hold = 1, out = 0) {
+    const sd = s > 0 ? ".L" : ".R", bones = ["upperArm", "forearm", "twist", "hand"].map((n) => rig.b[n + sd]);
+    const keep = bones.map((b) => b.local.clone());
+    const rest = rot(0, 0, (-s * Math.PI) / 6);
+    // Elbows out and back; for a reach overhead the reference turns with the arm so it doesn't twist.
+    const reach = clamp((wrist.y - bones[0].p.y + 0.2) / 0.5);
+    const pole = V(s * (0.38 + out), -1 + 0.6 * out, -0.7 + 0.5 * reach).applyQuaternion(body);
+    const ref = body.clone().multiply(rot(-1.1 - 1.4 * reach)).multiply(rest);
+    rig.solve("upperArm" + sd, "forearm" + sd, "twist" + sd, wrist, pole, ref, 2.5, 0);
+    const fore = rig.b["forearm" + sd].q;
+    rig.local("twist" + sd, Q());
+    const free = rig.b["twist" + sd].q.clone();
+    const goal = hand ? free.slerp(hand, hold) : free;
+    // Share the turn of the palm between the forearm and the wrist, as the live motion does.
+    const axis = V(0.5 * s, -Math.sqrt(0.75), 0);
+    const rel = fore.clone().invert().multiply(goal);
+    const spin = clamp(2 * Math.atan2(rel.x * axis.x + rel.y * axis.y, rel.w), -2.6, 2.6);
+    rig.local("twist" + sd, Q().setFromAxisAngle(axis, 0.72 * spin));
+    const h = rig.world("hand" + sd, goal);
+    const strain = h.local.angleTo(Q());
+    if (strain > 1.45) h.local.rotateTowards(Q(), strain - 1.45);
+    if (weight < 1) bones.forEach((b, i) => { const g = b.local.clone(); b.local.copy(keep[i]).slerp(g, weight); });
+    rig.fk();
+  }
+}

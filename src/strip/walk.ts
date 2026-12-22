@@ -8,7 +8,7 @@ import { uiRoot } from "./uiRoot";
 import { playerCondition } from "./playerCondition";
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { PLAYER_START } from "./cityMap";
+import { PLAYER_START, type Rect } from "./cityMap";
 import { anchorById, isInteractive, type CityAnchor } from "./anchors";
 import { PlayerController } from "./player/controller";
 import { MAP_SOLIDS, type Circle } from "./player/collision";
@@ -35,6 +35,8 @@ export interface WalkHost {
   avatar?: AvatarSpec;
   /** Where the player stands when the city opens (defaults to the map's player start). */
   start?: { x: number; z: number; heading: number; pitch?: number };
+  /** Extra solid things for this session only (movesReview.ts). */
+  solids?: readonly Rect[];
   /** Ends this walk's window listeners when the city closes. */
   signal?: AbortSignal;
 }
@@ -43,7 +45,7 @@ export function startWalk(host: WalkHost) {
   const { scene, camera, canvas, preview, living } = host;
   // NPCs are solid where the simulation has them this frame, so you walk around people.
   const npcBodies: Circle[] = [];
-  const solids = { ...MAP_SOLIDS, circles: npcBodies };
+  const solids = { ...MAP_SOLIDS, rects: host.solids ? [...MAP_SOLIDS.rects, ...host.solids] : MAP_SOLIDS.rects, circles: npcBodies };
   // NPC arrival comes from the live simulation (below), not static spots.
   const start = host.start ?? { x: PLAYER_START.x, z: PLAYER_START.z, heading: PLAYER_START.rotY };
   const player = new PlayerController({
@@ -128,6 +130,48 @@ export function startWalk(host: WalkHost) {
   addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()), { signal });
   addEventListener("blur", () => keys.clear(), { signal });
 
+  let combatRef: ReturnType<typeof startCombatHost> | null = null;
+
+  // ------------------------------------------------------------ jump and crouch
+  // The jump button says what it would do here (Vault, Climb or Jump); crouch says Cover beside
+  // something low enough to hide behind. Only the Astra body has these moves.
+  const moveKeys = document.createElement("div");
+  moveKeys.id = "moves";
+  moveKeys.hidden = !(avatar instanceof AstraAvatar);
+  const moveButton = (id: string, act: () => void) => {
+    const b = document.createElement("button");
+    b.id = id;
+    b.type = "button";
+    b.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); act(); });
+    // Keyboard and assistive taps arrive as a click with no pointer behind it.
+    b.addEventListener("click", (e) => { if (e.detail === 0) act(); });
+    moveKeys.append(b);
+    return b;
+  };
+  /** Held, admitted or dead: off the street (see conditionRev below). */
+  let offStreet = false;
+  /** A story card is up: stand still and offer nothing until it's closed. */
+  let held = false;
+  const canMove = () => !moveKeys.hidden && !held && !offStreet && !combatRef?.isPlayerMovementBlocked();
+  const crouchBtn = moveButton("crouch", () => { if (canMove()) player.crouch(); });
+  const jumpBtn = moveButton("jump", () => { if (canMove()) player.jump(); });
+  uiRoot().append(moveKeys);
+  addEventListener("keydown", (e) => {
+    if (e.repeat || (e.target as HTMLElement | null)?.closest?.("input, textarea, select, button, [contenteditable]")) return;
+    if (e.key === " ") { e.preventDefault(); if (canMove()) player.jump(); }
+    else if (e.key.toLowerCase() === "c" && canMove()) player.crouch();
+  }, { signal });
+  const label = (b: HTMLButtonElement, text: string, on: boolean) => {
+    if (b.textContent !== text) b.textContent = text;
+    b.classList.toggle("on", on);
+  };
+  function labelMoves() {
+    const over = player.crossing();
+    label(jumpBtn, over ? (over.kind === "vault" ? "Vault" : "Climb") : "Jump", Boolean(over));
+    label(crouchBtn, player.crouched ? "Stand" : player.coverHere() ? "Cover" : "Crouch", player.crouched);
+    moveKeys.classList.toggle("off", !canMove());
+  }
+
   // ------------------------------------------------------------ the "use it" prompt
   const prompt = document.createElement("button");
   prompt.id = "prompt";
@@ -149,7 +193,6 @@ export function startWalk(host: WalkHost) {
   /** How close counts as "talking distance" (a bit more than the offer radius, so a card stays open). */
   const TALK_RADIUS = 1.9, KEEP_RADIUS = 3.2;
 
-  let combatRef: ReturnType<typeof startCombatHost> | null = null;
   // Conversations. Physical range is ours; who is there comes from the simulation; what you can
   // do with them comes from gameplay, asked with a fresh observation every time.
   const people = new PersonPanel({
@@ -378,9 +421,7 @@ export function startWalk(host: WalkHost) {
 
   // Held, admitted or dead (C4): the player is off the street, so the avatar is too. The condition
   // card (conditionPanel.ts) says where they are; this reads the same engine view, once per change.
-  let conditionRev = -1, offStreet = false;
-  /** A story card is up: stand still and offer nothing until it's closed. */
-  let held = false;
+  let conditionRev = -1;
   // In a conversation the camera steps in beside the player and frames the other person's face in the
   // part of the screen the card leaves free, then steps back out when it closes.
   let talking = 0;
@@ -421,6 +462,7 @@ export function startWalk(host: WalkHost) {
       if (Math.abs(n.x - player.x) < 4 && Math.abs(n.z - player.z) < 4) npcBodies.push({ x: n.x, z: n.z, r: 0.3 });
     }
     player.update(dt, { x, y, cameraYaw: cam.groundYaw, run: !blocked && keys.has("shift") });
+    labelMoves();
     avatar.update(dt, player);
     avatar.root.position.y += streetHeight(player.x, player.z);
     cam.update(dt, player);
@@ -452,6 +494,10 @@ export function startWalk(host: WalkHost) {
       avatarArmed: () => avatar.armed,
       /** Where a shot leaves the player's gun (world space). */
       avatarMuzzle: () => { const m = avatar.muzzleWorldPosition(new THREE.Vector3()); return { x: m.x, y: m.y, z: m.z }; },
+      /** What the jump button does here ("vault", "climb") or null for a plain jump. */
+      crossing: () => player.crossing()?.kind ?? null,
+      jump: () => player.jump(),
+      crouch: (on?: boolean) => player.crouch(on),
       /** Presentation only: play a named avatar action (e.g. "drawOneHand"), for previews and tests. */
       avatarPerform: (name: string, hold = false) => avatar.perform(name, hold),
       avatarRelease: () => avatar.release(),
