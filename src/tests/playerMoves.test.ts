@@ -201,7 +201,7 @@ describe("on the rig", () => {
   });
 
   const all = [...cases, ["deep vault", vaultMove(1.33, 0.7, -0.44, 1), 1.33], ["left-hand run vault", vaultMove(1.2, 0.05, -0.74, 4.2, true), 1.2]] as const;
-  it.each(all)("%s: no joint snaps round between two frames", (_name, move) => {
+  it.each(all)("%s: no joint snaps round between two frames, and no elbow folds shut", (_name, move) => {
     const m = new Motion(0, street), layer = new MoveLayer(), was = new Map<string, Quaternion>();
     const snaps: string[] = [];
     for (let t = 0; t <= move.duration; t += DT) {
@@ -211,6 +211,11 @@ describe("on the rig", () => {
         const turn = ((was.get(b.name)?.angleTo(b.local) ?? 0) * 180) / Math.PI;
         if (turn > 45) snaps.push(`${b.name} ${turn.toFixed(0)} degrees at ${t.toFixed(2)} s`);
         was.set(b.name, b.local.clone());
+      }
+      for (const s of [".L", ".R"]) {
+        const at = (n: string) => m.rig.b[n + s].p.clone(), elbow = at("forearm");
+        const fold = (elbow.clone().sub(at("upperArm")).angleTo(at("twist").sub(elbow)) * 180) / Math.PI;
+        if (fold > 150) snaps.push(`elbow${s} folded ${fold.toFixed(0)} degrees at ${t.toFixed(2)} s`);
       }
       layer.restore(m.rig);
     }
