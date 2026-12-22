@@ -47,7 +47,6 @@ export const CHARACTER_INTERACTIONS: Readonly<
     classification: "hero",
     authoredEncounterIds: ["life-lewis-neighbors"],
   },
-  // Pablo's Chains settlement remains an existing response in Mega's scene.
   // Standalone dialogue for Pablo, Loco and Justice has not been authored.
   pablo: { classification: "hero" },
   loco: { classification: "hero" },
@@ -57,7 +56,10 @@ export const CHARACTER_INTERACTIONS: Readonly<
     classification: "hero",
     authoredEncounterIds: ["trio-aftermath"],
   },
-  joker: { classification: "hero", authoredEncounterIds: ["trio-aftermath"] },
+  joker: {
+    classification: "hero",
+    authoredEncounterIds: ["joker-chains-deal", "trio-aftermath"],
+  },
   // Ordinary classification never disqualifies an existing authored interaction.
   "contact-angels": { authoredEncounterIds: ["life-rio-business"] },
 });

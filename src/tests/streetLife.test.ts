@@ -1,7 +1,8 @@
 import { discardItem } from "../systems/InventoryExchanges";
 import { inventoryOf } from "../systems/Inventory";
 import { describe, it, expect } from "vitest";
-import { newGame } from "../core/Simulation";
+import { newGame as freshGame } from "../core/Simulation";
+import { atJoker } from "./chainsFixtures";
 import { player, cash, type GameState } from "../core/GameState";
 import { performAction, validateAction } from "../core/ActionEngine";
 import { presenceOf } from "../board/presence";
@@ -9,6 +10,7 @@ import { boardPeople } from "../board/people";
 import { locationById } from "../board/locations";
 import {
   openingDecision,
+  flaccoGiftLine,
   giveFlaccoStock,
   settleAftermath,
   trioOutcome,
@@ -54,6 +56,12 @@ import { serialize, deserialize } from "../persistence/SaveSystem";
 import { resolveIncident } from "../systems/Incidents";
 import { pabloError } from "../systems/StreetAccess";
 import { record } from "../core/EventLog";
+/** These rules were written around $125 in hand; earlyGameBuyback.test.ts covers the real opening money. */
+const newGame: typeof freshGame = (...args) => {
+  const s = freshGame(...args);
+  player(s).wallet.clean = 125;
+  return s;
+};
 const clear = (s: GameState) => {
   for (const e of s.encounters) e.status = "acknowledged";
   for (const e of s.danger.scenes) e.status = "left";
@@ -70,9 +78,10 @@ function choose(s: GameState, id: string) {
   expect(r.error).toBeNull();
   return r.state;
 }
-function trained(seed = 123) {
+/** Honest work found and the first lesson done, with a pack from Mega. */
+function trained(answer: "delay" | "decline" | "promise" = "decline", seed = 123) {
   let s = newGame("Test", "south", seed);
-  s = choose(s, "decline");
+  s = choose(s, answer === "promise" ? "delay" : answer);
   at(s, "south.food-mart");
   s = performAction(s, {
     actor: s.playerId,
@@ -87,6 +96,7 @@ function trained(seed = 123) {
   s = startStreetSession(s, "south.the-lot").state;
   s = endStreetSession(s, s.activeSession!.id);
   s.activeSession = undefined;
+  if (answer === "promise") s = choose(openStoryline(s, "the-chains"), "promise");
   return s;
 }
 describe("GOAL 011 opening and durable access", () => {
@@ -133,7 +143,7 @@ describe("GOAL 011 opening and durable access", () => {
       /already done a gig today/,
     );
   });
-  it("Day 3 promise gift queues behind custody and conversations, exactly six, no cost/debt", () => {
+  it("the promise gift queues behind custody and conversations, exactly six, no cost/debt", () => {
     let s = newGame("Test", "south");
     s = choose(s, "promise");
     s.day = 3;
@@ -163,7 +173,7 @@ describe("GOAL 011 opening and durable access", () => {
       /honest work/,
     );
   });
-  it("decline is permanently cash-only; six real units and one genuine AP lesson", () => {
+  it("decline is cash-only until Mega trusts you again, and Flacco still brings his six", () => {
     const s = trained();
     expect(s.streetLife!.initialDecision).toBe("decline");
     expect(s.streetLife!.lesson).toBe("complete");
@@ -171,28 +181,31 @@ describe("GOAL 011 opening and durable access", () => {
     expect(cash(player(s))).toBe(35);
     expect(s.ap).toBe(1);
     player(s).relationships.mega.trust = 100;
-    s.characters.mega.relationships.player.trust = 100;
     s.ap = 2;
     person(s, "mega");
     expect(supplierError(s, "mega", "consignment")).toMatch(/cash only/);
-    openingDecision(s, "promise");
+    s.characters.mega.relationships.player.trust = 60;
+    expect(supplierError(s, "mega", "consignment")).toBeNull();
+    s.day = 2;
+    expect(flaccoGiftLine(s)).toContain("to help Cuzzo");
+    giveFlaccoStock(s);
+    giveFlaccoStock(s);
+    expect(s.street.lots.map((l) => l.supplier)).toEqual(["mega", "flacco"]);
+  });
+  it("a delay can still become your word, and Flacco comes through the day after that", () => {
+    let s = choose(newGame("Test", "south"), "delay");
     s.day = 3;
     giveFlaccoStock(s);
-    expect(s.street.lots).toHaveLength(1);
-  });
-  it("delay can commit later; buying the no-commitment starter excludes a later gift", () => {
-    let s = trained();
-    s.streetLife!.initialDecision = undefined;
-    s.streetLife!.decision = "delay";
-    s.streetLife!.lesson = "waiting";
-    s = openStoryline(s, "the-chains");
-    s = choose(s, "promise");
-    s.day = 3;
+    expect(s.street.lots).toHaveLength(0);
+    s = choose(openStoryline(s, "the-chains"), "promise");
+    giveFlaccoStock(s);
+    expect(s.street.lots).toHaveLength(0);
+    s.day = 4;
     giveFlaccoStock(s);
     expect(s.street.lots).toHaveLength(1);
   });
   it("Pablo restrictions apply to direct actions and suppliers, indirect settlement survives", () => {
-    const s = trained();
+    const s = trained("promise");
     connect(s, "player", "pablo");
     s.ap = 2;
     expect(pabloError(s, "pablo")).toBeTruthy();
@@ -216,7 +229,7 @@ describe("GOAL 011 opening and durable access", () => {
 describe("collective aftermath and Rio permission", () => {
   for (const outcome of ["hostile", "discount", "buster", "nonfactor"] as const)
     it(`one ${outcome} reaction for all three, once`, () => {
-      const s = trained(),
+      const s = trained("delay"),
         i = s.incidents["the-chains"];
       i.informed = true;
       if (outcome === "discount") {
@@ -344,7 +357,7 @@ describe("multi-lot transactions and compatibility", () => {
 });
 describe("real City robbery sessions", () => {
   function prepared(seed: number) {
-    let s = trained(seed);
+    let s = trained("delay", seed);
     player(s).wallet.clean = 500;
     s.ap = 2;
     resolveIncident(s, s.incidents["the-chains"], "buyback", "player");
@@ -447,7 +460,7 @@ describe("real City robbery sessions", () => {
 });
 
 it("three actual successful operations unlock and play the home follow-on without fabricated ranks", () => {
-  let s = trained(1);
+  let s = trained("delay", 1);
   player(s).wallet.clean = 2000;
   clear(s);
   connect(s, "player", "dizzy");
@@ -562,14 +575,12 @@ it("an offer accepted at its real workplace completes the introduction; a remote
   expect(cash(player(s))).toBe(125);
 });
 
-it("Day 3 Flacco waits behind another conversation and can be deferred without a reward", () => {
+it("Flacco comes through the day after his text, and can be deferred without a reward", () => {
   let s = newGame("Queue", "south");
   s = choose(s, "promise");
-  s.day = 3;
-  s = openStoryline(s, "the-chains");
   syncEncounters(s);
   expect(s.encounters.some((e) => e.definitionId === "flacco-six")).toBe(false);
-  clear(s);
+  s.day = 2;
   syncEncounters(s);
   expect(currentEncounter(s)?.definitionId).toBe("flacco-six");
   // Reopening or inspecting has no inventory side effect; only receiving does.
@@ -585,7 +596,7 @@ it("Day 3 Flacco waits behind another conversation and can be deferred without a
 });
 
 it("closing the first collective confrontation never avoids or resets the three personal conflicts", () => {
-  let s = trained();
+  let s = trained("delay");
   resolveIncident(s, s.incidents["the-chains"], "recovered", "player");
   clear(s);
   person(s, "dizzy");
@@ -646,9 +657,8 @@ it("the no-commitment starter is CASH only as well as the explicit refusal start
 });
 
 it("full payment after recruiting dispute support is not a clean buster outcome", () => {
-  let s = trained();
+  let s = trained("promise");
   s.ap = 2;
-  player(s).wallet.clean = 200;
   s.incidents["the-chains"].informed = true;
   const support = performAction(s, {
     actor: "player",
@@ -657,7 +667,7 @@ it("full payment after recruiting dispute support is not a clean buster outcome"
     incidentId: "the-chains",
   });
   expect(support.error).toBeNull();
-  s = support.state;
+  s = atJoker(support.state, 1250);
   const paid = performAction(s, {
     actor: "player",
     type: "buyback",

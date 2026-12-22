@@ -1,6 +1,7 @@
 import type { EncounterDefinition } from "../core/Encounter";
 import { cash, player, type GameState } from "../core/GameState";
 import { STREET_BALANCE as B } from "./street";
+import { megaCashOnly } from "../systems/Chains";
 import {
   paymentError,
   supplierError,
@@ -30,7 +31,7 @@ export const SUPPLIER_ENCOUNTER: EncounterDefinition = {
       : "";
     const cashOnly =
       n.id === "mega" &&
-      (s.streetLife?.initialDecision === "decline" ||
+      (megaCashOnly(s) ||
         (s.streetLife &&
           !s.streetLife.legacy &&
           s.streetLife.lesson === "waiting" &&
@@ -38,8 +39,8 @@ export const SUPPLIER_ENCOUNTER: EncounterDefinition = {
     const tone =
       n.id === "mega"
         ? cashOnly
-          ? s.streetLife?.initialDecision === "decline"
-            ? "You said you couldn’t help with the chain. I’m disappointed, but you’re family. I’ll still sell to you. Cash only, no fronts."
+          ? megaCashOnly(s)
+            ? "You said you couldn’t help with the chain. I’m disappointed, but you’re family. I’ll still sell to you. Regular price, cash, no fronts. Not till I can count on you again."
             : "You never said you’d help, but you’re still family. First pack is cash, no fronts."
           : "Cuzzo, you’re family. But we still need to be clear about what you’re taking and what you owe."
         : n.id === "pablo"

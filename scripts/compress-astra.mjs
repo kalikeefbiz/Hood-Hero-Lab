@@ -26,7 +26,7 @@ const g = JSON.parse(file.toString("utf8", 20, 20 + jsonLength));
 const bin = file.subarray(28 + jsonLength);
 if (g.extensionsUsed?.includes("EXT_meshopt_compression")) throw new Error(`${input} is already compressed`);
 
-const TYPES = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+const TYPES = { 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 const viewBytes = (i) => {
   const v = g.bufferViews[i];
@@ -152,8 +152,8 @@ function dropUnused() {
 
 let trianglesIn = 0, trianglesOut = 0;
 for (const mesh of g.meshes) for (const p of mesh.primitives) {
-  const known = ["POSITION", "NORMAL", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0"];
-  for (const name of Object.keys(p.attributes)) if (!known.includes(name)) throw new Error(`Unexpected attribute ${name}`);
+  const known = ["POSITION", "NORMAL", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0"], correctives = /^_CORRECT[0-3]$/;
+  for (const name of Object.keys(p.attributes)) if (!known.includes(name) && !correctives.test(name)) throw new Error(`Unexpected attribute ${name}`);
   let index = Uint32Array.from(values(p.indices));
   trianglesIn += index.length / 3;
   if (thin.has(mesh.name)) {
@@ -172,6 +172,11 @@ for (const mesh of g.meshes) for (const p of mesh.primitives) {
   accessors.push({ bufferView: pack(joints, unique, 8, "ATTRIBUTES").view, componentType: 5123, count: unique, type: "VEC4" });
   attributes.JOINTS_0 = accessors.length - 1;
   attributes.WEIGHTS_0 = floats("WEIGHTS_0", attribute("WEIGHTS_0", 4), 4, 12);
+  // The wardrobe's packed corrective shapes: whole numbers, kept exactly.
+  for (const name of Object.keys(p.attributes)) if (correctives.test(name)) {
+    accessors.push({ bufferView: pack(attribute(name, 4), unique, 8, "ATTRIBUTES").view, componentType: 5122, count: unique, type: "VEC4" });
+    attributes[name] = accessors.length - 1;
+  }
   p.attributes = attributes;
   p.targets = p.targets?.map((t) => ({ POSITION: floats("target", reordered(values(t.POSITION), 3, remap, unique), 3, 14, true) }));
   if (!p.targets) delete p.targets;

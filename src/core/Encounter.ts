@@ -21,7 +21,7 @@ export type EncounterEffect =
       assignmentId?: string;
     }
   | { type: "workplace"; choice: string }
-  | { type: "clarify" | "promise" | "decline" | "delay" | "acknowledge" }
+  | { type: "clarify" | "promise" | "decline" | "delay" | "leave" | "acknowledge" }
   | { type: "action"; action: Action };
 export interface EncounterResponse {
   id: string;
@@ -43,5 +43,7 @@ export interface EncounterDefinition {
   expression?: (s: GameState, e: EncounterInstance) => Expression;
   dialogue: (s: GameState, e: EncounterInstance) => string;
   responses: (s: GameState, e: EncounterInstance) => EncounterResponse[];
+  /** What the button says when this is waiting for you, instead of "Continue conversation". */
+  openLabel?: string;
   rules: { replay: "contextual" | "read-only"; expiresWithIncident: boolean };
 }

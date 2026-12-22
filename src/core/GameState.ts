@@ -115,7 +115,7 @@ export interface Incident {
   helpRequested: boolean;
   deadline: number;
   status: "active" | "resolved" | "abandoned";
-  resolution?: "buyback" | "recovered" | "settlement" | "sold";
+  resolution?: "buyback" | "recovered" | "settlement" | "sold" | "refused";
   interventions: { actor: ID; type: string; eventId: ID; day: number }[];
   resolvedEventId?: ID;
   resolvedBy?: ID;

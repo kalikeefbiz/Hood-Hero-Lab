@@ -1,6 +1,7 @@
 import { requestActivity, availability } from "../systems/CrewAgency";
 import { describe, expect, it } from "vitest";
 import { newGame } from "../core/Simulation";
+import { atJoker, clearScenes } from "./chainsFixtures";
 import { advanceDay } from "../core/TimeSystem";
 import {
   ACTIONS,
@@ -65,7 +66,7 @@ describe("world and canon", () => {
       const s = fresh(5, home);
       expect(player(s).home).toBe(home);
       expect(player(s).affiliation).toBeNull();
-      expect(cash(player(s))).toBe(125);
+      expect(cash(player(s))).toBe(900);
       expect(s.ap).toBe(3);
       expect(s.crew).toEqual({
         members: ["flacco"],
@@ -117,8 +118,8 @@ describe("world and canon", () => {
   });
 });
 describe("actions, economy, AP and persistence", () => {
-  it("cannot pay the initial $150 demand with $125", () => {
-    const s = info(fresh());
+  it("cannot pay the $1,250 they ask with the $900 you start with", () => {
+    const s = atJoker(fresh());
     const r = performAction(s, {
       type: "buyback",
       actor: "player",
@@ -126,16 +127,16 @@ describe("actions, economy, AP and persistence", () => {
     });
     expect(r.error).toMatch(/enough cash/);
     expect(r.state).toBe(s);
-    expect(cash(player(s))).toBe(125);
+    expect(cash(player(s))).toBe(882);
   });
   it("validates money, rejects invalid transfers and never overdraws", () => {
     const s = fresh(),
       p = player(s);
-    expect(spend(p, 126)).toBeNull();
+    expect(spend(p, 901)).toBeNull();
     expect(spend(p, -1)).toBeNull();
     expect(spend(p, NaN)).toBeNull();
     expect(spend(p, Infinity)).toBeNull();
-    expect(cash(p)).toBe(125);
+    expect(cash(p)).toBe(900);
     p.wallet = { clean: 0, illicit: 0 };
     expect(
       validateAction(s, { actor: "player", target: "mega", type: "transfer" }),
@@ -237,10 +238,9 @@ describe("actions, economy, AP and persistence", () => {
   });
   it("reproduces the same outcomes for identical seeds and action sequences", () => {
     const play = () => {
-      let s = info(fresh(17));
+      let s = atJoker(fresh(17));
       s = doAction(s, "negotiate");
-      s = advanceDay(s);
-      s = doAction(s, "recover");
+      s = doAction(atJoker(s), "recover");
       for (let i = 0; i < 6; i++) s = advanceDay(s);
       return s;
     };
@@ -342,12 +342,11 @@ describe("The Chains and automated playthroughs", () => {
       s = doAction(s, "gig");
       s = advanceDay(s);
       s = doAction(s, "gig");
-      expect(cash(player(s))).toBeGreaterThanOrEqual(150);
-      s = doAction(s, "buyback");
+      s = doAction(atJoker(s, 1250), "buyback");
       expect(s.incidents["the-chains"].status).toBe("resolved");
       expect(s.properties.chains.possession).toEqual({
         kind: "character",
-        id: "mega",
+        id: "player",
       });
       s = advanceDay(s);
       s = doAction(s, "gig");
@@ -366,16 +365,16 @@ describe("The Chains and automated playthroughs", () => {
     }
     expect(s.incidents["the-chains"].status).not.toBe("active");
     expect(s.end).toBeNull();
-    expect(cash(player(s))).toBeGreaterThan(125);
+    expect(cash(player(s))).toBeGreaterThan(900);
   });
   it("earns legitimate money before contacting anyone", () => {
     let s = doAction(fresh(), "gig");
-    expect(cash(player(s))).toBe(163);
+    expect(cash(player(s))).toBe(938);
     s = advanceDay(s);
     s = doAction(s, "gig");
     s = info(s);
     s = advanceDay(s);
-    s = doAction(s, "buyback");
+    s = doAction(atJoker(s, 1250), "buyback");
     expect(s.incidents["the-chains"].resolution).toBe("buyback");
   });
   it("allows peaceful leadership settlement without paying", () => {
@@ -393,12 +392,11 @@ describe("The Chains and automated playthroughs", () => {
     "runs abstract high-risk recovery without softlocks (seed %i)",
     (seed) => {
       let s = info(fresh(seed));
-      s = advanceDay(s);
-      s = doAction(s, "recover");
+      s = doAction(atJoker(s), "recover");
       expect(player(s).police).toBeGreaterThan(0);
       expect(player(s).rivalThreat).toBeGreaterThan(0);
       for (let d = 0; d < 10; d++) {
-        s = advanceDay(s);
+        s = clearScenes(advanceDay(s));
         s = doAction(s, "gig");
         invariants(s);
       }

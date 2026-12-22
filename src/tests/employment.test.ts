@@ -1,6 +1,7 @@
 import { setImmediate as yieldToRunner } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
 import { newGame } from "../core/Simulation";
+import { atJoker } from "./chainsFixtures";
 import { advanceDay } from "../core/TimeSystem";
 import {
   performAction,
@@ -51,7 +52,7 @@ describe("employment commitments and survival", () => {
     "hiring and save round trip from %s",
     (home) => {
       let s = newGame("Worker", home);
-      expect(cash(player(s))).toBe(125);
+      expect(cash(player(s))).toBe(900);
       expect(currentEmployment(s)).toBeUndefined();
       expect(validateAction(s, { type: "work", actor: "player" })).toMatch(
         /shift to work today/,
@@ -221,14 +222,16 @@ describe("employment commitments and survival", () => {
       }).error,
     ).toMatch(/AP/);
     let helping = action(base, "gig");
-    helping = action(helping, "buyback", { incidentId: "the-chains" });
+    player(helping).wallet.clean += 400;
+    player(working).wallet.clean += 400;
+    helping = action(atJoker(helping), "buyback", { incidentId: "the-chains" });
     helping = advanceDay(helping);
     expect(helping.employment[0].attendance[0].status).toBe("missed");
     expect(
       helping.commitments.find((c) => c.kind === "recover-property")?.status,
     ).toBe("fulfilled");
     let funded = advanceDay(working);
-    funded = action(funded, "buyback", { incidentId: "the-chains" });
+    funded = action(atJoker(funded), "buyback", { incidentId: "the-chains" });
     expect(funded.incidents["the-chains"].resolution).toBe("buyback");
     expect(funded.employment[0].attendance[0].status).toBe("worked");
     expect(cash(player(funded))).toBeGreaterThan(cash(player(helping)));
@@ -343,7 +346,7 @@ describe("employment commitments and survival", () => {
           expect(player(s).stress).toBeLessThan(35);
         }
         if (strategy === "gig-only")
-          expect(cash(player(s))).toBe(125 + 35 * (BALANCE.gigIncome - 18));
+          expect(cash(player(s))).toBe(BALANCE.startingCash + 35 * (BALANCE.gigIncome - 18));
       }
     },
     90_000,

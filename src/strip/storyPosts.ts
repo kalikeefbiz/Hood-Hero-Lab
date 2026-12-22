@@ -13,14 +13,14 @@
 // When gameplay supplies obligations itself (the Phase 2 obligation contract), this goes away.
 //
 // The story cast from other districts (src/sim/storyCast.ts) keep their whole authored routine this
-// way. While Mega has something to say about the Chains (the request, or the aftermath the player
-// hasn't heard), he stays at his base, so the objective always leads to him.
+// way. When the story needs Mega or Flacco somewhere (src/systems/StoryPlaces.ts), that comes first, so
+// the objective always leads to them.
 import { CHARACTER_LOCATION_INTERACTIONS } from "../content/characterInteractions";
 import type { GameState } from "../core/GameState";
 import type { NarrativeObligation } from "../sim/agency/types";
-import { STORY_CAST } from "../sim/storyCast";
+import { STORY_CAST, storyNodeId, storyPlaceAt } from "../sim/storyCast";
 import type { SimNpcProfile } from "../sim/types";
-import { chainsOpen } from "./story/chains";
+import { storyPlace } from "../systems/StoryPlaces";
 
 function storyCastObligations(state: GameState | undefined, profiles: ReadonlyMap<string, SimNpcProfile>): NarrativeObligation[] {
   const out: NarrativeObligation[] = [];
@@ -28,10 +28,11 @@ function storyCastObligations(state: GameState | undefined, profiles: ReadonlyMa
     const profile = profiles.get(characterId);
     // Someone hydrated without the authored routine (a test map) isn't held to it.
     if (!profile || profile.homeDestinationId !== routine.base.locationId) continue;
-    const hold = characterId === "mega" && state !== undefined && chainsOpen(state);
-    const slots = hold
-      ? [{ ...profile.schedule[0], id: "mega-chains", targetNodeId: profile.homeNodeId, destinationId: routine.base.locationId,
-          destinationLabel: routine.base.label, reason: "Waiting on word about his chain", startMinute: 0, endMinute: 1440 }]
+    const at = state && !routine.base.spot ? storyPlace(state, characterId) : null;
+    const place = at === null ? null : storyPlaceAt(at);
+    const slots = place
+      ? [{ ...profile.schedule[0], id: `${characterId}-story:${place.locationId}`, targetNodeId: storyNodeId(place), destinationId: place.locationId,
+          destinationLabel: place.label, reason: "Where the story has them", startMinute: 0, endMinute: 1440 }]
       : profile.schedule;
     for (const slot of slots) out.push({
       id: `story-cast:${slot.id}`,

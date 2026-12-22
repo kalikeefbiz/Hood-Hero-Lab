@@ -64,7 +64,7 @@ export function encounterDialogue(
   if (characterId === "mega" && concerned) expression ??= "concerned";
 
   const raw = playerText(state, text);
-  const line = ["flacco-six", "trio-aftermath", "street-reaction"].includes(
+  const line = ["flacco-six", "trio-aftermath", "joker-chains-deal", "street-reaction"].includes(
     definition.id,
   )
     ? raw
@@ -75,6 +75,6 @@ export function encounterDialogue(
       ? dialogueSpeaker(state, characterId, expression)
       : null,
     groupPortrait:
-      definition.id === "trio-aftermath" ? { ...ANGELS_TRIO } : null,
+      ["trio-aftermath", "joker-chains-deal"].includes(definition.id) ? { ...ANGELS_TRIO } : null,
   };
 }

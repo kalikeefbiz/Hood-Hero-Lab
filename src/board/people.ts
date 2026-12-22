@@ -1,6 +1,8 @@
 import { quannyLocation, QUANNY_HOME } from "../systems/QuannyState";
 import { player, type GameState } from "../core/GameState";
 import { THEMES } from "../ui/theme";
+import { storyPlace } from "../systems/StoryPlaces";
+import { southsideWord } from "../content/southsideResidents";
 import { LOCATIONS } from "./locations";
 import { ZONE_ORDER } from "../city3d/layout";
 
@@ -40,7 +42,7 @@ export function boardPeople(s: GameState): BoardPerson[] {
               ? quannyLocation(s)
               : c.id === "mr-lewis"
                 ? QUANNY_HOME
-                : ""),
+                : (storyPlace(s, c.id) ?? southsideWord(c.id)?.place ?? "")),
         ) ?? spots[i % spots.length];
       const slot = used.get(place.id) ?? 0;
       used.set(place.id, slot + 1);

@@ -73,12 +73,15 @@ describe("006.1 believable access and limited story access", () => {
   it("Chains leadership interaction is available for its incident and never grants permanent access", () => {
     let s = newGame("Story", "south");
     s = openStoryline(s, "the-chains");
-    let e = currentEncounter(s)!;
+    const e = currentEncounter(s)!;
     s = respondEncounter(s, e.id, "clarify").state;
     s = respondEncounter(s, e.id, "promise").state;
-    s = openStoryline(s, "the-chains");
-    e = currentEncounter(s)!;
-    const r = respondEncounter(s, e.id, "settlement");
+    const r = performAction(s, {
+      type: "settlement",
+      actor: "player",
+      target: "pablo",
+      incidentId: "the-chains",
+    });
     expect(r.error).toBeNull();
     s = r.state;
     expect(s.incidents["the-chains"].leadershipAware).toBe(true);

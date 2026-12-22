@@ -324,7 +324,7 @@ const schema = z.object({
       resolvedEventId: id.optional(),
       resolvedBy: id.optional(),
       resolution: z
-        .enum(["buyback", "recovered", "settlement", "sold"])
+        .enum(["buyback", "recovered", "settlement", "sold", "refused"])
         .optional(),
     }),
   ),

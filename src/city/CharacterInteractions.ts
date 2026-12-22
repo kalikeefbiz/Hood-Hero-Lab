@@ -21,7 +21,7 @@ import type { Illustration } from "../ui/characterArt";
 import { worldCharacterStatus } from "../systems/CharacterAvailability";
 import { combatEngaged } from "../systems/CombatState";
 import { streetConversation } from "../systems/Danger";
-import { currentEncounter, isChainsConversation } from "../systems/EncounterLifecycle";
+import { currentEncounter, foregroundEncounter } from "../systems/EncounterLifecycle";
 import { quannyConversation } from "../systems/QuannyState";
 import { contactError, introductionCandidates } from "../systems/Relationships";
 
@@ -76,7 +76,7 @@ export function characterInteractionError(
   // Mega's request and aftermath are heard in person. A queued Chains scene
   // must leave nearby people available for ordinary interaction.
   if (
-    (foreground && (!isChainsConversation(foreground) || foreground.participants.includes(targetId))) ||
+    (foreground && (foregroundEncounter(state) || foreground.participants.includes(targetId))) ||
     streetConversation(state) ||
     quannyConversation(state)
   )

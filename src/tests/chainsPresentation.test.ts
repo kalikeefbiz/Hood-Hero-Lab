@@ -1,20 +1,22 @@
 // What the walkable city says about The Chains (src/strip/story/chains.ts), played through the same
 // session the city uses: every ending is reached with the engine's own responses, never forced.
 import { describe, expect, it } from "vitest";
+import { SOUTHSIDE_RESIDENTS } from "../content/southsideResidents";
 import { cash } from "../core/GameState";
 import { anchorById } from "../strip/anchors";
+import { clearScenes } from "./chainsFixtures";
 import { PreviewSession } from "../strip/previewSession";
-import { chainsEnding, chainsOpen, openingMessage, openingObjective } from "../strip/story/chains";
+import { chainsEnding, chainsOpen, openingMessage, openingObjective, storyWord } from "../strip/story/chains";
 
 const TOWERS = "south.towers";
 
 function start(seed = 2026) {
-  const people = ["mega"];
+  let people = ["mega"], place = TOWERS, person = "mega";
   const session = new PreviewSession({ peopleAt: () => people }, { mode: "sandbox", seed });
   session.arrive(anchorById(TOWERS)!);
-  const look = () => session.observe(people, TOWERS, "mega");
+  const look = () => session.observe(people, place, person);
   const press = (match: (command: { type: string; responseId?: string }) => boolean) => {
-    const offered = session.talk(look(), "mega").actions.find(
+    const offered = session.talk(look(), person).actions.find(
       ({ command, error }) => !error && command.type === "location" && match(command.command),
     );
     if (!offered) return false;
@@ -23,21 +25,28 @@ function start(seed = 2026) {
     session.resetConversation();
     return true;
   };
-  /** Choose one of Mega's responses, face to face, continuing the conversation if it was put down. */
+  /** Choose one of Mega's responses, face to face, or of whoever you walked up to with `meet`, continuing the conversation if it was put down. */
   const say = (responseId: string) => {
     const choose = () => press((c) => c.type === "respondEncounter" && c.responseId === responseId);
     if (choose()) return;
     press((c) => c.type === "openEncounter");
-    if (!choose()) throw new Error(`Mega doesn't offer "${responseId}"`);
+    if (!choose()) throw new Error(`${person} doesn't offer "${responseId}"`);
   };
   const nextDay = () => session.nextDay();
-  return { session, say, nextDay };
+  /** Walk up to somebody else. Chance encounters on the way are put aside. */
+  const meet = (id: string, where: string) => {
+    person = id; place = where; people = [id];
+    session.arrive(anchorById(where)!);
+    session.devApply((s) => { Object.assign(s, clearScenes(s)); });
+  };
+  const objective = () => openingObjective(session.state);
+  return { session, say, press, nextDay, meet, objective };
 }
 
 describe("The Chains in the walkable city", () => {
   it("opens with Mega's own message and sends the player to find him", () => {
     const { session } = start();
-    expect(openingMessage(session.state)).toContain("Three young Angels took my chains.");
+    expect(openingMessage(session.state)).toContain("$1,250");
     expect(openingMessage(session.state)).not.toMatch(/[“”]/);
     expect(openingObjective(session.state)).toMatchObject({ key: "find", characterId: "mega", anchorId: TOWERS });
     expect(chainsEnding(session.state)).toBeNull();
@@ -55,56 +64,74 @@ describe("The Chains in the walkable city", () => {
     expect(chainsEnding(state)).toBeNull();
   });
 
-  it("keeps the job open without a promise when the player declines", () => {
-    const { session, say } = start();
-    say("decline");
-    expect(openingObjective(session.state)?.key).toBe("undecided");
+  it("fills Day 1 with asking around, and says nothing until the player has given their word", () => {
+    const { session, say, press, meet, objective } = start();
+    expect(storyWord(session.state)).toEqual([]);
+    say("promise");
+    const word = storyWord(session.state);
+    expect(word.map((w) => w.kind)).toEqual(["notice", "text"]);
+    expect(word[0].text).toMatch(/Dizzy, Baby Canon and Joker are from the East Side/);
+    expect(word[1].text).toMatch(/Link with me tomorrow/);
+    expect(objective()).toMatchObject({ key: "ask", rest: true });
+    expect(objective()!.detail).not.toContain("courtyard");
+    const nique = SOUTHSIDE_RESIDENTS.find((r) => r.word === "spot")!;
+    meet(nique.id, nique.place);
+    expect(press((c) => c.type === "askAround")).toBe(true);
+    expect(objective()).toMatchObject({ key: "free:work", rest: true, anchorId: "south.food-mart" });
+    expect(objective()!.detail).toContain("courtyard apartments");
   });
 
-  it("points at honest work once the price is final and the player is short", () => {
-    const { session, say } = start();
+  it("follows Flacco on Day 2, then the money, then Joker, then the chain home", () => {
+    const { session, say, nextDay, meet, objective } = start();
     say("promise");
-    expect(openingObjective(session.state)?.key).toBe("settle");
+    nextDay();
+    expect(objective()).toMatchObject({ key: "flacco", characterId: "flacco", anchorId: "south.the-lot" });
+    meet("flacco", "south.the-lot");
+    say("receive");
+    expect(objective()?.key).toBe("work");
+    session.devApply((s) => { s.streetLife!.lesson = "complete"; });
+    expect(objective()).toMatchObject({ key: "meet", characterId: "joker", anchorId: "rio.courtyard" });
+    meet("joker", "rio.courtyard");
     say("negotiate");
-    const i = session.state.incidents["the-chains"];
-    const short = i.demand - cash(session.player);
-    const objective = openingObjective(session.state)!;
-    if (short > 0) {
-      expect(objective).toMatchObject({ key: "earn", characterId: "mr-lewis" });
-      expect(objective.title).toContain(`$${short}`);
-    } else expect(objective.key).toBe("settle");
-  });
-
-  it("ends kept when the player pays and Mega has had his say", () => {
-    const { session, say } = start();
-    say("promise");
-    session.devApply((s) => { s.characters[s.playerId].wallet.clean = 200; });
+    const asked = session.state.incidents["the-chains"].demand;
+    session.devApply((s) => { s.characters[s.playerId].wallet = { clean: asked - 40, illicit: 0 }; });
+    expect(objective()).toMatchObject({ key: "earn", title: "Come up with $40 more" });
+    session.devApply((s) => { s.characters[s.playerId].wallet.clean = asked; });
+    expect(objective()).toMatchObject({ key: "settle", characterId: "joker" });
     say("buyback");
-    expect(openingObjective(session.state)?.key).toBe("outcome");
+    expect(cash(session.player)).toBe(0);
+    expect(objective()).toMatchObject({ key: "deliver", characterId: "mega", anchorId: "south.court" });
     expect(chainsEnding(session.state)).toBeNull();
+    meet("mega", "south.court");
     say("acknowledge");
     const end = chainsEnding(session.state)!;
     expect(end.tone).toBe("kept");
-    expect(end.facts).toContain("You paid $150");
+    expect(end.facts).toContain(asked < 1250 ? "You paid $900, down from $1,250" : "You paid $1,250");
     expect(end.facts).toContain("You kept your word");
-    expect(end.lines[0]).toContain("has his chains again");
-    expect(openingObjective(session.state)).toBeNull();
+    expect(objective()).toBeNull();
   });
 
-  it("ends in Pablo's hands, or lost with a broken word, when the days run out", () => {
-    // Pablo usually steps in before the deadline; take a campaign where he doesn't.
-    const played = Array.from({ length: 80 }, (_, k) => k + 1).map((seed) => {
-      const game = start(seed);
-      game.say("promise");
-      for (let d = 0; d < 8; d++) game.nextDay();
-      return game;
-    });
-    const settled = played.find((g) => g.session.state.incidents["the-chains"].resolution === "settlement")!;
-    settled.say("acknowledge");
-    expect(chainsEnding(settled.session.state)).toMatchObject({ tone: "home" });
-    expect(chainsEnding(settled.session.state)!.facts).toContain("Pablo handled his own people");
+  it("carries on after a refusal: Mega handles it, and Flacco still brings the work", () => {
+    const { session, say, nextDay, meet, objective } = start();
+    say("decline");
+    expect(objective()).toMatchObject({ key: "outcome", title: "Hear Cuzzo out" });
+    say("acknowledge");
+    const end = chainsEnding(session.state)!;
+    expect(end).toMatchObject({ tone: "lost", title: "Cuzzo’s on his own" });
+    expect(end.facts).toContain("You turned Cuzzo down");
+    expect(storyWord(session.state).map((w) => w.kind)).toEqual(["text"]);
+    expect(objective()).toMatchObject({ key: "free:work", rest: true });
+    nextDay();
+    expect(objective()?.key).toBe("flacco");
+    meet("flacco", "south.the-lot");
+    say("receive");
+    expect(objective()?.key).toBe("work");
+  });
 
-    const { session, say } = played.find((g) => g.session.state.incidents["the-chains"].resolution === "sold")!;
+  it("is lost with a broken word when the days run out", () => {
+    const { session, say, nextDay } = start();
+    say("promise");
+    for (let d = 0; d < 8; d++) nextDay();
     say("acknowledge");
     const end = chainsEnding(session.state)!;
     expect(end.tone).toBe("lost");

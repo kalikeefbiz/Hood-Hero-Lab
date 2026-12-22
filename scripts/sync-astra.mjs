@@ -26,8 +26,13 @@ const CODE = {
   ...Object.fromEntries(["wear", "items", "fit", "makers", "chain", "drape", "metal"].map((n) => [`wardrobe/${n}.js`, `wardrobe/${n}.js`])),
 };
 /** Clothes and jewelry art worn in the city. */
-const PIECES = ["mega-cargos.glb", "mega-jacket.glb"];
-const PLAIN = ["pendants/mega.json", "prints/mega-cap.jpg"];
+const PIECES = [
+  "mega-cargos.glb", "mega-jacket.glb",
+  "joker-skin.glb", "joker-cargos.glb", "joker-shoes.glb", "joker-tank.glb", "joker-bandana.glb",
+  "dizzy-jeans.glb", "dizzy-shoes.glb", "dizzy-tee.glb", "dizzy-jacket.glb",
+  "canon-arms.glb", "canon-cargos.glb", "canon-shoes.glb", "canon-hoodie.glb",
+];
+const PLAIN = ["pendants/mega.json", "pendants/crest.json", "pendants/medal.json", "prints/mega-cap.jpg"];
 
 for (const dir of ["bodies", "wardrobe/pendants", "wardrobe/prints"]) mkdirSync(join(to, dir), { recursive: true });
 for (const [source, target] of Object.entries(CODE)) {

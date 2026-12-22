@@ -1,7 +1,8 @@
 import { character } from "./characters";
 import type { Character, FactionId } from "../core/GameState";
+import { SOUTHSIDE_RESIDENTS } from "./southsideResidents";
 
-interface ResidentDefinition {
+export interface ResidentDefinition {
   id: string;
   name: string;
   affiliation: FactionId | null;
@@ -172,22 +173,28 @@ const additions: readonly ResidentDefinition[] = [
   },
 ];
 
+// The Southside's neighbors follow the same rules: supporting cast, no wholesale, their own random draws.
+const everyone: readonly (ResidentDefinition & { home: "reservoir" | "south" })[] = [
+  ...additions.map((definition) => ({ ...definition, home: "reservoir" as const })),
+  ...SOUTHSIDE_RESIDENTS.map((definition) => ({ ...definition, home: "south" as const })),
+];
 const canon = new Map(
-  additions.map((definition) => [definition.id, definition]),
+  everyone.map((definition) => [definition.id, definition]),
 );
 
+/** Any supporting resident added on top of the main cast, Reservoir or Southside. */
 export const isReservoirResidentAddition = (id: string) => canon.has(id);
 
 export function missingReservoirResidents(
   characters: Readonly<Record<string, Character>>,
 ) {
-  return additions
+  return everyone
     .filter(({ id }) => !Object.hasOwn(characters, id))
-    .map(({ id, name, affiliation, description, traits }) => {
+    .map(({ id, name, home, affiliation, description, traits }) => {
       const resident = character(
         id,
         name,
-        "reservoir",
+        home,
         affiliation,
         description,
       );

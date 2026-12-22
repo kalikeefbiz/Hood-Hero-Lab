@@ -1816,7 +1816,7 @@ export function App() {
                     ))}
                   {!s.ledger.length && (
                     <p className="muted">
-                      Your first $125 is clean starting cash. Future
+                      You start with {money(BALANCE.startingCash)} in clean cash. Future
                       transactions appear here.
                     </p>
                   )}

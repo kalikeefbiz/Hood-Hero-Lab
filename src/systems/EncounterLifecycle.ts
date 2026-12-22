@@ -4,7 +4,7 @@ import { expireCrewOffers } from "./CrewAgency";
 import type { EncounterInstance, GameState } from "../core/GameState";
 import { ENCOUNTERS } from "../content/encounters";
 import { record } from "../core/EventLog";
-import { incidentDueDay } from "./Commitments";
+import { incidentDueDay, incidentPromise } from "./Commitments";
 export const encounterDefinition = (e: EncounterInstance) =>
   ENCOUNTERS.find((d) => d.id === e.definitionId)!;
 const eligible = (s: GameState, e: EncounterInstance) =>
@@ -53,7 +53,8 @@ export function syncEncounters(s: GameState) {
         status: "pending",
         selectedResponses: [],
         followUpPending: definition.type === "reaction",
-        deferred: false,
+        // Joker's price is there when you go and find him; it never comes to you.
+        deferred: definition.id === "joker-chains-deal",
       });
     }
   for (const e of s.encounters)
@@ -67,20 +68,29 @@ export function syncEncounters(s: GameState) {
       (e.status === "active" || (e.status === "pending" && !e.deferred)) &&
       eligible(s, e),
   );
+  // Somebody you walked up to keeps your attention until you're done, unless something happens to you.
+  const place = (e: EncounterInstance) => (!heardInPerson(e) ? 2 : e.status === "active" ? 1 : 0);
   queue.sort(
     (a, b) =>
+      place(b) - place(a) ||
       encounterDefinition(b).priority - encounterDefinition(a).priority ||
       s.encounters.indexOf(a) - s.encounters.indexOf(b),
   );
   for (const e of queue) e.status = e === queue[0] ? "active" : "pending";
 }
 export function isChainsConversation(e: EncounterInstance) {
-  return e.definitionId === "mega-chains-request" || e.definitionId === "chains-reaction";
+  return ["mega-chains-request", "chains-reaction", "joker-chains-deal"].includes(e.definitionId);
 }
+/**
+ * Conversations that wait with the person until you walk up to them. They never hold up a session, a
+ * gift or anybody else: only what happens to you wherever you are does that.
+ */
+const heardInPerson = (e: EncounterInstance) =>
+  isChainsConversation(e) || ["flacco-six", "trio-aftermath", "street-supplier"].includes(e.definitionId);
 
-/** The opening decision ends the exchange, but Mega can discuss the unresolved request again. */
+/** "Not yet" leaves Mega's request open. Your word ends that conversation. */
 export function canResumeChainsRequest(s: GameState, e: EncounterInstance) {
-  return e.definitionId === "mega-chains-request" &&
+  return !incidentPromise(s, "the-chains") && e.definitionId === "mega-chains-request" &&
     e.status === "acknowledged" &&
     eligible(s, e) &&
     s.encounters.filter((other) => other.definitionId === e.definitionId).at(-1) === e;
@@ -122,6 +132,12 @@ export function dismissEncounter(state: GameState, id: string): GameState {
 }
 export function currentEncounter(s: GameState) {
   return s.encounters.find((e) => e.status === "active" && eligible(s, e));
+}
+
+/** The scene that has the player's attention, wherever they are. */
+export function foregroundEncounter(s: GameState) {
+  const e = currentEncounter(s);
+  return e && !heardInPerson(e) ? e : undefined;
 }
 
 export function openCrewConversation(

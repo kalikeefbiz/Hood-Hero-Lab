@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newGame } from "./legacyGame";
+import { atJoker } from "./chainsFixtures";
 import { advanceDay } from "../core/TimeSystem";
 import {
   performAction,
@@ -31,11 +32,13 @@ const fresh = (seed = 2026, zone: ZoneId = "south") =>
 const intro = (s: GameState) =>
   s.encounters.find((e) => e.definitionId === "mega-chains-request")!;
 function answer(s: GameState, response: string) {
-  if (["buyback", "recover", "settlement", "negotiate"].includes(response))
+  if (["buyback", "recover", "negotiate"].includes(response))
+    return act(atJoker(s, response === "buyback" ? 1300 : undefined), response as ActionType);
+  if (response === "settlement")
     return act(
       s,
-      response as ActionType,
-      response === "settlement" ? "pablo" : undefined,
+      "settlement",
+      "pablo",
     );
   const r = respondEncounter(s, intro(s).id, response);
   expect(r.error).toBeNull();
@@ -52,9 +55,7 @@ function act(s: GameState, type: ActionType, target?: string) {
   return r.state;
 }
 function buyback() {
-  let s = answer(fresh(), "promise");
-  s = act(s, "gig");
-  return answer(s, "buyback");
+  return answer(answer(fresh(), "promise"), "buyback");
 }
 describe("character-driven Chains playthroughs", () => {
   it.each(["downtown", "rio", "south", "reservoir", "nawf"] as ZoneId[])(
@@ -73,16 +74,15 @@ describe("character-driven Chains playthroughs", () => {
         }),
       );
       expect(incidentPromise(s, "the-chains")?.dueDay).toBe(7);
-      s = act(s, "gig");
       s = answer(s, "buyback");
       const promise = incidentPromise(s, "the-chains")!;
       expect(promise.status).toBe("fulfilled");
       expect(promise.evidence.length).toBeGreaterThan(0);
-      expect(s.ap).toBe(1);
-      expect(cash(player(s))).toBe(13);
+      expect(s.ap).toBe(2);
+      expect(cash(player(s))).toBe(50);
       expect(s.properties.chains.possession).toEqual({
         kind: "character",
-        id: "mega",
+        id: "player",
       });
       expect(
         s.characters.mega.memories.some((m) =>
@@ -92,8 +92,10 @@ describe("character-driven Chains playthroughs", () => {
       expect(unseenEvents(s).some((e) => e.commitmentId === promise.id)).toBe(
         true,
       );
-      expect(characterArt(s, "mega")?.path).toContain("confident-with-chain");
-      expect(megaDialogue(s, currentEncounter(s)!)).toContain("came through");
+      expect(characterArt(s, "mega")?.path).toContain("no-chain");
+      const reaction = s.encounters.find((e) => e.definitionId === "chains-reaction")!;
+      s = openEncounter(s, reaction.id);
+      expect(megaDialogue(s, reaction)).toContain("Tell me something good");
       expect(
         availableActions(s).filter((a) =>
           ["buyback", "recover", "negotiate", "settlement", "favor"].includes(
@@ -105,6 +107,10 @@ describe("character-driven Chains playthroughs", () => {
       resolveIncident(s, s.incidents["the-chains"], "buyback", "player");
       evaluatePromises(s);
       expect(serialize(s)).toBe(beforeReplay);
+      s = respondEncounter(s, reaction.id, "acknowledge").state;
+      expect(s.properties.chains.possession.id).toBe("mega");
+      expect(characterArt(s, "mega")?.path).toContain("confident-with-chain");
+      expect(megaDialogue(s, reaction)).toContain("came through");
       s = act(advanceDay(s), "gig");
       expect(s.end).toBeNull();
     },
@@ -115,7 +121,7 @@ describe("character-driven Chains playthroughs", () => {
       let s = answer(fresh(seed), "promise");
       s = answer(s, "recover");
       expect(s.ap).toBe(1);
-      expect(cash(player(s))).toBe(125);
+      expect(cash(player(s))).toBe(107);
       expect(player(s).police).toBeGreaterThan(0);
       const recovered = s.incidents["the-chains"].resolution === "recovered";
       outcomes.add(recovered ? "success" : "failure");
@@ -134,7 +140,7 @@ describe("character-driven Chains playthroughs", () => {
     expect([...outcomes].sort()).toEqual(["failure", "success"]);
   });
   it("B: deadline loss breaks a neglected promise with bounded relationship consequences and a warning", () => {
-    // Seed 2 has no successful autonomous settlement before the sale.
+    // Nobody settles it for you.
     let s = answer(fresh(2), "promise");
     while (s.day < 7) s = advanceDay(s);
     expect(s.incidents["the-chains"].resolution).toBe("sold");
@@ -164,11 +170,11 @@ describe("character-driven Chains playthroughs", () => {
     expect(intro(s).dueDay).toBe(7);
 
     while (s.day < 3) s = advanceDay(s);
-    expect(incident().demand).toBe(165);
+    expect(incident().demand).toBe(1250);
     expect(incident().leadershipAware).toBe(false);
 
     while (s.day < 5) s = advanceDay(s);
-    expect(incident().demand).toBe(165);
+    expect(incident().demand).toBe(1250);
     expect(incident().leadershipAware).toBe(true);
     expect(
       s.events.find((e) => e.title === "Pablo heard about the robbery")?.day,
@@ -187,33 +193,35 @@ describe("character-driven Chains playthroughs", () => {
     expect(s.events.filter((e) => e.id === outcome.id)).toEqual([outcome]);
   });
 
-  it("evaluates a final-day autonomous settlement before expiring the promise", () => {
-    // Seed 1 reaches autonomous settlement exactly on day 7 with the canonical roster.
-    let s = answer(fresh(1), "promise");
-    while (s.day < 7) s = advanceDay(s);
-    expect(s.incidents["the-chains"].resolution).toBe("settlement");
-    expect(
-      s.events.find((e) => e.id === s.incidents["the-chains"].resolvedEventId)
-        ?.day,
-    ).toBe(7);
-    expect(incidentPromise(s, "the-chains")?.status).toBe("superseded");
-    expect(s.events.some((e) => e.title === "You left Cuzzo hanging")).toBe(
-      false,
-    );
+  it("is never settled by Pablo unless the player brought it to him", () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      let s = answer(fresh(seed), "promise");
+      while (s.day < 7) s = advanceDay(s);
+      expect(s.incidents["the-chains"].resolution).toBe("sold");
+      expect(incidentPromise(s, "the-chains")?.status).toBe("broken");
+    }
   });
-  it("C: refusal is persistent, carries no betrayal penalty and does not stop autonomous progression", () => {
+  it("C: refusal is final: Mega goes without his chain, everyone involved thinks less of you, and life goes on", () => {
     let s = fresh(1);
-    const r = structuredClone(s.characters.mega.relationships.player);
+    const before = structuredClone(s);
     s = answer(s, "decline");
     expect(s.commitments).toHaveLength(0);
     expect(intro(s).selectedResponses[0].id).toBe("decline");
-    expect(s.characters.mega.relationships.player).toEqual(r);
-    expect(megaDialogue(s, intro(s))).toContain("I heard you");
-    while (s.day < 10) s = advanceDay(s);
-    expect(s.incidents["the-chains"].status).not.toBe("active");
-    expect(s.events.some((e) => e.title === "You left Cuzzo hanging")).toBe(
-      false,
-    );
+    expect(s.incidents["the-chains"]).toMatchObject({ status: "abandoned", resolution: "refused" });
+    expect(currentEncounter(s)?.definitionId).toBe("chains-reaction");
+    expect(megaDialogue(s, currentEncounter(s)!)).toContain("handle it myself");
+    for (const id of ["mega", "flacco", "dizzy", "babycanon", "joker"])
+      expect(s.characters[id].relationships.player.respect, id).toBeLessThan(
+        before.characters[id].relationships.player?.respect ?? 10,
+      );
+    for (const set of ["angels", "backstreet"] as const)
+      expect(player(s).organizationStanding[set]).toBeLessThan(player(before).organizationStanding[set]);
+    expect(s.characters.mega.relationships.player.grievance).toBe(0);
+    s = deserialize(serialize(s));
+    while (s.day < 30) s = advanceDay(s);
+    expect(s.properties.chains.possession).toEqual({ kind: "group", id: "the-chains" });
+    expect(characterArt(s, "mega")?.path).toContain("no-chain");
+    expect(s.events.some((e) => e.title === "You left Cuzzo hanging")).toBe(false);
   });
   it("D: a player-prompted leadership settlement fulfills; independent settlement supersedes without credit", () => {
     let prompted = answer(fresh(20), "promise");
@@ -251,7 +259,6 @@ describe("character-driven Chains playthroughs", () => {
       incidentDueDay(s.incidents["the-chains"]),
     );
     expect(respondEncounter(s, intro(s).id, "promise").error).not.toBeNull();
-    s = act(s, "gig");
     s = answer(s, "buyback");
     const pendingNotices = unseenEvents(s).map((e) => e.id);
     s = deserialize(serialize(s));
@@ -277,7 +284,7 @@ describe("character-driven Chains playthroughs", () => {
 });
 describe("encounter boundaries and art", () => {
   it("rejects gameplay responses without AP or cash and leaves input and RNG untouched", () => {
-    const s = answer(fresh(), "promise");
+    const s = atJoker(fresh(), 125);
     const raw = serialize(s);
     expect(
       performAction(s, {
@@ -372,7 +379,9 @@ describe("encounter boundaries and art", () => {
     expect(artURL("assets/characters/mega/test.webp", "/Hood-Hero/")).toBe(
       "/Hood-Hero/assets/characters/mega/test.webp",
     );
-    const returned = buyback();
+    let returned = buyback();
+    const reaction = returned.encounters.find((e) => e.definitionId === "chains-reaction")!;
+    returned = respondEncounter(openEncounter(returned, reaction.id), reaction.id, "acknowledge").state;
     expect(characterArt(returned, "mega", "strategizing")?.path).toContain(
       "strategizing-with-chain",
     );
@@ -406,7 +415,7 @@ describe("correction: conversations conclude independently of storylines", () =>
       s = openEncounter(s, reaction.id);
       s = respondEncounter(s, reaction.id, "acknowledge").state;
       const recorded = s.encounters.filter(
-        (e) => !e.definitionId.startsWith("crew-"),
+        (e) => !e.definitionId.startsWith("crew-") && !e.dangerSceneId,
       ).length;
       for (let day = 0; day < 40; day++) {
         s = act(advanceDay(s), "gig");
@@ -417,7 +426,7 @@ describe("correction: conversations conclude independently of storylines", () =>
         ).toHaveLength(0);
       }
       expect(
-        s.encounters.filter((e) => !e.definitionId.startsWith("crew-")).length,
+        s.encounters.filter((e) => !e.definitionId.startsWith("crew-") && !e.dangerSceneId).length,
       ).toBe(recorded);
       expect(
         s.characters.mega.memories.some((m) =>
@@ -430,7 +439,7 @@ describe("correction: conversations conclude independently of storylines", () =>
     },
   );
   it("queues independent simultaneous events, allows deferral, and acknowledges one outcome once", () => {
-    let s = answer(fresh(), "decline");
+    let s = answer(fresh(), "delay");
     const first = record(
       s,
       "incident",

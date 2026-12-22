@@ -27,13 +27,14 @@ import { resolveWorkplace } from "./Workplace";
 import { performAction, validateAction } from "../core/ActionEngine";
 import { acknowledgeEvent, record } from "../core/EventLog";
 import { promiseHelp } from "./Commitments";
+import { gaveWord, handOverChain, metJoker, refuseChains } from "./Chains";
 import { worldCharacterStatus } from "./CharacterAvailability";
 import type { EncounterResponse } from "../core/Encounter";
 import type { DayEndDecision, TimedActionResult } from "../core/ActionTiming";
 export function chainsSpeakerAvailable(s: GameState, e: EncounterInstance) {
   if (!isChainsConversation(e)) return true;
-  const mega = s.characters.mega;
-  return !!mega && worldCharacterStatus(s, mega) === "active";
+  const speaker = s.characters[e.definitionId === "joker-chains-deal" ? "joker" : "mega"];
+  return !!speaker && worldCharacterStatus(s, speaker) === "active";
 }
 
 export function responseError(
@@ -46,7 +47,7 @@ export function responseError(
     return "You’re still in the hospital.";
   if (!encounterDefinition(e).eligible(s, e))
     return "That moment has passed";
-  if (!chainsSpeakerAvailable(s, e)) return "Mega isn’t available right now.";
+  if (!chainsSpeakerAvailable(s, e)) return "They aren’t available right now.";
   if (e.status !== "active") return "Start the conversation first";
   if (r.effect.type === "action") return validateAction(s, r.effect.action);
   return r.requirement?.(s, e) ?? null;
@@ -185,16 +186,16 @@ export function respondEncounter(
       e.incidentId === "the-chains"
     )
       openingDecision(s, effect.type as "promise" | "decline" | "delay");
-    if (effect.type === "promise" && incident) promiseHelp(s, incident, e.id);
-    if (effect.type === "decline")
-      record(
-        s,
-        "social",
-        "You told Cuzzo you’re staying out of it.",
-        [s.playerId, "mega"],
-        undefined,
-        { incidentId: e.incidentId },
-      );
+    if (effect.type === "promise" && incident) {
+      promiseHelp(s, incident, e.id);
+      gaveWord(s);
+    }
+    if (effect.type === "decline") refuseChains(s);
+    if (effect.type === "leave") {
+      e.status = "pending";
+      e.deferred = true;
+      metJoker(s);
+    }
     if (effect.type === "delay") {
       e.status = "pending";
       e.deferred = true;
@@ -212,6 +213,7 @@ export function respondEncounter(
       e.followUpPending = false;
     }
     if (effect.type === "acknowledge") {
+      if (e.definitionId === "chains-reaction") handOverChain(s);
       if (e.sourceEventId) s = acknowledgeEvent(s, e.sourceEventId);
       else e.status = "acknowledged";
     }

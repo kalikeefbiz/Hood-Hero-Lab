@@ -204,6 +204,19 @@ export const PROPERTIES: PropertyRecord[] = [
 export const NPC_SPOTS: NpcSpot[] = [
   { characterId: "quanny", locationId: "reservoir.lil-jays", x: 2.7, z: 1.5, rotY: 0.35 },
   { characterId: "mr-lewis", locationId: "reservoir.lil-jays", x: -1.5, z: 1.4, rotY: 0 },
+  // Season 1, Week 1: the Southside's neighbors (src/content/southsideResidents.ts)...
+  { characterId: "miss-rochelle", locationId: "south.towers", x: 36.8, z: 209.8, rotY: Math.PI - 0.3 },
+  { characterId: "dre-towers", locationId: "south.towers", x: 43.3, z: 209.8, rotY: Math.PI + 0.3 },
+  { characterId: "pops-leonard", locationId: "south.court", x: 38.8, z: 256.8, rotY: Math.PI - 0.3 },
+  { characterId: "tre-court", locationId: "south.court", x: 45.2, z: 256.8, rotY: Math.PI + 0.4 },
+  { characterId: "nique", locationId: "south.the-lot", x: 94.8, z: 256.8, rotY: Math.PI - 0.3 },
+  { characterId: "miss-viv", locationId: "south.food-mart", x: 30.6, z: 305, rotY: Math.PI + 0.2 },
+  { characterId: "smoke", locationId: "south.liquor", x: 51.2, z: 304.8, rotY: Math.PI + 0.3 },
+  { characterId: "hector-auto", locationId: "south.auto-repair", x: 81.8, z: 308.4, rotY: Math.PI - 0.2 },
+  // ...and the three who took the chains, out front of the courtyard apartments in Rio Gabriel.
+  { characterId: "joker", locationId: "rio.courtyard", x: 220, z: 47.6, rotY: 0 },
+  { characterId: "dizzy", locationId: "rio.courtyard", x: 218.2, z: 48.4, rotY: 0.7 },
+  { characterId: "babycanon", locationId: "rio.courtyard", x: 221.8, z: 48.4, rotY: -0.7 },
 ];
 
 /**

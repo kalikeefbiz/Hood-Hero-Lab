@@ -5,6 +5,10 @@ import {
   atPerson,
   safeStory,
   canQueueLife,
+  flaccoWork,
+  flaccoGiftLine,
+  needsLead,
+  FLACCO_LEAD,
   trioOutcome,
   aftermathLines,
 } from "../systems/StreetLife";
@@ -13,14 +17,11 @@ const rules = { replay: "read-only" as const, expiresWithIncident: false };
 export const FLACCO_GIFT: EncounterDefinition = {
   id: "flacco-six",
   type: "request",
+  openLabel: "See what he’s got",
   participants: ["flacco"],
   priority: 85,
   trigger: (s) =>
-    s.streetLife &&
-    !s.streetLife.legacy &&
-    s.streetLife.initialDecision === "promise" &&
-    !s.streetLife.giftLot &&
-    s.day >= 3 &&
+    flaccoWork(s) &&
     !gainError(s, s.playerId, gain("nightgoods", 6, "gift", "pending-lot")) &&
     canQueueLife(s)
       ? [{ key: "once" }]
@@ -30,9 +31,7 @@ export const FLACCO_GIFT: EncounterDefinition = {
     e: import("../core/GameState").EncounterInstance,
   ) => !["closed", "acknowledged"].includes(e.status),
   dialogue: (s) =>
-    s.incidents["the-chains"]?.status !== "active"
-      ? "Flacco catches you outside: “Six Pink Magic. Don’t ask where I got it. That’s for you, no debt. Come holla at me.”"
-      : "Flacco catches you outside: “You know I got you, right? I heard you gave Cuz your word. Six Pink Magic. Don’t ask where I got it. Just use that to help Cuz, then come holla at me.”",
+    `Flacco: ${flaccoGiftLine(s)}${needsLead(s) ? FLACCO_LEAD : ""}`,
   responses: (s) => [
     {
       id: "receive",
@@ -63,6 +62,7 @@ const aftermath = (s: Parameters<typeof trioOutcome>[0]) =>
 export const TRIO_AFTERMATH: EncounterDefinition = {
   id: "trio-aftermath",
   type: "reaction",
+  openLabel: "See what they want",
   participants: TRIO,
   priority: 70,
   trigger: (s) =>

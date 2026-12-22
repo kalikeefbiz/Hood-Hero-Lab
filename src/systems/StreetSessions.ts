@@ -13,7 +13,7 @@ import { hospitalStay, streetConversation, expose } from "./Danger";
 import { quannyConversation } from "./QuannyState";
 import { buyerError, saleLot, resolveStreetBuyer } from "./StreetEconomy";
 import { addExposure } from "./CriminalExposure";
-import { syncEncounters, currentEncounter } from "./EncounterLifecycle";
+import { syncEncounters, foregroundEncounter } from "./EncounterLifecycle";
 import { skillsOf } from "./Skills";
 import { transactionArrestChance } from "./CriminalExposure";
 import { arrest } from "./Incarceration";
@@ -71,7 +71,7 @@ export const sessionRunning = (s: GameState) =>
 function interruption(s: GameState) {
   if (s.end || player(s).status !== "active" || hospitalStay(s))
     return "Your session got cut short.";
-  if (streetConversation(s) || quannyConversation(s) || currentEncounter(s))
+  if (streetConversation(s) || quannyConversation(s) || foregroundEncounter(s))
     return "Someone interrupted your session.";
   const a = s.activeSession;
   if (a && (a.startDay !== s.day || presenceOf(s).location !== a.location))

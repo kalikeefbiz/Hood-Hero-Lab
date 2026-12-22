@@ -27,9 +27,12 @@ export interface AstraSpec {
   outfit?: string;
   /** Uses the action moves by himself: goes over fences in his way in a fight, ducks into cover and to reload (npcMoves.ts). */
   hero?: boolean;
+  /** A neighbor on the plain body with a blank face: the shared base reshaped to `body`, in these colours. */
+  plain?: { skin: string; jacket?: string; tee: string; pants: string };
 }
 
 const ASTRA_DIR = "assets/models/characters/astra";
+const neighbor = (body: string, plain: AstraSpec["plain"]): AstraSpec => ({ model: `${ASTRA_DIR}/neighbor.glb`, body, plain });
 /** The MC: likeness head with scanned curls on Astra's body (BHLab hero/MC-scan.glb). */
 export const astraMC = (): AstraSpec => ({ model: `${ASTRA_DIR}/mc.glb` });
 /** Characters rebuilt on Astra's body. The living city draws these ids with AstraAvatar. */
@@ -38,6 +41,20 @@ export const ASTRA_CAST: Record<string, AstraSpec> = {
   // Mega (approved by Keith 2026-12-22, BHLab 64c1dbf): heavy body, own outfit, removable chain. A new head is a new
   // mega.glb; the clothes and chain refit themselves.
   mega: { model: `${ASTRA_DIR}/mega.glb`, body: "male-heavy", outfit: "mega", hero: true },
+  // The three Angels from The Chains, with the heads BHLab has today (64c1dbf). Joker's is being rebuilt: replace
+  // joker.glb when it lands (src/astra/README.md has the command).
+  joker: { model: `${ASTRA_DIR}/joker.glb`, outfit: "joker" },
+  dizzy: { model: `${ASTRA_DIR}/dizzy.glb`, outfit: "dizzy" },
+  babycanon: { model: `${ASTRA_DIR}/babycanon.glb`, outfit: "babycanon" },
+  // The Southside's neighbors: stand-ins on BHLab's approved body types until somebody gives them faces.
+  "dre-towers": neighbor("male-average", { skin: "#b98a6a", jacket: "#4a5a78", tee: "#d9dde2", pants: "#5a606c" }),
+  "miss-rochelle": neighbor("female-older", { skin: "#a87450", jacket: "#7d3f58", tee: "#ece6d3", pants: "#6a6470" }),
+  "pops-leonard": neighbor("male-older", { skin: "#94643f", jacket: "#7a6a4c", tee: "#cfc9b8", pants: "#6f665c" }),
+  "tre-court": neighbor("male-lean", { skin: "#8a5a3a", tee: "#c23b32", pants: "#33363e" }),
+  nique: neighbor("female-average", { skin: "#a06c48", tee: "#e0a83c", pants: "#7f93b4" }),
+  "miss-viv": neighbor("female-heavy", { skin: "#8f5f3e", jacket: "#2f7f7b", tee: "#e2f0ee", pants: "#5b6478" }),
+  smoke: neighbor("male-short", { skin: "#7a4e33", jacket: "#2e3b33", tee: "#8c8f94", pants: "#3a3c42" }),
+  "hector-auto": neighbor("male-average", { skin: "#c39a76", tee: "#4f6f94", pants: "#40506a" }),
 };
 
 /** The city is flat where people walk: one level floor with no edge. */
@@ -50,6 +67,36 @@ const STONE_LIGHT = 0.14;
 /** Muzzle tip in the gun's own frame (pose.js builds the gun with its barrel along -Z). */
 const MUZZLE = new THREE.Vector3(0, 0.062, -0.14);
 
+/** The shared base's own skin, linear. */
+const BASE_SKIN = [0.33, 0.16, 0.085] as const;
+/** Reshapes a mesh of the shared base to the neighbor's body type and colours it (BHLab bodies/crew.js). */
+async function plainBody(spec: AstraSpec) {
+  const { reshape, clothOf } = await import("../../astra/bodies/shape.js");
+  const type = typeOf(spec.body!), wear = spec.plain!;
+  return (mesh: THREE.Mesh, skin: THREE.SkinnedMesh) => {
+    const g = mesh.geometry, joints = g.attributes.skinIndex, weights = g.attributes.skinWeight;
+    const garment = [skin.name, skin.parent?.name].find((n) => n && /^(Hoodie|Crewneck|Denim|LowTops|Base|Hands|Head)/.test(n)) ?? skin.name;
+    const flat = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => Float32Array.from({ length: a.count * 3 }, (_, i) => a.getComponent(Math.floor(i / 3), i % 3));
+    const shaped = reshape(type, flat(g.attributes.position), flat(g.attributes.normal),
+      (i) => [0, 1, 2, 3].map((k) => [names[joints.getComponent(i, k)], weights.getComponent(i, k)]), clothOf(garment));
+    g.setAttribute("position", new THREE.BufferAttribute(shaped.position, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(shaped.normal, 3));
+    const m = mesh.material as THREE.MeshStandardMaterial;
+    const hoodie = garment.startsWith("Hoodie");
+    if (hoodie && !wear.jacket) mesh.visible = false;
+    if (/^skin$/i.test(m.name)) {
+      // The head is one flat colour; the hands are a photograph of that same tone, so they take the difference.
+      const skin = new THREE.Color(wear.skin);
+      if (m.map) m.color.setRGB(skin.r / BASE_SKIN[0], skin.g / BASE_SKIN[1], skin.b / BASE_SKIN[2]);
+      else m.color.copy(skin);
+    }
+    const tint = hoodie && !/silver/.test(m.name) ? wear.jacket
+      : garment.startsWith("Crewneck") ? wear.tee
+      : garment.startsWith("Denim") ? wear.pants : undefined;
+    if (tint) m.color.multiply(new THREE.Color(tint)).multiplyScalar(hoodie ? 3 : garment.startsWith("Denim") ? 1.8 : 1.1);
+  };
+}
+
 export class AstraAvatar {
   readonly root = new THREE.Group();
   ready: Promise<void>;
@@ -58,6 +105,8 @@ export class AstraAvatar {
   /** The rig that is drawn and posed: the motion's own, or this body type's copy of it. */
   private rig: Rig;
   private fitted: BodyRig | null = null;
+  /** Drawn size against the rig's, for body types shorter than Astra's. */
+  private size = 1;
   private pose: Pose;
   private closet: Closet | null = null;
   private hidden = new Set<string>();
@@ -91,6 +140,7 @@ export class AstraAvatar {
     this.root.name = "player-avatar";
     const type = spec.body ? typeOf(spec.body) : null;
     this.fitted = type && new BodyRig(type);
+    if (type && spec.plain) this.size = type.scale;
     this.rig = this.fitted ?? this.m.rig;
     this.pose = new Pose(type?.stout ? STOUT : TRIM);
     this.moves = new MoveLayer(type?.stout ? 0.6 : 1);
@@ -102,9 +152,11 @@ export class AstraAvatar {
     const skins: THREE.SkinnedMesh[] = [];
     model.traverse((n) => { if ((n as THREE.SkinnedMesh).isSkinnedMesh) skins.push(n as THREE.SkinnedMesh); });
     const draw = (skin: THREE.SkinnedMesh) => adapt(skin, this.rig, this.palette, this.follow);
+    const plain = this.spec.plain && await plainBody(this.spec);
     this.surfaces = skins.map((skin) => {
       const mesh = draw(skin);
       mesh.name = skin.name;
+      plain?.(mesh, skin);
       skin.parent!.add(mesh);
       skin.removeFromParent();
       return mesh;
@@ -125,6 +177,7 @@ export class AstraAvatar {
       }
       for (const id of this.hidden) closet.show(id, false);
     }
+    model.scale.setScalar(this.size);
     model.add(this.pose.gun);
     this.root.add(model);
     this.model = model;
@@ -259,7 +312,7 @@ export class AstraAvatar {
     for (const mesh of this.surfaces) (mesh.userData.weights as { value: Float32Array }).value.set(rig.morph);
     if (this.closet) for (const mesh of this.closet.meshes) (mesh.userData.weights as { value: Float32Array }).value.set(rig.morph);
     // Motion keeps its own world position; draw it where the controller says the character is.
-    this.model.position.copy(m.pos).negate();
+    this.model.position.copy(m.pos).multiplyScalar(-this.size);
   }
 
   private layMoves(dt: number, p: PlayerView) {
