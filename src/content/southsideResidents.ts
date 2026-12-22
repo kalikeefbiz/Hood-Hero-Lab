@@ -28,7 +28,7 @@ export const SOUTHSIDE_RESIDENTS: readonly SouthsideResident[] = [
     name: "Miss Rochelle",
     affiliation: null,
     description: "Thirty years on No Love Lane. Knows every family on it.",
-    place: "south.rowhouses",
+    place: "south.towers",
     word: "nothing",
     line: "“Baby, I been on this block thirty years minding my business. That’s how you get thirty years.”",
   },

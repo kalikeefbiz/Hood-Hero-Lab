@@ -22,7 +22,8 @@ export function storyPlace(s: GameState, id: string): string | null {
   // Flacco meets you at the Lot with the work, then goes back to the Court.
   if (id === "flacco") return chains && !life.giftLot ? LOT : COURT;
   if (id !== "mega" || !chains) return null;
-  if (life.giftLot && life.lesson !== "complete") return LOT;
+  // The lesson is at the Lot, once you have honest work to go with it.
+  if (life.giftLot && life.workEvent && life.lesson !== "complete") return LOT;
   if (chains.status === "active" && life.decision !== "promise") return TOWERS;
   if (megaWaiting(s)) return COURT;
   if (s.encounters.some((e) => e.definitionId === "chains-reaction" && ["active", "pending"].includes(e.status))) return TOWERS;

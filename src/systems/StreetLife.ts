@@ -44,7 +44,7 @@ export function openingDecision(
     "Start with honest work: apply for a job, or pick up a gig at the docks, the Street market or Lil Jay’s. Jobs pay by the shift once you’re hired; gigs pay the same day.",
     [s.playerId],
     undefined,
-    { title: "Honest work first", importance: "personal" },
+    { title: "Honest work first", importance: "personal", presentationKey: "guide:honest-work" },
   );
 }
 export function completeWorkIntro(

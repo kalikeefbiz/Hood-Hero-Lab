@@ -173,7 +173,11 @@ describe("BHWE Phase 1 — Character Personality, Two-Controller Autonomy & Terr
     const qNpc = sim.getNpc("quanny")!;
     const lNpc = sim.getNpc("mr-lewis")!;
     const tNpc = sim.getNpc("ty-ty")!;
-    const tyAt = { x: tNpc.x, z: tNpc.z };
+    const commotions = [
+      { label: "Corner altercation", x: qNpc.x, z: qNpc.z },
+      { label: "Market street commotion", x: lNpc.x, z: lNpc.z },
+      { label: "Block disturbance", x: tNpc.x, z: tNpc.z },
+    ];
     sim.triggerDisturbance({
       kind: "commotion",
       x: qNpc.x,
@@ -207,9 +211,10 @@ describe("BHWE Phase 1 — Character Personality, Two-Controller Autonomy & Terr
     expect(lNpc.goal.reason.toLowerCase()).toContain("safety");
     expect(tNpc.goal.activity).toBe("react_disturbance");
     // Where the run leaves the twins depends on the map (small anchor moves change it). If Quanny
-    // is inside the twin's commotion, the kin policy must hold: Ty Ty backs his brother. Otherwise
+    // is inside the commotion Ty Ty answers, the kin policy must hold: Ty Ty backs his brother. Otherwise
     // the lower-risk Ty Ty steps clear.
-    const twinNear = Math.hypot(qNpc.x - tyAt.x, qNpc.z - tyAt.z) <= 15 + 8;
+    const answered = commotions.find((c) => tNpc.goal.reason.includes(c.label)) ?? commotions[2];
+    const twinNear = Math.hypot(qNpc.x - answered.x, qNpc.z - answered.z) <= 15 + 8;
     if (twinNear) expect(tNpc.goal.reason.toLowerCase()).toContain("watching over quanny");
     else expect(tNpc.goal.reason.toLowerCase()).toMatch(/safety|peeling off/);
   });

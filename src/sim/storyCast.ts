@@ -37,7 +37,6 @@ const LABELS: Record<string, string> = {
   [COURT]: "The Court",
   [LOT]: "The Lot",
   [TRIO_SPOT]: "Courtyard Apartments",
-  "south.rowhouses": "No Love Lane",
   "south.food-mart": "Southside Food Mart",
   "south.liquor": "Back Street Liquor",
   "south.auto-repair": "Southside Auto Repair",

@@ -16,6 +16,7 @@ import { withSimulationSnapshot } from "../persistence/SimulationSnapshot";
 import { RESERVOIR_NAV_MAP } from "./navMap";
 import { LABEL_LAYER } from "./pins";
 import { Avatar, type AvatarSpec, type CombatPose } from "./player/avatar";
+import { onTheHunt } from "../systems/Chains";
 import { AstraAvatar, ASTRA_CAST } from "./player/astraAvatar";
 import { NpcMoves } from "./player/npcMoves";
 import type { PresenceSource } from "./previewSession";
@@ -328,10 +329,12 @@ export function startLiving(host: LivingHost) {
   /** Canonical people within reach of the player, nearest first, with where the sim has them. */
   function peopleNear(x: number, z: number, radius = 1.9) {
     const chars = host.state().characters;
+    // Joker speaks for the three of them, so standing in front of the group you're talking to him.
+    const spokesman = (id: string) => Number(id === "joker" && onTheHunt(host.state()));
     return sim
       .peopleNear(x, z, radius)
       .filter((p) => p.isCanonical && Object.hasOwn(chars, p.characterId))
-      .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+      .sort((a, b) => spokesman(b.characterId) - spokesman(a.characterId) || Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
   }
 
   /** The campaign with this simulation's checkpoint attached, captured at the campaign's minute. */

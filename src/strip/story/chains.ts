@@ -166,7 +166,8 @@ export function chainsEnding(s: GameState): ChainsEnding | null {
   const lines = [outcome, word || undefined].flatMap((e) => {
     if (!e || !e.observedBy.includes(s.playerId)) return [];
     const text = e.text.startsWith("The Chains: ") ? e.text.slice("The Chains: ".length) : e.text;
-    return [text.charAt(0).toUpperCase() + text.slice(1)];
+    // By now it has been handed over, so the errand at the end of the line is done.
+    return [(text.charAt(0).toUpperCase() + text.slice(1)).replace(/ Get it to [^.]+\.$/, "")];
   });
 
   const facts = [`Settled on Day ${outcome?.day ?? s.day}`];

@@ -92,7 +92,8 @@ export class PersonPanel {
   refresh() { if (this.targetId) this.render(); }
 
   private render() {
-    const id = this.targetId!;
+    const id = this.targetId;
+    if (!id) return; // walked away while the last choice was being settled
     const s = this.host.session;
     const r = this.root;
     r.replaceChildren();
@@ -126,7 +127,8 @@ export class PersonPanel {
     r.append(el("p", "status", `Day ${s.state.day} · ${s.state.ap} AP · $${p.wallet.clean} clean · $${p.wallet.illicit} street`));
 
     if (this.pending) r.append(confirmBlock(this.pending.warning, (d) => this.run(this.pending!.act, d)));
-    if (this.last) r.append(this.resultBlock());
+    const result = this.last && this.resultBlock(view);
+    if (result) r.append(result);
 
     if (!view || !view.present) {
       r.append(el("p", "error", view?.error ?? "They're not close enough to talk."));
@@ -319,7 +321,7 @@ export class PersonPanel {
     this.root.scrollTop = 0;
   }
 
-  private resultBlock() {
+  private resultBlock(view: StreetView | null) {
     const { label, result, greet } = this.last!;
     const s = this.host.session;
     const box = el("div", result.error ? "result bad" : "result");
@@ -331,7 +333,11 @@ export class PersonPanel {
     const name = s.state.characters[this.targetId!]?.name ?? "They";
     // A greeting changes nothing in the game; the person acknowledging you is the whole exchange.
     if (greet) { box.append(el("p", "", `${name} greets you back.`)); return box; }
-    const events = s.eventsOf(result);
+    const all = s.eventsOf(result);
+    // When something big just happened, say that; the bookkeeping around it is in the News.
+    const events = all.some((e) => e.importance === "major") ? all.filter((e) => e.importance === "major" || e.importance === "personal") : all;
+    // Opening a conversation shows what they say; there's nothing else to report.
+    if (!events.length && view?.actions.some((a) => (a as Action & Spoken).line)) return null;
     for (const e of events) box.append(el("p", "", e.text));
     if (!events.length) box.append(el("p", "dim", "Done."));
     return box;
