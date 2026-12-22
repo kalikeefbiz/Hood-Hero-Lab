@@ -1,6 +1,9 @@
 // Pack the geometry of a character on Astra's body for download (EXT_meshopt_compression).
 //
-//   node scripts/compress-astra.mjs <in.glb> <out.glb>
+//   node scripts/compress-astra.mjs <in.glb> <out.glb> [--drop Mesh,Mesh] [--thin Mesh=millimetres]
+//
+// --drop leaves out meshes the character never shows (base clothes under an outfit from the wardrobe).
+// --thin removes triangles from an over-dense mesh, moving its surface by at most that many millimetres.
 //
 // BHLab's builds ship plain float geometry. This keeps every triangle, joint and corrective shape and
 // all images byte for byte; vertices are only put in a better order and rounded far below what a
@@ -8,11 +11,13 @@
 // (src/astra/deform.js), so the usual KHR_mesh_quantization route with a scaled node can't be used.
 // The script measures the result against the original and fails if anything moved more than allowed.
 import { readFileSync, writeFileSync } from "node:fs";
-import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 
-const [, , input, output] = process.argv;
+const [, , input, output, ...rest] = process.argv;
+const option = (name) => (rest.includes(name) ? rest[rest.indexOf(name) + 1].split(",") : []);
+const drop = new Set(option("--drop")), thin = new Map(option("--thin").map((t) => t.split("=")).map(([n, mm]) => [n, mm / 1000]));
 if (!input || !output) throw new Error("Usage: node scripts/compress-astra.mjs <in.glb> <out.glb>");
-await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
+await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
 
 const file = readFileSync(input);
 if (file.toString("latin1", 0, 4) !== "glTF") throw new Error(`${input} is not a GLB`);
@@ -42,6 +47,7 @@ function values(index) {
     const to = read(a.sparse.values.bufferView, a.sparse.values.byteOffset ?? 0, Type, a.sparse.count, width);
     at.forEach((vertex, i) => out.set(to.subarray(i * width, (i + 1) * width), vertex * width));
   }
+  if (a.normalized) return Float32Array.from(out, (v) => v / (a.componentType === 5121 ? 255 : 65535));
   return out;
 }
 
@@ -89,8 +95,9 @@ function floats(kind, data, width, bits, withBounds = false) {
 function normals(data) {
   const count = data.length / 3, four = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) {
-    const n = data.subarray(i * 3, i * 3 + 3), length = Math.hypot(...n) || 1;
-    four.set([n[0] / length, n[1] / length, n[2] / length, 0], i * 4);
+    const n = data.subarray(i * 3, i * 3 + 3), length = Math.hypot(...n);
+    // A point with no direction at all can't be packed: point it up.
+    four.set(length ? [n[0] / length, n[1] / length, n[2] / length, 0] : [0, 1, 0, 0], i * 4);
   }
   const { view, decoded } = pack(MeshoptEncoder.encodeFilterOct(four, count, 8, 12), count, 8, "ATTRIBUTES", "OCTAHEDRAL");
   const back = new Int16Array(decoded.buffer);
@@ -119,12 +126,41 @@ function keep(index) {
   return keepAccessors.get(index);
 }
 
-let trianglesIn = 0;
+for (const name of [...drop, ...thin.keys()]) if (!g.meshes.some((m) => m.name === name)) throw new Error(`No mesh "${name}"`);
+if (drop.size) {
+  // The nodes stay (their numbers are the skeleton's); they just draw nothing.
+  const kept = g.meshes.map((m, i) => i).filter((i) => !drop.has(g.meshes[i].name));
+  for (const n of g.nodes) if (n.mesh !== undefined && !kept.includes(n.mesh)) { delete n.mesh; delete n.skin; } else if (n.mesh !== undefined) n.mesh = kept.indexOf(n.mesh);
+  g.meshes = kept.map((i) => g.meshes[i]);
+  dropUnused();
+}
+/** Leave out materials, textures and images nothing draws any more. */
+function dropUnused() {
+  const materials = [...new Set(g.meshes.flatMap((m) => m.primitives.map((p) => p.material)))].filter((i) => i !== undefined).sort((a, b) => a - b);
+  for (const m of g.meshes) for (const p of m.primitives) if (p.material !== undefined) p.material = materials.indexOf(p.material);
+  g.materials = materials.map((i) => g.materials[i]);
+  const infos = [];
+  const find = (o) => { for (const [k, v] of Object.entries(o ?? {})) if (v && typeof v === "object") { if (/Texture$/.test(k) && "index" in v) infos.push(v); else find(v); } };
+  g.materials.forEach(find);
+  const textures = [...new Set(infos.map((t) => t.index))].sort((a, b) => a - b);
+  for (const t of infos) t.index = textures.indexOf(t.index);
+  g.textures = textures.map((i) => g.textures[i]);
+  const images = [...new Set(g.textures.map((t) => t.source))].sort((a, b) => a - b);
+  for (const t of g.textures) t.source = images.indexOf(t.source);
+  g.images = images.map((i) => g.images[i]);
+}
+
+let trianglesIn = 0, trianglesOut = 0;
 for (const mesh of g.meshes) for (const p of mesh.primitives) {
   const known = ["POSITION", "NORMAL", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0"];
   for (const name of Object.keys(p.attributes)) if (!known.includes(name)) throw new Error(`Unexpected attribute ${name}`);
-  const index = Uint32Array.from(values(p.indices));
+  let index = Uint32Array.from(values(p.indices));
   trianglesIn += index.length / 3;
+  if (thin.has(mesh.name)) {
+    const at = values(p.attributes.POSITION);
+    index = MeshoptSimplifier.simplify(index, at, 3, 0, thin.get(mesh.name) / MeshoptSimplifier.getScale(at, 3))[0];
+  }
+  trianglesOut += index.length / 3;
   const [remap, unique] = MeshoptEncoder.reorderMesh(index, true, true);
   const attribute = (name, width) => reordered(values(p.attributes[name]), width, remap, unique);
   const attributes = {
@@ -170,4 +206,4 @@ binHeader.writeUInt32LE(binLength, 0);
 binHeader.write("BIN\0", 4, "latin1");
 const result = Buffer.concat([header, json, binHeader, ...chunks]);
 writeFileSync(output, result);
-console.log(`${output}: ${(file.length / 1048576).toFixed(2)} MB → ${(result.length / 1048576).toFixed(2)} MB, ${trianglesIn} triangles; moved at most`, moved);
+console.log(`${output}: ${(file.length / 1048576).toFixed(2)} MB → ${(result.length / 1048576).toFixed(2)} MB, ${trianglesIn} → ${trianglesOut} triangles; moved at most`, moved);

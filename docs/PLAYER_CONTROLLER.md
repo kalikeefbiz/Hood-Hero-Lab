@@ -84,6 +84,12 @@ Two buttons over the prompts on the right (Space and C on a keyboard). They say 
 - **Astra's body only:** `?avatar=mc-canonical` and the other older bodies don't have these moves.
 - **Trying them:** `strip.html?sandbox&moves` starts by a yard fence, a tall fence and a parked car. The car is a review prop (`movesReview.ts`); there are no parked cars on the streets yet.
 
+### Hero NPCs use the same moves
+
+An `ASTRA_CAST` entry with `hero: true` (Mega) goes over fences, takes cover and ducks to reload by himself in a fight (`npcMoves.ts`).
+- **Who decides:** the simulation and combat still decide where he goes and what he does. A crossing only gets him over a fence that is in the way, with the player's own controller and landing checks. After the fight he takes a gate, or goes back over.
+- **See every move:** `strip.html?sandbox&moves&review=mega` runs him through all of them, with a caption (`movesShow.ts`).
+
 ## Speeds and feel
 
 - Walking tops out at 1.6 m/s. Running is 4.2 m/s, past 82% stick tilt; the knob turns orange. Slowing from a run eases over about 0.4 s (0.2 s from a walk), which the MC's `Stop` plays over.

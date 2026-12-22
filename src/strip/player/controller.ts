@@ -37,6 +37,8 @@ export interface PlayerView {
   /** Ground speed, m/s. */
   readonly speed: number;
   readonly motion: Motion;
+  /** Which way the body is moving when that isn't the way it faces (NPCs in a fight). */
+  readonly travel?: number;
   /** Anchors the player is standing within, nearest first. */
   readonly nearby: readonly CityAnchor[];
   readonly action?: PlayerAction | null;
