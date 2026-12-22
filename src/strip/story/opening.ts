@@ -16,7 +16,7 @@ import type { startWalk } from "../walk";
 import { WALLS } from "../cityMap";
 import { firstWallHit } from "../player/collision";
 import { uiRoot } from "../uiRoot";
-import { chainsEnding, chainsOpen, openingMessage, openingObjective, type ChainsEnding, type Objective } from "./chains";
+import { chainsEnding, chainsOpen, openingMessage, openingObjective, storyWord, type ChainsEnding, type Objective } from "./chains";
 import { routeBetween, stepsAlong, type Route } from "./route";
 
 export interface OpeningHost {
@@ -87,20 +87,41 @@ export function mountOpening(host: OpeningHost) {
   }
 
   function showMessage() {
+    phoneCard({ name: "Cuzzo", art: characterArt(session.state, "mega", "concerned"), evidence: CHAIN_EVIDENCE,
+      text: openingMessage(session.state) ?? "", reply: "Go see Cuzzo", then: () => body.remove("story-intro") });
+  }
+  function phoneCard(m: { name: string; art: Illustration | null; evidence?: Illustration; text: string; reply: string; then?: () => void }) {
     closeCard();
-    const s = session.state;
-    const art = characterArt(s, "mega", "concerned");
-    card = overlay("story-message", "Message from Cuzzo");
+    card = overlay("story-message", `Message from ${m.name}`);
     const phone = el("div", "phone");
     const head = el("header");
-    if (art) head.append(picture(art, "face"));
+    if (m.art) head.append(picture(m.art, "face"));
     const who = el("div");
-    who.append(el("strong", "", "Cuzzo"), el("small", "", "Message · now"));
+    who.append(el("strong", "", m.name), el("small", "", "Message · now"));
     head.append(who);
-    phone.append(head, picture(CHAIN_EVIDENCE, "evidence"), el("p", "bubble", openingMessage(s) ?? ""),
-      button("Go see Cuzzo", "go", () => { closeCard(); body.remove("story-intro"); refresh(true); }));
+    phone.append(head, ...(m.evidence ? [picture(m.evidence, "evidence")] : []), el("p", "bubble", m.text),
+      button(m.reply, "go", () => { closeCard(); m.then?.(); refresh(true); }));
     card.append(phone);
     phone.querySelector<HTMLButtonElement>(".go")!.focus({ preventScroll: true });
+  }
+
+  // Word that reaches the player while they're out: a text gets the phone, a rumor just passes by.
+  const heard = new Set(storyWord(session.state).map((w) => w.id));
+  let note: HTMLElement | null = null;
+  function passOnWord() {
+    const next = storyWord(session.state).filter((w) => !heard.has(w.id)).sort((a, b) => Number(b.kind === "text") - Number(a.kind === "text"))[0];
+    if (!next) return;
+    heard.add(next.id);
+    if (next.kind === "text")
+      phoneCard({ name: "Flacco", art: characterArt(session.state, "flacco", "concerned"), text: next.text, reply: "Bet" });
+    else {
+      note?.remove();
+      const n = (note = el("div", "story-note", next.text));
+      n.setAttribute("role", "status");
+      n.addEventListener("animationend", () => n.remove());
+      n.onclick = () => n.remove();
+      uiRoot().append(n);
+    }
   }
 
   /** Called right after the follow camera has taken its place for this frame. */
@@ -153,7 +174,7 @@ export function mountOpening(host: OpeningHost) {
     title.textContent = next?.title ?? "";
     detail.textContent = next?.detail ?? "";
     // Out of moves and nothing left to settle by talking: offer the night instead of a wait.
-    rest.hidden = !next || session.state.ap > 0 || next.key === "find" || next.key === "outcome";
+    rest.hidden = !next || (!next.rest && (session.state.ap > 0 || ["find", "outcome", "deliver"].includes(next.key)));
     if (next && (changed || announce)) {
       chip.classList.remove("fresh");
       void chip.offsetWidth; // restart the arrival animation
@@ -163,8 +184,8 @@ export function mountOpening(host: OpeningHost) {
 
   /** Where the objective is: the person when they're at their place, otherwise the place itself. */
   function target(o: Objective) {
-    const a = anchorById(o.anchorId);
-    const n = living.sim.getNpc(o.characterId);
+    const a = o.anchorId ? anchorById(o.anchorId) : undefined;
+    const n = o.characterId ? living.sim.getNpc(o.characterId) : undefined;
     if (n && (!a || Math.hypot(n.x - a.x, n.z - a.z) < 25)) return { x: n.x, z: n.z, person: true };
     return a ? { x: a.x + Math.sin(a.facing) * 1.2, z: a.z + Math.cos(a.facing) * 1.2, person: false } : null;
   }
@@ -194,6 +215,7 @@ export function mountOpening(host: OpeningHost) {
     const at = o && target(o);
     const busy = body.contains("place-open") || body.contains("in-combat") || body.contains("off-street") || card !== null;
     chip.hidden = !o || busy;
+    arrow.hidden = far.hidden = !at;
     if (!o || !at || busy) { trail.visible = false; return; }
     const p = walk.api.player();
     routeAge += dt;
@@ -299,11 +321,13 @@ export function mountOpening(host: OpeningHost) {
       const now = Math.floor(worldTime(session.state).minuteOfDay);
       if (now !== minute) { minute = now; if (objective) refresh(); }
       if (ending && !card && !body.contains("place-open") && !body.contains("in-combat") && !body.contains("off-street")) showEnding(ending);
+      else if (!card && !ending && !body.contains("place-open") && !body.contains("in-combat") && !body.contains("off-street")) passOnWord();
       guide(dt);
     },
     dispose() {
       closeCard();
       chip.remove();
+      note?.remove();
       scene.remove(trail);
       stepGeo.dispose(); gold.dispose(); steps.dispose(); marker.geometry.dispose(); marker.material.dispose();
       body.remove("story-intro");

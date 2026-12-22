@@ -15,6 +15,7 @@ import {
 } from "./InteractionFeedback";
 import { resolveReservoirLocation } from "./reservoirLocations";
 import { isCurrentPresenceTime, type PresenceTime } from "./Presence";
+import { brushOff } from "../systems/Chains";
 import {
   characterInteractionError,
   characterInteractionView,
@@ -93,9 +94,11 @@ export function queryStreetConversation(
       conversation: observation.conversation,
     };
   const speaker = dialogueSpeaker(state, targetId);
-  actions.push(...queryCharacterSocialActions(state, state.playerId, targetId).map(
-    (action) => ({ ...action, speaker }),
-  ));
+  const brush = brushOff(state, targetId);
+  if (!brush)
+    actions.push(...queryCharacterSocialActions(state, state.playerId, targetId).map(
+      (action) => ({ ...action, speaker }),
+    ));
   if (locationId) {
     const mapped = queryLocation(state, {
       actorId: state.playerId,
@@ -117,6 +120,7 @@ export function queryStreetConversation(
       });
     }
   }
+  if (brush && !actions.length) return { ...absent(brush), present: true, speaker };
   const view = characterInteractionView(state, targetId, actions);
   return {
     ...view,

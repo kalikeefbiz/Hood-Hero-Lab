@@ -36,6 +36,9 @@ import {
   responseError,
   syncEncounters,
 } from "../systems/Encounters";
+import { askAround, canAsk, onTheHunt } from "../systems/Chains";
+import { workIntroError } from "../systems/StreetAccess";
+import { openSupplier } from "../content/streetEncounters";
 import { currentEmployment } from "../systems/Employment";
 import { inventoryOf } from "../systems/Inventory";
 import { beginQuanny } from "../systems/Quanny";
@@ -132,6 +135,8 @@ type LocationActionType =
   | "pauseTrapping"
   | "resumeTrapping"
   | "endTrapping"
+  | "askAround"
+  | "openSupplier"
   | "openEncounter"
   | "respondEncounter";
 
@@ -471,6 +476,38 @@ function inspect(state: GameState, context: LocationContext) {
     }
   }
 
+  for (const target of people) {
+    if (canAsk(state, target))
+      add(
+        { type: "askAround", targetId: target },
+        "Ask about the three who robbed Cuzzo",
+        0,
+        () => characterInteractionError(state, actorId, target),
+        () => {
+          const next = structuredClone(state);
+          askAround(next, target);
+          return fromState(next);
+        },
+        { interaction: { kind: "encounter", characterIds: [target] } },
+      );
+  }
+  // Packs are bought from Mega in person, once Flacco has come through with the first one.
+  if (
+    people.has("mega") &&
+    state.streetLife &&
+    !workIntroError(state) &&
+    (!onTheHunt(state) || state.streetLife.giftLot) &&
+    !state.encounters.some((e) => e.definitionId === "street-supplier" && e.status === "active")
+  )
+    add(
+      { type: "openSupplier", targetId: "mega" },
+      "Talk about buying a pack",
+      0,
+      () => (safeStory(state) ? null : "Finish what you’re doing first."),
+      () => fromState(openSupplier(state, "mega")),
+      { interaction: { kind: "business", characterIds: ["mega"] } },
+    );
+
   for (const encounter of state.encounters) {
     if (
       !["active", "pending"].includes(encounter.status) &&
@@ -499,6 +536,9 @@ function inspect(state: GameState, context: LocationContext) {
               "mega-chains-request",
               "chains-reaction",
               "flacco-six",
+              "trio-aftermath",
+              "joker-chains-deal",
+              "street-supplier",
             ].includes(encounter.definitionId) ||
             encounter.definitionId.startsWith("life-");
     if (
@@ -515,7 +555,7 @@ function inspect(state: GameState, context: LocationContext) {
     if (encounter.status !== "active")
       add(
         { type: "openEncounter", targetId },
-        "Continue conversation",
+        definition.openLabel ?? "Continue conversation",
         0,
         () => (safeStory(state) ? null : "Finish what you’re doing first."),
         () => fromState(

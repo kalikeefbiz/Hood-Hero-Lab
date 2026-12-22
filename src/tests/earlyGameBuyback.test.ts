@@ -1,82 +1,100 @@
+// The money in The Chains, played through the engine: $900 in hand, $1,250 asked, $900 if Joker takes
+// the offer. Flacco's six and honest work have to cover the difference before the deadline.
 import { expect, it } from "vitest";
+import { moveTo } from "../board/presence";
 import { newGame } from "../core/Simulation";
-import { newGame as legacyGame } from "./legacyGame";
-import { performActionAt, type Action } from "../core/ActionEngine";
+import { performAction, performActionAt, type Action } from "../core/ActionEngine";
 import { advanceDay } from "../core/TimeSystem";
-import { cash, player } from "../core/GameState";
-import { respondEncounter } from "../systems/Encounters";
+import { cash, player, type GameState } from "../core/GameState";
+import { currentEncounter, respondEncounter } from "../systems/Encounters";
+import { advanceStreetSession, endStreetSession, startStreetSession } from "../systems/StreetSessions";
+import { atJoker, clearScenes } from "./chainsFixtures";
+import { acquire, supplierError } from "../systems/StreetEconomy";
+import { boardPeople } from "../board/people";
 import { deserialize, serialize } from "../persistence/SaveSystem";
 
-it.each([
-  ["fresh", newGame],
-  ["onboarding bypass", legacyGame],
-] as const)(
-  "%s campaign can fund the Chains and resume lawful gigs",
-  (_, create) => {
-    let s = create("Worker", "south");
-    const opening = s.encounters.find(
-      (e) => e.definitionId === "mega-chains-request",
-    )!;
-    const decision = respondEncounter(s, opening.id, "delay");
-    expect(decision.error).toBeNull();
-    s = decision.state;
-    const gig: Action = { actor: s.playerId, type: "gig" };
-    const buyback: Action = {
-      actor: s.playerId,
-      type: "buyback",
-      incidentId: "the-chains",
-    };
-    expect(performActionAt(s, buyback, "south.towers").error).toMatch(/cash/);
-    for (const day of [1, 2]) {
-      const earned = performActionAt(s, gig, "downtown.docks");
-      expect(earned.error).toBeNull();
-      s = earned.state;
-      expect(s.day).toBe(day);
-      expect(s.ap).toBe(2);
-      expect(s.presence?.location).toBe("downtown.docks");
-      expect(s.employmentSearch.player.lastGigDay).toBe(day);
-      const saved = serialize(s);
-      const duplicate = performActionAt(s, gig, "nawf.street-market");
-      expect(duplicate.error).toMatch(/already done a gig today/);
-      expect(serialize(duplicate.state)).toBe(saved);
-      s = advanceDay(deserialize(saved));
-      expect(s.ap).toBe(3);
+const ok = (r: { state: GameState; error: string | null }) => {
+  expect(r.error).toBeNull();
+  return r.state;
+};
+const deal = (type: "negotiate" | "buyback"): Action => ({ actor: "player", type, incidentId: "the-chains" });
+
+/** Day 1 to the first morning with Joker: word given, honest work applied for, Flacco's six in hand. */
+function secondDay(seed: number) {
+  let s = newGame("Worker", "south", seed);
+  expect(cash(player(s))).toBe(900);
+  s = ok(respondEncounter(s, currentEncounter(s)!.id, "promise"));
+  expect(performActionAt(s, deal("buyback"), "rio.courtyard").error).toMatch(/tomorrow/);
+  s = clearScenes(moveTo(s, "south.food-mart"));
+  s = clearScenes(ok(performAction(s, { actor: "player", type: "apply", jobId: "retail-south" })));
+  s = ok(performAction(s, { actor: "player", type: "acceptJob", jobId: "retail-south" }));
+  s = clearScenes(advanceDay(deserialize(serialize(s))));
+  expect(s.day).toBe(2);
+  expect(performActionAt(s, deal("buyback"), "south.court").error).toMatch(/Joker/);
+  expect(currentEncounter(s)?.definitionId).toBe("flacco-six");
+  s = ok(respondEncounter(s, currentEncounter(s)!.id, "receive"));
+  return s;
+}
+function workTheLot(state: GameState) {
+  let s = clearScenes(moveTo(clearScenes(state), "south.the-lot"));
+  const started = startStreetSession(s, "south.the-lot");
+  if (started.error) return state;
+  s = started.state;
+  const id = s.activeSession!.id;
+  while (s.activeSession?.status === "active" && s.activeSession.cursor < s.activeSession.beats.length)
+    s = advanceStreetSession(s, id, s.activeSession.cursor);
+  return s.activeSession?.status === "ended" ? s : endStreetSession(s, id);
+}
+
+/** Another pack from Mega once the first six are gone, the way the objective suggests. */
+function restock(state: GameState) {
+  if (state.street.lots.some((l) => l.owner === state.playerId && l.remaining > 0)) return state;
+  const mega = boardPeople(state).find((n) => n.id === "mega")?.placeId;
+  if (!mega) return state;
+  const s = clearScenes(moveTo(clearScenes(state), mega));
+  acquire(s, "mega", supplierError(s, "mega", "consignment") ? "cash" : "consignment");
+  return s;
+}
+
+it("can be paid in full before the deadline, or for everything you have if he takes the offer", () => {
+  let accepted = 0, refused = 0, paid = 0, tried = 0;
+  for (let seed = 1; seed <= 24; seed++) {
+    tried++;
+    let s = secondDay(seed);
+    s = workTheLot(s);
+    const asked = () => s.incidents["the-chains"].demand;
+    while (s.incidents["the-chains"].status === "active" && s.day < 7) {
+      if (player(s).status !== "active") { s = advanceDay(s); continue; }
+      if (!s.incidents["the-chains"].negotiated && s.ap > 0) {
+        s = ok(performAction(atJoker(s), deal("negotiate")));
+        expect([900, 1250]).toContain(asked());
+        if (asked() === 900) accepted++;
+        else refused++;
+      }
+      if (s.ap > 0 && cash(player(s)) >= asked()) {
+        s = ok(performAction(atJoker(s), deal("buyback")));
+        break;
+      }
+      if (s.ap > 1) s = restock(s);
+      if (s.ap > 0) s = workTheLot(s);
+      if (s.ap >= 1 && player(s).status === "active") {
+        const shift = performAction(clearScenes(moveTo(s, "south.food-mart")), { actor: "player", type: "work" });
+        if (!shift.error) s = shift.state;
+        else {
+          const gig = performAction(clearScenes(moveTo(s, "downtown.docks")), { actor: "player", type: "gig" });
+          if (!gig.error) s = gig.state;
+        }
+      }
+      s = advanceDay(s);
     }
-    const contact = performActionAt(
-      s,
-      { actor: s.playerId, type: "contact", target: "mega" },
-      "south.court",
-    );
-    expect(contact.error).toBeNull();
-    s = contact.state;
-    expect(s.ap).toBe(2);
-    const noAP = { ...s, ap: 0 };
-    expect(performActionAt(noAP, buyback, "south.towers")).toEqual({
-      state: noAP,
-      error: "Not enough AP left today",
-    });
-    const paid = performActionAt(s, buyback, "south.towers");
-    expect(paid.error).toBeNull();
-    s = paid.state;
-    expect(s.day).toBe(3);
-    expect(s.ap).toBe(1);
-    expect(s.incidents["the-chains"].paidDemand).toBe(165);
-    expect(cash(player(s))).toBe(0);
-    expect(s.properties.chains.possession).toEqual({
-      kind: "character",
-      id: "mega",
-    });
-    expect(s.incidents["the-chains"].resolution).toBe("buyback");
-    expect(s.progression.cleanEarned).toBe(76);
-    if (!s.streetLife?.legacy) expect(s.streetLife?.workEvent).toBeTruthy();
-    s = advanceDay(deserialize(serialize(s)));
-    const continued = performActionAt(s, gig, "downtown.docks");
-    expect(continued.error).toBeNull();
-    s = continued.state;
-    expect(s.day).toBe(4);
-    expect(s.ap).toBe(2);
-    expect(player(s).wallet).toEqual({ clean: 38, illicit: 0 });
-    expect(s.progression.cleanEarned).toBe(114);
-    expect(s.end).toBeNull();
-  },
-);
+    if (s.incidents["the-chains"].resolution === "buyback") {
+      paid++;
+      expect(s.incidents["the-chains"].paidDemand).toBe(asked());
+      expect(s.commitments.find((c) => c.kind === "recover-property")!.status).toBe("fulfilled");
+    }
+  }
+  expect(accepted).toBeGreaterThan(0);
+  expect(refused).toBeGreaterThan(0);
+  // Lost days (an arrest, a bad night) can cost it; ordinary play gets there.
+  expect(paid / tried).toBeGreaterThan(0.85);
+});

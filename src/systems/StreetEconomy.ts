@@ -36,6 +36,7 @@ import {
   exposureScore,
   transactionArrestChance,
 } from "./CriminalExposure";
+import { megaCashOnly } from "./Chains";
 import { availability, cooperation } from "./CrewAgency";
 export function newStreetState(): StreetState {
   return {
@@ -231,9 +232,9 @@ export function supplierError(
   if (
     mega &&
     arrangement === "consignment" &&
-    (s.streetLife?.initialDecision === "decline" || cashIntro)
+    (megaCashOnly(s) || cashIntro)
   )
-    return s.streetLife?.initialDecision === "decline"
+    return megaCashOnly(s)
       ? "Cuzzo remembers you turned him down. He’ll still sell to family, but cash only."
       : "Your first pack from Cuzzo is cash only."
   if (!mega) {

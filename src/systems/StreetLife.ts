@@ -11,7 +11,9 @@ import { connect, change } from "./Relationships";
 import { earn, expense } from "./Economy";
 import { TRIO, personalBeef } from "./StreetAccess";
 import { unitPrice } from "./StreetEconomy";
-import { currentEncounter } from "./EncounterLifecycle";
+import { foregroundEncounter } from "./EncounterLifecycle";
+import { flaccoIsHere, knowsTrioSpot, learnTrioSpot, onTheHunt } from "./Chains";
+import { BALANCE } from "../content/balance";
 export function atPerson(s: GameState, id: string) {
   return (
     boardPeople(s).find((n) => n.id === id)?.placeId === presenceOf(s).location
@@ -76,15 +78,29 @@ export function completeWorkIntro(
     { title: "Meet Cuzzo at the Lot", importance: "personal" },
   );
 }
+/** Flacco has six for you the day after his text, whatever you told Mega. */
+export function flaccoWork(s: GameState) {
+  const t = s.streetLife;
+  return !!t && !t.legacy && !!t.initialDecision && !t.giftLot && flaccoIsHere(s);
+}
+/** What he says about it depends on what you told your cousin. */
+export function flaccoGiftLine(s: GameState) {
+  if (s.streetLife?.initialDecision === "decline")
+    return "“I was gonna give you this to help Cuzzo. Cause that’s what Mega woulda did for us. You made your choice. It’s six Pink Magic, do what you want with it.”";
+  return s.incidents["the-chains"]?.status === "active"
+    ? "“You know I got you, right? I heard you gave Cuz your word. Six Pink Magic. Don’t ask where I got it. Just use that to help Cuz, then come holla at me.”"
+    : "“Six Pink Magic. Don’t ask where I got it. That’s for you, no debt. Come holla at me.”";
+}
+/** If nobody has told you where the three hang by now, Flacco has heard. */
+export const needsLead = (s: GameState) => onTheHunt(s) && !knowsTrioSpot(s);
+export const FLACCO_LEAD =
+  " He lowers his voice. “And they be at the courtyard apartments in Rio Gabriel. Talk to Joker.”";
 export function giveFlaccoStock(s: GameState) {
   const t = s.streetLife;
   if (
     !t ||
     t.legacy ||
-    t.initialDecision !== "promise" ||
-    t.giftLot ||
-    t.starterLot ||
-    s.day < 3 ||
+    !flaccoWork(s) ||
     !safeStory(s) ||
     gainError(s, s.playerId, gain("nightgoods", 6, "gift", "pending-lot"))
   )
@@ -113,14 +129,16 @@ export function giveFlaccoStock(s: GameState) {
   });
   receivePhysical(s, s.playerId, gain("nightgoods", 6, id, id));
   t.giftLot = id;
-  record(
+  const lead = needsLead(s);
+  const e = record(
     s,
     "money",
-    "Flacco: “You know I got you, right? Don’t ask where I got it. Just use that to help Cuz, then come holla at me.” Six Pink Magic, free and clear.",
+    `Flacco gave you six Pink Magic, free and clear.${lead ? " The three who took the chains hang at the courtyard apartments in Rio Gabriel." : ""}`,
     ["flacco", s.playerId],
     undefined,
-    { title: "Flacco has your back", importance: "major" },
+    { title: t.initialDecision === "decline" ? "Flacco came through anyway" : "Flacco has your back", importance: "major" },
   );
+  if (lead) learnTrioSpot(s, e.id);
 }
 export function trioOutcome(
   s: GameState,
@@ -133,7 +151,7 @@ export function trioOutcome(
     i.resolvedBy === s.playerId &&
     i.reducedDemand !== undefined &&
     i.paidDemand === i.reducedDemand &&
-    i.paidDemand < (i.originalDemand ?? 150)
+    i.paidDemand < (i.originalDemand ?? BALANCE.buyback)
   )
     return "discount" as const;
   if (
@@ -295,5 +313,5 @@ export function lawfulLewis(s: GameState) {
   completeWorkIntro(s, e.id, "gig");
 }
 export function canQueueLife(s: GameState) {
-  return safeStory(s) && !currentEncounter(s);
+  return safeStory(s) && !foregroundEncounter(s);
 }

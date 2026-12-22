@@ -4,10 +4,11 @@
 // src/content/encounters.ts. This only turns that state into an objective and a closing card.
 import { cash, type GameState } from "../../core/GameState";
 import { incidentDueDay, incidentPromise } from "../../systems/Commitments";
+import { CHAINS, EAST_SIDE_WORD, FLACCO_LINK, carryingChain, flaccoIsHere, knowsTrioSpot, money, onTheHunt } from "../../systems/Chains";
 import { QUANNY_INTRO_DAY } from "../../systems/QuannyState";
-import { LEWIS_DELIVERY_WAGE } from "../../systems/StreetLife";
+import { COURT, LOT, storyPlace, TOWERS, TRIO_SPOT } from "../../systems/StoryPlaces";
+import { flaccoWork } from "../../systems/StreetLife";
 
-export const CHAINS = "the-chains";
 const chains = (s: GameState) => s.incidents[CHAINS];
 
 /** Mega's reaction to how it ended, waiting for the player to come and hear it. */
@@ -25,52 +26,93 @@ export interface Objective {
   key: string;
   title: string;
   detail: string;
-  /** Who to find (followed live), and the place they are usually at. */
-  characterId: string;
-  anchorId: string;
+  /** Who to find (followed live), and the place they are at. Left out when there's nowhere to be led. */
+  characterId?: string;
+  anchorId?: string;
+  /** Nothing in the story is waiting on today: offer the night. */
+  rest?: boolean;
 }
 
-const MEGA = { characterId: "mega", anchorId: "south.towers" };
-const LEWIS = { characterId: "mr-lewis", anchorId: "reservoir.lil-jays" };
+const LABEL: Record<string, string> = {
+  [TOWERS]: "Southside Towers, No Love Lane",
+  [COURT]: "The Court, Back Street Blvd",
+  [LOT]: "The Lot, Back Street Blvd",
+};
+const at = (s: GameState, characterId: string) => ({ characterId, anchorId: storyPlace(s, characterId) ?? TOWERS });
+const placeOf = (s: GameState, id: string) => LABEL[storyPlace(s, id) ?? TOWERS];
+const JOKER = { characterId: "joker", anchorId: TRIO_SPOT };
+const FOOD_MART = { anchorId: "south.food-mart" };
+
+/** Honest work, then the lesson at the Lot: what Flacco's work leads to, whatever you told Mega. */
+function learningTheLot(s: GameState): Objective | null {
+  const life = s.streetLife;
+  if (!life || life.legacy || !life.giftLot || life.lesson !== "waiting") return null;
+  if (!life.workEvent)
+    return { key: "work", title: "Get some honest work", detail: "Cuzzo won’t teach you the Lot till you have some. The Food Mart is hiring.", ...FOOD_MART };
+  const stocked = s.street.lots.some((l) => [life.giftLot, life.starterLot].includes(l.id) && l.remaining > 0);
+  return stocked
+    ? { key: "lesson", title: "Work the Lot with Cuzzo", detail: "You have six Pink Magic to sell. Start trapping at the Lot.", anchorId: LOT }
+    : { key: "restock", title: "See Cuzzo about a pack", detail: placeOf(s, "mega"), ...at(s, "mega") };
+}
 
 export function openingObjective(s: GameState): Objective | null {
   const i = chains(s);
-  if (!i || !chainsOpen(s)) return null;
-  if (i.status !== "active")
+  if (!i || s.end) return null;
+  if (carryingChain(s))
+    return { key: "deliver", title: "Take Cuzzo his chain", detail: placeOf(s, "mega"), ...at(s, "mega") };
+  if (i.status !== "active" && reactionWaiting(s))
     return {
       key: "outcome",
-      title: i.resolution === "sold" ? "The chain is gone" : "The chain is home",
-      detail: "Go see Cuzzo at Southside Towers.",
-      ...MEGA,
+      title: i.resolution === "sold" ? "The chain is gone" : i.resolution === "refused" ? "Hear Cuzzo out" : "The chain is home",
+      detail: `Go see Cuzzo. ${placeOf(s, "mega")}.`,
+      ...at(s, "mega"),
     };
-  if (!i.informed)
-    return { key: "find", title: "Find Cuzzo", detail: "Southside Towers, No Love Lane.", ...MEGA };
+  if (i.status === "active" && !i.informed)
+    return { key: "find", title: "Find Cuzzo", detail: placeOf(s, "mega"), ...at(s, "mega") };
 
   const left = incidentDueDay(i) - s.day;
   const time = left <= 1 ? "Last day." : `${left} days left.`;
-  if (!incidentPromise(s, CHAINS))
+  if (i.status === "active" && !onTheHunt(s))
     return {
       key: "undecided",
-      title: "Cuzzo’s chain is still out there",
-      detail: `You haven’t given your word. ${time}`,
-      ...MEGA,
+      title: "Cuzzo is waiting on an answer",
+      detail: `You haven’t told him if you’ll help. ${time}`,
+      ...at(s, "mega"),
     };
 
+  // Flacco said tomorrow, so the rest of today is the player's.
+  if (s.streetLife && !s.streetLife.giftLot && !flaccoIsHere(s) && s.events.some((e) => e.presentationKey === FLACCO_LINK)) {
+    if (onTheHunt(s) && !knowsTrioSpot(s))
+      return { key: "ask", title: "Ask around the Southside", detail: "Find out where the three hang. The Court, the Lot and Hard Times Rd are good places to start.", rest: true };
+    const work = s.streetLife.workEvent ? null : FOOD_MART;
+    return {
+      key: `free:${work ? "work" : "done"}`,
+      title: "The day is yours",
+      detail: `${onTheHunt(s) ? "They hang at the courtyard apartments in Rio Gabriel. " : ""}Flacco links with you tomorrow.${work ? " The Food Mart is hiring." : ""}`,
+      ...work,
+      rest: true,
+    };
+  }
+  if (flaccoWork(s))
+    return { key: "flacco", title: "Link with Flacco", detail: placeOf(s, "flacco"), ...at(s, "flacco") };
+
+  if (!onTheHunt(s)) return learningTheLot(s);
   const have = cash(s.characters[s.playerId]);
-  const money = `They want $${i.demand}. You have $${have}.`;
-  if (have >= i.demand)
-    return { key: "settle", title: "Get Cuzzo’s chain back", detail: `${money} ${time}`, ...MEGA };
+  const short = i.demand - have;
+  const price = `They want ${money(i.demand)}. You have ${money(have)}.`;
+  if (short <= 0)
+    return { key: "settle", title: "Buy the chain back from Joker", detail: `Courtyard apartments, Rio Gabriel. ${price} ${time}`, ...JOKER };
+  const lesson = left > 1 ? learningTheLot(s) : null;
+  if (lesson) return lesson;
   if (!i.negotiated)
-    return { key: "settle", title: "Get Cuzzo’s chain back", detail: `${money} Talk them down, or earn it. ${time}`, ...MEGA };
-  // Their price is final and the player is short: the nearest honest money is at Lil Jay's.
-  const work = s.streetLife?.scenes.lewis
-    ? "Find a gig or a shift."
-    : `Mr. Lewis pays $${LEWIS_DELIVERY_WAGE} for a daytime delivery.`;
+    return { key: "meet", title: "Go see Joker", detail: `Courtyard apartments, Rio Gabriel. ${price} Talk him down. ${time}`, ...JOKER };
+  // Their price is final and the player is short: earn it at the Lot or on a shift.
+  const stocked = s.street.lots.some((l) => l.owner === s.playerId && l.remaining > 0);
   return {
     key: "earn",
-    title: `Come up with $${i.demand - have} more`,
-    detail: `${s.ap > 0 ? work : "You’re done for today."} ${time}`,
-    ...LEWIS,
+    title: `Come up with ${money(short)} more`,
+    detail: `${s.ap <= 0 ? "You’re done for today." : stocked ? "Sell what you have at the Lot, or work a shift." : "Work a shift, or get a pack from Cuzzo."} ${time}`,
+    anchorId: LOT,
   };
 }
 
@@ -78,8 +120,20 @@ export function openingObjective(s: GameState): Objective | null {
 export function openingMessage(s: GameState): string | null {
   const e = s.events.find((x) => x.incidentId === CHAINS && x.actors[0] === "mega" && x.observedBy.includes(s.playerId));
   if (!e) return null;
-  const open = e.text.indexOf("“"), close = e.text.lastIndexOf("”");
-  return open >= 0 && close > open ? e.text.slice(open + 1, close) : e.text;
+  return spoken(e.text);
+}
+const spoken = (text: string) => {
+  const open = text.indexOf("“"), close = text.lastIndexOf("”");
+  return open >= 0 && close > open ? text.slice(open + 1, close) : text;
+};
+
+/** What reaches the player's phone or ear on its own: Flacco's text, and where the three are from. */
+export interface StoryWord { id: string; kind: "text" | "notice"; text: string }
+export function storyWord(s: GameState): StoryWord[] {
+  return s.events.flatMap((e): StoryWord[] =>
+    e.presentationKey === FLACCO_LINK ? [{ id: e.id, kind: "text" as const, text: spoken(e.text) }]
+      : e.presentationKey === EAST_SIDE_WORD ? [{ id: e.id, kind: "notice" as const, text: e.text }]
+      : []);
 }
 
 export interface ChainsEnding {
@@ -95,6 +149,14 @@ export interface ChainsEnding {
 export function chainsEnding(s: GameState): ChainsEnding | null {
   const i = chains(s);
   if (!i || i.status === "active" || chainsOpen(s)) return null;
+  if (i.resolution === "refused")
+    return {
+      tone: "lost",
+      title: "Cuzzo’s on his own",
+      lines: ["He’s handling it himself, and he’s going without his chain. He’ll still teach you the Lot, but he won’t front you anything until he trusts you again."],
+      facts: ["You turned Cuzzo down", "Lost respect with the Angels, Back Street, Mega and Flacco"],
+      next: flaccoIsHere(s) ? "Flacco wants to link. He’s at the Lot." : "Flacco wants to link tomorrow. He’ll be at the Lot.",
+    };
   const promise = incidentPromise(s, CHAINS);
   const lost = i.resolution === "sold";
   const mine = i.resolvedBy === s.playerId;
@@ -110,7 +172,7 @@ export function chainsEnding(s: GameState): ChainsEnding | null {
   const facts = [`Settled on Day ${outcome?.day ?? s.day}`];
   if (i.resolution === "buyback" && mine && i.paidDemand !== undefined) {
     const asked = i.originalDemand ?? i.paidDemand;
-    facts.push(i.paidDemand < asked ? `You paid $${i.paidDemand}, down from $${asked}` : `You paid $${i.paidDemand}`);
+    facts.push(i.paidDemand < asked ? `You paid ${money(i.paidDemand)}, down from ${money(asked)}` : `You paid ${money(i.paidDemand)}`);
   }
   if (i.resolution === "recovered" && mine) facts.push("Dizzy, Baby Canon and Joker know it was you");
   if (i.resolution === "settlement") facts.push("Pablo handled his own people");

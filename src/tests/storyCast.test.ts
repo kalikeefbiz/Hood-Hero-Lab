@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { newCampaign } from "../core/Simulation";
 import { advanceWorldTime, worldTime } from "../core/TimeSystem";
+import { currentEncounter, respondEncounter } from "../systems/Encounters";
 import { extractSimSnapshot, reconcileSimFromCampaign } from "../sim";
 import { isStoryCast, storyPlacement } from "../sim/storyCast";
 import { withSimulationSnapshot } from "../persistence/SimulationSnapshot";
@@ -41,6 +42,15 @@ describe("story cast outside the Reservoir", () => {
     // And after a save and a reload.
     const saved = withSimulationSnapshot(s, extractSimSnapshot(sim));
     expect(megaIsHome(boot(saved))).toBe(true);
+  });
+
+  it("walks him to the Court once he has the player's word, and posts the three on the East Side", () => {
+    let s = newCampaign("Test", 2026);
+    s = respondEncounter(s, currentEncounter(s)!.id, "promise").state;
+    const sim = boot(s);
+    for (let i = 0; i < 320; i++) sim.updateWithClock(0.25, worldTime(s));
+    expect(sim.peopleHere("south.court").map((p) => p.characterId)).toContain("mega");
+    expect(sim.peopleHere("rio.courtyard").map((p) => p.characterId)).toEqual(expect.arrayContaining(["joker", "dizzy", "babycanon"]));
   });
 
   it("gives him his ordinary routine when there is no opening", () => {

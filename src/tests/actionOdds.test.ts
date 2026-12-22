@@ -2,6 +2,7 @@ import { oneBuyer } from "./sessionFixtures";
 import { acquire } from "../systems/StreetEconomy";
 import { describe, expect, test } from "vitest";
 import { newGame } from "./legacyGame";
+import { atJoker } from "./chainsFixtures";
 import {
   actionSuccessChance,
   performAction,
@@ -13,7 +14,8 @@ describe("odds presented to the player", () => {
   for (const type of ["negotiate", "recover", "crime"] as ActionType[]) {
     test(`${type} predicts the actual seeded outcome without changing the world or RNG`, () => {
       for (let seed = 1; seed <= 80; seed++) {
-        const s = newGame("Odds", "nawf", seed * 98713);
+        let s = newGame("Odds", "nawf", seed * 98713);
+        if (type !== "crime") s = atJoker(s);
         s.characters.player.stress = seed % 2 ? 95 : 5;
         s.characters.player.neighborhoodStanding.nawf = 5;
         s.incidents["the-chains"].informed = true;

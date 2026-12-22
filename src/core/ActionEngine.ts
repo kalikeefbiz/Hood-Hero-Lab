@@ -12,7 +12,8 @@ export {
   resolveAutonomousProposal,
   type AutonomousResolutionResult,
 } from "../systems/AutonomousActions";
-import { completeWorkIntro } from "../systems/StreetLife";
+import { atPerson, completeWorkIntro } from "../systems/StreetLife";
+import { CHAINS, chainsDealError, money } from "../systems/Chains";
 import { awardSkill, proficiency, skillsOf } from "../systems/Skills";
 import { equipmentBonus } from "../systems/Equipment";
 import { openQuanny, quannyError, quannyConversation } from "../systems/Quanny";
@@ -459,6 +460,14 @@ export function validateAction(s: GameState, a: Action): string | null {
     !i?.informed
   )
     return "Hear what happened from Cuzzo, or ask around first";
+  if (
+    a.actor === s.playerId &&
+    i?.id === CHAINS &&
+    ["negotiate", "buyback", "recover"].includes(a.type)
+  ) {
+    const error = chainsDealError(s, atPerson(s, "joker"));
+    if (error) return error;
+  }
   if (a.type === "negotiate" && i?.negotiated)
     return "You already tried to talk them down";
   if (
@@ -663,11 +672,20 @@ export function resolveAction(s: GameState, a: Action, socialZone?: ZoneId) {
     case "negotiate":
       i!.negotiated = true;
       if (random(s) < successChance!) {
-        i!.demand = Math.max(i!.minimumDemand, i!.demand - 30);
+        i!.demand =
+          i!.id === CHAINS
+            ? i!.minimumDemand
+            : Math.max(i!.minimumDemand, i!.demand - 30);
         i!.reducedDemand = i!.demand;
-        text = `The group lowered its demand to $${i!.demand}.`;
+        text =
+          i!.id === CHAINS
+            ? `Joker talked it over and lowered the price to ${money(i!.demand)}.`
+            : `The group lowered its demand to $${i!.demand}.`;
       } else {
-        text = "The group refused to lower the demand.";
+        text =
+          i!.id === CHAINS
+            ? `Joker won’t move. It’s still ${money(i!.demand)}.`
+            : "The group refused to lower the demand.";
         i!.escalation += 4;
       }
       category = "incident";
@@ -681,7 +699,7 @@ export function resolveAction(s: GameState, a: Action, socialZone?: ZoneId) {
     case "buyback": {
       i!.paidDemand = i!.demand;
       i!.cleanFullPrice =
-        i!.demand === (i!.originalDemand ?? 150) &&
+        i!.demand === (i!.originalDemand ?? BALANCE.buyback) &&
         !i!.helpRequested &&
         !i!.leadershipAware &&
         !i!.interventions.some((x) =>
@@ -694,7 +712,7 @@ export function resolveAction(s: GameState, a: Action, socialZone?: ZoneId) {
       // Group custody and group payment are retained; no invented individual holder.
       applyFactionConsequences(s, i!.organization, { resources: paid.clean + paid.illicit });
       resolveIncident(s, i!, "buyback", c.id);
-      text = `${c.name} paid $${i!.demand} to settle the demand.`;
+      text = `${c.name} paid ${money(i!.demand)} to settle the demand.`;
       category = "money";
       break;
     }

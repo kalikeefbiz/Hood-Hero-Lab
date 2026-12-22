@@ -9,6 +9,7 @@ import {
 import { record } from "../core/EventLog";
 import { change, remember } from "./Relationships";
 import { random } from "../core/Random";
+import { CHAINS } from "./Chains";
 export function resolveIncident(
   s: GameState,
   i: Incident,
@@ -18,21 +19,26 @@ export function resolveIncident(
   if (i.status !== "active") return;
   // Finishing or ignoring the incident without giving a word is still a no-commitment route.
   // The closed storyline must never leave the lawful-work introduction unreachable.
-  if (i.id === "the-chains" && s.streetLife?.decision === "unasked")
+  if (i.id === CHAINS && s.streetLife?.decision === "unasked")
     openingDecision(s, "delay");
   i.status = resolution === "sold" ? "abandoned" : "resolved";
   i.resolution = resolution;
   const property = s.properties[i.property];
+  // Whoever got it back has it on them until they hand it over.
+  const carried =
+    i.id === CHAINS && actor === s.playerId && (resolution === "buyback" || resolution === "recovered");
   property.possession =
     resolution === "sold"
       ? { kind: "market", id: "resale-market" }
-      : { kind: "character", id: i.victim };
+      : { kind: "character", id: carried ? actor : i.victim };
   const e = record(
     s,
     "incident",
     resolution === "sold"
       ? `${i.title}: they sold the chains. They’re gone for good.`
-      : `${i.title}: ${resolution === "buyback" ? "they took the money" : resolution === "settlement" ? "the leadership worked out a deal" : "you got them back"}. ${s.characters[i.victim].alias ?? s.characters[i.victim].name} has his chains again.`,
+      : carried
+        ? `${i.title}: ${resolution === "buyback" ? "they took the money and handed the chain over" : "you took the chain back"}. Get it to ${s.characters[i.victim].alias ?? s.characters[i.victim].name}.`
+        : `${i.title}: ${resolution === "buyback" ? "they took the money" : resolution === "settlement" ? "the leadership worked out a deal" : "you got them back"}. ${s.characters[i.victim].alias ?? s.characters[i.victim].name} has his chains again.`,
     [actor, i.victim, ...i.participants],
     ["player", actor, i.victim, ...i.participants],
     {
@@ -117,7 +123,9 @@ export function advanceIncidents(s: GameState) {
 export function advanceIncident(s: GameState, i: Incident) {
   if (i.status !== "active") return;
   const age = s.day - i.startedDay;
-  if (i.leadershipAware && (i.helpRequested || age >= 3)) {
+  // Pablo hears about the chains sooner or later, but he only steps in on them if somebody asked him to.
+  const asked = i.helpRequested || i.interventions.some((x) => x.type === "settlement");
+  if (i.leadershipAware && (i.id === CHAINS ? asked : i.helpRequested || age >= 3)) {
     const leader =
       s.characters[
         s.factions[i.organization].leaders.find(
@@ -137,8 +145,9 @@ export function advanceIncident(s: GameState, i: Incident) {
   }
   if (age >= 2 && !i.leadershipAware) {
     i.escalation = clamp(i.escalation + 6);
-    if (age === (i.id === "the-chains" ? 2 : 3)) raiseIncidentDemand(s, i);
-    if (age >= (i.id === "the-chains" ? 4 : 5)) {
+    // Joker's number for the chains only ever moves once: down, if he takes your offer.
+    if (age === 3 && i.id !== CHAINS) raiseIncidentDemand(s, i);
+    if (age >= (i.id === CHAINS ? 4 : 5)) {
       i.leadershipAware = true;
       applyFactionConsequences(s, i.organization, { instability: 5 });
       record(

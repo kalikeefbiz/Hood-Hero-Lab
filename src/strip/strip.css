@@ -305,6 +305,8 @@ body.off-street #pad, body.off-street .hint, body.off-street #prompt { visibilit
   background: #0f1116d9; border: 1px solid #ffffff1f; border-left: 3px solid #f0c24b; backdrop-filter: blur(6px);
   color: #f4f2ec; pointer-events: none; }
 .objective[hidden] { display: none; }
+.objective .arrow[hidden], .objective small[hidden] { display: none; }
+.objective:has(.arrow[hidden]) { grid-template-columns: minmax(0, 1fr); }
 .objective .arrow { display: grid; place-items: center; width: 34px; height: 34px; color: #f0c24b; }
 .objective .text { min-width: 0; }
 .objective strong { display: block; font: 700 17px/1.1 "Barlow Condensed", system-ui, sans-serif; letter-spacing: .02em; }
@@ -354,6 +356,10 @@ body.story-intro .newstoast, body.story-intro .devfb-fab { visibility: hidden; }
 .story-sheet .warn { color: #ffb4a8; }
 .story-sheet .row { display: flex; gap: 10px; margin-top: 18px; }
 .story-sheet .row button { flex: 1; }
+/* A rumor: passes by over the city and leaves on its own. */
+.story-note { position: fixed; z-index: 4; left: 24px; right: 24px; bottom: calc(210px + env(safe-area-inset-bottom)); max-width: 340px; margin: 0 auto; padding: 12px 16px; border-radius: 14px;
+  background: #0b0d12e0; color: #f4f2ec; font: 500 15px/1.4 system-ui; text-align: center; animation: note-by 9s ease both; }
+@keyframes note-by { 0% { opacity: 0; transform: translateY(8px); } 6%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 .story-night { position: fixed; inset: 0; z-index: 40; display: grid; place-content: center; justify-items: center; gap: 6px; background: #000; color: #f4f2ec;
   animation: night 2.4s ease both; }
 .story-night strong { font: 700 56px/1 "Barlow Condensed", system-ui, sans-serif; }

@@ -10,6 +10,7 @@ import type { CombatFrame } from "../systems/Combat";
 import { AMMO_UNIT_PRICE } from "../systems/Equipment";
 import { equipmentContactError } from "../systems/Robbery";
 import { TRIO } from "../systems/StreetAccess";
+import { onTheHunt } from "../systems/Chains";
 import { isAtWar } from "../systems/FactionDiplomacy";
 import type { PreviewSession, StreetResult, StreetView } from "./previewSession";
 import { confirmBlock, dialogueBlock, el, portrait, type Spoken } from "./placePanel";
@@ -212,7 +213,7 @@ export class PersonPanel {
     }
 
     // CCJ-01: Equipment & ammunition acquisition from canonical criminal equipment contacts.
-    if (this.host.combat && !s.inCombat() && (id === "quanny" || TRIO.includes(id))) {
+    if (this.host.combat && !s.inCombat() && (id === "quanny" || (TRIO.includes(id) && !onTheHunt(s.state)))) {
       const eqBox = el("div", "prompt k-equipment");
       eqBox.append(el("span", "lbl", "Firearms & Ammunition"));
       const eqList = el("div", "actions");

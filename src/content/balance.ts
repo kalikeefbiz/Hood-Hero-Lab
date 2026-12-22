@@ -1,9 +1,9 @@
 export const BALANCE = {
   dailyAP: 3,
-  startingCash: 125,
+  startingCash: 900,
   livingCost: 18,
-  buyback: 150,
-  minimumBuyback: 95,
+  buyback: 1250,
+  minimumBuyback: 900,
   incidentDeadline: 6,
   workIncome: 96,
   employment: {

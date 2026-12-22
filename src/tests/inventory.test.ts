@@ -328,8 +328,8 @@ describe("GOAL 012 dual capacity and physical inventory", () => {
   });
   it("leaves a full-capacity tutorial gift pending and grants it exactly once after space is freed", () => {
     let s = fresh("Tutorial", "south");
-    s.day = 3;
-    s.streetLife!.initialDecision = "promise";
+    s = respondEncounter(s, s.encounters.find((e) => e.definitionId === "mega-chains-request")!.id, "promise").state;
+    s.day = 2;
     s.encounters.forEach((e) => (e.status = "closed"));
     stock(s, 20);
     const before = s.nextId;

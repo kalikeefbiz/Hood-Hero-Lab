@@ -9,7 +9,7 @@ export function openingIncident(s: GameState) {
     name: "Cuzzo’s chains",
     owner: "mega",
     possession: { kind: "group", id: "the-chains" },
-    value: 400,
+    value: 2500,
     provenance: "clean",
   };
   s.incidents["the-chains"] = {
@@ -44,7 +44,7 @@ export function openingIncident(s: GameState) {
   const e = record(
     s,
     "incident",
-    "Cuzzo: “Three young Angels took my chains. Dizzy, Baby Canon, Joker. They’re asking $150 to give them back. Call me.”",
+    `Cuzzo: “Three young Angels took my chains. They’re asking $${BALANCE.buyback.toLocaleString("en-US")} to give them back. Come see me.”`,
     ["mega", ...participants],
     ["player", "mega", ...participants],
     { incidentId: "the-chains", world: { kind: "crime", subjectId: "mega" } },

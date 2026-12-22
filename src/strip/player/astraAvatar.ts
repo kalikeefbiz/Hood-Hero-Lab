@@ -38,6 +38,11 @@ export const ASTRA_CAST: Record<string, AstraSpec> = {
   // Mega (approved by Keith 2026-12-22, BHLab 64c1dbf): heavy body, own outfit, removable chain. A new head is a new
   // mega.glb; the clothes and chain refit themselves.
   mega: { model: `${ASTRA_DIR}/mega.glb`, body: "male-heavy", outfit: "mega", hero: true },
+  // The three Angels from The Chains, with the heads BHLab has today (64c1dbf). Joker's is being rebuilt: replace
+  // joker.glb when it lands (src/astra/README.md has the command).
+  joker: { model: `${ASTRA_DIR}/joker.glb`, outfit: "joker" },
+  dizzy: { model: `${ASTRA_DIR}/dizzy.glb`, outfit: "dizzy" },
+  babycanon: { model: `${ASTRA_DIR}/babycanon.glb`, outfit: "babycanon" },
 };
 
 /** The city is flat where people walk: one level floor with no edge. */
