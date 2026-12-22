@@ -161,7 +161,7 @@ describe("crouch and cover", () => {
 
 describe("on the rig", () => {
   const street = { id: 0, spawn: V(), heading: 0, radius: 1e9, blocks: [], height: () => 0 };
-  const cases = [["vault", vaultMove(1.2, 0.05, -0.74, 4.2), 1.2], ["standing vault", vaultMove(0.9, 0.5, -0.4, 0), 0.9],
+  const cases = [["vault", vaultMove(1.2, 0.05, -0.74, 4.2), 1.2], ["standing vault", vaultMove(0.9, 0.5, -0.4, 0), 0.9], ["left-hand vault", vaultMove(1.2, 0.05, -0.74, 1, true), 1.2],
     ["climb", climbMove(1.8, 0.05, -0.5), 1.8], ["low climb", climbMove(1.5, 0.05, -0.5), 1.5],
     ["jump", jumpMove(), 0], ["leap", leapMove(), 0]] as const;
   it.each(cases)("%s: planted hands stay on the top and feet stay out of the ground", (_name, move, top) => {

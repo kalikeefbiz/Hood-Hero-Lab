@@ -44,42 +44,59 @@ const move = (kind: MoveKind, blendIn: number, blendOut: number, keys: MoveKey[]
   ({ kind, keys, duration: keys[keys.length - 1].t, blendIn, blendOut });
 
 /**
- * One-hand-leading vault over something waist high and thin (a 1.2 m yard fence, a bench, a barrier):
- * both palms on the rail, legs swept over to the right, down on the left foot and away.
- * `from` is where the hips are at takeoff (negative: before the near face).
+ * One-hand side vault over something up to chest high (a 1.2 m yard fence, a bench, a barrier), from
+ * Keith's jump/mantle clip (2026-12-21): the right palm plants and stays while the left arm flies up
+ * for balance, the left leg swings up and out, the right pushes off and follows it, and the body rolls
+ * over the arm, drops off the far side and stands into the walk.
+ * `from` is where the hips are at takeoff (negative: before the near face). `flip` leads with the left palm.
  */
-export function vaultMove(top: number, depth: number, from: number, speed: number): Move {
+export function vaultMove(top: number, depth: number, from: number, speed: number, flip = false): Move {
   const h = top, d = depth, rail = h + PALM;
   // Low things need no more lift than the legs' own thickness.
-  const peak = Math.max(h + 0.22, 1.0);
-  const quick = speed > 2.4;
-  const a = quick ? 0 : 0.14; // a standing start loads the legs first
-  return move("vault", 0.1, 0.2, [
+  const peak = Math.max(h + 0.24, 1.0);
+  const quick = speed > 2.4, pace = quick ? 0.74 : 1; // at a run the same vault, quicker, and never stopping
+  const near = Math.max(from + 0.02, -0.42), palm = [-0.24, rail, d * 0.5 - 0.02] as const;
+  const keys: MoveKey[] = [
     { t: 0, hip: [0, HIP - 0.02, from], turn: [0.08, 0, 0], back: [0.12, 0, 0], head: [-0.05, 0],
-      handL: [0.24, 1.08, from + 0.3, 0], handR: [-0.24, 1.08, from + 0.3, 0],
-      footL: [0.1, SOLE, from + 0.12, 0], footR: [-0.1, SOLE + 0.05, from - 0.2, 0.4] },
-    { t: 0.1 + a, hip: [0, HIP - 0.08, Math.max(from + 0.02, -0.5)], turn: [0.3, 0, 0], back: [0.35, 0, 0], head: [-0.2, 0],
-      handL: [0.22, rail + 0.03, -0.05, 0.7], handR: [-0.22, rail + 0.03, -0.05, 0.7],
-      footL: [0.1, SOLE, -0.42, 0.1], footR: [-0.12, SOLE, -0.5, 0.25] },
-    { t: 0.23 + a, hip: [-0.06, (HIP + peak) / 2, Math.max(from + 0.05, -0.29)], turn: [0.62, -0.1, 0.2], back: [0.4, 0, 0], head: [-0.4, 0],
-      handL: [0.2, rail, -0.04, 1], handR: [-0.2, rail, -0.04, 1],
-      footL: [-0.12, 0.42, -0.5, 0.9], footR: [-0.38, 0.5, -0.48, 0.9] },
-    { t: 0.37 + a, hip: [-0.1, peak, d * 0.5 - 0.1], turn: [0.62, -0.45, 0.45], back: [0.34, 0.1, 0], head: [-0.45, 0.15],
-      handL: [0.2, rail, -0.03, 1], handR: [-0.16, rail + 0.02, 0, 0.8],
-      footL: [-0.72, h + 0.12, d * 0.5 - 0.16, 0.7], footR: [-0.84, h + 0.2, d * 0.5 - 0.08, 0.7] },
-    { t: 0.5 + a, hip: [-0.1, peak - 0.06, d + 0.26], turn: [0.45, -0.24, 0.3], back: [0.25, 0.08, 0], head: [-0.25, 0.1],
-      handL: [0.22, rail, 0, 0.6], handR: [-0.42, h + 0.35, d + 0.42, 0],
-      footL: [-0.26, h - 0.12, d + 0.42, 0.35], footR: [-0.42, h - 0.02, d + 0.5, 0.35] },
-    { t: 0.65 + a, hip: [-0.02, HIP - 0.06, d + 0.62], turn: [0.24, -0.08, 0.06], back: [0.25, 0, 0], head: [-0.1, 0],
-      handL: [0.36, 1.1, d + 0.5, 0], handR: [-0.36, 1.02, d + 0.86, 0],
-      footL: [0.08, SOLE + 0.02, d + 0.74, 0.1], footR: [-0.14, 0.34, d + 0.62, 0.5] },
-    { t: 0.76 + a, hip: [0, HIP - 0.17, d + 0.88], turn: [0.24, 0, 0], back: [0.28, 0, 0], head: [-0.12, 0],
-      handL: [0.32, 0.98, d + 0.98, 0], handR: [-0.32, 0.92, d + 1.0, 0],
-      footL: [0.09, SOLE, d + 0.76, 0.05], footR: [-0.12, 0.26, d + 0.98, 0.3] },
-    { t: 0.9 + a, hip: [0, HIP - 0.05, d + 1.28], turn: [0.14, 0, 0], back: [0.16, 0, 0], head: [-0.05, 0],
-      handL: [0.27, 0.98, d + 1.5, 0], handR: [-0.27, 0.96, d + 1.24, 0],
-      footL: [0.09, SOLE + 0.09, d + 0.86, 0.75], footR: [-0.1, SOLE, d + 1.5, -0.1] },
-  ]);
+      handL: [0.26, 0.98, from + 0.16, 0], handR: [-0.26, 1.14, from + 0.34, 0],
+      footL: [0.1, SOLE + 0.04, from - 0.2, 0.4], footR: [-0.1, SOLE, from + 0.14, 0] },
+    { t: 0.16, hip: [0.02, HIP - 0.09, quick ? -0.52 : near], turn: [0.22, 0.05, 0], back: [0.3, 0, -0.06], head: [-0.1, 0],
+      handL: [0.36, 1.12, near + 0.26, 0], handR: [...palm, 0.9],
+      footL: [0.15, 0.24, near - 0.3, 0.7], footR: [-0.08, SOLE, near + 0.02, 0.1] },
+    { t: 0.32, hip: [0.06, HIP + 0.05, quick ? -0.34 : near + 0.06], turn: [0.2, 0.12, -0.22], back: [0.24, 0, -0.16], head: [-0.05, -0.1],
+      handL: [0.6, 1.72, near + 0.24, 0], handR: [...palm, 1],
+      footL: [0.52, 0.56, near - 0.12, 0.5], footR: [-0.02, SOLE + 0.07, near - 0.06, 0.75] },
+    { t: 0.46, hip: [0.12, peak - 0.1, quick ? -0.17 : -0.2], turn: [0.24, 0.24, -0.5], back: [0.24, 0, -0.2], head: [0, -0.15],
+      handL: [0.7, h + 1.0, -0.06, 0], handR: [...palm, 1],
+      footL: [0.8, h + 0.12, -0.24, 0.45], footR: [0.26, h - 0.62, -0.4, 0.9] },
+    { t: 0.6, hip: [0.14, peak + 0.02, d * 0.5 - 0.04], turn: [0.32, 0.3, -0.74], back: [0.24, 0, -0.18], head: [0.05, -0.15],
+      handL: [0.76, h + 0.92, d * 0.5 + 0.04, 0], handR: [...palm, 1],
+      footL: [0.88, h + 0.24, d * 0.5 + 0.04, 0.45], footR: [0.74, h + 0.12, d * 0.5 - 0.18, 0.7] },
+    { t: 0.74, hip: [0.12, peak - 0.03, d + 0.2], turn: [0.24, 0.24, -0.56], back: [0.24, 0, -0.12], head: [0.05, -0.1],
+      handL: [0.82, h + 0.72, d + 0.14, 0], handR: [...palm, 1],
+      footL: [0.6, h - 0.06, d + 0.52, 0.35], footR: [0.52, h + 0.1, d + 0.36, 0.5] },
+    { t: 0.88, hip: [0.07, HIP + 0.1, d + 0.42], turn: [0.14, 0.1, -0.26], back: [0.22, 0, -0.06], head: [0.1, 0],
+      handL: [0.74, 1.4, d + 0.44, 0], handR: [-0.24, rail, d * 0.5, 0.75],
+      footL: [0.2, 0.32, d + 0.68, 0.25], footR: [0, 0.44, d + 0.56, 0.45] },
+    { t: 1.0, hip: [0.02, HIP - 0.13, d + (quick ? 0.62 : 0.66)], turn: [0.24, 0.02, -0.04], back: [0.3, 0, 0], head: [0.05, 0],
+      handL: [0.52, 1.02, d + 0.66, 0], handR: [-0.38, 1.05, d + 0.42, 0],
+      footL: [0.11, SOLE, d + 0.74, 0.02], footR: [-0.08, 0.2, d + 0.72, 0.3] },
+    { t: 1.12, hip: [0, HIP - 0.15, d + (quick ? 0.86 : 0.92)], turn: [0.24, 0, 0], back: [0.26, 0, 0], head: [-0.02, 0],
+      handL: [0.36, 0.9, d + 0.86, 0], handR: [-0.32, 0.92, d + 1.0, 0],
+      footL: [0.1, SOLE, d + 0.74, 0.1], footR: [-0.1, SOLE + 0.03, d + 1.12, -0.05] },
+    { t: 1.32, hip: [0, HIP - 0.04, d + 1.28], turn: [0.1, 0, 0], back: [0.12, 0, 0], head: [0, 0],
+      handL: [0.27, 0.9, d + 1.42, 0], handR: [-0.27, 0.88, d + 1.2, 0],
+      footL: [0.1, SOLE + 0.09, d + 0.92, 0.6], footR: [-0.1, SOLE, d + 1.34, 0] },
+  ];
+  return move("vault", 0.1, 0.2, keys.map((k) => ({ ...(flip ? mirrored(k) : k), t: k.t * pace })));
+}
+
+/** The same pose with left and right swapped. */
+function mirrored(k: MoveKey): MoveKey {
+  const limb = (v: readonly [...Triple, number]) => [-v[0], v[1], v[2], v[3]] as const;
+  const angles = (v: Triple): Triple => [v[0], -v[1], -v[2]];
+  return { t: k.t, hip: [-k.hip[0], k.hip[1], k.hip[2]], turn: angles(k.turn), back: angles(k.back), head: [k.head[0], -k.head[1]],
+    handL: limb(k.handR), handR: limb(k.handL), footL: limb(k.footR), footR: limb(k.footL) };
 }
 
 /**

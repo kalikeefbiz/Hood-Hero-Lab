@@ -81,6 +81,8 @@ export class PlayerController implements PlayerView {
   /** Running up to a fence before leaving the ground. */
   private runup: { over: Crossing; time: number } | null = null;
   private behind: Face | null = null;
+  /** The leading hand alternates from one vault to the next. */
+  private vaults = 0;
 
   /** Turned along the cover once; after that, standing still leaves the heading to combat's aim. */
   private settled = false;
@@ -158,7 +160,7 @@ export class PlayerController implements PlayerView {
       const turned = Math.abs(wrap(yaw - this.heading)) < 0.35;
       if ((along >= takeoff - 0.02 && turned) || this.runup.time > 0.9) {
         const from = Math.min(-0.2, along);
-        const move = c.kind === "vault" ? vaultMove(c.top, c.depth, from, this.speed) : climbMove(c.top, c.depth, from);
+        const move = c.kind === "vault" ? vaultMove(c.top, c.depth, from, this.speed, this.vaults++ % 2 === 1) : climbMove(c.top, c.depth, from);
         this.runup = null;
         this.act = { move, t: 0, over: c, side, speed: this.speed };
       } else {
@@ -171,13 +173,14 @@ export class PlayerController implements PlayerView {
       }
     }
     const a = this.act!;
+    const left = Math.min(dt, a.move.duration - a.t); // the last frame only covers what's left of the move
     a.t += dt;
     const done = a.t >= a.move.duration;
     if (a.over) {
       const c = a.over, yaw = Math.atan2(c.nx, c.nz);
       const along = travelAt(a.move, a.t), side = a.side * (1 - ease(a.t / 0.25));
       const x = c.x + c.nx * along + Math.cos(yaw) * side, z = c.z + c.nz * along - Math.sin(yaw) * side;
-      if (dt > 0) this.speed = Math.min(this.runSpeed, Math.hypot(x - this.x, z - this.z) / dt);
+      if (left > 1e-3) this.speed = Math.min(this.runSpeed, Math.hypot(x - this.x, z - this.z) / left);
       this.x = x; this.z = z;
       this.heading = wrap(this.heading + wrap(yaw - this.heading) * Math.min(1, dt * 14));
     } else if (a.speed > 0) {
