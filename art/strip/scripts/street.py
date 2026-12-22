@@ -113,7 +113,7 @@ B.box(GR_X - 0.04, GR_X + 0.04, my - 0.04, my + 0.04, 0.0, 1.55, "galv")
 B.box(GR_X + 0.05, GR_X + 0.07, my - 0.23, my + 0.23, 1.05, 1.55, "paint_y")
 for dz in (1.15, 1.3, 1.45):
     B.cyl((GR_X + 0.07, my, dz), (GR_X + 0.09, my, dz), 0.045, "hydrant", 10)
-COLLISION["solids"].append({"id": "lil-bit-dead-end-rail", "x0": GR_X - 0.1, "x1": GR_X + 0.16, "z0": -(CURB + 0.4), "z1": -(ROAD_B - 0.4)})
+COLLISION["solids"].append({"id": "lil-bit-dead-end-rail", "top": 0.75, "x0": GR_X - 0.1, "x1": GR_X + 0.16, "z0": -(CURB + 0.4), "z1": -(ROAD_B - 0.4)})
 
 # ---------------------------------------------------------------- lots
 LOTS = [(-15.0, -6.0), (-24.0, -15.0), (-33.0, -24.0), (-44.0, -33.0)]
@@ -250,8 +250,8 @@ B.obox((-6.0, BY, 0.42), (2.0, 0.45, 0.08), 0.0, "pole")
 B.obox((-6.0, BY - 0.2, 0.5), (2.0, 0.06, 0.4), 0.0, "pole")      # backrest
 for dx in (-0.85, 0.85):
     B.obox((-6.0 + dx, BY, 0.0), (0.08, 0.4, 0.42), 0.0, "metal")
-COLLISION["solids"].append({"id": "lil-bit-bench", "x0": -7.0, "x1": -5.0, "z0": -(BY + 0.25), "z1": -(BY - 0.25)})
-COLLISION["solids"].append({"id": "lil-jays-dumpster", "x0": -1.55, "x1": 0.55, "z0": -13.25, "z1": -11.75})
+COLLISION["solids"].append({"id": "lil-bit-bench", "top": 0.9, "x0": -7.0, "x1": -5.0, "z0": -(BY + 0.25), "z1": -(BY - 0.25)})
+COLLISION["solids"].append({"id": "lil-jays-dumpster", "top": 1.33, "x0": -1.55, "x1": 0.55, "z0": -13.25, "z1": -11.75})
 
 
 # ---------------------------------------------------------------- trees + tall grass
