@@ -11,6 +11,7 @@
 // `node scripts/env/audit.mjs` (writes JSON). Thresholds: docs/environment/STANDARD.md.
 import * as THREE from "three";
 import { STREETS, type Placed, type Street } from "./layout";
+import { OVERHANGS } from "./interiors/registry";
 import { WALLS, FENCES, DOORS, STOREFRONTS, HOUSES, GATHERING_SPOTS, type Rect, type Segment } from "./cityMap";
 import { districtAt } from "./districts";
 
@@ -252,7 +253,7 @@ export function runEnvAudit(scene: THREE.Scene, renderer?: THREE.WebGLRenderer, 
     } else {
       // A building can have several rectangles (a house and its garage): compare against all of
       // them together.
-      const parts = WALLS.filter((r) => overlap(r) > 0.25);
+      const parts = [...WALLS, ...OVERHANGS].filter((r) => overlap(r) > 0.25);
       const w = { id: parts.map((r) => r.id).join("+"), x0: Math.min(...parts.map((r) => r.x0)), x1: Math.max(...parts.map((r) => r.x1)),
         z0: Math.min(...parts.map((r) => r.z0)), z1: Math.max(...parts.map((r) => r.z1)) };
       const d = { west: w.x0 - fx0, east: fx1 - w.x1, north: w.z0 - fz0, south: fz1 - w.z1 };

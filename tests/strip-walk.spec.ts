@@ -4,7 +4,7 @@ import { test, expect, type Page, type CDPSession } from "@playwright/test";
 // on-screen touch stick, colliding with the map, followed by the camera, walking up to a real
 // door and using the engine there. Chromium sends genuine touch events through CDP.
 
-const LIL_JAYS_FRONT = 0.95; // z of Lil Jay's front wall (cityMap WALLS "lil-jays")
+const LIL_JAYS_FRONT = 0.06; // z of Lil Jay's front wall (cityMap WALLS "lil-jays")
 
 /** Opens strip.html. On the main menu it resumes the saved game if there is one, else starts a new one
  *  (past the arrival shot and Cuzzo's message, which strip-opening.spec.ts covers). */
@@ -109,18 +109,13 @@ test("walk and run with the touch stick, collide with a wall, camera follows and
   await stick.hold(0, 1);
   await page.waitForFunction(() => (window as any).__strip.walk.player().motion === "run", null, { timeout: 60_000 });
 
-  // Keep going until we're in front of Lil Jay's door; the prompt offers it.
+  // Keep going past Lil Jay's open door (nothing to press there: you walk in) to the wall beside it.
   await stick.hold(0, 0.6);
-  await page.waitForFunction(() => (window as any).__strip.walk.player().x < 1.0, null, { timeout: 120_000 });
+  await page.waitForFunction(() => (window as any).__strip.walk.player().x < -1.6, null, { timeout: 120_000 });
   await stick.release();
   await page.waitForFunction(() => (window as any).__strip.walk.player().motion === "idle", null, { timeout: 30_000 });
-  const atDoor = await player(page);
-  expect(atDoor.nearby).toContain("reservoir.lil-jays");
-  expect(atDoor.offered).toBe("reservoir.lil-jays");
-  // The door is always offered; when someone stands within talking range (Mr. Lewis, Quanny) they
-  // take the main prompt and the door gets its own button.
-  const door = page.locator('[data-anchor="reservoir.lil-jays"]:visible');
-  await expect(door).toHaveText("Go in · Lil Jay's Market");
+  const shop = page.locator('[data-anchor="reservoir.lil-jays"]:visible');
+  await expect(shop).toHaveCount(0);
 
   // Face north first so the camera-relative stick keeps pushing into the front wall.
   await aimCamera(page, Math.PI);
@@ -146,8 +141,17 @@ test("walk and run with the touch stick, collide with a wall, camera follows and
   expect(cam.shown).toBeLessThan(1);
 
   await page.evaluate(() => (window as any).__strip.session.skip(1440));
-  // Use the door: the engine's arrival runs and its real actions show.
-  await door.click();
+  // Inside, up to the counter (strip-store.spec.ts walks in from the street).
+  await page.evaluate(() => (window as any).__strip.walk.stepTo({ x: 0, z: -5, heading: Math.PI }));
+  await aimCamera(page, Math.PI);
+  await stick.hold(0, 0.7);
+  await expect.poll(async () => (await player(page)).z, { timeout: 90_000 }).toBeLessThan(-6);
+  await stick.release();
+  expect((await player(page)).nearby).toContain("reservoir.lil-jays");
+  // The counter is always offered; Mr. Lewis behind it takes the main prompt and it gets its own button.
+  await expect(shop).toHaveText("Shop · Lil Jay's Market");
+  // Use it: the engine's arrival runs and its real actions show.
+  await shop.click();
   const card = page.locator(".place:not(.person)");
   await expect(card.locator("h2")).toHaveText("Lil Jay's Market");
   await card.locator(".act[data-command=respondEncounter]:not([disabled])").first().click();

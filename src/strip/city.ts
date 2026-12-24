@@ -38,6 +38,7 @@ import { STOCK_START } from "./story/stock";
 import { CUTS_START } from "./story/cuts";
 import { mountSimControls } from "./simControls";
 import { mountWorkshop, WORKSHOP_DOOR, APPROACH } from "./workshop";
+import { mountInteriors } from "./interiors";
 import { mountGearPanel } from "./gearPanel";
 import { PreviewSession, type PresenceSource } from "./previewSession";
 import { loadNeighborhood } from "./neighborhoodPreview";
@@ -301,6 +302,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         const obj = await loadScene(a.file);
         if (disposed) return true;
         applyPlacement(obj, a);
+        obj.userData.file = a.file;
         if (/^assets\/(downtown|nawf)\//.test(a.file)) detail.register(obj);
         scene.add(obj);
         return true;
@@ -410,13 +412,16 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // ?sandbox&move: straight to Flacco's uncle's truck (story/moving.ts).
     const moveReview = session.mode === "sandbox" && params.has("move");
     if (moveReview) session.setupMove();
+    // ?sandbox&store: on the sidewalk outside Lil Jay's, an hour or two into the day.
+    const storeReview = session.mode === "sandbox" && params.has("store");
+    if (storeReview) session.skip(150);
     // ?sandbox&stock: outside Ms. Tonya's beauty supply (story/stock.ts).
     const stockReview = session.mode === "sandbox" && params.has("stock");
     if (stockReview) session.setupStock();
     // ?sandbox&cuts: outside Unc Ray's barber shop (story/cuts.ts).
     const cutsReview = session.mode === "sandbox" && params.has("cuts");
     if (cutsReview) session.setupCuts();
-    const start = workshopReview ? APPROACH : moveReview ? MOVE_START : stockReview ? STOCK_START : cutsReview ? CUTS_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
+    const start = workshopReview ? APPROACH : storeReview ? { x: 1.2, z: 5.2, heading: Math.PI + 0.25 } : moveReview ? MOVE_START : stockReview ? STOCK_START : cutsReview ? CUTS_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
       : districtStart && Object.hasOwn(arrivals, districtStart)
       ? arrivals[districtStart]
       : at && session.mode === "campaign"
@@ -587,6 +592,16 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       occupied: () => (opening?.paused() ?? false) || walk!.combat.active || walk!.api.people.open || preview.api.panel.open,
     }) : null;
     if (workshop) cleanups.push(() => workshop.dispose());
+    // The shops you walk into off the street (interiors/registry.ts).
+    const interiors = walk ? mountInteriors({
+      scene, loader, url,
+      compile: (o) => r.compileAsync(o, camera, scene),
+      player: () => walk!.api.player(),
+      people: () => living.sim.getNpcs(),
+      daytime: () => session.time.isDaytime,
+      setObstacles: walk.api.setObstacles,
+    }) : null;
+    if (interiors) cleanups.push(() => interiors.dispose());
     const simUi = mountSimControls({
       sim: living.sim, session, speed, dev, save: () => save("manual"), signal,
       where: () => (walk ? walk.focus() : controls!.target),
@@ -705,6 +720,11 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       // In the workshop the player is far from the map; the city carries on around its door.
       const here = workshop?.inside ? workshopDoor : walk ? walk.focus() : controls!.target;
       placeLampLights(here, dt);
+      interiors?.update(dt);
+      // After dark in a shop, one of the street's lamps comes in to light whoever is there.
+      const shop = interiors?.inside, bulb = lampLights[lampLights.length - 1];
+      if (bulb) bulb.intensity = shop ? 9 : 70;
+      if (bulb && shop) bulb.position.set((shop.room.x0 + shop.room.x1) / 2, shop.room.ceiling - 0.4, (shop.room.z0 + shop.room.z1) / 2);
       updateDistrict(here, dt);
       detail.update(camera.position);
       sky.position.copy(camera.position);   // keep the dome inside the far plane anywhere in the city
@@ -814,7 +834,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
 
     api = {
       scene, camera, controls, renderer: r, view, preview: preview.api, walk: walk?.api ?? null, workshop, sim: living.sim,
-      session, living, save, combat: walk?.combat ?? null, gear, condition, opening, get review() { return review; }, get lineup() { return lineup; }, setMode: (m: Mode) => { mode = m; applyMode(); },
+      session, living, interiors, save, combat: walk?.combat ?? null, gear, condition, opening, get review() { return review; }, get lineup() { return lineup; }, setMode: (m: Mode) => { mode = m; applyMode(); },
       /** Sandbox clock speed (the campaign always runs at 1×). */
       setSpeed: (n: number) => { if (session.mode === "sandbox") speed.value = n; },
       dev: dev ? levers : null,

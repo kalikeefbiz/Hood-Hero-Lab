@@ -164,7 +164,11 @@ export function buildReservoirNavMap(): NavMap {
   for (const d of DOORS) dest({ id: `door:${d.locationId}`, kind: "door", x: d.x, z: d.z, locationId: d.locationId, facing: d.facing, radius: d.radius });
   for (const s of STOREFRONTS) dest({ id: `door:${s.id}`, kind: "door", x: s.x, z: s.z, locationId: s.locationId, facing: s.facing, radius: s.radius });
   for (const h of HOUSES) dest({ id: `home:${h.id}`, kind: "porch", x: h.x, z: h.z, street: h.street, locationId: h.locationId, homeId: h.id, facing: h.facing, radius: h.radius });
-  for (const s of NPC_SPOTS) dest({ id: `spot:${s.characterId}`, kind: "spot", x: s.x, z: s.z, locationId: s.locationId, facing: s.rotY, radius: 1.5 });
+  for (const s of NPC_SPOTS) {
+    const n: NavNode = { id: `spot:${s.characterId}`, kind: "spot", x: s.x, z: s.z, locationId: s.locationId, facing: s.rotY, radius: 1.5 };
+    // Spots inside a shop are reached through its door, not from the sidewalk.
+    if (s.path) add(n); else dest(n);
+  }
   for (const g of GATHERING_SPOTS) {
     const n: NavNode = { id: `spot:${g.id}`, kind: "spot", x: g.x, z: g.z, street: g.street, locationId: g.locationId, homeId: g.propertyId ?? null, radius: g.radius, capacity: g.capacity };
     // Spots off the sidewalk (inside the court fence, a side yard) are reached from `via` instead.
@@ -219,6 +223,18 @@ export function buildReservoirNavMap(): NavMap {
     const from = byId.get(g.via), spot = byId.get(`spot:${g.id}`)!;
     if (from) link(from, spot, "approach", 2.4);
     else missing.push(`No node ${g.via} to reach spot:${g.id}`);
+  }
+
+  // Inside a shop: door, the way round to the counter, and the spot behind it. A dead end, so nobody cuts through.
+  for (const s of NPC_SPOTS) {
+    if (!s.path) continue;
+    let from = byId.get(`door:${s.locationId}`)!;
+    s.path.forEach(([x, z], i) => {
+      const last = i === s.path!.length - 1;
+      const to = last ? byId.get(`spot:${s.characterId}`)! : add({ id: `in:${s.locationId}:${i}`, kind: "portal", x, z, locationId: s.locationId, radius: 0.5 });
+      link(from, to, "approach", 0.9);
+      from = to;
+    });
   }
 
   // Crosswalks.

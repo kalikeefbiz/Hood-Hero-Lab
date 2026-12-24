@@ -14,8 +14,10 @@ describe("authored meeting places under Hero autonomy", () => {
     // The Southside story cast keep their own routine (storyCast.test.ts); these are the Reservoir's.
     const posts = storyPostObligations(sim.profiles).filter((o) => !isStoryCast(o.characterId));
     expect(posts.map((o) => `${o.characterId}@${o.startMinute}-${o.endMinute}`)).toEqual([
-      "quanny@0-570", "quanny@690-870", "quanny@1020-1320", "mr-lewis@450-690", "mr-lewis@810-1140",
+      "quanny@0-570", "quanny@690-870", "quanny@1020-1320", "mr-lewis@330-1140",
     ]);
+    // He keeps a shop you walk into, so he is behind the counter all day (interiors/registry.ts).
+    expect(posts.find((o) => o.characterId === "mr-lewis")!.targetNodeId).toBe("spot:mr-lewis");
     expect(posts.every((o) => o.destinationId === "reservoir.lil-jays")).toBe(true);
   });
 
