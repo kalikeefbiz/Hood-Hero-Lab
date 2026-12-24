@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { merchandiseIds, type MerchandiseId } from "../content/street";
 const id = z.string().min(1),
   n = z.number().finite().nonnegative(),
   i = n.int(),
@@ -9,7 +10,8 @@ export const streetSchema = z.object({
   lots: z.array(
     z.object({
       id,
-      category: z.literal("nightgoods"),
+      category: z.enum(merchandiseIds as [MerchandiseId, ...MerchandiseId[]]),
+      quality: i.max(100).optional(),
       owner: id,
       supplier: id,
       zone,

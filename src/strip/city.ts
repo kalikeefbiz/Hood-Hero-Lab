@@ -33,6 +33,7 @@ import { mountConditionPanel } from "./conditionPanel";
 import { LABEL_LAYER } from "./pins";
 import { mountOpening } from "./story/opening";
 import { mountSimControls } from "./simControls";
+import { mountWorkshop, WORKSHOP_DOOR, APPROACH } from "./workshop";
 import { mountGearPanel } from "./gearPanel";
 import { PreviewSession, type PresenceSource } from "./previewSession";
 import { loadNeighborhood } from "./neighborhoodPreview";
@@ -399,7 +400,10 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       station: { x: 63.8, z: -303.2, heading: 1.88, pitch: -.085 },
     };
     const movesReview = session.mode === "sandbox" && params.has("moves");
-    const start = movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
+    // ?sandbox&workshop: a throwaway campaign that already rents the workshop, at its door.
+    const workshopReview = session.mode === "sandbox" && params.has("workshop") && session.setupWorkshop();
+    const start = workshopReview ? APPROACH
+      : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
       : districtStart && Object.hasOwn(arrivals, districtStart)
       ? arrivals[districtStart]
       : at && session.mode === "campaign"
@@ -519,7 +523,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     if (saveState) saveState.textContent = hood ? "Neighborhood preview · test state, not saved" : `Westside · ${campaignNote}`;
     let district: District | null = null, districtTimer = 1;
     const updateDistrict = (p: THREE.Vector3, dt: number) => {
-      if (hood || (districtTimer += dt) < 0.5) return;
+      if (hood || workshop?.inside || (districtTimer += dt) < 0.5) return;
       districtTimer = 0;
       const d = districtAt(p.x, p.z);
       if (d === district) return;
@@ -559,6 +563,17 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       intro: session.mode === "sandbox" || session.origin === "fresh",
     }) : null;
     if (opening) cleanups.push(() => opening.dispose());
+    const workshop = walk ? mountWorkshop({
+      session, scene, camera, walk: walk.api, environment: envTex, attach: attachShared,
+      onInside: (inside) => {
+        district = null;
+        const title = root.querySelector<HTMLElement>("h1");
+        if (inside && title) title.textContent = "Your workshop";
+        if (inside && saveState) saveState.textContent = `Westside · ${campaignNote}`;
+      },
+      occupied: () => (opening?.paused() ?? false) || walk!.combat.active || walk!.api.people.open || preview.api.panel.open,
+    }) : null;
+    if (workshop) cleanups.push(() => workshop.dispose());
     const simUi = mountSimControls({
       sim: living.sim, session, speed, dev, save: () => save("manual"), signal,
       where: () => (walk ? walk.focus() : controls!.target),
@@ -643,14 +658,16 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       cleanups.push(() => void import("../devtools/feedback/context").then((m) => m.setFeedbackSource({})));
     }
 
+    const workshopDoor = new THREE.Vector3(WORKSHOP_DOOR.x, 0, WORKSHOP_DOOR.z);
     const frame = () => {
       if (disposed) return;
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.05, clock.getDelta());
       if (notePaused) return;
       if (walk) {
-        walk.api.hold(opening?.paused() ?? false);
+        walk.api.hold((opening?.paused() ?? false) || (workshop?.holding() ?? false));
         walk.update(dt);
+        workshop?.frameCamera(dt);
         opening?.craneCamera();
         walk.focus();
       } else if (controls && move) {
@@ -672,7 +689,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       // Lighting follows the clock at dawn and dusk (the Dusk / Night button still overrides between).
       const daytime = session.time.isDaytime;
       if (daytime !== wasDaytime) { wasDaytime = daytime; mode = daytime ? "dusk" : "night"; applyMode(); }
-      const here = walk ? walk.focus() : controls!.target;
+      // In the workshop the player is far from the map; the city carries on around its door.
+      const here = workshop?.inside ? workshopDoor : walk ? walk.focus() : controls!.target;
       placeLampLights(here, dt);
       updateDistrict(here, dt);
       detail.update(camera.position);
@@ -683,6 +701,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       walk?.updateCombat(dt);
       condition?.update();
       opening?.update(dt);
+      workshop?.update(dt);
       saveTimer += dt;
       if (saveDue || saveTimer > 30) { saveDue = false; saveTimer = 0; save(); }
       simUi.update(dt);
@@ -690,7 +709,14 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       controls?.update();
       followSun();
       if (camera.position.y < 0.4) camera.position.y = 0.4;
-      r.render(scene, camera);
+      const indoors = workshop?.scene;
+      if (indoors) {
+        // The room has its own light, whatever the hour outside.
+        const exposure = r.toneMappingExposure;
+        r.toneMappingExposure = 1.05;
+        r.render(indoors, camera);
+        r.toneMappingExposure = exposure;
+      } else r.render(scene, camera);
       frames++; acc += dt;
       if (acc > 1) { fpsEl.textContent = `${Math.round(frames / acc)} fps`; frames = 0; acc = 0; }
     };
@@ -772,7 +798,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     }
 
     api = {
-      scene, camera, controls, renderer: r, view, preview: preview.api, walk: walk?.api ?? null, sim: living.sim,
+      scene, camera, controls, renderer: r, view, preview: preview.api, walk: walk?.api ?? null, workshop, sim: living.sim,
       session, living, save, combat: walk?.combat ?? null, gear, condition, opening, get review() { return review; }, get lineup() { return lineup; }, setMode: (m: Mode) => { mode = m; applyMode(); },
       /** Sandbox clock speed (the campaign always runs at 1×). */
       setSpeed: (n: number) => { if (session.mode === "sandbox") speed.value = n; },

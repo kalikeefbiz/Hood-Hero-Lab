@@ -15,6 +15,7 @@ import {
   inventoryStateSchema,
 } from "../systems/InventoryTypes";
 import { housingSchema, validateHousing } from "../systems/Properties";
+import { validateWorkshop, workshopSchema } from "../systems/Workshop";
 import { residenceSchema } from "../systems/Residences";
 import { validateInventory } from "./InventoryValidation";
 import { streetLifeSchema } from "../systems/StreetLifeState";
@@ -232,6 +233,7 @@ const schema = z.object({
   inventory: inventoryStateSchema,
   residences: record(residenceSchema),
   housing: housingSchema,
+  workshop: workshopSchema.optional(),
   presence: presenceSchema.optional(),
   quanny: quannySchema,
   combat: combatSchema.optional(),
@@ -582,6 +584,7 @@ export function deserialize(raw: string): GameState {
   const s: GameState = { ...data, wardrobe: data.wardrobe ?? newWardrobe() };
   const eventIds = new Set(s.events.map(({ id }) => id));
   validateHousing(s, eventIds);
+  validateWorkshop(s);
   validateRobberyReferences(s);
   const life = data.streetLife;
   if (

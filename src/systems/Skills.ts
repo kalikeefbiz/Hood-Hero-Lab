@@ -43,6 +43,11 @@ export const SKILLS = {
     ranks: ["Beginner", "Operator", "Proprietor", "Entrepreneur"],
     gates: [0, 2000, 7000, 18000],
   },
+  production: {
+    name: "Production",
+    ranks: ["Fresh Hands", "Steady Hands", "Craftsman", "Master Hand"],
+    gates: [0, 500, 2000, 6000],
+  },
 } as const;
 export type Skill = keyof typeof SKILLS;
 export const skillIds = Object.keys(SKILLS) as Skill[];
@@ -57,6 +62,8 @@ export const skillProgressSchema = z.object({
     leadership: count,
     work: count,
     business: count,
+    // Added with the workshop; older Lab saves simply start at zero.
+    production: count.default(0),
   }),
   milestones: z.record(z.string(), count),
   awards: z.array(

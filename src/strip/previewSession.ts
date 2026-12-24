@@ -63,7 +63,7 @@ import {
 import { equipmentContactError, obtainContactEquipment } from "../systems/Robbery";
 import { giveItem, takeItem } from "../systems/InventoryExchanges";
 import { gain, receivePhysical } from "../systems/Inventory";
-import { skillsOf } from "../systems/Skills";
+import { SKILLS, skillsOf } from "../systems/Skills";
 import { addGrievance } from "../systems/Danger";
 import { record } from "../core/EventLog";
 
@@ -435,6 +435,13 @@ export class PreviewSession {
     return result;
   }
 
+  /** Commit a workshop command (systems/Workshop.ts). Returns why it was refused, or null. */
+  workshop(command: (state: GameState) => { state: GameState; error: string | null }): string | null {
+    const result = command(this.state);
+    if (!result.error && result.state !== this.state) this.commit(result.state, "action");
+    return result.error;
+  }
+
   /** Obtain a Law-19 firearm from an eligible criminal equipment contact. */
   obtainContactWeapon(contactId: string): { ok: boolean; reason: string | null } {
     const err = equipmentContactError(this.state, contactId);
@@ -529,6 +536,24 @@ export class PreviewSession {
       addGrievance(s, foeId, pid, "Sandbox defensive ambush conflict", conflictEv.id, 90, true);
     }
 
+    this.commit(s, "action");
+    return true;
+  }
+
+  /**
+   * Sandbox-only (?sandbox&workshop): past the first lesson with the workshop rented, every station in
+   * place, some practice behind them and money for supplies, to look at the whole shop at once.
+   */
+  setupWorkshop(): boolean {
+    if (this.mode !== "sandbox") return false;
+    const s = structuredClone(this.state), p = s.characters[s.playerId];
+    s.streetLife = { ...s.streetLife!, decision: "decline", lesson: "complete", workEvent: "sandbox-work" };
+    skillsOf(p).xp.production = SKILLS.production.gates[1];
+    p.wallet.clean = 4_000;
+    p.connections = [...new Set([...p.connections, "mega"])];
+    p.known = [...new Set([...p.known, "mega"])];
+    s.characters.mega.relationships[s.playerId].trust = Math.max(60, s.characters.mega.relationships[s.playerId].trust);
+    s.workshop = { rent: { dueDay: s.day + 7, overdueSince: null }, stations: { table: 1, press: 1, lab: 1, oven: 1 }, batches: [], shelf: [] };
     this.commit(s, "action");
     return true;
   }

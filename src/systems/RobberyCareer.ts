@@ -933,7 +933,7 @@ export function settleCareer(
 export function pawnQuote(s: GameState, slotId: string) {
   const x = inventoryOf(s).slots.find((x) => x.id === slotId),
     p = x && s.robberyCareer?.property[x.provenance.replace(/^stolen:/, "")];
-  if (!x || !p || x.itemId === "nightgoods" || x.kind === "equipment")
+  if (!x || !p || x.kind === "merchandise" || x.kind === "equipment")
     return null;
   const modifier =
     clamp((player(s).neighborhoodStanding.reservoir ?? 0) / 2000, -0.02, 0.02) -
@@ -1236,7 +1236,7 @@ export function confiscateCarried(
   const illegal = inventoryOf(s, actor).slots.filter(
     (x) =>
       x.kind === "equipment" ||
-      x.itemId === "nightgoods" ||
+      x.kind === "merchandise" ||
       x.provenance.startsWith("stolen:"),
   );
   r.seizures.push({

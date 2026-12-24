@@ -238,6 +238,8 @@ export interface GameState {
   robberyCareer?: import("../systems/RobberyCareerState").RobberyCareer;
   inventory?: import("../systems/Inventory").InventoryState;
   housing: import("../systems/Properties").HousingState;
+  /** The rented workshop, once the player has one. */
+  workshop?: import("../systems/Workshop").Workshop;
   residences?: Record<string, import("../systems/Residences").Residence>;
   streetLife?: import("../systems/StreetLifeState").StreetLifeState;
   activeRobbery?: import("../systems/Robbery").RobberySession;

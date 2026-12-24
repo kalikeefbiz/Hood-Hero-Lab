@@ -7,6 +7,7 @@ import { z } from "zod";
 import { player, type GameState } from "../core/GameState";
 import { random } from "../core/Random";
 import { record } from "../core/EventLog";
+import { MERCHANDISE } from "../content/street";
 import { locationById } from "../board/locations";
 import { presenceOf, assessRisk } from "../board/presence";
 import { hospitalStay, streetConversation, expose } from "./Danger";
@@ -250,7 +251,7 @@ export function advanceStreetSession(
       session.totals.sold += t.sold;
       session.totals.lost += t.lost;
       session.lastText = t.sold
-        ? `A buyer took ${t.sold} Pink Magic for $${t.gross}.`
+        ? `A buyer took ${t.sold} ${MERCHANDISE[s.street.lots.find((l) => l.id === t.lotId)!.category].name} for $${t.gross}.`
         : `The buyer walked${t.lost ? ` and you lost ${t.lost}` : t.loss ? ` and you lost $${t.loss}` : ", and people noticed"}.`;
     } else session.lastText = "Nobody’s buying right now.";
   } else if (beat.kind === "witness") {
