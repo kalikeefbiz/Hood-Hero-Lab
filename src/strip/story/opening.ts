@@ -17,6 +17,7 @@ import { uiRoot } from "../uiRoot";
 import { chainsEnding, chainsOpen, openingMessage, openingObjective, storyWord, type ChainsEnding, type Objective } from "./chains";
 import { mountMoving } from "./moving";
 import { mountStock } from "./stock";
+import { mountCuts } from "./cuts";
 import { routeBetween, stepsAlong, type Route } from "./route";
 
 export interface OpeningHost extends SceneHost {
@@ -162,8 +163,12 @@ export function mountOpening(host: OpeningHost) {
 
   const moving = mountMoving(host);
   const stock = mountStock(host);
+  const cuts = mountCuts(host);
+  /** What neighbors ask for by hand: each says what is next, and whether you are in the middle of it. */
+  const favors = [cuts, stock];
+  const talking = () => favors.some((f) => f.talking);
   /** What there is to do: the story, unless you are in the middle of something for a neighbor or have nothing else on. */
-  const nextUp = () => (stock.first() ? stock.objective() : openingObjective(session.state) ?? stock.objective());
+  const nextUp = () => favors.find((f) => f.first())?.objective() ?? openingObjective(session.state) ?? favors.map((f) => f.objective()).find(Boolean) ?? null;
   let objective: Objective | null = null;
   let revision = -1, minute = -1, sinceAsked = 0;
   function refresh(announce = false) {
@@ -184,8 +189,9 @@ export function mountOpening(host: OpeningHost) {
 
   /** Where the objective is: the person when they're at their place, otherwise the place itself. */
   function target(o: Objective) {
-    if (o.key.startsWith("move") || o.key.startsWith("stock")) {
-      const task = o.key.startsWith("move") ? moving.target() : stock.target();
+    const scenes = { move: moving, stock, cuts }, own = Object.entries(scenes).find(([name]) => o.key.startsWith(name))?.[1];
+    if (own) {
+      const task = own.target();
       return task && { ...task, person: false };
     }
     const a = o.anchorId ? anchorById(o.anchorId) : undefined;
@@ -217,7 +223,7 @@ export function mountOpening(host: OpeningHost) {
   function guide(dt: number) {
     const o = objective;
     const at = o && target(o);
-    const busy = body.contains("place-open") || body.contains("in-combat") || body.contains("off-street") || card !== null || stock.talking;
+    const busy = body.contains("place-open") || body.contains("in-combat") || body.contains("off-street") || card !== null || talking();
     chip.hidden = !o || busy;
     arrow.hidden = far.hidden = !at;
     if (!o || !at || busy) { trail.visible = false; return; }
@@ -309,7 +315,7 @@ export function mountOpening(host: OpeningHost) {
 
   return {
     /** The city's clock stands still and the player can't walk while a story card is up. */
-    paused: () => card !== null || stock.talking,
+    paused: () => card !== null || talking(),
     craneCamera,
     /** Jump the arrival shot to a moment (review captures and tests). */
     seek: (seconds: number) => { if (shot >= 0) shot = Math.min(SHOT, seconds); },
@@ -328,19 +334,21 @@ export function mountOpening(host: OpeningHost) {
       if (now !== minute || (sinceAsked > 0.25 && nextUp()?.key !== objective?.key)) { minute = now; refresh(); }
       if (sinceAsked > 0.25) sinceAsked = 0;
       if (ending && !card && !body.contains("place-open") && !body.contains("in-combat") && !body.contains("off-street")) showEnding(ending);
-      else if (!card && !stock.talking && !ending && !body.contains("place-open") && !body.contains("in-combat") && !body.contains("off-street")) passOnWord();
+      else if (!card && !talking() && !ending && !body.contains("place-open") && !body.contains("in-combat") && !body.contains("off-street")) passOnWord();
       guide(dt);
     },
     /** Before people are drawn: where the ones in a scene are this frame. */
     stage(dt: number) {
-      const on = card || stock.talking ? 0 : dt;
+      const on = card || talking() ? 0 : dt;
       moving.update(on);
-      stock.update(on);
+      for (const f of favors) f.update(on);
     },
-    moving, stock,
+    /** Something of its own fills the screen, so the city needn't be drawn. */
+    get covering() { return cuts.covering; },
+    moving, stock, cuts,
     dispose() {
       moving.dispose();
-      stock.dispose();
+      for (const f of favors) f.dispose();
       closeCard();
       chip.remove();
       note?.remove();

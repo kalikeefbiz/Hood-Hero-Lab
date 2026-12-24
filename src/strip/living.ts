@@ -177,7 +177,7 @@ const SETTLE_EVERY = 8;
 /** At most this many NPC intentions per hand-off; each resolution copies the campaign once. */
 const SETTLE_MAX = 12;
 
-export interface Staged { x: number; z: number; heading: number; speed: number; name?: string; carrying?: CarriedBox | null }
+export interface Staged { x: number; z: number; heading: number; speed: number; name?: string; carrying?: CarriedBox | null; /** In a seat: drawn this much lower, in metres. */ sunk?: number }
 
 interface Figure {
   draw: Avatar | AstraAvatar | PlaceholderPerson; tag: THREE.Sprite; temporary: boolean;
@@ -291,6 +291,8 @@ export function startLiving(host: LivingHost) {
   }));
   /** People a story scene is moving around right now (stage below). */
   const staged = new Map<string, Staged>();
+  /** What somebody has on their head that their own model doesn't come with. */
+  const hats = new Map<string, THREE.Object3D>();
   function pinStaged() {
     for (const [id, s] of staged) {
       const npc = sim.getNpc(id);
@@ -334,7 +336,7 @@ export function startLiving(host: LivingHost) {
       root.visible = on || d < 7;
       const due = (owed.get(avatar) ?? 0) + dt;
       if (!root.visible && !always) {
-        root.position.set(pose.x, streetHeight(pose.x, pose.z), pose.z);
+        root.position.set(pose.x, streetHeight(pose.x, pose.z) - avatar.sunk, pose.z);
         if (due > 0.5) avatar.place();
         owed.set(avatar, due);
         return;
@@ -353,7 +355,7 @@ export function startLiving(host: LivingHost) {
       }
       owed.set(avatar, 0);
       avatar.update(Math.min(due, 0.2), pose);
-      root.position.y = streetHeight(pose.x, pose.z);
+      root.position.y = streetHeight(pose.x, pose.z) - avatar.sunk;
     });
     cast.length = 0;
   }
@@ -446,6 +448,8 @@ export function startLiving(host: LivingHost) {
         if (f.draw instanceof AstraAvatar) {
           for (const j of STORY_JEWELRY) if (j.owner === p.id) f.draw.setWorn(j.piece, state.properties[j.property]?.possession.id === j.owner);
         }
+        if (!(f.draw instanceof PlaceholderPerson)) f.draw.sunk = staged.get(p.id)?.sunk ?? 0;
+        if (f.draw instanceof AstraAvatar) f.draw.wear(hats.get(p.id) ?? null);
         const moved = Math.hypot(p.x - f.last.x, p.z - f.last.z);
         const jump = over(p.id);
         const pose: PlayerView = jump ?? {
@@ -516,6 +520,8 @@ export function startLiving(host: LivingHost) {
    * Someone it doesn't have is only drawn, with `name` over their head.
    */
   function stage(id: string, at: Staged | null) { if (at) staged.set(id, at); else staged.delete(id); }
+  /** Keep a hat on somebody wherever they go, until it is taken off with null. */
+  function wear(id: string, hat: THREE.Object3D | null) { if (hat) hats.set(id, hat); else hats.delete(id); }
   /** Where something in this person's hands is drawn, while they are near enough to be drawn at all. */
   function handsOf(id: string) { const d = figures.get(id)?.draw; return d && "held" in d ? d.held : null; }
 
@@ -525,5 +531,5 @@ export function startLiving(host: LivingHost) {
     return withSimulationSnapshot(state, extractSimSnapshot(sim));
   }
 
-  return { sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, stage, handsOf, goOver, reloading, figures, assets, withCheckpoint, sync };
+  return { sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, stage, wear, handsOf, goOver, reloading, figures, assets, withCheckpoint, sync };
 }

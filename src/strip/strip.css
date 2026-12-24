@@ -449,3 +449,19 @@ body.working #pad { display: none; }
   font: 800 18px/1 system-ui; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .handson .work:active { background: #d9a92f; transform: scale(.985); }
 .handson .done { height: 4px; margin-top: 12px; border-radius: 2px; background: #f0c24b; transform-origin: left; transform: scaleX(0); }
+
+/* Somebody in the chair, up close (story/chair.ts). */
+.chair-view { position: fixed; inset: 0; z-index: 30; background: #17120f; color: #f4f2ec; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
+.chair-view canvas { position: absolute; top: 0; left: 50%; transform: translateX(-50%); display: block; touch-action: none; }
+.chair-view .who { position: absolute; left: 14px; top: calc(12px + env(safe-area-inset-top)); padding: 7px 13px; border-radius: 12px; background: #0b0d12c7; font: 700 17px/1.2 "Barlow Condensed", system-ui; pointer-events: none; }
+.chair-view .panel { position: absolute; left: 0; right: 0; bottom: 0; max-width: 460px; margin: 0 auto; padding: 0 16px calc(18px + env(safe-area-inset-bottom)); display: grid; gap: 10px; pointer-events: none; }
+.chair-view .says { min-height: 42px; margin: 0; padding: 10px 14px; border-radius: 14px; background: #0b0d12e0; font: 500 15px/1.4 system-ui; text-align: center; }
+.chair-view .says:empty { visibility: hidden; }
+.chair-view .cue { margin: 0; font: 700 14px/1.3 system-ui; text-align: center; color: #d8d6cf; text-shadow: 0 1px 3px #000; }
+.chair-view .cue.warn { color: #f0c24b; }
+.chair-view .cue.bad { color: #ffb4a8; }
+.chair-view .line { height: 7px; border-radius: 4px; background: #ffffff26; overflow: hidden; }
+.chair-view .line i { display: block; height: 100%; background: #f0c24b; transform-origin: left; transform: scaleX(0); }
+.chair-view button { pointer-events: auto; min-height: 48px; border: 0; border-radius: 14px; background: #f0c24b; color: #17130a; font: 700 17px system-ui; }
+.chair-view button:disabled { background: #ffffff22; color: #ffffff80; }
+.chair-view h2 { margin: 0; font: 700 32px/1 "Barlow Condensed", system-ui; text-align: center; text-shadow: 0 2px 6px #000; }

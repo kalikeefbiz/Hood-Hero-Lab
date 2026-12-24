@@ -107,6 +107,9 @@ export class AstraAvatar {
   private cover: { side: 1 | -1; gap: number; top: number; weight: number } | null = null;
   /** What the character carries in both hands (PlayerView.carrying): put a mesh in here, its middle at the origin. */
   readonly held = new THREE.Group();
+  /** How far down they are drawn, for somebody in a seat with a cape over the rest of them. */
+  sunk = 0;
+  private hat: THREE.Object3D | null = null;
   private lifted: { box: CarriedBox; weight: number } | null = null;
   private palette = new THREE.DataTexture(new Float32Array(names.length * 8), 2 * names.length, 1, THREE.RGBAFormat, THREE.FloatType);
   private model: THREE.Object3D | null = null;
@@ -170,6 +173,13 @@ export class AstraAvatar {
 
   /** Take a worn piece off or put it back (Mega's chain, stolen and returned). It stays loaded, so neither hitches. */
   setWorn(piece: string, on: boolean) { this.cast?.show(piece, on); }
+  /** Put something on their head, or take it off with null. Its own middle sits at the head joint, facing +Z. */
+  wear(hat: THREE.Object3D | null) {
+    if (hat === this.hat) return;
+    this.hat?.removeFromParent();
+    this.hat = hat;
+    if (hat) this.model?.add(hat);
+  }
   /** Which version of a baked person to draw (0 close, 1 middle, 2 far), and whether they throw a shadow. */
   setLevel(lod: number, shadow = true) { this.cast?.setLevel(lod, shadow); }
   get level() { return this.cast?.level ?? 0; }
@@ -257,7 +267,7 @@ export class AstraAvatar {
   }
 
   update(dt: number, p: PlayerView) {
-    this.root.position.set(p.x, 0, p.z);
+    this.root.position.set(p.x, -this.sunk, p.z);
     if (!this.model) { this.motionName = p.motion; return; }
     // The run-out: Astra's own deceleration from a run, named like the clip it replaces.
     if (this.motionName !== p.motion && p.motion !== "run" && this.lastSpeed > 2 && p.speed < this.lastSpeed) this.shot ??= { name: "stop", t: 0, hold: false };
@@ -337,6 +347,11 @@ export class AstraAvatar {
       };
     }
     this.moves.apply(this.rig, { at, yaw: m.yaw, speed: p.speed, stride: m.gait.wave, time: this.time, crouch: this.crouch, cover: this.cover, empty: !this.drawn, carry: this.lifted }, act);
+    if (this.hat) {
+      if (!this.hat.parent) this.model!.add(this.hat);
+      const head = this.rig.b["head"]!;
+      this.hat.position.copy(head.p); this.hat.quaternion.copy(head.q);
+    }
     this.held.visible = Boolean(p.carrying);
     if (this.lifted) { this.held.position.copy(this.moves.boxAt); this.held.rotation.y = m.yaw; }
   }
