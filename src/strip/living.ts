@@ -20,7 +20,7 @@ import { onTheHunt } from "../systems/Chains";
 import { AstraAvatar, ASTRA_CAST } from "./player/astraAvatar";
 import { NpcMoves } from "./player/npcMoves";
 import type { PresenceSource } from "./previewSession";
-import type { Motion, PlayerView } from "./player/controller";
+import type { CarriedBox, Motion, PlayerView } from "./player/controller";
 import { createCityCharacterAssets, LIKENESS_CHARACTERS } from "./characterAssets";
 import { storyPostObligations } from "./storyPosts";
 import { firearmState } from "../systems/Combat";
@@ -177,6 +177,8 @@ const SETTLE_EVERY = 8;
 /** At most this many NPC intentions per hand-off; each resolution copies the campaign once. */
 const SETTLE_MAX = 12;
 
+export interface Staged { x: number; z: number; heading: number; speed: number; name?: string; carrying?: CarriedBox | null }
+
 interface Figure {
   draw: Avatar | AstraAvatar | PlaceholderPerson; tag: THREE.Sprite; temporary: boolean;
   /** Heroes use the action moves by themselves. */
@@ -287,6 +289,32 @@ export function startLiving(host: LivingHost) {
     x: b.x, y: 0, z: b.z, facing: b.facing, speed: 0, locomotion: "idle", clip: "idle", activity: "post_up",
     destinationLabel: "", accentColor: "#94a3b8", inView: true, assets: { modelUrl: null, clips: {}, usesApprovedModel: true },
   }));
+  /** People a story scene is moving around right now (stage below). */
+  const staged = new Map<string, Staged>();
+  function pinStaged() {
+    for (const [id, s] of staged) {
+      const npc = sim.getNpc(id);
+      if (!npc) continue;
+      npc.x = npc.prevX = s.x; npc.z = npc.prevZ = s.z;
+      npc.facing = npc.prevFacing = s.heading;
+      npc.blockedTicks = 0;
+    }
+  }
+  const asStaged = (s: Staged) => {
+    const pace = s.speed > 2.2 ? "run" as const : s.speed > 0.05 ? "walk" as const : "idle" as const;
+    return { x: s.x, z: s.z, facing: s.heading, speed: s.speed, locomotion: pace, clip: pace };
+  };
+  const stagedPoses = (poses: AvatarPose[]): AvatarPose[] => {
+    if (!staged.size) return poses;
+    const here = new Set(poses.map((p) => p.id));
+    return [
+      ...poses.map((p) => { const s = staged.get(p.id); return s ? { ...p, ...asStaged(s) } : p; }),
+      ...[...staged].filter(([id, s]) => s.name && !here.has(id)).map(([id, s]): AvatarPose => ({
+        id, displayName: s.name!, isCanonical: false, isTemporaryVisual: false, temporaryVisualLabel: null, y: 0, activity: "post_up",
+        destinationLabel: "", accentColor: "#94a3b8", inView: true, assets: { modelUrl: null, clips: {}, usesApprovedModel: true }, ...asStaged(s),
+      })),
+    ];
+  };
   const crowd = host.crowd === undefined ? null : startCrowd(host.scene, host.loader, host.url, host.crowd);
 
   // ------------------------------------------------------------ who is drawn, and how well
@@ -377,6 +405,7 @@ export function startLiving(host: LivingHost) {
     sim.setCameraInArea(nearest < 60);
     const alpha = sim.updateWithClock(dt, worldTime(state));
     advanceCrossings(dt);
+    pinStaged();
     settleTimer += dt;
     if (host.settle && settleTimer >= SETTLE_EVERY) {
       settleTimer = 0;
@@ -385,9 +414,9 @@ export function startLiving(host: LivingHost) {
       const proposals = sim.drainAutonomousProposals().slice(0, SETTLE_MAX);
       host.settle(proposals, sim.getInformationPropagation().serialize());
     }
-    const poses: AvatarPose[] = [...adapter.sync(sim, alpha), ...bystanders.filter((b) => isOut(b.id))];
+    const poses = stagedPoses([...adapter.sync(sim, alpha), ...bystanders.filter((b) => isOut(b.id))]);
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert()));
-    standApart(poses);
+    standApart(staged.size ? poses.filter((p) => !staged.has(p.id)) : poses);
     const eye = camera.position;
     let danger: Body | null = state.playerId && combatEngaged(state, state.playerId) ? { x: player.x, z: player.z } : null;
     const unitsPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / (innerHeight || 800);
@@ -423,6 +452,7 @@ export function startLiving(host: LivingHost) {
           x, z, heading: engaged ? p.facing : beside?.facing ?? p.facing, speed: p.speed, motion: motionOf(p), nearby: [],
           // In a fight people back off and sidestep while facing the other side.
           ...(engaged && p.speed > 0.15 && moved > 1e-4 ? { travel: Math.atan2(p.x - f.last.x, p.z - f.last.z) } : {}),
+          ...(staged.get(p.id)?.carrying ? { carrying: staged.get(p.id)!.carrying } : {}),
           ...f.moves?.low(p, p.facing, engaged && drawn && p.speed < 0.15),
         };
         if (f.draw instanceof AstraAvatar) cast.push({ avatar: f.draw, pose, d: Math.hypot(x - eye.x, z - eye.z), always: Boolean(jump) || drawn || engaged });
@@ -480,11 +510,20 @@ export function startLiving(host: LivingHost) {
       .sort((a, b) => spokesman(b.characterId) - spokesman(a.characterId) || Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
   }
 
+  /**
+   * A story scene (story/moving.ts) says where someone is and what is in their hands, until it lets go of them
+   * with null. Someone the simulation has stays its own: it picks up again from wherever the scene left them.
+   * Someone it doesn't have is only drawn, with `name` over their head.
+   */
+  function stage(id: string, at: Staged | null) { if (at) staged.set(id, at); else staged.delete(id); }
+  /** Where something in this person's hands is drawn, while they are near enough to be drawn at all. */
+  function handsOf(id: string) { const d = figures.get(id)?.draw; return d && "held" in d ? d.held : null; }
+
   /** The campaign with this simulation's checkpoint attached, captured at the campaign's minute. */
   function withCheckpoint(state: GameState): GameState {
     sim.applyAuthoritativeClock(worldTime(state));
     return withSimulationSnapshot(state, extractSimSnapshot(sim));
   }
 
-  return { sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, goOver, reloading, figures, assets, withCheckpoint, sync };
+  return { sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, stage, handsOf, goOver, reloading, figures, assets, withCheckpoint, sync };
 }

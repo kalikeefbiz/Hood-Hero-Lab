@@ -73,6 +73,8 @@ export const ASTRA_CAST: Record<string, AstraSpec> = {
   "resident-reservoir": castSpec("walker-hoodie", "male-lean", { tints: { top: "#5f7466", legs: "#8b98a8", feet: "#f1efe9" } }),
   "mr-harris": castSpec("walker-older", "male-older", { tints: { top: "#a08a60", legs: "#5a5348", feet: "#3a3a3c" } }),
   "unc-ray": castSpec("walker-older", "male-older", { tints: { top: "#6d7078", legs: "#4a5058", feet: "#a8a59d" } }),
+  // Flacco's uncle, in the week 1 move (story/moving.ts). No gameplay character.
+  "flacco-unc": castSpec("walker-older", "male-older", { tints: { top: "#7a3b34", legs: "#4b5a70", feet: "#d8d2c4" } }),
   "miss-denise": castSpec("walker-lady", "female-heavy", { tints: { top: "#e8e4da", outer: "#6b5a78", legs: "#4a5058", feet: "#f1efe9" } }),
   "miss-pat": castSpec("walker-lady", "female-heavy", { tints: { top: "#d9dcdf", outer: "#5f7a68", legs: "#5a5348", feet: "#3a3a3c" } }),
   "ms-tonya": castSpec("walker-woman", "female-average", { tints: { top: "#8d6f9a", legs: "#2f3136", feet: "#3a3a3c" } }),

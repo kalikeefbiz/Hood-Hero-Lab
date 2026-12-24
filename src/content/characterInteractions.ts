@@ -28,6 +28,7 @@ export const CHARACTER_INTERACTIONS: Readonly<
     authoredEncounterIds: [
       "flacco-six",
       "life-flacco-follow",
+      "life-flacco-broke",
       "life-flacco-set",
     ],
   },

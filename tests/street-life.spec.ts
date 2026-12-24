@@ -40,7 +40,7 @@ async function close(page: Page) {
     }
     if (
       await d
-        .getByRole("button", { name: "Take Flacco’s six Pink Magic" })
+        .getByRole("button", { name: "Let’s go get that money" })
         .count()
     )
       return;
@@ -203,7 +203,7 @@ test("fresh promise → physical application → queued Day 3 six → real Lot s
   await close(page);
   await endDay(page);
   const gift = page.getByRole("button", {
-    name: "Take Flacco’s six Pink Magic",
+    name: "Let’s go get that money",
   });
   // The queued scene is explicitly reopened if the ordinary close helper deferred it.
   if (!(await gift.isVisible())) {
@@ -223,7 +223,7 @@ test("fresh promise → physical application → queued Day 3 six → real Lot s
   await click(
     page,
     gift,
-    async () => !!(await state(page)).streetLife?.giftLot,
+    async () => !!(await state(page)).streetLife?.move,
   );
   await close(page);
   const gifted = await state(page);

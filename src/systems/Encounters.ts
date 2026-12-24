@@ -1,7 +1,7 @@
 import { settlePlayerProgress } from "./Progression";
 import {
   openingDecision,
-  giveFlaccoStock,
+  takeFlaccoWork,
   settleAftermath,
 } from "./StreetLife";
 import { resolveQuanny } from "./Quanny";
@@ -81,7 +81,7 @@ export function respondEncounter(
   let s = structuredClone(state);
   const effect = response.effect;
   if (effect.type === "life") {
-    if (effect.choice === "gift") giveFlaccoStock(s);
+    if (effect.choice === "work") takeFlaccoWork(s);
     else settleAftermath(s);
     const e = s.encounters.find((e) => e.id === id)!;
     e.status = "acknowledged";

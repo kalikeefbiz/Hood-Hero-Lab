@@ -2,7 +2,7 @@ import { discardItem } from "../systems/InventoryExchanges";
 import { inventoryOf } from "../systems/Inventory";
 import { describe, it, expect } from "vitest";
 import { newGame as freshGame } from "../core/Simulation";
-import { atJoker } from "./chainsFixtures";
+import { atJoker, doTheMove } from "./chainsFixtures";
 import { player, cash, type GameState } from "../core/GameState";
 import { performAction, validateAction } from "../core/ActionEngine";
 import { presenceOf } from "../board/presence";
@@ -10,8 +10,8 @@ import { boardPeople } from "../board/people";
 import { locationById } from "../board/locations";
 import {
   openingDecision,
-  flaccoGiftLine,
-  giveFlaccoStock,
+  flaccoWorkLine,
+  takeFlaccoWork,
   settleAftermath,
   trioOutcome,
   introduceRio,
@@ -143,7 +143,7 @@ describe("GOAL 011 opening and durable access", () => {
       /already done a gig today/,
     );
   });
-  it("the promise gift queues behind custody and conversations, exactly six, no cost/debt", () => {
+  it("Flacco's work queues behind custody and conversations, pays clean money and counts as honest work", () => {
     let s = newGame("Test", "south");
     s = choose(s, "promise");
     s.day = 3;
@@ -155,25 +155,25 @@ describe("GOAL 011 opening and durable access", () => {
     player(s).status = "active";
     syncEncounters(s);
     expect(currentEncounter(s)?.definitionId).toBe("flacco-six");
-    s = choose(s, "receive");
-    expect(s.street.lots[0]).toMatchObject({
-      received: 6,
-      remaining: 6,
-      cost: 0,
-      owed: 0,
-      supplier: "flacco",
-    });
-    expect(s.street.agreements).toHaveLength(0);
+    const ap = s.ap;
+    s = choose(s, "work");
+    expect(s.streetLife!.move).toEqual({ status: "loading", items: {} });
     expect(s.streetLife!.workEvent).toBeUndefined();
-    s = deserialize(serialize(s));
-    giveFlaccoStock(s);
+    s = doTheMove(deserialize(serialize(s)));
+    takeFlaccoWork(s);
     syncEncounters(s);
-    expect(s.street.lots).toHaveLength(1);
-    expect(validateStartStreetSession(s, "south.the-lot")).toMatch(
-      /honest work/,
-    );
+    expect(s.streetLife!.move!.status).toBe("paid");
+    expect(player(s).wallet).toEqual({ clean: 245, illicit: 0 });
+    expect(s.ap).toBe(ap);
+    expect(s.street.lots).toHaveLength(0);
+    expect(s.streetLife!.workEvent).toBe(s.streetLife!.move!.eventId);
+    expect(validateStartStreetSession(s, "south.the-lot")).toMatch(/Cuzzo/);
+    clear(s);
+    person(s, "mega");
+    expect(supplierError(s, "mega", "consignment")).toBeNull();
+    expect(deserialize(serialize(s))).toEqual(s);
   });
-  it("decline is cash-only until Mega trusts you again, and Flacco still brings his six", () => {
+  it("decline is cash-only until Mega trusts you again, and Flacco still brings the work", () => {
     const s = trained();
     expect(s.streetLife!.initialDecision).toBe("decline");
     expect(s.streetLife!.lesson).toBe("complete");
@@ -187,22 +187,21 @@ describe("GOAL 011 opening and durable access", () => {
     s.characters.mega.relationships.player.trust = 60;
     expect(supplierError(s, "mega", "consignment")).toBeNull();
     s.day = 2;
-    expect(flaccoGiftLine(s)).toContain("to help Cuzzo");
-    giveFlaccoStock(s);
-    giveFlaccoStock(s);
-    expect(s.street.lots.map((l) => l.supplier)).toEqual(["mega", "flacco"]);
+    expect(flaccoWorkLine(s)).toContain("to help Cuzzo");
+    takeFlaccoWork(s);
+    expect(s.streetLife!.move?.status).toBe("loading");
   });
   it("a delay can still become your word, and Flacco comes through the day after that", () => {
     let s = choose(newGame("Test", "south"), "delay");
     s.day = 3;
-    giveFlaccoStock(s);
-    expect(s.street.lots).toHaveLength(0);
+    takeFlaccoWork(s);
+    expect(s.streetLife!.move).toBeUndefined();
     s = choose(openStoryline(s, "the-chains"), "promise");
-    giveFlaccoStock(s);
-    expect(s.street.lots).toHaveLength(0);
+    takeFlaccoWork(s);
+    expect(s.streetLife!.move).toBeUndefined();
     s.day = 4;
-    giveFlaccoStock(s);
-    expect(s.street.lots).toHaveLength(1);
+    takeFlaccoWork(s);
+    expect(s.streetLife!.move).toBeDefined();
   });
   it("Pablo restrictions apply to direct actions and suppliers, indirect settlement survives", () => {
     const s = trained("promise");
@@ -351,7 +350,7 @@ describe("multi-lot transactions and compatibility", () => {
   });
   it("rejects corrupt tutorial and robbery data without changing original", () => {
     const s = trained();
-    s.streetLife!.giftLot = "missing";
+    s.streetLife!.starterLot = "missing";
     expect(() => deserialize(serialize(s))).toThrow(/street-life/);
   });
 });
@@ -583,15 +582,13 @@ it("Flacco comes through the day after his text, and can be deferred without a r
   s.day = 2;
   syncEncounters(s);
   expect(currentEncounter(s)?.definitionId).toBe("flacco-six");
-  // Reopening or inspecting has no inventory side effect; only receiving does.
-  const raw = serialize(s);
-  expect(s.street.lots).toHaveLength(0);
-  s = deserialize(raw);
-  s = choose(s, "receive");
-  expect(s.street.lots).toHaveLength(1);
-  expect(s.street.lots[0].received).toBe(6);
+  // Reopening or inspecting starts nothing; only taking the work does.
+  s = deserialize(serialize(s));
+  expect(s.streetLife!.move).toBeUndefined();
+  s = choose(s, "work");
+  expect(s.streetLife!.move?.status).toBe("loading");
   const broken = JSON.parse(serialize(s));
-  broken.state.streetLife.giftLot = "unknown";
+  broken.state.streetLife.move.items.piano = { broken: true };
   expect(() => deserialize(JSON.stringify(broken))).toThrow();
 });
 
@@ -633,8 +630,8 @@ it.each(["buyback", "sold"] as const)(
     s = performAction(s, { actor: "player", type: "gig" }).state;
     expect(s.streetLife!.workEvent).toBeTruthy();
     s.day = 3;
-    giveFlaccoStock(s);
-    expect(s.street.lots).toHaveLength(0);
+    takeFlaccoWork(s);
+    expect(s.streetLife!.move).toBeUndefined();
   },
 );
 
@@ -680,7 +677,7 @@ it("full payment after recruiting dispute support is not a clean buster outcome"
 });
 
 describe("GOAL 012 tutorial stock recovery", () => {
-  it("allows a real paid replacement after discarding all starter stock, without repeating the gift", () => {
+  it("allows a real paid replacement after discarding all starter stock, as often as it takes", () => {
     let s = newGame("Recovery", "south");
     s = choose(s, "promise");
     at(s, "south.food-mart");
@@ -692,9 +689,12 @@ describe("GOAL 012 tutorial stock recovery", () => {
     s.day = 3;
     s.ap = 2;
     clear(s);
-    giveFlaccoStock(s);
+    player(s).wallet.clean = 200;
+    person(s, "mega");
+    acquire(s, "mega", "cash");
+    s.ap = 2;
     clear(s);
-    const gift = s.streetLife!.giftLot!;
+    const first = s.streetLife!.starterLot!;
     const discarded = discardItem(
       s,
       inventoryOf(s).slots[0].id,
@@ -708,11 +708,7 @@ describe("GOAL 012 tutorial stock recovery", () => {
     const before = cash(player(s));
     acquire(s, "mega", "cash");
     expect(cash(player(s))).toBe(before - 90);
-    expect(s.streetLife!.starterLot).not.toBe(gift);
-    giveFlaccoStock(s);
-    expect(s.street.lots.filter((l) => l.supplier === "flacco")).toHaveLength(
-      1,
-    );
+    expect(s.streetLife!.starterLot).not.toBe(first);
     clear(s);
     at(s, "south.the-lot");
     expect(validateStartStreetSession(s, "south.the-lot")).toBeNull();

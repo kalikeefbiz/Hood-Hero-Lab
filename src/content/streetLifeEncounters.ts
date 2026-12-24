@@ -1,4 +1,4 @@
-import { gain, gainError } from "../systems/Inventory";
+import { BREAKAGE, MOVING_PAY, brokenCount, movePaid } from "../systems/MovingJob";
 import type { EncounterDefinition } from "../core/Encounter";
 import { player } from "../core/GameState";
 import {
@@ -6,7 +6,7 @@ import {
   safeStory,
   canQueueLife,
   flaccoWork,
-  flaccoGiftLine,
+  flaccoWorkLine,
   needsLead,
   FLACCO_LEAD,
   trioOutcome,
@@ -14,38 +14,28 @@ import {
 } from "../systems/StreetLife";
 import { TRIO } from "../systems/StreetAccess";
 const rules = { replay: "read-only" as const, expiresWithIncident: false };
-export const FLACCO_GIFT: EncounterDefinition = {
+export const FLACCO_WORK: EncounterDefinition = {
+  // The id is from when this scene was a gift of six. Saves already past it still name it.
   id: "flacco-six",
   type: "request",
   openLabel: "See what he’s got",
   participants: ["flacco"],
   priority: 85,
-  trigger: (s) =>
-    flaccoWork(s) &&
-    !gainError(s, s.playerId, gain("nightgoods", 6, "gift", "pending-lot")) &&
-    canQueueLife(s)
-      ? [{ key: "once" }]
-      : [],
+  trigger: (s) => (flaccoWork(s) && canQueueLife(s) ? [{ key: "once" }] : []),
   eligible: (
     s: import("../core/GameState").GameState,
     e: import("../core/GameState").EncounterInstance,
   ) => !["closed", "acknowledged"].includes(e.status),
   dialogue: (s) =>
-    `Flacco: ${flaccoGiftLine(s)}${needsLead(s) ? FLACCO_LEAD : ""}`,
-  responses: (s) => [
+    `Flacco: ${flaccoWorkLine(s)}${needsLead(s) ? FLACCO_LEAD : ""}`,
+  responses: () => [
     {
-      id: "receive",
-      label: "Take Flacco’s six Pink Magic",
-      detail: `A gift. You don’t owe him anything.${s.streetLife?.workEvent ? "" : " Find some honest work before your first lesson with Cuzzo."}`,
-      effect: { type: "life", choice: "gift" },
+      id: "work",
+      label: "Let’s go get that money",
+      detail: `$${MOVING_PAY} each to load his truck by hand. Anything that gets broken is $${BREAKAGE} off your pay and $${BREAKAGE} off Flacco’s.`,
+      effect: { type: "life", choice: "work" },
       requirement: (s) =>
-        safeStory(s)
-          ? gainError(
-              s,
-              s.playerId,
-              gain("nightgoods", 6, "gift", "pending-lot"),
-            )
-          : "Flacco will catch you when things calm down.",
+        safeStory(s) ? null : "Flacco will catch you when things calm down.",
     },
   ],
   rules,
@@ -142,12 +132,18 @@ export const LIFE_TALKS = [
   {
     key: "flacco-follow",
     expression: "confident" as const,
-    label: "Talk about the stock Flacco gave you",
+    label: "Talk about his uncle’s move",
     person: "flacco",
-    when: (s: Parameters<typeof safeStory>[0]) =>
-      !!s.streetLife?.giftLot &&
-      s.street.transactions.some((t) => t.actor === s.playerId && t.sold > 0),
-    text: "“You put it to work? Good. I ride with my Set and I ride with Cuz. Keep your word. That six wasn’t a bill.”",
+    when: (s: Parameters<typeof safeStory>[0]) => movePaid(s) && !brokenCount(s),
+    text: "“Unc called my mama to brag on us. Not one thing broke. You know he don’t brag on nobody. Keep your word like that with Cuz too.”",
+  },
+  {
+    key: "flacco-broke",
+    expression: "skeptical" as const,
+    label: "Talk about his uncle’s move",
+    person: "flacco",
+    when: (s: Parameters<typeof safeStory>[0]) => movePaid(s) && brokenCount(s) > 0,
+    text: "“Unc’s still calling about what broke. That was my money too, you know. We good. Just carry it like it’s yours next time.”",
   },
   {
     key: "rio-business",
@@ -181,7 +177,7 @@ export const LIFE_TALKS = [
   },
 ];
 export const LIFE_ENCOUNTERS: EncounterDefinition[] = [
-  FLACCO_GIFT,
+  FLACCO_WORK,
   TRIO_AFTERMATH,
   ...LIFE_TALKS.map(({ expression, ...t }) => ({
     id: `life-${t.key}`,

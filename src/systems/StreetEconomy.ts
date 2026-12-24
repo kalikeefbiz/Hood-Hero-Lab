@@ -176,12 +176,10 @@ export function supplierError(
   if (pabloError(s, supplier)) return pabloError(s, supplier);
   if (s.streetLife && !s.streetLife.legacy) {
     const life = s.streetLife;
-    const starterIds = [life.giftLot, life.starterLot].filter(Boolean);
     const replacementNeeded =
-      starterIds.length > 0 &&
-      !s.street.lots.some((l) => starterIds.includes(l.id) && l.remaining > 0);
-    const firstPaidPack =
-      life.initialDecision !== "promise" && !life.giftLot && !life.starterLot;
+      !!life.starterLot &&
+      !s.street.lots.some((l) => l.id === life.starterLot && l.remaining > 0);
+    const firstPaidPack = !life.starterLot;
     if (
       life.lesson === "waiting" &&
       (supplier !== "mega" || (!firstPaidPack && !replacementNeeded))

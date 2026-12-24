@@ -69,12 +69,8 @@ export function TutorialObjective({
           Visit the Southside Lot
         </button>
       )}
-      {t.workEvent && !t.giftLot && !t.starterLot && (
-        <p>
-          {t.initialDecision === "promise"
-            ? "Keep exploring the City and talk to people you meet."
-            : "Find Cuzzo on Southside if you want a pack: six Pink Magic for $90 cash."}
-        </p>
+      {t.workEvent && !t.starterLot && (
+        <p>Find Cuzzo on Southside if you want a pack: six Pink Magic for $90 cash.</p>
       )}
     </section>
   );
