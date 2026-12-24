@@ -1,0 +1,282 @@
+{
+  "items": [
+    {
+      "id": "M01",
+      "name": "Blackout oversized hoodie",
+      "label": "Yard",
+      "slot": "outerwear",
+      "collection": "men",
+      "sheet": "men.png",
+      "xywh": [
+        0,
+        0,
+        418,
+        418
+      ],
+      "view": "back"
+    },
+    {
+      "id": "M02",
+      "name": "Guard dog graphic tee",
+      "label": "Yard",
+      "slot": "top",
+      "collection": "men",
+      "sheet": "men.png",
+      "xywh": [
+        418,
+        0,
+        418,
+        418
+      ],
+      "view": "front"
+    },
+    {
+      "id": "M03",
+      "name": "Circuit 72 tee",
+      "label": "Studio Fines",
+      "slot": "top",
+      "collection": "men",
+      "sheet": "men.png",
+      "xywh": [
+        836,
+        0,
+        418,
+        418
+      ],
+      "view": "front"
+    },
+    {
+      "id": "M04",
+      "name": "Dagger patch baggy jeans",
+      "label": "Steel Regrets",
+      "slot": "bottom",
+      "collection": "men",
+      "sheet": "men.png",
+      "xywh": [
+        0,
+        418,
+        418,
+        418
+      ],
+      "view": "front"
+    },
+    {
+      "id": "M05",
+      "name": "Painted carpenter jeans",
+      "label": "Studio Fines",
+      "slot": "bottom",
+      "collection": "men",
+      "sheet": "men.png",
+      "xywh": [
+        418,
+        418,
+        418,
+        418
+      ],
+      "view": "front"
+    },
+    {
+      "id": "M06",
+      "name": "Olive cargo shorts",
+      "label": "Yard",
+      "slot": "bottom",
+      "collection": "men",
+      "sheet": "men.png",
+      "xywh": [
+        836,
+        418,
+        418,
+        418
+      ],
+      "view": "front"
+    },
+    {
+      "id": "M07",
+      "name": "White leather low",
+      "label": "Ground Crew",
+      "slot": "footwear",
+      "collection": "men",
+      "sheet": "men.png",
+      "xywh": [
+        0,
+        836,
+        418,
+        418
+      ],
+      "view": "side"
+    },
+    {
+      "id": "M08",
+      "name": "Carbon cage runner",
+      "label": "Excess Mileage",
+      "slot": "footwear",
+      "collection": "men",
+      "sheet": "men.png",
+      "xywh": [
+        418,
+        836,
+        418,
+        418
+      ],
+      "view": "side"
+    },
+    {
+      "id": "M09",
+      "name": "Oxblood varsity",
+      "label": "Yard",
+      "slot": "outerwear",
+      "collection": "men",
+      "sheet": "men.png",
+      "xywh": [
+        836,
+        836,
+        418,
+        418
+      ],
+      "view": "front"
+    },
+    {
+      "id": "W01",
+      "name": "Crystal thorn zip hoodie",
+      "label": "Steel Regrets",
+      "slot": "outerwear",
+      "collection": "women",
+      "sheet": "women.png",
+      "xywh": [
+        0,
+        0,
+        418,
+        418
+      ],
+      "view": "front"
+    },
+    {
+      "id": "W02",
+      "name": "Lucky dice baby tee",
+      "label": "Lucky Debt",
+      "slot": "top",
+      "collection": "women",
+      "sheet": "women.png",
+      "xywh": [
+        418,
+        0,
+        418,
+        418
+      ],
+      "view": "front"
+    },
+    {
+      "id": "W03",
+      "name": "Espresso ring top",
+      "label": "Studio Fines",
+      "slot": "top",
+      "collection": "women",
+      "sheet": "women.png",
+      "xywh": [
+        836,
+        0,
+        418,
+        418
+      ],
+      "view": "front"
+    },
+    {
+      "id": "W04",
+      "name": "Starlight flare jeans",
+      "label": "Steel Regrets",
+      "slot": "bottom",
+      "collection": "women",
+      "sheet": "women.png",
+      "xywh": [
+        0,
+        418,
+        418,
+        418
+      ],
+      "view": "front"
+    },
+    {
+      "id": "W05",
+      "name": "Dice chain pleated skirt",
+      "label": "Lucky Debt",
+      "slot": "bottom",
+      "collection": "women",
+      "sheet": "women.png",
+      "xywh": [
+        418,
+        418,
+        418,
+        418
+      ],
+      "view": "front"
+    },
+    {
+      "id": "W06",
+      "name": "Rose velour track pants",
+      "label": "Lucky Debt",
+      "slot": "bottom",
+      "collection": "women",
+      "sheet": "women.png",
+      "xywh": [
+        836,
+        418,
+        418,
+        418
+      ],
+      "view": "front"
+    },
+    {
+      "id": "W07",
+      "name": "Rose mesh runner",
+      "label": "Excess Mileage",
+      "slot": "footwear",
+      "collection": "women",
+      "sheet": "women.png",
+      "xywh": [
+        0,
+        836,
+        418,
+        418
+      ],
+      "view": "side"
+    },
+    {
+      "id": "W08",
+      "name": "Midnight platform boot",
+      "label": "Steel Regrets",
+      "slot": "footwear",
+      "collection": "women",
+      "sheet": "women.png",
+      "xywh": [
+        418,
+        836,
+        418,
+        418
+      ],
+      "view": "side"
+    },
+    {
+      "id": "W09",
+      "name": "Rose velour track jacket",
+      "label": "Lucky Debt",
+      "slot": "outerwear",
+      "collection": "women",
+      "sheet": "women.png",
+      "xywh": [
+        836,
+        836,
+        418,
+        418
+      ],
+      "view": "front"
+    }
+  ],
+  "outfits": [
+    "M02 M04 M08",
+    "M03 M05 M07 M09",
+    "M01 M06 M07",
+    "W02 W06 W07 W09",
+    "W03 W05 W08",
+    "W02 W04 W07 W01"
+  ]
+}
