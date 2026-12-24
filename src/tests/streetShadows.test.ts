@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { drawShadowShapes, mergeShadows, SHADOW_LAYER, SHADOW_SHAPE } from "../strip/streetShadows";
+import { splitTriangles } from "../strip/interiors/split";
 
 const box = (name: string, x: number, material: THREE.Material = new THREE.MeshStandardMaterial()) => {
   const m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), material);
@@ -22,6 +23,16 @@ describe("street shadows", () => {
     shape.geometry.computeBoundingBox();
     expect(shape.geometry.boundingBox!.min.toArray()).toEqual([-1, 0, -1]);
     expect(shape.geometry.boundingBox!.max.toArray()).toEqual([11, 2, 1]);
+  });
+
+  it("keeps a cut-out door's shadow out of the picture", () => {
+    const root = new THREE.Group();
+    root.add(box("wall", 0), box("door", 10));
+    mergeShadows(root);
+    const cut = splitTriangles(root, (corners) => corners.every((p) => p.x > 5)).children as THREE.Mesh[];
+    const camera = new THREE.PerspectiveCamera();
+    expect(cut.filter((m) => m.layers.test(camera.layers)).map((m) => m.name)).toEqual(["door-part"]);
+    expect(cut.filter((m) => m.castShadow).map((m) => m.name)).toEqual([`${SHADOW_SHAPE}-part`]);
   });
 
   it("leaves see-through and two-sided meshes to cast their own", () => {
