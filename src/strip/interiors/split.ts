@@ -22,9 +22,14 @@ export function splitTriangles(root: THREE.Object3D, take: (corners: readonly TH
       (take(v, mesh.material.name) ? taken : kept).push(...tri);
     }
     if (!taken.length) continue;
-    const part = new THREE.BufferGeometry();
-    for (const [name, a] of Object.entries(mesh.geometry.attributes)) part.setAttribute(name, a);
-    part.setIndex(taken);
+    const whole = mesh.geometry;
+    const share = (triangles: number[]) => {
+      const g = new THREE.BufferGeometry();
+      for (const [name, a] of Object.entries(whole.attributes)) g.setAttribute(name, a);
+      g.setIndex(triangles);
+      return g;
+    };
+    const part = share(taken);
     // Bounds come from the attribute, which is the whole building's: measure the part itself.
     const box = new THREE.Box3(), p = new THREE.Vector3();
     for (const k of taken) box.expandByPoint(p.fromBufferAttribute(at, k));
@@ -36,7 +41,10 @@ export function splitTriangles(root: THREE.Object3D, take: (corners: readonly TH
     piece.receiveShadow = mesh.receiveShadow;
     piece.applyMatrix4(mesh.matrixWorld);
     out.add(piece);
-    mesh.geometry.setIndex(kept);
+    // The model itself is left whole: another copy of the building may be using it.
+    mesh.geometry = share(kept);
+    mesh.geometry.boundingBox = whole.boundingBox;
+    mesh.geometry.boundingSphere = whole.boundingSphere;
   }
   return out;
 }

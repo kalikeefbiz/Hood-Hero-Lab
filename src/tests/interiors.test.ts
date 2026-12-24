@@ -79,7 +79,8 @@ describe("taking a door out of a building", () => {
     wall.position.x = 10;
     const root = new THREE.Group().add(wall);
     const part = splitTriangles(root, (p) => p.every((q) => q.x < 12));
-    expect([...g.getIndex()!.array]).toEqual([3, 4, 5]);
+    expect([...wall.geometry.getIndex()!.array]).toEqual([3, 4, 5]);
+    expect(g.getIndex()!.count).toBe(6);
     expect(part.children).toHaveLength(1);
     const box = new THREE.Box3().setFromObject(part);
     expect([box.min.x, box.max.x]).toEqual([10, 11]);

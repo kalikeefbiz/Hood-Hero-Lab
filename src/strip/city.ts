@@ -722,9 +722,9 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       placeLampLights(here, dt);
       interiors?.update(dt);
       // After dark in a shop, one of the street's lamps comes in to light whoever is there.
-      const shop = interiors?.inside, bulb = lampLights[LAMP_POOL - 1];
-      bulb.intensity = shop ? 9 : 70;
-      if (shop) bulb.position.set((shop.room.x0 + shop.room.x1) / 2, shop.room.ceiling - 0.4, (shop.room.z0 + shop.room.z1) / 2);
+      const shop = interiors?.inside, bulb = lampLights[lampLights.length - 1];
+      if (bulb) bulb.intensity = shop ? 9 : 70;
+      if (bulb && shop) bulb.position.set((shop.room.x0 + shop.room.x1) / 2, shop.room.ceiling - 0.4, (shop.room.z0 + shop.room.z1) / 2);
       updateDistrict(here, dt);
       detail.update(camera.position);
       sky.position.copy(camera.position);   // keep the dome inside the far plane anywhere in the city
