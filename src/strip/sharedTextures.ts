@@ -4,6 +4,7 @@
 // needs. Each file is downloaded once and every material gets the same GPU texture.
 import * as THREE from "three";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
+import { releaseAfterUpload } from "./pictureMemory";
 
 type Slot = "map" | "normalMap" | "emissiveMap";
 interface SharedSpec { map?: string; normalMap?: string; emissiveMap?: string; normalScale?: number }
@@ -18,6 +19,7 @@ export function createSharedTextures(ktx2: KTX2Loader, base: string, anisotropy:
         t.colorSpace = slot === "normalMap" ? THREE.NoColorSpace : THREE.SRGBColorSpace;
         t.anisotropy = anisotropy;
         t.needsUpdate = true;
+        releaseAfterUpload(t);
         return t;
       });
       cache.set(name, p);

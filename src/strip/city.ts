@@ -15,6 +15,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { STREETS, START, STREET_LAMPS, BOUNDS, type Placed } from "./layout";
 import { runEnvAudit } from "./envAudit";
+import { releaseModelPictures } from "./pictureMemory";
 import { applyPlacement } from "./placement";
 import { createSharedTextures } from "./sharedTextures";
 import { WALLS, FENCES, DOORS, STOREFRONTS, HOUSES, PLAYER_START, GATHERING_SPOTS } from "./cityMap";
@@ -213,6 +214,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
 
     ktx2 = new KTX2Loader().setTranscoderPath(url("basis/")).detectSupport(r);
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
+    releaseModelPictures(loader);
     // strip.html?map draws the gameplay map (cityMap.ts) over the city for checking.
     if (params.has("map")) {
       const g = new THREE.Group();
