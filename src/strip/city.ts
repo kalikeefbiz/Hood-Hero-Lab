@@ -17,6 +17,8 @@ import { STREETS, START, STREET_LAMPS, BOUNDS, type Placed, type Street } from "
 import { runEnvAudit } from "./envAudit";
 import { releaseModelPictures } from "./pictureMemory";
 import { applyPlacement } from "./placement";
+import { startPhoneTest } from "./phoneTest";
+import { createSharpness } from "./sharpness";
 import { drawShadowShapes, mergeShadows } from "./streetShadows";
 import { createSharedTextures } from "./sharedTextures";
 import { WALLS, FENCES, DOORS, STOREFRONTS, HOUSES, PLAYER_START, GATHERING_SPOTS } from "./cityMap";
@@ -133,7 +135,9 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     root.replaceChildren(tpl.content.cloneNode(true));
     const canvas = root.querySelector<HTMLCanvasElement>("#strip")!;
     const r = (renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" }));
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, params.has("hq") ? 3 : 2));
+    // ?hq draws at the screen's own sharpness, ?sharp=1.5 at a fixed one; otherwise it follows what the phone manages.
+    const fullSharpness = Math.min(window.devicePixelRatio || 1, Number(params.get("sharp")) || (params.has("hq") ? 3 : 2));
+    r.setPixelRatio(fullSharpness);
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.AgXToneMapping;
     r.shadowMap.enabled = true;
@@ -363,7 +367,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
 
     // Street lamps at night: a fixed pool of lamp lights moves to the lamps nearest the player, so
     // the city can have many more lamps than lights (the light count, and so the shaders, never change).
-    const LAMP_POOL = Math.min(13, STREET_LAMPS.length);
+    // Eight reach every lamp within about 45 m; a light only carries 24 m.
+    const LAMP_POOL = Math.min(8, STREET_LAMPS.length);
     const lampLights: THREE.PointLight[] = [];
     for (let i = 0; i < LAMP_POOL; i++) {
       const l = new THREE.PointLight(0xffb36a, 70, 24, 2);
@@ -429,7 +434,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       // The simulation's NPC intentions and rumors, handed to the engine to settle.
       settle: (proposals, info) => { session.settleWorld(proposals, info); },
       // ?crowd=<n> fixes how many passersby there are (0 for none).
-      crowd: hood || view !== "walk" ? undefined : params.has("crowd") ? Number(params.get("crowd")) || 0 : null,
+      crowd: hood || view !== "walk" ? undefined : params.has("crowd") ? Number(params.get("crowd")) || 0 : params.has("phonetest") ? 20 : null,
     }));
     report({ stage: "simulation", detail: `${living.sim.getNpcs().length} people in the neighborhood` });
     await Promise.resolve();
@@ -667,10 +672,16 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
 
     // ------------------------------------------------------------ stage: shaders
     report({ stage: "shaders" });
-    applyMode();
     followSun(true);
     detail.update(camera.position);
-    await r.compileAsync(scene, camera);
+    // Night has lamps the day doesn't, so every surface needs a second program. Building them all at nightfall froze
+    // the game for a moment; both sets are ready before play instead.
+    const opensAt = mode;
+    for (const m of [opensAt === "night" ? "dusk" : "night", opensAt] as const) {
+      mode = m;
+      applyMode();
+      await r.compileAsync(scene, camera);
+    }
     alive();
     r.render(scene, camera);
 
@@ -714,10 +725,22 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     }
 
     const workshopDoor = new THREE.Vector3(WORKSHOP_DOOR.x, 0, WORKSHOP_DOOR.z);
+    const gl = r.getContext(), named = gl.getExtension("WEBGL_debug_renderer_info");
+    const phoneTest = params.has("phonetest") ? startPhoneTest({
+      setSharpness: (n) => r.setPixelRatio(n),
+      setShadows: (on) => { r.shadowMap.autoUpdate = on; },
+      setNight: (on) => { mode = on ? "night" : "dusk"; applyMode(); },
+      gpu: String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER)),
+      signal,
+    }) : null;
+    const sharpness = phoneTest || params.has("sharp") || params.has("hq") ? null : createSharpness(fullSharpness, (n) => r.setPixelRatio(n));
+    let frameAt = performance.now();
     const frame = () => {
       if (disposed) return;
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.05, clock.getDelta());
+      const now = performance.now(), took = (now - frameAt) / 1000;
+      frameAt = now;
       if (notePaused) return;
       if (walk) {
         walk.api.hold((opening?.paused() ?? false) || (workshop?.holding() ?? false));
@@ -774,7 +797,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         r.render(indoors, camera);
         r.toneMappingExposure = exposure;
       } else r.render(scene, camera);
-      frames++; acc += dt;
+      if (phoneTest) phoneTest.frame(took, (performance.now() - now) / 1000); else sharpness?.frame(took);
+      frames++; acc += took;
       if (acc > 1) { fpsEl.textContent = `${Math.round(frames / acc)} fps`; frames = 0; acc = 0; }
     };
     clock.getDelta();
@@ -865,7 +889,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
 
     api = {
       scene, camera, controls, renderer: r, view, preview: preview.api, walk: walk?.api ?? null, workshop, sim: living.sim,
-      session, living, save, combat: walk?.combat ?? null, gear, condition, opening, get review() { return review; }, get lineup() { return lineup; }, setMode: (m: Mode) => { mode = m; applyMode(); },
+      session, living, save, sharpness, phoneTest, combat: walk?.combat ?? null, gear, condition, opening, get review() { return review; }, get lineup() { return lineup; }, setMode: (m: Mode) => { mode = m; applyMode(); },
       /** Sandbox clock speed (the campaign always runs at 1×). */
       setSpeed: (n: number) => { if (session.mode === "sandbox") speed.value = n; },
       dev: dev ? levers : null,

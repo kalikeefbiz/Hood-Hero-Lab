@@ -1,0 +1,85 @@
+// Pack a model's JPEG and PNG pictures as KTX2 (ETC1S), the way the city's other models carry them.
+//
+//   node scripts/pack-pictures.mjs <in.glb> <out.glb> [--bumps 1024]
+//
+// --bumps shrinks normal maps wider than that many pixels.
+//
+// A JPEG is small to download but the phone unpacks it to four bytes a pixel (22 MB for one 2048 picture); a KTX2
+// stays packed on the graphics chip, at a quarter of that or less. Geometry and everything else is copied as it is.
+import { readFileSync, writeFileSync } from "node:fs";
+import { chromium } from "@playwright/test";
+import { encodeToKTX2 } from "ktx2-encoder";
+
+const [, , input, output, option, size] = process.argv;
+const widest = option === "--bumps" ? Number(size) : Infinity;
+if (!input || !output) throw new Error("Usage: node scripts/pack-pictures.mjs <in.glb> <out.glb>");
+const file = readFileSync(input), headLength = file.readUInt32LE(12);
+const g = JSON.parse(file.toString("utf8", 20, 20 + headLength)), bin = file.subarray(28 + headLength);
+
+/** Which pictures are colours (the rest are directions or amounts, and are not brightened by the screen's curve). */
+const colors = new Set(), bumps = new Set();
+for (const m of g.materials ?? []) {
+  const image = (t) => g.textures[t.index].source;
+  if (m.pbrMetallicRoughness?.baseColorTexture) colors.add(image(m.pbrMetallicRoughness.baseColorTexture));
+  if (m.emissiveTexture) colors.add(image(m.emissiveTexture));
+  if (m.normalTexture) bumps.add(image(m.normalTexture));
+}
+
+const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
+const page = await browser.newPage();
+const log = console.log;
+const packed = new Map(); // buffer view → new bytes
+let before = 0, after = 0;
+for (const [i, image] of (g.images ?? []).entries()) {
+  if (!/jpeg|png/.test(image.mimeType)) continue;
+  const v = g.bufferViews[image.bufferView], bytes = bin.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength);
+  const { width, height, data } = await page.evaluate(async ([base64, type, widest]) => {
+    const raw = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([raw], { type }), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+    const scale = Math.min(1, widest / bitmap.width), width = Math.round(bitmap.width * scale), height = Math.round(bitmap.height * scale);
+    const c = new OffscreenCanvas(width, height).getContext("2d");
+    c.imageSmoothingQuality = "high";
+    c.drawImage(bitmap, 0, 0, width, height);
+    const pixels = new Uint8Array(c.getImageData(0, 0, width, height).data.buffer);
+    let out = "";
+    for (let at = 0; at < pixels.length; at += 32768) out += String.fromCharCode(...pixels.subarray(at, at + 32768));
+    return { width, height, data: btoa(out) };
+  }, [bytes.toString("base64"), image.mimeType, bumps.has(i) ? widest : Infinity]);
+  if (width % 4 || height % 4) throw new Error(`Picture ${i} is ${width}×${height}: sides must be multiples of 4`);
+  const color = colors.has(i), rgba = new Uint8Array(Buffer.from(data, "base64"));
+  console.log = () => {};
+  const ktx2 = new Uint8Array(await encodeToKTX2(rgba, {
+    isUASTC: false, generateMipmap: true, qualityLevel: 255, compressionLevel: 2, isNormalMap: bumps.has(i), isPerceptual: color, isSetKTX2SRGBTransferFunc: color,
+    imageDecoder: async (d) => ({ data: d, width, height }),
+  }));
+  console.log = log;
+  log(`${image.name ?? i}: ${width}×${height}, ${(bytes.length / 1024).toFixed(0)} KB → ${(ktx2.length / 1024).toFixed(0)} KB`);
+  before += bytes.length; after += ktx2.length;
+  packed.set(image.bufferView, ktx2);
+  image.mimeType = "image/ktx2";
+  for (const t of g.textures) if (t.source === i) { delete t.source; t.extensions = { ...t.extensions, KHR_texture_basisu: { source: i } }; }
+}
+await browser.close();
+if (!packed.size) throw new Error("Nothing to pack: no JPEG or PNG pictures inside");
+for (const list of ["extensionsUsed", "extensionsRequired"]) g[list] = [...new Set([...(g[list] ?? []), "KHR_texture_basisu"])];
+
+// Write the binary part again with the new pictures in place of the old ones.
+const chunks = [];
+let length = 0;
+const push = (bytes) => { const at = length, pad = (4 - (bytes.length % 4)) % 4; chunks.push(bytes, new Uint8Array(pad)); length += bytes.length + pad; return at; };
+g.bufferViews.forEach((v, i) => {
+  const meshopt = v.extensions?.EXT_meshopt_compression, at = meshopt ?? v;
+  if (meshopt && meshopt.buffer !== 0) throw new Error("Unexpected buffer layout");
+  if (!meshopt && v.buffer !== 0) return;
+  const bytes = packed.get(i) ?? bin.subarray(at.byteOffset ?? 0, (at.byteOffset ?? 0) + at.byteLength);
+  at.byteOffset = push(bytes);
+  at.byteLength = bytes.length;
+});
+g.buffers[0].byteLength = length;
+let head = Buffer.from(JSON.stringify(g));
+head = Buffer.concat([head, Buffer.alloc((4 - (head.length % 4)) % 4, 0x20)]);
+const h = Buffer.alloc(20), b = Buffer.alloc(8);
+h.write("glTF", 0, "latin1"); h.writeUInt32LE(2, 4); h.writeUInt32LE(28 + head.length + length, 8); h.writeUInt32LE(head.length, 12); h.write("JSON", 16, "latin1");
+b.writeUInt32LE(length, 0); b.write("BIN\0", 4, "latin1");
+writeFileSync(output, Buffer.concat([h, head, b, ...chunks]));
+log(`Pictures ${(before / 1048576).toFixed(2)} → ${(after / 1048576).toFixed(2)} MB; file ${(file.length / 1048576).toFixed(2)} → ${((28 + head.length + length) / 1048576).toFixed(2)} MB`);

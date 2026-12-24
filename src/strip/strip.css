@@ -465,3 +465,13 @@ body.working #pad { display: none; }
 .chair-view button { pointer-events: auto; min-height: 48px; border: 0; border-radius: 14px; background: #f0c24b; color: #17130a; font: 700 17px system-ui; }
 .chair-view button:disabled { background: #ffffff22; color: #ffffff80; }
 .chair-view h2 { margin: 0; font: 700 32px/1 "Barlow Condensed", system-ui; text-align: center; text-shadow: 0 2px 6px #000; }
+
+/* ?phonetest (phoneTest.ts) */
+#phonetest { position: fixed; left: 12px; right: 12px; top: 50%; transform: translateY(-50%); z-index: 20; padding: 16px;
+  border: 1px solid #ffffff2a; border-radius: 16px; background: #0f1116f2; font: 600 15px/1.4 system-ui; }
+#phonetest h2 { margin: 0 0 8px; font: 700 20px/1.1 "Barlow Condensed", system-ui, sans-serif; color: #f0c24b; }
+#phonetest table { width: 100%; border-collapse: collapse; font: 500 14px/1.9 system-ui; font-variant-numeric: tabular-nums; }
+#phonetest th, #phonetest td { text-align: right; border-bottom: 1px solid #ffffff1a; }
+#phonetest td:first-child { text-align: left; }
+#phonetest p { margin: 10px 0; font: 500 12px/1.4 system-ui; color: #fffb; }
+#phonetest button { min-height: 44px; width: 100%; border: 1px solid #ffffff2a; border-radius: 999px; background: #1c2027; color: #f2f1ed; font: 600 15px system-ui; }
