@@ -458,9 +458,7 @@ export function startWalk(host: WalkHost) {
     const x = blocked ? 0 : (kx ? (kx / kLen) * 0.7 : stick.x);
     const y = blocked ? 0 : (ky ? (ky / kLen) * 0.7 : stick.y);
     npcBodies.length = 0;
-    for (const n of living.sim.getNpcs()) {
-      if (Math.abs(n.x - player.x) < 4 && Math.abs(n.z - player.z) < 4) npcBodies.push({ x: n.x, z: n.z, r: 0.3 });
-    }
+    for (const n of living.bodiesNear(player.x, player.z)) npcBodies.push({ x: n.x, z: n.z, r: 0.3 });
     player.update(dt, { x, y, cameraYaw: cam.groundYaw, run: !blocked && keys.has("shift") });
     labelMoves();
     avatar.update(dt, player);

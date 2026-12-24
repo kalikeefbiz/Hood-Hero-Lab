@@ -13,6 +13,7 @@
 //   female     changes to the F01 shaping (tools/female/shape.mjs SHAPE)
 //   stoop      0..1, rounded upper back with the head carried forward (posture, not shape)
 //   arms       degrees the arms hang further out, to clear a wider body
+//   build      men: { slope, chest, collar }, how much of the sloped shoulders, chest and collarbones (shape.js builder)
 //   wear       clothes colours on the review page
 export const A01_HEIGHT = 1.834
 
@@ -21,29 +22,29 @@ const limbs = (upperArm, forearm, hand, thigh, shin) => ({ upperArm, forearm, tw
 const H01 = { base: 'H01', shoulder: 0.032, hip: 0.016 }
 
 export const TYPES = [
-  { id: 'male-athletic', code: 'A01', label: 'Athletic', sex: 'male', base: 'A01', height: 1.834, wear: ['#ffffff', '#ffffff', '#ffffff'] },
-  { id: 'male-average', label: 'Average', sex: 'male', base: 'A01', height: 1.77, shoulder: -0.008, hip: 0.002,
+  { id: 'male-athletic', code: 'A01', label: 'Athletic', sex: 'male', base: 'A01', build: { slope: 1, chest: 1, collar: 1 }, height: 1.834, wear: ['#ffffff', '#ffffff', '#ffffff'] },
+  { id: 'male-average', label: 'Average', sex: 'male', base: 'A01', build: { slope: 0.8, chest: 0.45, collar: 0.5 }, height: 1.77, shoulder: -0.008, hip: 0.002,
     girth: limbs(0.92, 0.94, 0.97, 0.97, 0.95),
     torso: [[0.86, 1.03, 1.03], [1.0, 1.15, 1.08], [1.1, 1.19, 1.1], [1.3, 1.0, 1.0]], belly: 0.045, neck: 0.94, arms: 1.5,
     wear: ['#7f93ad', '#c9d2dc', '#9aa7bd'] },
-  { id: 'male-lean', label: 'Skinny', sex: 'male', base: 'A01', height: 1.84, shoulder: -0.026, hip: -0.014,
+  { id: 'male-lean', label: 'Skinny', sex: 'male', base: 'A01', build: { slope: 0.7, chest: 0.35, collar: 1.1 }, height: 1.84, shoulder: -0.026, hip: -0.014,
     girth: limbs(0.6, 0.68, 0.9, 0.62, 0.66),
     torso: [[0.86, 0.82, 0.78], [1.0, 0.77, 0.76], [1.1, 0.74, 0.74], [1.3, 0.76, 0.74]], neck: 0.74, arms: -2.5,
     wear: ['#a8483c', '#e6ded0', '#5d6370'] },
-  { id: 'male-young', label: 'Young', sex: 'male', base: 'A01', height: 1.68, shoulder: -0.034, hip: -0.012,
+  { id: 'male-young', label: 'Young', sex: 'male', base: 'A01', build: { slope: 0.7, chest: 0.4, collar: 0.8 }, height: 1.68, shoulder: -0.034, hip: -0.012,
     girth: limbs(0.72, 0.79, 0.93, 0.76, 0.78),
     torso: [[0.86, 0.9, 0.88], [1.0, 0.91, 0.9], [1.1, 0.92, 0.88], [1.3, 0.84, 0.84]], neck: 0.76, head: 1.08, arms: -2,
     wear: ['#e0b04a', '#f2efe6', '#8fa3c4'] },
-  { id: 'male-short', label: 'Short', sex: 'male', base: 'A01', height: 1.58, shoulder: 0.012, hip: 0.008,
+  { id: 'male-short', label: 'Short', sex: 'male', base: 'A01', build: { slope: 1, chest: 1, collar: 0.7 }, height: 1.58, shoulder: 0.012, hip: 0.008,
     girth: limbs(1.22, 1.2, 1.08, 1.24, 1.2),
     torso: [[0.86, 1.16, 1.14], [1.0, 1.27, 1.17], [1.1, 1.3, 1.17], [1.3, 1.12, 1.12]], belly: 0.03, neck: 1.06, head: 1.13, arms: 4,
     wear: ['#4d7a57', '#d8d3c2', '#6d6a64'] },
-  { id: 'male-heavy', code: 'H01', label: 'Heavy', sex: 'male', ...H01, height: 1.834, arms: 5, stout: true, wear: ['#6b5a4c', '#d9d9d9', '#77777d'] },
-  { id: 'male-older', label: 'Older', sex: 'male', base: 'A01', height: 1.72, shoulder: -0.016, hip: 0,
+  { id: 'male-heavy', code: 'H01', label: 'Heavy', sex: 'male', ...H01, build: { slope: 0.8, chest: 0.4, collar: 0.25 }, height: 1.834, arms: 5, stout: true, wear: ['#6b5a4c', '#d9d9d9', '#77777d'] },
+  { id: 'male-older', label: 'Older', sex: 'male', base: 'A01', build: { slope: 1, chest: 0.3, collar: 0.9 }, height: 1.72, shoulder: -0.016, hip: 0,
     girth: limbs(0.8, 0.87, 0.98, 0.84, 0.86),
     torso: [[0.86, 0.97, 0.9], [1.0, 1.07, 1.0], [1.1, 1.08, 1.02], [1.3, 0.92, 0.95]], belly: 0.038, bellyY: 1.05, neck: 0.88, head: 1.02, stoop: 0.8, arms: 1,
     wear: ['#8a8f7a', '#cfc9b8', '#8b7f70'] },
-  { id: 'male-older-heavy', label: 'Older heavy', sex: 'male', ...H01, height: 1.73,
+  { id: 'male-older-heavy', label: 'Older heavy', sex: 'male', ...H01, build: { slope: 0.9, chest: 0.3, collar: 0.25 }, height: 1.73,
     girth: limbs(0.88, 0.92, 1, 0.9, 0.9), neck: 0.95, stoop: 0.65, arms: 5, stout: true,
     wear: ['#39506e', '#b9c3cf', '#565b66'] },
   { id: 'female-average', code: 'F01', label: 'Average', sex: 'female', base: 'F01', height: 1.71, shoulder: -0.02, arms: 1,
@@ -66,7 +67,40 @@ export const TYPES = [
     female: { breast: 0.056 }, stoop: 0.85, arms: 3, wear: ['#7c8f6a', '#ece6d3', '#8d8791'] },
 ].map(t => ({ shoulder: 0, hip: 0, arms: 0, stoop: 0, ...t, scale: t.height / A01_HEIGHT }))
 
+// Named characters whose proportions are their own: a type, with changes. typeOf('joker') works like any type.
+export const FIGURES = {
+  // Keith, 2026-12-23: head and neck too small for the body
+  joker: { type: 'male-athletic', head: 1.1, neck: 1.12, girth: limbs(0.93, 0.95, 1, 1, 1) },
+  // sixties, solid build; his neck is his own, so the older bodies' thin one is left out
+  mrlewis: { type: 'male-average', height: 1.78, neck: 1.1, build: { slope: 1, chest: 0.4, collar: 0.6 } },
+  // The Blocc Boys (gang/). Scanned necks and heads are their own size already, so the types' changes to them are undone
+  'big-riq': { type: 'male-heavy', height: 1.85 },
+  dooda: { type: 'male-lean', height: 1.75, neck: 0.95 },
+  'j-money': { type: 'male-athletic', height: 1.78, neck: 1 },
+  bam: { type: 'male-athletic', height: 1.8, neck: 1.05 },
+  trell: { type: 'male-average', height: 1.82, neck: 1 },
+  boogie: { type: 'male-lean', height: 1.8, neck: 0.95 },
+  nook: { type: 'male-young', height: 1.76, neck: 0.95, head: 1 },
+  'baby-reek': { type: 'male-young', height: 1.72, neck: 0.95, head: 1 },
+  'tay-savage': { type: 'male-athletic', height: 1.77, neck: 1 },
+  k3: { type: 'male-lean', height: 1.78, neck: 0.95 },
+// Gabriel's Angels
+  pablo: { type: 'male-average', height: 1.8, neck: 1 },
+  loco: { type: 'male-athletic', height: 1.8, shoulder: 0.008, neck: 1.08, belly: 0.03, torso: [[0.86, 1.06, 1.05], [1.0, 1.12, 1.08], [1.1, 1.12, 1.08], [1.3, 1.06, 1.05]], girth: limbs(1.14, 1.1, 1.04, 1.08, 1.05) },
+  // shaped from Keith's side and back reference for women
+  marisol: { type: 'female-average', height: 1.68, shoulder: -0.05, hip: 0.002, arms: -2, girth: limbs(1.1, 1, 0.97, 1.06, 1.18), torso: [[0.86, 1.03, 1.02], [1.0, 1.0, 1.0], [1.1, 0.91, 0.96], [1.3, 0.89, 0.93]], build: { slope: 0.3, chest: 0, collar: 0.6 }, female: { head: 1.04, neck: 0.95 } },
+  // The Blips, Mudgang
+  zaire: { type: 'male-lean', height: 1.83, neck: 1 },
+  imani: { type: 'female-average', height: 1.67, shoulder: -0.046, hip: 0.003, arms: -2, girth: limbs(1.12, 1.04, 0.98, 1.08, 1.18), torso: [[0.86, 1.04, 1.03], [1.0, 1.02, 1.02], [1.1, 0.95, 0.98], [1.3, 0.91, 0.95]], build: { slope: 0.3, chest: 0, collar: 0.6 }, female: { head: 1.03, neck: 0.97 } },
+  // Back Street
+  panic: { type: 'male-athletic', height: 1.83, neck: 1.03 },
+  // Not in a gang
+  sy: { type: 'female-average', height: 1.7, shoulder: -0.054, hip: 0.004, arms: -2, girth: limbs(0.96, 0.96, 0.95, 1.04, 1), torso: [[0.86, 1.05, 1.03], [1.0, 1.03, 1.02], [1.1, 0.95, 0.96], [1.3, 0.88, 0.93]], build: { slope: 0.3, chest: 0, collar: 0.6 }, female: { head: 1.07, neck: 0.95 } },
+  keisha: { type: 'female-young', height: 1.65, shoulder: -0.05, arms: -3, head: 1.03, neck: 1, girth: limbs(0.82, 0.88, 0.93, 0.9, 0.9), build: { slope: 0.35, chest: 0, collar: 0.6 }, female: { head: 1, neck: 0.94, breast: 0.046, hips: 0.11 } },
+}
+
 export const typeOf = id => {
+  if (FIGURES[id]) { const { type, ...own } = FIGURES[id]; return { ...typeOf(type), code: undefined, ...own, id } }
   const t = TYPES.find(t => t.id === id || (t.code && t.code === id))
   if (!t) throw Error(`No body type "${id}". Known: ${TYPES.map(t => t.id).join(', ')}`)
   return t

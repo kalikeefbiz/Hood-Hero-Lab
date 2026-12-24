@@ -1,20 +1,32 @@
 # Astra runtime (Motion Lab III) for the city
 
-Copied from BHLab `main` at 64c1dbf by `node scripts/sync-astra.mjs ../BHLab`: the runtime
-(`character/3`, `hero/deform.js`, `hero/pose.js`), the body types (`bodies/`) and the outfits and
-jewelry (`wardrobe/`). The script only rewrites import paths and packs the garments for phones.
-BHLab is the source of truth: when something changes there, run the script again, don't edit the copies.
-The `.d.ts` files are this repository's own, typing only what the city calls.
-
-A changed head or body is a new model file. For Mega, from BHLab's `mega/Mega.glb`:
-`node scripts/compress-astra.mjs ../BHLab/mega/Mega.glb public/assets/models/characters/astra/mega.glb --drop Hoodie,Denim,Chain --thin MG_Head=0.35`
-
-Joker, Dizzy and Baby Canon wear nothing of the base clothes, so all of them are dropped:
-`node scripts/compress-astra.mjs ../BHLab/joker/Joker.glb public/assets/models/characters/astra/joker.glb --drop Hoodie,Crewneck,Chain,Denim,LowTops,Base --thin JK_Head=0.35`
-(`dizzy/Dizzy.glb` and `baby-canon/BabyCanon.glb` the same way with `DZ_Head` and `BC_Head`, keeping `Base`).
-
-The Southside's neighbors share BHLab's blank dressed body, reshaped in the browser to a body type:
-`node scripts/compress-astra.mjs ../BHLab/bodies/base.glb public/assets/models/characters/astra/neighbor.glb --drop Chain`
+Copied from BHLab `main` at 10437e2 by `node scripts/sync-astra.mjs ../BHLab`: the runtime
+(`character/3`, `hero/deform.js`, `hero/pose.js`) and the body types (`bodies/`). The script only rewrites
+import paths. BHLab is the source of truth: when something changes there, run the script again, don't edit the
+copies. The `.d.ts` files are this repository's own, typing only what the city calls.
 
 `src/strip/player/astraAvatar.ts` draws a character on this runtime: Astra's 68-joint skeleton and
 live motion (dual-quaternion skinning, 13 corrective shapes), not the canonical city skeleton.
+
+## People
+
+Everyone but the player is **baked**: BHLab's own code dresses them, then `scripts/bake-cast.mjs` saves the
+visible surface as one mesh with one picture, at three levels of detail
+(`public/assets/models/characters/cast/<id>.glb`, drawn by `src/strip/player/castModel.ts`).
+
+A face, body, outfit or tattoo changed in BHLab reaches the city like this, and nothing else has to change:
+
+1. If the body or figure changed (`bodies/types.js`), run the sync script above. The file and the figure go together.
+2. `node scripts/bake-cast.mjs ../BHLab <id> [<id> …]` (about 30 seconds each; BHLab needs `npm ci` once).
+3. Look at them on a phone: `strip.html?sandbox&lineup=<id>,<id>` or `?sandbox&review=<id>`.
+
+A new person: somebody in BHLab's `wardrobe/gangs.js` needs only their id. Others get a line in
+`scripts/bake-cast/people.mjs`. Then add them to `ASTRA_CAST` in `astraAvatar.ts`, once the owner has approved the look.
+
+The player's model is the exception: `astra/mc.glb`, packed with `scripts/compress-astra.mjs`.
+
+## Passersby
+
+`src/strip/crowd.ts` fills the sidewalks with people who are scenery only: no names, no gameplay, never in the
+simulation or a save. They share eight baked bodies and get their own colours. `?crowd=<n>` fixes how many there
+are (0 for none); otherwise the number follows the phone's frame rate.

@@ -64,3 +64,31 @@ export function startReviewFixture(
     },
   };
 }
+
+/**
+ * `strip.html?sandbox&lineup=<id>,<id>,…` (or `lineup=blocc`): characters standing side by side in front of the player,
+ * to look a whole group over on a phone. A preview fixture like the loop above.
+ */
+export const LINEUPS: Record<string, readonly string[]> = {
+  blocc: ["big-riq", "dooda", "j-money", "bam", "trell", "boogie", "nook", "baby-reek", "tay-savage", "k3"],
+};
+export function startLineup(
+  who: string, at: { x: number; z: number; heading: number }, scene: THREE.Scene, loader: GLTFLoader, url: (p: string) => string,
+) {
+  const ids = (LINEUPS[who] ?? who.split(",")).filter((id) => ASTRA_CAST[id]);
+  const fx = Math.sin(at.heading), fz = Math.cos(at.heading), row = 5;
+  const people = ids.map((id, i) => {
+    const avatar = new AstraAvatar(ASTRA_CAST[id], loader, url);
+    avatar.root.name = `review:${id}`;
+    scene.add(avatar.root);
+    const inRow = Math.min(row, ids.length - Math.floor(i / row) * row);
+    const side = ((i % row) - (inRow - 1) / 2) * 0.85, ahead = 3.4 + Math.floor(i / row) * 1.3;
+    return { avatar, x: at.x + fx * ahead - fz * side, z: at.z + fz * ahead + fx * side };
+  });
+  return {
+    people,
+    update(dt: number) {
+      for (const p of people) p.avatar.update(dt, { x: p.x, z: p.z, heading: at.heading + Math.PI, speed: 0, motion: "idle", nearby: [] });
+    },
+  };
+}
