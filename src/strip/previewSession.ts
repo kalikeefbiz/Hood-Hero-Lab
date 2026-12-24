@@ -67,7 +67,9 @@ import { SKILLS, skillsOf } from "../systems/Skills";
 import { addGrievance } from "../systems/Danger";
 import { record } from "../core/EventLog";
 import { currentEncounter, respondEncounter } from "../systems/Encounters";
-import { finishMove, handleItem, movingPayError, type Handling, type Mover } from "../systems/MovingJob";
+import { MOVING_ITEMS, finishMove, handleItem, movingPayError, type Handling, type Mover } from "../systems/MovingJob";
+import { askForStock, blowTail, findStock, settleStock, takeCut, takeStockJob, type Angle, type StockOutcome } from "../systems/MissingStock";
+import { chairTalk, finishCut, finishCuts, takeClippers, type CustomerId } from "../systems/SidewalkCuts";
 import { takeFlaccoWork } from "../systems/StreetLife";
 
 export type LocationQuery = ReturnType<typeof queryLocation>;
@@ -487,6 +489,55 @@ export class PreviewSession {
     finishMove(next);
     this.commit(next, "action");
     return null;
+  }
+  // ------------------------------------------------------------ Ms. Tonya's missing stock (story/stock.ts)
+  /** What happened on the street; the engine says what it means. */
+  stock(what: "take" | "blow" | "find" | "cut" | { ask: Angle } | { settle: StockOutcome }) {
+    const next = structuredClone(this.state);
+    if (what === "take") takeStockJob(next);
+    else if (what === "blow") blowTail(next);
+    else if (what === "find") findStock(next);
+    else if (what === "cut") takeCut(next);
+    else if ("ask" in what) askForStock(next, what.ask);
+    else settleStock(next, what.settle);
+    this.commit(next, "action");
+  }
+  /** ?sandbox&stock: the morning after the move, with her shop open. */
+  setupStock() {
+    if (this.mode !== "sandbox") return;
+    this.setupMove();
+    const s = structuredClone(this.state);
+    for (const { id } of MOVING_ITEMS) handleItem(s, id, "player", "placed");
+    finishMove(s);
+    const next = structuredClone(advanceWorldTime(advanceDay(s), 240));
+    for (const scene of next.danger.scenes) scene.status = "left";
+    for (const e of next.encounters) if (e.dangerSceneId) e.status = "closed";
+    this.commit(next, "dev");
+  }
+  // ------------------------------------------------------------ sidewalk cuts (story/cuts.ts)
+  cuts(what: "take" | "finish" | { cut: CustomerId; score: number }) {
+    const next = structuredClone(this.state);
+    if (what === "take") takeClippers(next);
+    else if (what === "finish") finishCuts(next);
+    else finishCut(next, what.cut, what.score);
+    this.commit(next, "action");
+  }
+  /** Something the person in the chair has heard and you haven't, or null. */
+  chairTalk(from: CustomerId): string | null {
+    const next = structuredClone(this.state), said = chairTalk(next, from);
+    if (said) this.commit(next, "action");
+    return said;
+  }
+  /** ?sandbox&cuts: two mornings after the move, with the chair on the sidewalk. */
+  setupCuts() {
+    if (this.mode !== "sandbox") return;
+    this.setupStock();
+    const s = structuredClone(this.state);
+    takeStockJob(s); findStock(s); askForStock(s, "people"); settleStock(s, "returned");
+    const next = structuredClone(advanceWorldTime(advanceDay(s), 240));
+    for (const scene of next.danger.scenes) scene.status = "left";
+    for (const e of next.encounters) e.status = "closed";
+    this.commit(next, "dev");
   }
   /** ?sandbox&move: Day 2 with your word given to Mega and Flacco's work taken, for trying the job by itself. */
   setupMove() {

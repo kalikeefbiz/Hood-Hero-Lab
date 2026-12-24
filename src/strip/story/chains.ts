@@ -9,6 +9,8 @@ import { BREAKAGE, MOVING_ITEMS, MOVING_PAY, brokenCount, loadedCount, movePaid,
 import { QUANNY_INTRO_DAY } from "../../systems/QuannyState";
 import { COURT, LOT, storyPlace, TOWERS, TRIO_SPOT } from "../../systems/StoryPlaces";
 import { flaccoWork } from "../../systems/StreetLife";
+import { cutsOffered } from "../../systems/SidewalkCuts";
+import { stockOffered } from "../../systems/MissingStock";
 
 const chains = (s: GameState) => s.incidents[CHAINS];
 
@@ -145,10 +147,12 @@ const spoken = (text: string) => {
 /** What reaches the player's phone or ear on its own: Flacco's text, and where the three are from. */
 export interface StoryWord { id: string; kind: "text" | "notice"; text: string }
 export function storyWord(s: GameState): StoryWord[] {
-  return s.events.flatMap((e): StoryWord[] =>
+  const offer: StoryWord[] = stockOffered(s) ? [{ id: "stock-offer", kind: "text", text: "Unc said Ms. Tonya at the beauty supply on Blocc Boy need somebody she can trust. It pay. I told her you." }] : [];
+  if (cutsOffered(s)) offer.push({ id: "cuts-offer", kind: "text", text: "Unc Ray lights got cut off and his other barber ain’t show. He got the chair out on the sidewalk. Go help him, he pay." });
+  return offer.concat(s.events.flatMap((e): StoryWord[] =>
     e.presentationKey === FLACCO_LINK ? [{ id: e.id, kind: "text" as const, text: spoken(e.text) }]
       : e.presentationKey === EAST_SIDE_WORD ? [{ id: e.id, kind: "notice" as const, text: e.text }]
-      : []);
+      : []));
 }
 
 export interface ChainsEnding {

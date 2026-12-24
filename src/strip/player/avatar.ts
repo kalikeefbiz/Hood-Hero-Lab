@@ -314,6 +314,8 @@ export class Avatar {
   private wanted: Outfit | null = null;
   private dressing = Promise.resolve();
   private lift = 0;
+  /** How far down they are drawn, for somebody in a seat with a cape over the rest of them. */
+  sunk = 0;
   private units = 1;
   // Combat hooks (CCJ-01 host). Gameplay's firearm state decides whether the gun is out; these only
   // show it, with the model's own draw, holster and armed clips where it has them.
@@ -650,7 +652,7 @@ export class Avatar {
 
   /** Follow the controller. Call every frame. */
   update(dt: number, p: PlayerView) {
-    this.root.position.set(p.x, this.lift, p.z);
+    this.root.position.set(p.x, this.lift - this.sunk, p.z);
     // Facing: a little smoothing on top of the controller's, slower while a step turn plays, so the
     // feet have time to step round instead of the body spinning on the spot.
     if (this.yaw === null) this.yaw = p.heading;

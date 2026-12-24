@@ -5,6 +5,8 @@ import {
 import { eventPlace } from "../core/WorldEvents";
 import { registerReservoirResidents } from "../core/Simulation";
 import { movingItem } from "../systems/MovingJob";
+import { stockDamaged, stockSchema } from "../systems/MissingStock";
+import { cutsDamaged, cutsSchema } from "../systems/SidewalkCuts";
 import { politicsOf } from "../systems/FactionDiplomacy";
 import { informationOf } from "../systems/InformationChannels";
 import { BALANCE } from "../content/balance";
@@ -235,6 +237,7 @@ const schema = z.object({
   residences: record(residenceSchema),
   housing: housingSchema,
   workshop: workshopSchema.optional(),
+  neighbors: z.object({ stock: stockSchema.optional(), cuts: cutsSchema.optional() }).optional(),
   presence: presenceSchema.optional(),
   quanny: quannySchema,
   combat: combatSchema.optional(),
@@ -607,6 +610,8 @@ export function deserialize(raw: string): GameState {
     (life.aftermathEvent && !eventIds.has(life.aftermathEvent))
   )
     throw new Error("Invalid street-life records.");
+  if (s.neighbors?.stock && stockDamaged(s.neighbors.stock, eventIds)) throw new Error("Invalid records of Ms. Tonya’s stock.");
+  if (s.neighbors?.cuts && cutsDamaged(s.neighbors.cuts, eventIds)) throw new Error("Invalid records of the sidewalk cuts.");
   validateDangerReferences(s);
   validateCombatReferences(s);
   validateQuanny(s);

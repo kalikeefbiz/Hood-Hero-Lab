@@ -164,11 +164,13 @@ export function startWalk(host: WalkHost) {
   let held = false;
   /** Inside a room of its own (the workshop): the street's doors and people are out of reach. */
   let indoors = false;
-  let task: WalkTask | null = null;
+  /** Jobs that have hold of the buttons, by name. The first with something to say has them. */
+  const tasks = new Map<string, WalkTask>();
+  const firstOf = <T,>(ask: (t: WalkTask) => T | null) => { for (const t of tasks.values()) { const a = ask(t); if (a) return a; } return null; };
   /** Solid things that are only here for now, by who put them there. */
   const obstacles = new Map<string, readonly Rect[]>();
   /** What the two buttons do with a box in the player's hands, when nothing else has hold of them. */
-  const busyHands = () => (player.carrying && !indoors && !held && !offStreet && !combatRef?.isPlayerMovementBlocked() ? task?.hands() ?? null : null);
+  const busyHands = () => (player.carrying && !indoors && !held && !offStreet && !combatRef?.isPlayerMovementBlocked() ? firstOf((t) => t.hands()) : null);
   const canMove = () => !moveKeys.hidden && !indoors && !player.carrying && !held && !offStreet && !combatRef?.isPlayerMovementBlocked();
   const crouchBtn = moveButton("crouch", () => crouchPress());
   const jumpBtn = moveButton("jump", () => jumpPress());
@@ -321,7 +323,7 @@ export function startWalk(host: WalkHost) {
       return;
     }
     // The job in hand comes before anyone or any door nearby.
-    const doing = people.open ? null : task?.prompt() ?? null;
+    const doing = people.open ? null : firstOf((t) => t.prompt());
     taskAct = doing && doing !== "nothing" ? doing.act : null;
     if (doing) {
       const text = doing === "nothing" ? "" : doing.text;
@@ -547,10 +549,10 @@ export function startWalk(host: WalkHost) {
       /** Where the box in the player's hands is drawn. */
       hands: () => avatar.held,
       /** Hand the buttons to something the player is doing by hand; null gives them back. */
-      setTask: (t: WalkTask | null) => { task = t; },
+      setTask: (job: string, t: WalkTask | null) => { if (t) tasks.set(job, t); else tasks.delete(job); },
       /** Solid things that are only here for now (a parked truck). */
-      setObstacles: (who: string, rects: readonly Rect[]) => {
-        obstacles.set(who, rects);
+      setObstacles: (job: string, rects: readonly Rect[]) => {
+        obstacles.set(job, rects);
         const now = [...obstacles.values()].flat();
         solids.rects = now.length || host.solids ? [...MAP_SOLIDS.rects, ...(host.solids ?? []), ...now] : MAP_SOLIDS.rects;
       },
