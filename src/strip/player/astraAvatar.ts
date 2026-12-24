@@ -51,6 +51,14 @@ export const ASTRA_CAST: Record<string, AstraSpec> = {
   babycanon: castSpec("babycanon", "male-athletic"),
   // The ten Blocc Boys (Keith approved their looks 2026-12-23).
   ...Object.fromEntries(["big-riq", "dooda", "j-money", "bam", "trell", "boogie", "nook", "baby-reek", "tay-savage", "k3"].map((id) => [id, castSpec(id)])),
+  // Approved 2026-12-24 too. Loco and Panic are in prison when the game opens, so nobody meets them on the street yet.
+  "keisha-reservoir": castSpec("keisha"),
+  pablo: castSpec("pablo"),
+  loco: castSpec("loco"),
+  panic: castSpec("panic"),
+  "contact-angels": castSpec("marisol"),
+  "contact-blips": castSpec("zaire"),
+  "contact-muds": castSpec("imani"),
   // The Southside's neighbors with their own faces (Keith approved their looks 2026-12-24).
   ...Object.fromEntries(["tre-court", "smoke", "nique", "dre-towers"].map((id) => [id, castSpec(id)])),
   // The rest of the Southside's neighbors: stand-ins on BHLab's approved body types until somebody gives them faces.
@@ -68,7 +76,6 @@ export const ASTRA_CAST: Record<string, AstraSpec> = {
   "miss-denise": castSpec("walker-lady", "female-heavy", { tints: { top: "#e8e4da", outer: "#6b5a78", legs: "#4a5058", feet: "#f1efe9" } }),
   "miss-pat": castSpec("walker-lady", "female-heavy", { tints: { top: "#d9dcdf", outer: "#5f7a68", legs: "#5a5348", feet: "#3a3a3c" } }),
   "ms-tonya": castSpec("walker-woman", "female-average", { tints: { top: "#8d6f9a", legs: "#2f3136", feet: "#3a3a3c" } }),
-  "keisha-reservoir": castSpec("walker-girl", "female-young", { tints: { top: "#f1efe9", outer: "#a39a86", legs: "#8b98a8", feet: "#f1efe9" } }),
   "shay-reservoir": castSpec("walker-woman", "female-average", { tints: { top: "#c9b79c", legs: "#6b7480", feet: "#f1efe9" } }),
 };
 

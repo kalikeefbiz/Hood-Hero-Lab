@@ -25,7 +25,7 @@ import { finalizeEnding } from "../systems/EndConditions";
 import { record } from "../core/EventLog";
 import { startPreview } from "./preview";
 import { startWalk } from "./walk";
-import { BYSTANDERS, startLiving } from "./living";
+import { bystander, startLiving } from "./living";
 import { startLineup, startReviewFixture, type ReviewFixture } from "./reviewFixture";
 import { SHOW_START, startMovesShow } from "./movesShow";
 import { mountNewsPanel } from "./newsPanel";
@@ -763,8 +763,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       const line = params.get("lineup");
       if (line) lineup = startLineup(line, walk.api.player(), scene, loader, url);
       const meet = params.get("meet");
-      const npc = meet ? living.sim.getNpc(meet) ?? BYSTANDERS.find((b) => b.id === meet) : undefined;
-      if (npc) { walk.api.standNear(npc.x, npc.z); walk.api.face(npc.x, npc.z); }
+      const npc = meet ? living.sim.getNpc(meet) ?? bystander(meet) : undefined;
+      if (npc) { walk.api.standNear(npc.x, npc.z, 3, npc.facing); walk.api.face(npc.x, npc.z); }
       const cond = params.get("condition");
       if (cond === "custody") levers.arrest(session.state.playerId);
       else if (cond === "hospital") levers.hospitalize("shooting");
