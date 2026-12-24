@@ -7,9 +7,13 @@ import { firstWallHit } from "./collision";
 import { localWalls } from "../wallIndex";
 import { streetHeight } from "../centralMap";
 import { WALLS, type Rect } from "../cityMap";
+import { OVERHANGS, interiorAt } from "../interiors/registry";
 
 /** Rough roof height per footprint, for deciding whether a wall can hide the player. */
-const roofOf = (w: Rect) => w.top ?? (w.id.includes("water-tower") ? 30 : w.id.includes("warehouse") ? 9 : 7.5);
+const roofOf = (w: Rect) => w.eye ?? w.top ?? (w.id.includes("water-tower") ? 30 : w.id.includes("warehouse") ? 9 : 7.5);
+
+/** Camera distance inside a shop, metres. */
+const INDOORS = 3;
 
 export class FollowCamera {
   yaw: number;
@@ -31,6 +35,8 @@ export class FollowCamera {
   private pinch0 = 0;
   private dist0 = 0;
   private look = new THREE.Vector3();
+  /** 0 on the street, 1 in a shop: the camera steps in closer. Eased. */
+  private room = 0;
 
   /** `occluders`: footprints that can hide the player (the city's by default; a test scene passes its own). */
   /** Footprints to use instead for now (a room indoors); undefined goes back to the usual ones. */
@@ -98,7 +104,9 @@ export class FollowCamera {
     this.look.set(p.x, headY, p.z);
     // Camera sits opposite the look direction.
     const horiz = Math.cos(this.pitch), lift = Math.sin(this.pitch);
-    const want = this.distance;
+    const shop = this.walls ? undefined : interiorAt(p.x, p.z);
+    this.room += ((shop ? 1 : 0) - this.room) * Math.min(1, dt * 4);
+    const want = this.distance + (Math.min(this.distance, INDOORS) - this.distance) * this.room;
     const ex = p.x - Math.sin(this.yaw) * horiz * want;
     const ez = p.z - Math.cos(this.yaw) * horiz * want;
     // Occlusion: find the first footprint between player and camera that is taller than the line there.
@@ -114,6 +122,13 @@ export class FollowCamera {
       const yAtHit = headY + lift * want * hit;
       if (yAtHit < roofOf(w)) t = hit;
     }
+    // Awnings and the wall over a shop door: only in the way above their underside.
+    if (!this.walls) for (const w of OVERHANGS) {
+      if (w.x0 > x1 || w.x1 < x0 || w.z0 > z1 || w.z1 < z0) continue;
+      const hit = firstWallHit(p.x, p.z, ex, ez, [w]);
+      const yAtHit = headY + lift * want * hit;
+      if (hit > 0 && hit < t && yAtHit > w.from - 0.15 && yAtHit < w.top) t = hit;
+    }
     const wallDistance = t * want;
     // The zoom limits apply to the requested distance. Leave room to aim even at a very close wall.
     const target = wallDistance - Math.min(0.35, wallDistance / 2);
@@ -127,7 +142,9 @@ export class FollowCamera {
     else { this.look.x += rx; this.look.z += rz; }
     const x = p.x - Math.sin(this.yaw) * horiz * d + rx;
     const z = p.z - Math.cos(this.yaw) * horiz * d + rz;
-    this.camera.position.set(x, Math.max(.5 + streetHeight(x, z), headY + lift * d), z);
+    const over = this.walls ? undefined : interiorAt(x, z);
+    const roof = !over ? Infinity : z > over.room.z1 ? over.door.top - 0.15 : over.room.ceiling - 0.2;
+    this.camera.position.set(x, Math.min(roof, Math.max(.5 + streetHeight(x, z), headY + lift * d)), z);
     this.camera.lookAt(this.look);
   }
 }

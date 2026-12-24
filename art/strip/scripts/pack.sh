@@ -1,5 +1,7 @@
 #!/bin/bash
 # optimize + KTX2: UASTC for the sign atlas and normal maps, ETC1S for the rest
+# lil-jays.glb's sign atlas was then packed again as ETC1S (2993 to 717 KB, lettering checked close up):
+#   node scripts/pack-pictures.mjs <in.glb> <out.glb> --redo atlas_albedo
 set -e
 export PATH=/tmp/ktx/KTX-Software-4.4.0-Linux-x86_64/bin:$PATH
 export LD_LIBRARY_PATH=/tmp/ktx/KTX-Software-4.4.0-Linux-x86_64/lib

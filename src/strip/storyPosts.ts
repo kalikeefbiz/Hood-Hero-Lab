@@ -10,6 +10,8 @@
 // simulation's own public input for "be here then" (HeroNpcController ranks obligations first).
 // It invents no new times or places and makes no decision of its own: the windows are the
 // authored schedule's, the places are Codex's. Outside those windows the simulation decides.
+// One exception: whoever keeps a walk-in shop (interiors/registry.ts) stays behind its counter all day,
+// errands included, or you would walk in and find nobody to pay.
 // When gameplay supplies obligations itself (the Phase 2 obligation contract), this goes away.
 //
 // The story cast from other districts (src/sim/storyCast.ts) keep their whole authored routine this
@@ -21,6 +23,7 @@ import type { NarrativeObligation } from "../sim/agency/types";
 import { STORY_CAST, storyNodeId, storyPlaceAt } from "../sim/storyCast";
 import type { SimNpcProfile } from "../sim/types";
 import { storyPlace } from "../systems/StoryPlaces";
+import { interiorOf } from "./interiors/registry";
 
 function storyCastObligations(state: GameState | undefined, profiles: ReadonlyMap<string, SimNpcProfile>): NarrativeObligation[] {
   const out: NarrativeObligation[] = [];
@@ -60,7 +63,13 @@ export function storyPostObligations(profiles: ReadonlyMap<string, SimNpcProfile
     done.add(key);
     const profile = profiles.get(characterId);
     if (!profile) continue;
-    for (const slot of profile.schedule) {
+    // A shop you can walk into has its keeper behind the counter for as long as it's open.
+    const shop = interiorOf(locationId);
+    const slots = shop?.staff.characterId === characterId
+      ? profile.schedule.filter((s) => s.destinationId === locationId).slice(0, 1)
+        .map((s) => ({ ...s, id: `${s.id}:counter`, targetNodeId: `spot:${characterId}`, startMinute: shop.staff.from, endMinute: shop.staff.to }))
+      : profile.schedule;
+    for (const slot of slots) {
       if (slot.destinationId !== locationId) continue;
       out.push({
         id: `story-post:${characterId}:${slot.id}`,

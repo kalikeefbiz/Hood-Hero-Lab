@@ -10,7 +10,8 @@ import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { PLAYER_START, type Rect } from "./cityMap";
 import { edgeBlocked } from "./navMap";
-import { anchorById, isInteractive, type CityAnchor } from "./anchors";
+import { anchorById, atCounter, isInteractive, type CityAnchor } from "./anchors";
+import { interiorAt } from "./interiors/registry";
 import { PlayerController, type CarriedBox } from "./player/controller";
 import { MAP_SOLIDS, type Circle, type Solids } from "./player/collision";
 import { AstraAvatar, astraMC } from "./player/astraAvatar";
@@ -166,6 +167,7 @@ export function startWalk(host: WalkHost) {
   /** Jobs that have hold of the buttons, by name. The first with something to say has them. */
   const tasks = new Map<string, WalkTask>();
   const firstOf = <T,>(ask: (t: WalkTask) => T | null) => { for (const t of tasks.values()) { const a = ask(t); if (a) return a; } return null; };
+  /** Solid things that are only here for now, by who put them there. */
   const obstacles = new Map<string, readonly Rect[]>();
   /** What the two buttons do with a box in the player's hands, when nothing else has hold of them. */
   const busyHands = () => (player.carrying && !indoors && !held && !offStreet && !combatRef?.isPlayerMovementBlocked() ? firstOf((t) => t.hands()) : null);
@@ -259,7 +261,7 @@ export function startWalk(host: WalkHost) {
   /** The mapped place someone is standing at with you, when the engine still has you elsewhere. */
   function sharedPlace(destinationId: string | null) {
     const place = destinationId ? anchorById(destinationId) : undefined;
-    return place && isInteractive(place) && within(place, 6) && preview.session.placeId !== place.locationId ? place : null;
+    return place && isInteractive(place) && (within(place, 6) || interiorAt(player.x, player.z)?.locationId === place.locationId) && preview.session.placeId !== place.locationId ? place : null;
   }
   function personOffer(p: ReturnType<typeof living.peopleNear>[number], engageOnly = false) {
     const now = performance.now();
@@ -348,9 +350,14 @@ export function startWalk(host: WalkHost) {
         }) ?? null
       : null;
     const near = player.nearby;
-    const pick = people.open ? null : near.find(isInteractive) ?? near.find((a) => a.kind === "storefront") ?? null;
+    const found = people.open ? null : near.find(isInteractive) ?? near.find((a) => a.kind === "storefront") ?? null;
+    // A shop with an open door: nothing to press on the sidewalk, you walk in and buy at the counter. Its card still
+    // opens at the door out of hours, and when a scene there is holding you.
+    const served = Boolean(found?.counter) && atCounter(found!, player.x, player.z);
+    const closed = Boolean(found?.counter) && !served && !preview.session.time.isDaytime;
+    const pick = found?.counter && !served && !closed && preview.session.blocker()?.locationId !== found.locationId ? null : found;
     // Places you go into; storefronts you look at; a house says what gameplay says it is to you.
-    const doorText = pick ? (pick.kind === "storefront" ? `${pick.label} · look` : pick.kind === "home" ? homeDoorText(pick) : `Go in · ${nameOf(pick)}`) : "";
+    const doorText = pick ? (pick.kind === "storefront" ? `${pick.label} · look` : pick.kind === "home" ? homeDoorText(pick) : served ? `Shop · ${nameOf(pick)}` : closed ? `Closed till morning · ${nameOf(pick)}` : `Go in · ${nameOf(pick)}`) : "";
     let text = doorText;
     let disabled = false;
     let isEngage = false;
@@ -544,7 +551,11 @@ export function startWalk(host: WalkHost) {
       /** Hand the buttons to something the player is doing by hand; null gives them back. */
       setTask: (job: string, t: WalkTask | null) => { if (t) tasks.set(job, t); else tasks.delete(job); },
       /** Solid things that are only here for now (a parked truck). */
-      setObstacles: (job: string, rects: readonly Rect[]) => { obstacles.set(job, rects); solids.rects = [...MAP_SOLIDS.rects, ...(host.solids ?? []), ...[...obstacles.values()].flat()]; },
+      setObstacles: (job: string, rects: readonly Rect[]) => {
+        obstacles.set(job, rects);
+        const now = [...obstacles.values()].flat();
+        solids.rects = now.length || host.solids ? [...MAP_SOLIDS.rects, ...(host.solids ?? []), ...now] : MAP_SOLIDS.rects;
+      },
       /** Presentation only: play a named avatar action (e.g. "drawOneHand"), for previews and tests. */
       avatarPerform: (name: string, hold = false) => avatar.perform(name, hold),
       avatarRelease: () => avatar.release(),

@@ -18,11 +18,11 @@ function hold(p: PlayerController, yaw: number, seconds: number, mag = 0.7) {
 describe("collision", () => {
   it("keeps the player out of buildings and slides along walls", () => {
     // Walk north into Lil Jay's front wall.
-    const p = moveCircle(0, 2, 0, -3, 0.3, MAP_SOLIDS);
+    const p = moveCircle(2, 2, 0, -3, 0.3, MAP_SOLIDS);
     expect(p.z).toBeCloseTo(lilJays.z1 + 0.3, 5);
     // A diagonal push into the wall keeps the sideways part.
-    const s = moveCircle(0, 1.3, 1, -1, 0.3, MAP_SOLIDS);
-    expect(s.x).toBeGreaterThan(0.9);
+    const s = moveCircle(2, 0.7, 1, -1, 0.3, MAP_SOLIDS);
+    expect(s.x).toBeGreaterThan(2.9);
     expect(s.z).toBeCloseTo(lilJays.z1 + 0.3, 5);
   });
 
@@ -51,9 +51,9 @@ describe("collision", () => {
 
   it("finds the first wall between the player and the camera", () => {
     // From the sidewalk in front of Lil Jay's to a point behind the building: blocked partway.
-    const t = firstWallHit(0, 2, 0, -14);
+    const t = firstWallHit(2, 2, 2, -14);
     expect(t).toBeGreaterThan(0);
-    expect(t).toBeLessThan(0.1);
+    expect(t).toBeLessThan(0.15);
     expect(firstWallHit(0, 2, 0, 6)).toBe(1);
   });
 });
@@ -113,7 +113,7 @@ describe("player controller", () => {
   });
 
   it("goes idle when pushing into a wall instead of running on the spot", () => {
-    const p = new PlayerController({ x: 0, z: 1.4, heading: NORTH });
+    const p = new PlayerController({ x: 2, z: 1.4, heading: NORTH });
     hold(p, NORTH, 1, 1);
     expect(p.z).toBeCloseTo(lilJays.z1 + 0.3, 3);
     expect(p.motion).toBe("idle");

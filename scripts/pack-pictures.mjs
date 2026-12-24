@@ -1,17 +1,20 @@
 // Pack a model's JPEG and PNG pictures as KTX2 (ETC1S), the way the city's other models carry them.
 //
-//   node scripts/pack-pictures.mjs <in.glb> <out.glb> [--bumps 1024]
+//   node scripts/pack-pictures.mjs <in.glb> <out.glb> [--bumps 1024] [--redo atlas_albedo]
 //
-// --bumps shrinks normal maps wider than that many pixels.
+// --bumps shrinks normal maps wider than that many pixels. --redo also packs again the KTX2 pictures with that in their
+// name, for ones kept in the much larger UASTC form.
 //
 // A JPEG is small to download but the phone unpacks it to four bytes a pixel (22 MB for one 2048 picture); a KTX2
 // stays packed on the graphics chip, at a quarter of that or less. Geometry and everything else is copied as it is.
 import { readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { chromium } from "@playwright/test";
 import { encodeToKTX2 } from "ktx2-encoder";
 
-const [, , input, output, option, size] = process.argv;
-const widest = option === "--bumps" ? Number(size) : Infinity;
+const [, , input, output, ...options] = process.argv;
+const option = (name) => (options.includes(name) ? options[options.indexOf(name) + 1] : undefined);
+const widest = Number(option("--bumps") ?? Infinity), redo = option("--redo");
 if (!input || !output) throw new Error("Usage: node scripts/pack-pictures.mjs <in.glb> <out.glb>");
 const file = readFileSync(input), headLength = file.readUInt32LE(12);
 const g = JSON.parse(file.toString("utf8", 20, 20 + headLength)), bin = file.subarray(28 + headLength);
@@ -25,15 +28,32 @@ for (const m of g.materials ?? []) {
   if (m.normalTexture) bumps.add(image(m.normalTexture));
 }
 
+/** The pixels of a KTX2 picture's largest size. */
+async function unpack(bytes) {
+  // A CommonJS file inside an ES module package, so it can't simply be imported.
+  const folder = new URL("../node_modules/three/examples/jsm/libs/basis/", import.meta.url), module = { exports: {} };
+  new Function("module", "exports", "require", "__dirname", readFileSync(new URL("basis_transcoder.js", folder), "utf8"))(module, module.exports, createRequire(import.meta.url), "");
+  const basis = await module.exports({ wasmBinary: readFileSync(new URL("basis_transcoder.wasm", folder)) });
+  basis.initializeBasis();
+  const ktx = new basis.KTX2File(new Uint8Array(bytes)), RGBA = 13;
+  if (!ktx.isValid() || !ktx.startTranscoding()) throw new Error("Can't read this KTX2 picture");
+  const data = new Uint8Array(ktx.getImageTranscodedSizeInBytes(0, 0, 0, RGBA));
+  if (!ktx.transcodeImage(data, 0, 0, 0, RGBA, 0, -1, -1)) throw new Error("Can't unpack this KTX2 picture");
+  const picture = { width: ktx.getWidth(), height: ktx.getHeight(), data: Buffer.from(data).toString("base64") };
+  ktx.close(); ktx.delete();
+  return picture;
+}
+
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 const page = await browser.newPage();
 const log = console.log;
 const packed = new Map(); // buffer view → new bytes
 let before = 0, after = 0;
 for (const [i, image] of (g.images ?? []).entries()) {
-  if (!/jpeg|png/.test(image.mimeType)) continue;
+  const again = image.mimeType === "image/ktx2" && redo && image.name?.includes(redo);
+  if (!again && !/jpeg|png/.test(image.mimeType)) continue;
   const v = g.bufferViews[image.bufferView], bytes = bin.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength);
-  const { width, height, data } = await page.evaluate(async ([base64, type, widest]) => {
+  const { width, height, data } = again ? await unpack(bytes) : await page.evaluate(async ([base64, type, widest]) => {
     const raw = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
     const bitmap = await createImageBitmap(new Blob([raw], { type }), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
     const scale = Math.min(1, widest / bitmap.width), width = Math.round(bitmap.width * scale), height = Math.round(bitmap.height * scale);
@@ -57,10 +77,10 @@ for (const [i, image] of (g.images ?? []).entries()) {
   before += bytes.length; after += ktx2.length;
   packed.set(image.bufferView, ktx2);
   image.mimeType = "image/ktx2";
-  for (const t of g.textures) if (t.source === i) { delete t.source; t.extensions = { ...t.extensions, KHR_texture_basisu: { source: i } }; }
+  if (!again) for (const t of g.textures) if (t.source === i) { delete t.source; t.extensions = { ...t.extensions, KHR_texture_basisu: { source: i } }; }
 }
 await browser.close();
-if (!packed.size) throw new Error("Nothing to pack: no JPEG or PNG pictures inside");
+if (!packed.size) throw new Error("Nothing to pack: no JPEG, PNG or named KTX2 pictures inside");
 for (const list of ["extensionsUsed", "extensionsRequired"]) g[list] = [...new Set([...(g[list] ?? []), "KHR_texture_basisu"])];
 
 // Write the binary part again with the new pictures in place of the old ones.
