@@ -51,14 +51,12 @@ export const ASTRA_CAST: Record<string, AstraSpec> = {
   babycanon: castSpec("babycanon", "male-athletic"),
   // The ten Blocc Boys (Keith approved their looks 2026-12-23).
   ...Object.fromEntries(["big-riq", "dooda", "j-money", "bam", "trell", "boogie", "nook", "baby-reek", "tay-savage", "k3"].map((id) => [id, castSpec(id)])),
-  // The Southside's neighbors: stand-ins on BHLab's approved body types until somebody gives them faces.
-  "dre-towers": castSpec("dre-towers", "male-average"),
+  // The Southside's neighbors with their own faces (Keith approved their looks 2026-12-24).
+  ...Object.fromEntries(["tre-court", "smoke", "nique", "dre-towers"].map((id) => [id, castSpec(id)])),
+  // The rest of the Southside's neighbors: stand-ins on BHLab's approved body types until somebody gives them faces.
   "miss-rochelle": castSpec("miss-rochelle", "female-older"),
   "pops-leonard": castSpec("pops-leonard", "male-older"),
-  "tre-court": castSpec("tre-court", "male-lean"),
-  nique: castSpec("nique", "female-average"),
   "miss-viv": castSpec("miss-viv", "female-heavy"),
-  smoke: castSpec("smoke", "male-short"),
   "hector-auto": castSpec("hector-auto", "male-average"),
   // The Reservoir's residents without a body of their own yet: a passerby's, in fixed colours, until each one's is approved.
   "ty-ty": castSpec("walker-zip", "male-athletic", { tints: { top: "#e8e4da", outer: "#3b3d42", legs: "#4a5058", feet: "#f1efe9" } }),

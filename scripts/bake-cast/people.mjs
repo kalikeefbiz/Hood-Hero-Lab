@@ -15,13 +15,9 @@ const wear = (top, outer, legs, feet, more = {}) => ({ top, outer, legs, feet, .
  * are on, and the passersby. A passerby's clothes are baked pale where they can be dyed: the city gives each one its own colours.
  */
 export const STAND_INS = {
-  "dre-towers": { type: "male-average", skin: "#b98a6a", hair: "crop", look: wear("mc-tee:grey", "mc-hoodie:navy", "mc-jeans", "canon-shoes") },
   "miss-rochelle": { type: "female-older", skin: "#a87450", hair: "bun", look: wear("mc-tee", "mc-hoodie:burgundy", "mc-jeans:black", "mega-shoes") },
   "pops-leonard": { type: "male-older", skin: "#94643f", hair: "grey", look: wear("mc-tee:grey", "mc-hoodie", "canon-cargos:sand", "mega-shoes") },
-  "tre-court": { type: "male-lean", skin: "#8a5a3a", hair: "curls", look: wear("joker-tank", null, "cargo-shorts:black", "joker-shoes:red") },
-  nique: { type: "female-average", skin: "#a06c48", hair: "long", look: wear("luck-tee", null, "star-flares", "joker-shoes") },
   "miss-viv": { type: "female-heavy", skin: "#8f5f3e", hair: "bun", look: wear("mc-tee", "mc-hoodie:forest", "mc-jeans", "mega-shoes") },
-  smoke: { type: "male-short", skin: "#7a4e33", hair: "crop", look: wear("yard-hoodie:olive", null, "joker-cargos:black", "canon-shoes") },
   "hector-auto": { type: "male-average", skin: "#c39a76", hair: "crop", look: wear("mc-tee:navy", null, "mc-jeans", "canon-shoes") },
   "walker-tee": { type: "male-average", skin: "#a87a58", hair: "crop", look: wear("mc-tee", null, "mc-jeans:light", "mega-shoes") },
   "walker-hoodie": { type: "male-lean", skin: "#8a5a3a", hair: "curls", look: wear("yard-hoodie", null, "joker-cargos:cream", "mega-shoes") },
