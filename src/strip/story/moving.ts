@@ -1,4 +1,4 @@
-// Season 1, Week 1, Day 2 in the walkable city: Flacco walks you down the block to his uncle's, and the two
+// Season 1, Week 1, Day 2 in the walkable city: Flacco walks you down the block to his Uncle Jaybo's, and the two
 // of you load his truck by hand. This is where things are and how they are handled; what breaks, what it
 // costs and what he pays is systems/MovingJob.ts, through the session.
 import * as THREE from "three";
@@ -26,7 +26,7 @@ const GATE: Point = { x: 126, z: 258.7 }, KERB: Point = { x: 126.1, z: 256.6 };
 const UNC_AT: Point = { x: 129.2, z: 256.5 }, YARD: Point = { x: 124.4, z: 260 };
 /** Where he lives now. */
 const UNC_DOWNTOWN = { x: 129, z: 89.4, heading: 0 };
-const UNC = "flacco-unc", UNC_NAME = "Flacco’s uncle";
+const UNC = "flacco-unc", UNC_NAME = "Uncle Jaybo";
 /** Built this close, taken down this far. */
 const NEAR = 95, GONE = 130;
 const REACH = 1.45, LOAD_REACH = 1.9, THROW = 3.4, AIMED = 5.6;
@@ -41,7 +41,7 @@ const turned = (from: number, to: number, most: number) => {
 
 // ---------------------------------------------------------------- what they say
 const SAY = {
-  hello: ["“You must be the one Flacco be talking about. Everything in the yard goes in the truck. Read the boxes.”"],
+  hello: ["“You must be the one Flacco be talking about. Call me Jay. Everything in the yard goes in the truck. Read the boxes.”"],
   nice: ["“There you go. Just like that.”", "“See, Flacco? That’s how you carry something.”", "“Somebody raised you right.”"],
   careful: ["“That’s older than you are. Thank you.”", "“Easy. Easy. Good.”"],
   soft: ["“It’s a bag. Throw it. I don’t care.”", "“Two points.”"],

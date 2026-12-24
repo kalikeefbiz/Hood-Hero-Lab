@@ -1,4 +1,4 @@
-// Season 1, Week 1, Day 2: Flacco's uncle is moving from the Southside to Downtown and pays the two of
+// Season 1, Week 1, Day 2: Flacco's Uncle Jaybo (Jay, or Unc) is moving from the Southside to Downtown and pays the two of
 // you to load his truck. Real work done by hand in the city, not a button that spends AP.
 //
 // The city shows the truck and the carrying and says how each thing was handled; what that does to it,
@@ -85,13 +85,13 @@ export function finishMove(s: GameState) {
   if (movingPayError(s)) return;
   const life = s.streetLife!, m = life.move!, broken = brokenCount(s), pay = movingPay(s);
   if (pay) {
-    earn(s, player(s), pay, "clean", "Helped Flacco’s uncle move");
-    earn(s, s.characters.flacco, pay, "clean", "Helped his uncle move");
+    earn(s, player(s), pay, "clean", "Helped Uncle Jaybo move");
+    earn(s, s.characters.flacco, pay, "clean", "Helped Uncle Jaybo move");
   }
   const e = record(
     s,
     "money",
-    `Flacco’s uncle: ${uncVerdict(broken)} ${pay ? `You and Flacco got $${pay} each` : "You and Flacco got nothing"}${broken ? `, after $${MOVING_PAY - pay} each for ${broken === 1 ? "one broken thing" : `${broken} broken things`}` : ""}.`,
+    `Uncle Jaybo: ${uncVerdict(broken)} ${pay ? `You and Flacco got $${pay} each` : "You and Flacco got nothing"}${broken ? `, after $${MOVING_PAY - pay} each for ${broken === 1 ? "one broken thing" : `${broken} broken things`}` : ""}.`,
     ["flacco", s.playerId],
     undefined,
     { title: broken ? "Unc’s truck is loaded" : "Not a scratch", importance: "major" },
@@ -107,7 +107,7 @@ export function finishMove(s: GameState) {
   record(
     s,
     "social",
-    "Cuzzo: “Heard you broke a sweat for Flacco’s uncle. Good. Come see me about a pack, then we’ll work the Lot.”",
+    "Cuzzo: “Heard you broke a sweat for Flacco’s Uncle Jaybo. Good. Come see me about a pack, then we’ll work the Lot.”",
     ["mega", s.playerId],
     undefined,
     { title: "Meet Cuzzo at the Lot", importance: "personal" },

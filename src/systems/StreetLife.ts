@@ -85,10 +85,10 @@ export function flaccoWork(s: GameState) {
 /** What he says about it depends on what you told your cousin. */
 export function flaccoWorkLine(s: GameState) {
   if (s.streetLife?.initialDecision === "decline")
-    return "“I was gonna put you on to this to help Cuzzo. Cause that’s what Mega woulda did for us. You made your choice. But my uncle’s moving Downtown today, he needs four hands, and he’s paying.”";
+    return "“I was gonna put you on to this to help Cuzzo. Cause that’s what Mega woulda did for us. You made your choice. But my Uncle Jaybo’s moving Downtown today, he needs four hands, and he’s paying.”";
   return s.incidents["the-chains"]?.status === "active"
-    ? "“You know I got you, right? I heard you gave Cuz your word. My uncle’s moving Downtown today and he’s paying us to load the truck. Use that to help Cuz. He’s right down the block.”"
-    : "“My uncle’s moving Downtown today and he’s paying us to load the truck. He’s right down the block.”";
+    ? "“You know I got you, right? I heard you gave Cuz your word. My Uncle Jaybo’s moving Downtown today and he’s paying us to load the truck. Use that to help Cuz. He’s right down the block.”"
+    : "“My Uncle Jaybo’s moving Downtown today and he’s paying us to load the truck. He’s right down the block.”";
 }
 /** If nobody has told you where the three hang by now, Flacco has heard. */
 export const needsLead = (s: GameState) => onTheHunt(s) && !knowsTrioSpot(s);
@@ -102,7 +102,7 @@ export function takeFlaccoWork(s: GameState) {
   const e = record(
     s,
     "social",
-    `You and Flacco are loading his uncle’s truck, down the block from the Lot.${lead ? " The three who took the chains hang at the courtyard apartments in Rio Gabriel." : ""}`,
+    `You and Flacco are loading his Uncle Jaybo’s truck, down the block from the Lot.${lead ? " The three who took the chains hang at the courtyard apartments in Rio Gabriel." : ""}`,
     ["flacco", s.playerId],
     undefined,
     { title: s.streetLife!.initialDecision === "decline" ? "Flacco came through anyway" : "Flacco has your back", importance: "major" },
