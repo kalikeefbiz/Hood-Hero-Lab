@@ -400,7 +400,10 @@ body.indoors #moves, body.indoors .hint, body.indoors #progress, body.indoors .o
   padding: 10px 14px; border-radius: 12px; background: #0f1116d9; border-left: 3px solid #f0c24b; color: #f4f2ec;
   font: 700 17px/1.15 "Barlow Condensed", system-ui, sans-serif; letter-spacing: .02em; pointer-events: none; }
 .shop-goal[hidden] { display: none; }
-.shop-toast { top: calc(172px + env(safe-area-inset-top)); width: max-content; pointer-events: none; }
+.shop-toast { position: fixed; left: 50%; top: calc(172px + env(safe-area-inset-top)); transform: translateX(-50%); width: max-content;
+  max-width: calc(100vw - 32px); box-sizing: border-box; margin: 0; padding: 10px 14px; border-radius: 12px; background: #0f1116ee;
+  border: 1px solid #ffffff22; font: 600 13px/1.35 system-ui; color: #f2f1ed; pointer-events: none; z-index: 6; }
+.shop-toast[hidden] { display: none; }
 .place.shop .lbl { margin-top: 12px; }
 .place.shop .lbl.gap { margin-top: 20px; }
 .place.shop .act em { font-size: 13px; }

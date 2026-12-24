@@ -99,7 +99,7 @@ export function mountWorkshop(host: WorkshopHost) {
   const goal = el("p", "shop-goal");
   goal.hidden = true;
   goal.setAttribute("aria-live", "polite");
-  const toast = el("p", "toast shop-toast");
+  const toast = el("p", "shop-toast");
   toast.hidden = true;
   const sheet = el("section", "place shop");
   sheet.hidden = true;
