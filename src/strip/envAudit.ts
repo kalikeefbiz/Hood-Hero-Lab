@@ -9,6 +9,7 @@
 //
 // Run: strip.html?select, then `__strip.envAudit()` in the console, or
 // `node scripts/env/audit.mjs` (writes JSON). Thresholds: docs/environment/STANDARD.md.
+import { SHADOW_SHAPE } from "./streetShadows";
 import * as THREE from "three";
 import { STREETS, type Placed, type Street } from "./layout";
 import { WALLS, FENCES, DOORS, STOREFRONTS, HOUSES, GATHERING_SPOTS, type Rect, type Segment } from "./cityMap";
@@ -65,7 +66,7 @@ function eachVertex(obj: THREE.Object3D, fn: (x: number, y: number, z: number, m
   // Only what is drawn: a part a placement leaves out (layout.ts `omit`) is hidden, not deleted.
   obj.traverseVisible((o) => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh || !m.geometry) return;
+    if (!m.isMesh || !m.geometry || m.name === SHADOW_SHAPE) return;
     const pos = m.geometry.getAttribute("position");
     const mat = (Array.isArray(m.material) ? m.material[0] : m.material)?.name ?? "";
     for (let i = 0; i < pos.count; i++) {
@@ -80,7 +81,7 @@ function eachTriangle(obj: THREE.Object3D, fn: (a: THREE.Vector3, b: THREE.Vecto
   // Only what is drawn: a part a placement leaves out (layout.ts `omit`) is hidden, not deleted.
   obj.traverseVisible((o) => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh || !m.geometry) return;
+    if (!m.isMesh || !m.geometry || m.name === SHADOW_SHAPE) return;
     const pos = m.geometry.getAttribute("position");
     const idx = m.geometry.getIndex();
     const mat = (Array.isArray(m.material) ? m.material[0] : m.material)?.name ?? "";
@@ -361,7 +362,7 @@ export function runEnvAudit(scene: THREE.Scene, renderer?: THREE.WebGLRenderer, 
 
   // ---- render cost.
   let triangles = 0, drawables = 0;
-  scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.visible) { drawables++; triangles += (m.geometry.getIndex()?.count ?? m.geometry.getAttribute("position").count) / 3; } });
+  scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.visible && m.name !== SHADOW_SHAPE) { drawables++; triangles += (m.geometry.getIndex()?.count ?? m.geometry.getAttribute("position").count) / 3; } });
   const info = renderer?.info;
   return {
     findings: findings.sort((a, b) => ["critical", "major", "minor", "info"].indexOf(a.severity) - ["critical", "major", "minor", "info"].indexOf(b.severity)),

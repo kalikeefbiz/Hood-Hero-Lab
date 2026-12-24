@@ -23,6 +23,10 @@ export function streetDetail() {
       shell.visible = false;
       groups.push({ root, shell, near, signs });
     },
+    unregister(root: Object3D) {
+      const i = groups.findIndex((g) => g.root === root);
+      if (i >= 0) groups.splice(i, 1);
+    },
     update(eye: Vector3) {
       for (const { root, shell, near, signs } of groups) {
         const dx = root.position.x - eye.x,

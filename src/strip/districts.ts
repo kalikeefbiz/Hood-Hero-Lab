@@ -1,7 +1,8 @@
 // Stixx City's built districts and which streets belong to each (Claude). The loader uses this to
 // decide what must be in memory before play starts (the district you start in) and what can arrive
 // afterwards (the rest). What isn't near you isn't fetched: each remaining street arrives as you
-// come within reach of it (`streetsInReach`), so a phone downloads the city you actually visit.
+// come within reach of it (`streetsInReach`), and is let go of again well behind you
+// (`streetsLeftBehind`), so a phone downloads and holds only the city around you.
 import { DOWNTOWN_STREETS, NAWF_STREETS } from "./centralMap";
 import { STREETS, type Street } from "./layout";
 import { SOUTH_STREETS } from "./southsideMap";
@@ -76,20 +77,32 @@ export function planStreets(streets: readonly Street[], start: { x: number; z: n
   };
 }
 
+/** Downtown and the Nawf come as whole blocks: their near edge is about this much closer than their middle (metres). */
+const BLOCK_EDGE = 30;
+
 /** How far (metres) from a point to where a street's buildings stand, along its whole length. */
 export function streetDistance(s: Street, at: { x: number; z: number }): number {
   const buildings = s.assets.length > 1 ? s.assets.slice(1) : s.assets;
   const xs = buildings.map((a) => a.x), zs = [s.z, ...buildings.map((a) => a.z)];
   const dx = Math.max(Math.min(...xs) - at.x, 0, at.x - Math.max(...xs));
   const dz = Math.max(Math.min(...zs) - at.z, 0, at.z - Math.max(...zs));
-  return Math.hypot(dx, dz);
+  return Math.max(0, Math.hypot(dx, dz) - (centralSet.has(s) ? BLOCK_EDGE : 0));
 }
 
 /**
  * Streets are fetched when you come this close (metres). Fog hides everything past 160 m and most of
- * what is past 130 m, so even at a run there are ten seconds or more for a street to arrive unseen.
+ * what is past 130 m, so even at a run there are several seconds for a street to arrive unseen.
  */
-export const STREAM_RADIUS = 200;
+export const STREAM_RADIUS = 170;
+
+/** A street this far behind you is let go of (metres), far enough past STREAM_RADIUS that pacing up and down a block
+ *  doesn't fetch it over and over. */
+export const LEAVE_RADIUS = 230;
+
+/** The loaded streets to let go of: out of reach of everything in `from` (the player, and the camera when a story
+ *  shot has it somewhere else). */
+export const streetsLeftBehind = (loaded: Iterable<Street>, from: readonly { x: number; z: number }[], radius = LEAVE_RADIUS): Street[] =>
+  [...loaded].filter((s) => from.every((p) => streetDistance(s, p) > radius));
 
 /** The streets to fetch now, nearest first. */
 export function streetsInReach(streets: Iterable<Street>, at: { x: number; z: number }, radius = STREAM_RADIUS): Street[] {

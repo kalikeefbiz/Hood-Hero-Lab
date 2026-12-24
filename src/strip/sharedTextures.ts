@@ -11,6 +11,8 @@ interface SharedSpec { map?: string; normalMap?: string; emissiveMap?: string; n
 
 export function createSharedTextures(ktx2: KTX2Loader, base: string, anisotropy: number) {
   const cache = new Map<string, Promise<THREE.Texture>>();
+  /** How many loaded models use each one, and which ones a model uses. */
+  const users = new Map<string, number>(), held = new WeakMap<THREE.Object3D, Set<string>>();
   const get = (name: string, slot: Slot) => {
     let p = cache.get(name);
     if (!p) {
@@ -27,8 +29,9 @@ export function createSharedTextures(ktx2: KTX2Loader, base: string, anisotropy:
     return p;
   };
   /** Resolve every shared texture a loaded scene asks for. */
-  return async function attach(root: THREE.Object3D) {
-    const jobs: Promise<void>[] = [];
+  async function attach(root: THREE.Object3D) {
+    const jobs: Promise<void>[] = [], names = new Set<string>();
+    held.set(root, names);
     const seen = new Set<THREE.Material>();
     root.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -41,6 +44,7 @@ export function createSharedTextures(ktx2: KTX2Loader, base: string, anisotropy:
         for (const slot of ["map", "normalMap", "emissiveMap"] as Slot[]) {
           const name = spec[slot];
           if (!name) continue;
+          if (!names.has(name)) { names.add(name); users.set(name, (users.get(name) ?? 0) + 1); }
           jobs.push(get(name, slot).then((t) => {
             m[slot] = t;
             if (slot === "normalMap" && spec.normalScale !== undefined) m.normalScale.set(spec.normalScale, spec.normalScale);
@@ -50,5 +54,17 @@ export function createSharedTextures(ktx2: KTX2Loader, base: string, anisotropy:
       }
     });
     await Promise.all(jobs);
-  };
+  }
+  /** A model that was attached is gone for good: let go of the textures nothing else uses. */
+  function release(root: THREE.Object3D) {
+    for (const name of held.get(root) ?? []) {
+      const left = users.get(name)! - 1;
+      users.set(name, left);
+      if (left) continue;
+      void cache.get(name)?.then((t) => t.dispose(), () => {});
+      cache.delete(name);
+    }
+    held.delete(root);
+  }
+  return { attach, release };
 }

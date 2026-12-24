@@ -13,10 +13,11 @@ import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { STREETS, START, STREET_LAMPS, BOUNDS, type Placed } from "./layout";
+import { STREETS, START, STREET_LAMPS, BOUNDS, type Placed, type Street } from "./layout";
 import { runEnvAudit } from "./envAudit";
 import { releaseModelPictures } from "./pictureMemory";
 import { applyPlacement } from "./placement";
+import { drawShadowShapes, mergeShadows } from "./streetShadows";
 import { createSharedTextures } from "./sharedTextures";
 import { WALLS, FENCES, DOORS, STOREFRONTS, HOUSES, PLAYER_START, GATHERING_SPOTS } from "./cityMap";
 import { anchorById } from "./anchors";
@@ -42,7 +43,7 @@ import { mountGearPanel } from "./gearPanel";
 import { PreviewSession, type PresenceSource } from "./previewSession";
 import { loadNeighborhood } from "./neighborhoodPreview";
 import { streetDetail } from "./streetDetail";
-import { districtAt, filesOf, planStreets, streetsInReach, STREAM_RADIUS, type District } from "./districts";
+import { districtAt, filesOf, planStreets, streetsInReach, streetsLeftBehind, STREAM_RADIUS, type District } from "./districts";
 import { MOVES_SOLIDS, MOVES_START, addReviewCar } from "./movesReview";
 import { LoadError, type CityHandle, type Reporter, type StartChoice } from "./loading";
 
@@ -137,6 +138,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     r.toneMapping = THREE.AgXToneMapping;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
+    drawShadowShapes(r);
     // Fog is opaque from 160 m, so nothing past it can be seen: the far plane sits just beyond, and
     // the other neighborhoods' streets are culled instead of drawn as fog.
     const FAR = 180;
@@ -235,7 +237,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       g.renderOrder = 999;
       scene.add(g);
     }
-    const attachShared = createSharedTextures(ktx2, url("assets/tex/"), Math.min(8, r.capabilities.getMaxAnisotropy()));
+    const sharedTextures = createSharedTextures(ktx2, url("assets/tex/"), Math.min(8, r.capabilities.getMaxAnisotropy()));
     const progress = root.querySelector<HTMLElement>("#progress")!;
 
     const tune = (obj: THREE.Object3D, file = "") => {
@@ -279,27 +281,67 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     const sceneCache = new Map<string, Promise<THREE.Object3D>>();
     const bytesOf = new Map<string, number>();
     let onFileDone: ((file: string, ok: boolean) => void) | null = null;
+    // Parts some placement of a file leaves out need a shadow shape of their own.
+    const omitted = new Map<string, Set<string>>();
+    for (const s of STREETS) for (const a of s.assets) for (const part of a.omit ?? []) omitted.set(a.file, (omitted.get(a.file) ?? new Set()).add(part));
     const loadScene = (file: string): Promise<THREE.Object3D> => {
       let p = sceneCache.get(file);
       if (!p) {
         p = loader.loadAsync(url(file), (e) => { bytesOf.set(file, e.loaded); onBytes?.(); }).then(async (g) => {
-          await attachShared(g.scene);
+          await sharedTextures.attach(g.scene);
           tune(g.scene, file);
+          mergeShadows(g.scene, omitted.get(file));
           onFileDone?.(file, true);
           return g.scene;
         }, (e) => { sceneCache.delete(file); onFileDone?.(file, false); throw e; });
         sceneCache.set(file, p);
-        return p;
       }
       return p.then((s) => s.clone());
     };
     let onBytes: (() => void) | null = null;
     const detail = streetDetail();
     const failed: string[] = [];
+    /** What stands in the city now, and how many times each file does. */
+    const standing = new Map<Placed, THREE.Object3D>(), copies = new Map<string, number>();
+    /** Take a street down again. A file nothing else stands on gives its memory back. */
+    const takeDown = (street: Street) => {
+      for (const a of street.assets) {
+        const obj = standing.get(a);
+        if (!obj) continue;
+        standing.delete(a);
+        scene.remove(obj);
+        detail.unregister(obj);
+        const left = copies.get(a.file)! - 1;
+        copies.set(a.file, left);
+        if (left) continue;
+        const gone = sceneCache.get(a.file);
+        sceneCache.delete(a.file);
+        void gone?.then(freeModel);
+      }
+    };
+    const freeModel = (model: THREE.Object3D) => {
+      const materials = new Set<THREE.Material>();
+      model.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.geometry.dispose();
+        for (const m of [mesh.material].flat()) materials.add(m);
+      });
+      for (const m of materials) {
+        const shared = (m.userData.shared ?? {}) as Record<string, unknown>;
+        for (const [slot, t] of Object.entries(m)) if (t instanceof THREE.Texture && !shared[slot]) t.dispose();
+        m.dispose();
+      }
+      for (let i = emissiveMats.length - 1; i >= 0; i--) if (materials.has(emissiveMats[i].m)) emissiveMats.splice(i, 1);
+      sharedTextures.release(model);
+    };
     const place = async (a: Placed): Promise<boolean> => {
       try {
         const obj = await loadScene(a.file);
         if (disposed) return true;
+        standing.set(a, obj);
+        copies.set(a.file, (copies.get(a.file) ?? 0) + 1);
+        obj.userData.file = a.file;
         applyPlacement(obj, a);
         if (/^assets\/(downtown|nawf)\//.test(a.file)) detail.register(obj);
         scene.add(obj);
@@ -577,7 +619,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     }) : null;
     if (opening) cleanups.push(() => opening.dispose());
     const workshop = walk ? mountWorkshop({
-      session, scene, camera, walk: walk.api, environment: envTex, attach: attachShared,
+      session, scene, camera, walk: walk.api, environment: envTex, attach: sharedTextures.attach,
       onInside: (inside) => {
         district = null;
         const title = root.querySelector<HTMLElement>("h1");
@@ -739,20 +781,29 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     frame();
 
     // The rest of the city arrives as you come near it, nearest first (the small line above the stick
-    // counts the first batch, around where you start).
+    // counts the first batch, around where you start), and leaves again well behind you.
     progress.classList.add("background");
     const waiting = new Map(plan.background.map((street) => [street, { assets: street.assets, tries: 0, at: 0 }]));
     // ?full fetches every street at once (the environment audit and its ratchet test measure all of it).
     const reach = params.has("full") ? Infinity : STREAM_RADIUS;
+    const mayLeave = !hood && !params.has("full");
+    const loadedStreets = new Set(plan.required);
     let streaming = false;
     const stream = async () => {
       if (streaming || disposed) return;
-      const at = walk ? walk.focus() : controls!.target;
+      // In the workshop the player is off the map; the city around its door stays.
+      const at = workshop?.inside ? workshopDoor : walk ? walk.focus() : controls!.target;
       const [street] = streetsInReach([...waiting.keys()].filter((s) => waiting.get(s)!.at <= performance.now()), at, reach);
-      if (!street) { progress.remove(); return; }
+      if (!street) {
+        progress.remove();
+        const [behind] = mayLeave ? streetsLeftBehind(loadedStreets, workshop?.inside ? [at] : [at, camera.position]) : [];
+        if (behind) { takeDown(behind); loadedStreets.delete(behind); waiting.set(behind, { assets: behind.assets, tries: 0, at: 0 }); }
+        return;
+      }
       streaming = true;
       const job = waiting.get(street)!;
       progress.textContent = `Loading ${street.name}…`;
+      loadedStreets.add(street);
       const missing = await runQueue(job.assets, 4);
       streaming = false;
       if (disposed) return;
@@ -762,7 +813,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       else waiting.delete(street);
       void stream();
     };
-    const streamTimer = setInterval(() => { if (waiting.size) void stream(); else clearInterval(streamTimer); }, 700);
+    const streamTimer = setInterval(() => void stream(), 700);
     cleanups.push(() => clearInterval(streamTimer));
     void stream();
 
