@@ -110,7 +110,7 @@ export class CastModel {
   raise = 0;
   /** The motion's corrective shape strengths; the owner writes them each time the pose changes. */
   readonly weights = { value: new Float32Array(16) };
-  private meshes: { lod: number; piece: string | null; mesh: THREE.Mesh }[] = [];
+  private meshes: { lod: number; piece: string | null; mesh: THREE.Mesh; caster: boolean }[] = [];
   private lod = 0;
   private shadow = true;
   private hidden = new Set<string>();
@@ -139,16 +139,24 @@ export class CastModel {
       return { m, depth };
     };
     const near = make(false), far = make(true);
+    // Up close, the middle copy throws the shadow: nobody can tell, and it has a fifth of the triangles. It has to be
+    // in the scene for that, so it is "drawn" there with a material that leaves no mark.
+    const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+    this.materials.push(unseen);
     for (const l of s.levels) {
       if (!l.geometry.index?.count) continue;
       const { m, depth } = l.lod ? far : near;
-      const mesh = new THREE.Mesh(l.geometry, m);
-      mesh.customDepthMaterial = depth;
-      mesh.name = `LOD${l.lod}`;
-      mesh.receiveShadow = true;
-      mesh.frustumCulled = false; // the pose moves them away from their rest shape; the living city culls whole people
-      this.group.add(mesh);
-      this.meshes.push({ lod: l.lod, piece: l.piece, mesh });
+      const add = (material: THREE.Material, lod: number, caster: boolean) => {
+        const mesh = new THREE.Mesh(l.geometry, material);
+        mesh.customDepthMaterial = depth;
+        mesh.name = caster ? "shadow" : `LOD${lod}`;
+        mesh.receiveShadow = !caster;
+        mesh.frustumCulled = false; // the pose moves them away from their rest shape; the living city culls whole people
+        this.group.add(mesh);
+        this.meshes.push({ lod, piece: l.piece, mesh, caster });
+      };
+      add(m, l.lod, false);
+      if (l.lod === 1) add(unseen, 0, true);
     }
     this.apply();
   }
@@ -166,9 +174,10 @@ export class CastModel {
     this.apply();
   }
   private apply() {
-    for (const { lod, piece, mesh } of this.meshes) {
-      mesh.visible = lod === this.lod && !(piece && this.hidden.has(piece));
-      mesh.castShadow = this.shadow;
+    const stand = this.meshes.some((m) => m.caster);
+    for (const { lod, piece, mesh, caster } of this.meshes) {
+      mesh.visible = lod === this.lod && !(piece && this.hidden.has(piece)) && (!caster || this.shadow);
+      mesh.castShadow = this.shadow && (caster || lod > 0 || !stand);
     }
   }
   get level() { return this.lod; }
