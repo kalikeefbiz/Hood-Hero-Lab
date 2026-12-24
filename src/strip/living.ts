@@ -148,11 +148,24 @@ export interface LivingHost {
 /** Jewelry that is part of the story: it is on its owner only while the campaign says they have it. */
 const STORY_JEWELRY = [{ owner: "mega", piece: "mega-chain", property: "chains" }] as const;
 
-/** Approved people with no gameplay character yet: they stand where they belong, with a name over their head and nothing to say. */
+/**
+ * Approved people the simulation doesn't have on the street yet: they stand where they belong, with a name over their
+ * head and nothing to say. Where gameplay has a record of them, `id` is its id: they stand at the place it gives them
+ * (src/board/people.ts), and leave if it says they are locked up, in hospital or dead.
+ */
 export const BYSTANDERS = [
   // Mega's girlfriend, out front of Southside Towers where he posts up.
   { id: "sy", name: "Sy", x: 41.5, z: 209.7, facing: Math.PI + 0.35 },
+  // The Angels: Pablo outside Rio Gabriel Auto Repair, and their street contact by the courtyard apartments.
+  { id: "pablo", name: "Pablo", x: 248.6, z: 1.1, facing: 0.15 },
+  { id: "contact-angels", name: "Marisol", x: 224.6, z: 47.8, facing: -0.35 },
+  // The Blips' and Mudgang's contacts, on opposite ends of the Nawf: out front of the Projects, and by the Court's gate.
+  { id: "contact-blips", name: "Zaire", x: -61, z: -260.6, facing: 0.1 },
+  { id: "contact-muds", name: "Imani", x: -17.2, z: -150.2, facing: Math.PI - 0.15 },
+  // Not here: Loco and Panic, who are in prison when the game opens.
 ] as const;
+/** Someone out on the street who isn't the simulation's, by id or by name (`?meet=`). */
+export const bystander = (who: string) => BYSTANDERS.find((b) => b.id === who || b.name.toLowerCase() === who);
 
 /** People are drawn within VISIBLE metres of the player and let go of (memory included) past FORGET. */
 const VISIBLE = 70, FORGET = 95;
@@ -268,6 +281,7 @@ export function startLiving(host: LivingHost) {
     }
   }
 
+  const isOut = (id: string) => (host.state().characters[id]?.status ?? "active") === "active" && !sim.getNpc(id);
   const bystanders = BYSTANDERS.map((b): AvatarPose => ({
     id: b.id, displayName: b.name, isCanonical: false, isTemporaryVisual: false, temporaryVisualLabel: null,
     x: b.x, y: 0, z: b.z, facing: b.facing, speed: 0, locomotion: "idle", clip: "idle", activity: "post_up",
@@ -371,7 +385,7 @@ export function startLiving(host: LivingHost) {
       const proposals = sim.drainAutonomousProposals().slice(0, SETTLE_MAX);
       host.settle(proposals, sim.getInformationPropagation().serialize());
     }
-    const poses: AvatarPose[] = [...adapter.sync(sim, alpha), ...bystanders];
+    const poses: AvatarPose[] = [...adapter.sync(sim, alpha), ...bystanders.filter((b) => isOut(b.id))];
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert()));
     standApart(poses);
     const eye = camera.position;

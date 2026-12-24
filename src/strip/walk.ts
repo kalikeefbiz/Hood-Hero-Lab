@@ -9,6 +9,7 @@ import { playerCondition } from "./playerCondition";
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { PLAYER_START, type Rect } from "./cityMap";
+import { edgeBlocked } from "./navMap";
 import { anchorById, isInteractive, type CityAnchor } from "./anchors";
 import { PlayerController } from "./player/controller";
 import { MAP_SOLIDS, type Circle } from "./player/collision";
@@ -504,9 +505,12 @@ export function startWalk(host: WalkHost) {
       /** Developer check only (city.ts exposes it in ?sandbox&dev): stand the avatar in front of an
        *  anchor. Moves the presentation; the engine sees the player arrive as if they had walked. */
       standAt: (a: CityAnchor) => player.place(a.x + Math.sin(a.facing) * 1.2, a.z + Math.cos(a.facing) * 1.2, a.facing + Math.PI),
-      /** Developer check only (?sandbox&meet=<id>): stand the avatar `d` metres from a point, facing it. */
-      standNear: (x: number, z: number, d = 3) => {
-        const h = Math.atan2(player.x - x, player.z - z);
+      /** Developer check only (?sandbox&meet=<id>): stand the avatar `d` metres from a point, facing it.
+       *  With `facing` (which way someone there looks), in front of them, or on the first side with room for the camera too. */
+      standNear: (x: number, z: number, d = 3, facing?: number) => {
+        const room = (a: number) => !edgeBlocked(x, z, x + Math.sin(a) * (d + 5.4), z + Math.cos(a) * (d + 5.4), 0.3);
+        const side = facing === undefined ? undefined : [0, 1, -1, 2, -2, 3, -3, 4].map((k) => facing + (k * Math.PI) / 4).find(room);
+        const h = side ?? Math.atan2(player.x - x, player.z - z);
         player.place(x + Math.sin(h) * d, z + Math.cos(h) * d, h + Math.PI);
       },
       people,

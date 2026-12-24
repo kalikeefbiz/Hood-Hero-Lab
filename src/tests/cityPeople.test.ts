@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { DISTRICT_FRAMES, inBounds } from "../strip/cityGeography";
 import { WALLS } from "../strip/cityMap";
 import { CROWD_MAX, crowdWays, startCrowd } from "../strip/crowd";
+import { BYSTANDERS, bystander } from "../strip/living";
 import { ASTRA_CAST } from "../strip/player/astraAvatar";
 
 interface Glb { nodes: { name: string; mesh: number }[]; meshes: { primitives: { indices: number; attributes: Record<string, number> }[] }[]; accessors: { count: number }[] }
@@ -22,13 +23,22 @@ describe("baked people", () => {
     const glb = read(file);
     const triangles = [0, 1, 2].map((lod) => glb.nodes.filter((n) => n.name.startsWith(`LOD${lod}`))
       .reduce((n, node) => n + glb.accessors[glb.meshes[node.mesh].primitives[0].indices].count / 3, 0));
-    // The three Angels' scans don't reduce further without a new unwrap; the rest are under 50,000.
-    expect(triangles[0]).toBeLessThan(/joker|dizzy|babycanon/.test(model) ? 95_000 : 50_000);
+    // The three Angels' and Imani's scans don't reduce further without a new unwrap; the rest are under 50,000.
+    expect(triangles[0]).toBeLessThan(/joker|dizzy|babycanon|imani/.test(model) ? 95_000 : 50_000);
     expect(triangles[1]).toBeLessThan(9_000);
     expect(triangles[2]).toBeLessThan(1_600);
   });
+  it("have room to stand, and nobody who is in prison is out on the street", () => {
+    for (const b of BYSTANDERS) {
+      expect(ASTRA_CAST[b.id]).toBeDefined();
+      expect(WALLS.filter((r) => b.x > r.x0 - 0.3 && b.x < r.x1 + 0.3 && b.z > r.z0 - 0.3 && b.z < r.z1 + 0.3)).toEqual([]);
+    }
+    expect(bystander("loco") ?? bystander("panic")).toBeUndefined();
+    expect(bystander("marisol")?.id).toBe("contact-angels");
+  });
   it("includes the characters the owner has approved", () => {
-    for (const id of ["big-riq", "dooda", "j-money", "bam", "trell", "boogie", "nook", "baby-reek", "tay-savage", "k3", "sy", "tre-court", "smoke", "nique", "dre-towers"]) expect(ASTRA_CAST[id]?.model).toContain(`/${id}.glb`);
+    for (const id of ["big-riq", "dooda", "j-money", "bam", "trell", "boogie", "nook", "baby-reek", "tay-savage", "k3", "sy", "tre-court", "smoke", "nique", "dre-towers", "pablo", "loco", "panic"]) expect(ASTRA_CAST[id]?.model).toContain(`/${id}.glb`);
+    for (const [id, who] of [["keisha-reservoir", "keisha"], ["contact-angels", "marisol"], ["contact-blips", "zaire"], ["contact-muds", "imani"]]) expect(ASTRA_CAST[id].model).toContain(`/${who}.glb`);
   });
 });
 
