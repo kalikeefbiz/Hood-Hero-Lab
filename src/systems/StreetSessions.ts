@@ -91,7 +91,7 @@ export function validateStartStreetSession(s: GameState, location: string) {
     (location !== "south.the-lot" ||
       !s.street.lots.some(
         (l) =>
-          [s.streetLife?.giftLot, s.streetLife?.starterLot].includes(l.id) &&
+          l.id === s.streetLife?.starterLot &&
           carriedLotQuantity(s, s.playerId, l.id) > 0,
       ))
   )

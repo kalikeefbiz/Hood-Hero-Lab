@@ -66,9 +66,14 @@ test("a new life: give your word, ask around, settle with Joker, take the chain 
   await endDay(page, 2);
   await expect(objective).toContainText("Link with Flacco");
   await talkTo(page, "flacco");
-  await press(page, "Take Flacco’s six Pink Magic");
+  await press(page, "Let’s go get that money");
   await leave(page);
-
+  await expect(objective).toContainText("Load Unc’s truck: 0 of 12");
+  // The job itself is tests/strip-moving.spec.ts.
+  await strip(page, (s) => {
+    for (const t of ["kitchen", "clothes", "dishes", "books", "tv", "bedding", "tools", "records", "coats", "shoes", "lamp", "grill"]) s.session.handleMovingItem(t, "player", "placed");
+    s.session.payForMove();
+  });
   await strip(page, (s) => s.session.devApply((g: any) => { g.characters[g.playerId].wallet.clean = 1400; }));
   await expect(objective).toContainText("Buy the chain back from Joker");
   await talkTo(page, "joker");
@@ -84,7 +89,7 @@ test("a new life: give your word, ask around, settle with Joker, take the chain 
   await expect(ending).toContainText("The chain is home");
   await expect(ending).toContainText("You kept your word");
   await page.locator(".story-ending .go").click();
-  await expect(objective).toContainText("Get some honest work");
+  await expect(objective).toContainText("See Cuzzo about a pack");
 
   // The settled story stays settled, without the intro or the card again.
   await page.locator("#menu-btn").click();

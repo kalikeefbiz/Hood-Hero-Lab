@@ -5,6 +5,7 @@
 import { cash, type GameState } from "../../core/GameState";
 import { incidentDueDay, incidentPromise } from "../../systems/Commitments";
 import { CHAINS, EAST_SIDE_WORD, FLACCO_LINK, carryingChain, flaccoIsHere, knowsTrioSpot, money, onTheHunt } from "../../systems/Chains";
+import { BREAKAGE, MOVING_ITEMS, MOVING_PAY, brokenCount, loadedCount, movePaid, moveUnderway, movingPay, truckLoaded } from "../../systems/MovingJob";
 import { QUANNY_INTRO_DAY } from "../../systems/QuannyState";
 import { COURT, LOT, storyPlace, TOWERS, TRIO_SPOT } from "../../systems/StoryPlaces";
 import { flaccoWork } from "../../systems/StreetLife";
@@ -43,15 +44,27 @@ const placeOf = (s: GameState, id: string) => LABEL[storyPlace(s, id) ?? TOWERS]
 const JOKER = { characterId: "joker", anchorId: TRIO_SPOT };
 const FOOD_MART = { anchorId: "south.food-mart" };
 
+/** Flacco's uncle's truck. Where to go from here is the job's own to show (story/moving.ts), step by step. */
+function loadingTheTruck(s: GameState): Objective {
+  const broken = brokenCount(s);
+  if (truckLoaded(s))
+    return { key: "move:pay", title: "Get your money from Unc", detail: `$${movingPay(s)} each${broken ? `, after $${MOVING_PAY - movingPay(s)} for what broke` : ". Nothing broke"}.` };
+  return {
+    key: "move",
+    title: `Load Unc’s truck: ${loadedCount(s)} of ${MOVING_ITEMS.length}`,
+    detail: broken ? `${broken} broken. You’re both down to $${movingPay(s)}.` : `$${MOVING_PAY} each. Every break costs you both $${BREAKAGE}.`,
+  };
+}
+
 /** Honest work, then the lesson at the Lot: what Flacco's work leads to, whatever you told Mega. */
 function learningTheLot(s: GameState): Objective | null {
   const life = s.streetLife;
-  if (!life || life.legacy || !life.giftLot || life.lesson !== "waiting") return null;
+  if (!life || life.legacy || !movePaid(s) || life.lesson !== "waiting") return null;
   if (!life.workEvent)
     return { key: "work", title: "Get some honest work", detail: "Cuzzo won’t teach you the Lot till you have some. The Food Mart is hiring.", ...FOOD_MART };
-  const stocked = s.street.lots.some((l) => [life.giftLot, life.starterLot].includes(l.id) && l.remaining > 0);
+  const stocked = s.street.lots.some((l) => l.id === life.starterLot && l.remaining > 0);
   return stocked
-    ? { key: "lesson", title: "Work the Lot with Cuzzo", detail: "You have six Pink Magic to sell. Start trapping at the Lot.", anchorId: LOT }
+    ? { key: "lesson", title: "Work the Lot with Cuzzo", detail: "You have a pack to sell. Start trapping at the Lot.", anchorId: LOT }
     : { key: "restock", title: "See Cuzzo about a pack", detail: placeOf(s, "mega"), ...at(s, "mega") };
 }
 
@@ -81,7 +94,7 @@ export function openingObjective(s: GameState): Objective | null {
     };
 
   // Flacco said tomorrow, so the rest of today is the player's.
-  if (s.streetLife && !s.streetLife.giftLot && !flaccoIsHere(s) && s.events.some((e) => e.presentationKey === FLACCO_LINK)) {
+  if (s.streetLife && !s.streetLife.move && !flaccoIsHere(s) && s.events.some((e) => e.presentationKey === FLACCO_LINK)) {
     if (onTheHunt(s) && !knowsTrioSpot(s))
       return { key: "ask", title: "Ask around the Southside", detail: "Find out where the three hang. The Court, the Lot and Hard Times Rd are good places to start.", rest: true };
     const work = s.streetLife.workEvent ? null : FOOD_MART;
@@ -93,6 +106,8 @@ export function openingObjective(s: GameState): Objective | null {
       rest: true,
     };
   }
+  // On the last day the chain comes first; the truck will wait.
+  if (moveUnderway(s) && !(onTheHunt(s) && left <= 1)) return loadingTheTruck(s);
   if (flaccoWork(s))
     return { key: "flacco", title: "Link with Flacco", detail: placeOf(s, "flacco"), ...at(s, "flacco") };
 

@@ -4,6 +4,7 @@ import { advanceDay } from "../core/TimeSystem";
 import { dealOpen } from "../systems/Chains";
 import { incidentPromise } from "../systems/Commitments";
 import { openStoryline, respondEncounter, syncEncounters } from "../systems/Encounters";
+import { MOVING_ITEMS, finishMove, handleItem, type Handling, type MovingItemId } from "../systems/MovingJob";
 import { TRIO_SPOT } from "../systems/StoryPlaces";
 
 /** Put aside whatever chance encounter the day brought, so a test can get to its own subject. */
@@ -26,5 +27,17 @@ export function atJoker(state: GameState, clean?: number): GameState {
   if (!dealOpen(s)) s = advanceDay(s);
   s = clearScenes(moveTo(s, TRIO_SPOT));
   if (clean !== undefined) player(s).wallet = { clean, illicit: 0 };
+  return s;
+}
+
+/** Load Flacco's uncle's truck, setting everything down except what `how` says, and get paid. */
+export function doTheMove(state: GameState, how: Partial<Record<MovingItemId, Handling>> = {}): GameState {
+  const s = structuredClone(state);
+  for (const { id } of MOVING_ITEMS) {
+    const h = how[id] ?? "placed";
+    handleItem(s, id, "player", h);
+    if (h === "ground") handleItem(s, id, "player", "placed");
+  }
+  finishMove(s);
   return s;
 }

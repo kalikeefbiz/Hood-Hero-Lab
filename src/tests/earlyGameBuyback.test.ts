@@ -1,5 +1,5 @@
 // The money in The Chains, played through the engine: $900 in hand, $1,250 asked, $900 if Joker takes
-// the offer. Flacco's six and honest work have to cover the difference before the deadline.
+// the offer. Flacco's uncle's truck, a pack from Cuzzo and honest work have to cover the difference before the deadline.
 import { expect, it } from "vitest";
 import { moveTo } from "../board/presence";
 import { newGame } from "../core/Simulation";
@@ -8,7 +8,7 @@ import { advanceDay } from "../core/TimeSystem";
 import { cash, player, type GameState } from "../core/GameState";
 import { currentEncounter, respondEncounter } from "../systems/Encounters";
 import { advanceStreetSession, endStreetSession, startStreetSession } from "../systems/StreetSessions";
-import { atJoker, clearScenes } from "./chainsFixtures";
+import { atJoker, clearScenes, doTheMove } from "./chainsFixtures";
 import { acquire, supplierError } from "../systems/StreetEconomy";
 import { boardPeople } from "../board/people";
 import { deserialize, serialize } from "../persistence/SaveSystem";
@@ -19,7 +19,7 @@ const ok = (r: { state: GameState; error: string | null }) => {
 };
 const deal = (type: "negotiate" | "buyback"): Action => ({ actor: "player", type, incidentId: "the-chains" });
 
-/** Day 1 to the first morning with Joker: word given, honest work applied for, Flacco's six in hand. */
+/** Day 1 to the first morning with Joker: word given, honest work applied for, Flacco's uncle's truck loaded. */
 function secondDay(seed: number) {
   let s = newGame("Worker", "south", seed);
   expect(cash(player(s))).toBe(900);
@@ -32,8 +32,8 @@ function secondDay(seed: number) {
   expect(s.day).toBe(2);
   expect(performActionAt(s, deal("buyback"), "south.court").error).toMatch(/Joker/);
   expect(currentEncounter(s)?.definitionId).toBe("flacco-six");
-  s = ok(respondEncounter(s, currentEncounter(s)!.id, "receive"));
-  return s;
+  s = ok(respondEncounter(s, currentEncounter(s)!.id, "work"));
+  return doTheMove(s);
 }
 function workTheLot(state: GameState) {
   let s = clearScenes(moveTo(clearScenes(state), "south.the-lot"));
@@ -46,7 +46,7 @@ function workTheLot(state: GameState) {
   return s.activeSession?.status === "ended" ? s : endStreetSession(s, id);
 }
 
-/** Another pack from Mega once the first six are gone, the way the objective suggests. */
+/** Another pack from Mega whenever there is nothing left to sell, the way the objective suggests. */
 function restock(state: GameState) {
   if (state.street.lots.some((l) => l.owner === state.playerId && l.remaining > 0)) return state;
   const mega = boardPeople(state).find((n) => n.id === "mega")?.placeId;
@@ -61,18 +61,18 @@ it("can be paid in full before the deadline, or for everything you have if he ta
   for (let seed = 1; seed <= 24; seed++) {
     tried++;
     let s = secondDay(seed);
-    s = workTheLot(s);
+    s = workTheLot(restock(s));
     const asked = () => s.incidents["the-chains"].demand;
     while (s.incidents["the-chains"].status === "active" && s.day < 7) {
       if (player(s).status !== "active") { s = advanceDay(s); continue; }
       if (!s.incidents["the-chains"].negotiated && s.ap > 0) {
-        s = ok(performAction(atJoker(s), deal("negotiate")));
+        s = ok(performAction(atJoker(clearScenes(s)), deal("negotiate")));
         expect([900, 1250]).toContain(asked());
         if (asked() === 900) accepted++;
         else refused++;
       }
       if (s.ap > 0 && cash(player(s)) >= asked()) {
-        s = ok(performAction(atJoker(s), deal("buyback")));
+        s = ok(performAction(atJoker(clearScenes(s)), deal("buyback")));
         break;
       }
       if (s.ap > 1) s = restock(s);

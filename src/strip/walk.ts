@@ -25,6 +25,14 @@ import { startCombatHost } from "./combat";
 
 type PreviewApi = ReturnType<typeof startPreview>["api"];
 
+/** Something the player is doing by hand (story/moving.ts), which takes over the buttons while it lasts. */
+export interface WalkTask {
+  /** What the main button does: this, "nothing" at all, or null to leave it to the city. */
+  prompt(): { text: string; act: () => void } | "nothing" | null;
+  /** With both hands full, what the jump and crouch buttons do instead. */
+  hands(): { jump: { text: string; act: () => void }; crouch: { text: string; act: () => void } } | null;
+}
+
 export interface WalkHost {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
@@ -155,24 +163,31 @@ export function startWalk(host: WalkHost) {
   let held = false;
   /** Inside a room of its own (the workshop): the street's doors and people are out of reach. */
   let indoors = false;
+  let task: WalkTask | null = null;
+  /** What the two buttons do with a box in the player's hands, when nothing else has hold of them. */
+  const busyHands = () => (player.carrying && !indoors && !held && !offStreet && !combatRef?.isPlayerMovementBlocked() ? task?.hands() ?? null : null);
   const canMove = () => !moveKeys.hidden && !indoors && !player.carrying && !held && !offStreet && !combatRef?.isPlayerMovementBlocked();
-  const crouchBtn = moveButton("crouch", () => { if (canMove()) player.crouch(); });
-  const jumpBtn = moveButton("jump", () => { if (canMove()) player.jump(); });
+  const crouchBtn = moveButton("crouch", () => crouchPress());
+  const jumpBtn = moveButton("jump", () => jumpPress());
+  function jumpPress() { const h = busyHands(); if (h) h.jump.act(); else if (canMove()) player.jump(); }
+  function crouchPress() { const h = busyHands(); if (h) h.crouch.act(); else if (canMove()) player.crouch(); }
   uiRoot().append(moveKeys);
   addEventListener("keydown", (e) => {
     if (e.repeat || (e.target as HTMLElement | null)?.closest?.("input, textarea, select, button, [contenteditable]")) return;
-    if (e.key === " ") { e.preventDefault(); if (canMove()) player.jump(); }
-    else if (e.key.toLowerCase() === "c" && canMove()) player.crouch();
+    if (e.key === " ") { e.preventDefault(); jumpPress(); }
+    else if (e.key.toLowerCase() === "c") crouchPress();
   }, { signal });
   const label = (b: HTMLButtonElement, text: string, on: boolean) => {
     if (b.textContent !== text) b.textContent = text;
     b.classList.toggle("on", on);
   };
   function labelMoves() {
+    const hands = busyHands();
+    moveKeys.classList.toggle("off", !hands && !canMove());
+    if (hands) { label(jumpBtn, hands.jump.text, true); label(crouchBtn, hands.crouch.text, false); return; }
     const over = player.crossing();
     label(jumpBtn, over ? (over.kind === "vault" ? "Vault" : "Climb") : "Jump", Boolean(over));
     label(crouchBtn, player.crouched ? "Stand" : player.coverHere() ? "Cover" : "Crouch", player.crouched);
-    moveKeys.classList.toggle("off", !canMove());
   }
 
   // ------------------------------------------------------------ the "use it" prompt
@@ -288,6 +303,7 @@ export function startWalk(host: WalkHost) {
   }
 
   let engagePerson: string | null = null;
+  let taskAct: (() => void) | null = null;
   function offer() {
     // Mid-fight or incapacitated: hide ordinary prompts and close panels.
     if (combat.active || combat.isPlayerMovementBlocked()) {
@@ -299,6 +315,20 @@ export function startWalk(host: WalkHost) {
         prompt.hidden = true;
         doorPrompt.hidden = true;
       }
+      return;
+    }
+    // The job in hand comes before anyone or any door nearby.
+    const doing = people.open ? null : task?.prompt() ?? null;
+    taskAct = doing && doing !== "nothing" ? doing.act : null;
+    if (doing) {
+      const text = doing === "nothing" ? "" : doing.text;
+      if (offerKey === `task|${text}`) return;
+      offerKey = `task|${text}`;
+      offered = null; offeredPerson = null; engagePerson = null;
+      prompt.hidden = !text; prompt.disabled = false; prompt.textContent = text;
+      prompt.classList.remove("engage");
+      delete prompt.dataset.anchor; delete prompt.dataset.person; delete prompt.dataset.engage;
+      doorPrompt.hidden = true;
       return;
     }
     // A person (someone the simulation has right next to you, standing or walking past) and/or a
@@ -381,6 +411,7 @@ export function startWalk(host: WalkHost) {
   doorPrompt.onclick = () => { if (offered && !combat.active) preview.use(offered); };
   prompt.onclick = () => {
     if (combat.active) return;
+    if (taskAct) { personPress = null; taskAct(); offerKey = ""; return; }
     if (engagePerson) {
       personPress = null;
       combat.startOffensiveEncounter(engagePerson);
@@ -502,10 +533,15 @@ export function startWalk(host: WalkHost) {
       /** Put a box in the player's hands, drawn as `mesh` with its middle at the origin; null puts it down. */
       carry: (box: CarriedBox | null, mesh?: THREE.Object3D) => {
         player.carrying = box;
-        if (!(avatar instanceof AstraAvatar)) return;
         avatar.held.clear();
         if (box && mesh) avatar.held.add(mesh);
       },
+      /** Where the box in the player's hands is drawn. */
+      hands: () => avatar.held,
+      /** Hand the buttons to something the player is doing by hand; null gives them back. */
+      setTask: (t: WalkTask | null) => { task = t; },
+      /** Solid things that are only here for now (a parked truck). */
+      setObstacles: (rects: readonly Rect[]) => { solids.rects = [...MAP_SOLIDS.rects, ...(host.solids ?? []), ...rects]; },
       /** Presentation only: play a named avatar action (e.g. "drawOneHand"), for previews and tests. */
       avatarPerform: (name: string, hold = false) => avatar.perform(name, hold),
       avatarRelease: () => avatar.release(),

@@ -66,6 +66,9 @@ import { gain, receivePhysical } from "../systems/Inventory";
 import { SKILLS, skillsOf } from "../systems/Skills";
 import { addGrievance } from "../systems/Danger";
 import { record } from "../core/EventLog";
+import { currentEncounter, respondEncounter } from "../systems/Encounters";
+import { finishMove, handleItem, movingPayError, type Handling, type Mover } from "../systems/MovingJob";
+import { takeFlaccoWork } from "../systems/StreetLife";
 
 export type LocationQuery = ReturnType<typeof queryLocation>;
 export type LocationResult = ReturnType<typeof executeLocationAction>;
@@ -466,6 +469,36 @@ export class PreviewSession {
     if (typeof res === "string") return { ok: false, reason: res };
     if (res !== this.state) this.commit(res, "action");
     return { ok: true, reason: null };
+  }
+
+  // ------------------------------------------------------------ Flacco's uncle's move (story/moving.ts)
+  /** The city says how a thing was handled; the engine says what that did. True when this is what broke it. */
+  handleMovingItem(id: string, by: Mover, how: Handling): boolean {
+    const next = structuredClone(this.state);
+    const broke = handleItem(next, id, by, how);
+    if (broke !== null) this.commit(next, "action");
+    return broke ?? false;
+  }
+  /** Why he won't pay yet, or null once he has. */
+  payForMove(): string | null {
+    const error = movingPayError(this.state);
+    if (error) return error;
+    const next = structuredClone(this.state);
+    finishMove(next);
+    this.commit(next, "action");
+    return null;
+  }
+  /** ?sandbox&move: Day 2 with your word given to Mega and Flacco's work taken, for trying the job by itself. */
+  setupMove() {
+    if (this.mode !== "sandbox") return;
+    const request = currentEncounter(this.state);
+    let s = request ? respondEncounter(this.state, request.id, "promise").state : this.state;
+    s = structuredClone(advanceDay(s));
+    for (const scene of s.danger.scenes) scene.status = "left";
+    for (const e of s.encounters) if (e.dangerSceneId) e.status = "closed";
+    takeFlaccoWork(s);
+    for (const e of s.encounters) if (e.definitionId === "flacco-six") e.status = "acknowledged";
+    this.commit(s, "dev");
   }
 
   /**

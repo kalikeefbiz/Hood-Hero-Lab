@@ -391,7 +391,7 @@ export function mountWorkshop(host: WorkshopHost) {
       pins.update(camera, walkFocus.set(p.x, 0, p.z), innerHeight);
       const near = Math.hypot(p.x - (WORKSHOP_DOOR.x + 0.6), p.z - WORKSHOP_DOOR.z) < 1.5 && playerCondition(s) === null;
       if (!near && page) closeSheet();
-      offer = near && !page && !host.occupied() ? (s.workshop ? { text: "Go in · Your workshop", run: enter } : { text: "Workshop · for rent", run: () => openSheet("rent") }) : null;
+      offer = near && !page && !walk.player().carrying && !host.occupied() ? (s.workshop ? { text: "Go in · Your workshop", run: enter } : { text: "Workshop · for rent", run: () => openSheet("rent") }) : null;
     } else {
       sync();
       const oven = shop.batchAt(s, "oven");

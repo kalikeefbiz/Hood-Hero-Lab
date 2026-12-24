@@ -1,5 +1,4 @@
 import { QUANNY_HOME } from "./QuannyState";
-import { gain, gainError, receivePhysical } from "./Inventory";
 import { awardSkill } from "./Skills";
 import { player, cash, type GameState, type Incident } from "../core/GameState";
 import { record } from "../core/EventLog";
@@ -10,7 +9,7 @@ import { hospitalStay, streetConversation, addGrievance } from "./Danger";
 import { connect, change } from "./Relationships";
 import { earn, expense } from "./Economy";
 import { TRIO, personalBeef } from "./StreetAccess";
-import { unitPrice } from "./StreetEconomy";
+import { startMove } from "./MovingJob";
 import { foregroundEncounter } from "./EncounterLifecycle";
 import { flaccoIsHere, knowsTrioSpot, learnTrioSpot, onTheHunt } from "./Chains";
 import { BALANCE } from "../content/balance";
@@ -78,65 +77,35 @@ export function completeWorkIntro(
     { title: "Meet Cuzzo at the Lot", importance: "personal" },
   );
 }
-/** Flacco has six for you the day after his text, whatever you told Mega. */
+/** Flacco has work for the two of you the day after his text, whatever you told Mega. */
 export function flaccoWork(s: GameState) {
   const t = s.streetLife;
-  return !!t && !t.legacy && !!t.initialDecision && !t.giftLot && flaccoIsHere(s);
+  return !!t && !t.legacy && !!t.initialDecision && !t.move && flaccoIsHere(s);
 }
 /** What he says about it depends on what you told your cousin. */
-export function flaccoGiftLine(s: GameState) {
+export function flaccoWorkLine(s: GameState) {
   if (s.streetLife?.initialDecision === "decline")
-    return "“I was gonna give you this to help Cuzzo. Cause that’s what Mega woulda did for us. You made your choice. It’s six Pink Magic, do what you want with it.”";
+    return "“I was gonna put you on to this to help Cuzzo. Cause that’s what Mega woulda did for us. You made your choice. But my uncle’s moving Downtown today, he needs four hands, and he’s paying.”";
   return s.incidents["the-chains"]?.status === "active"
-    ? "“You know I got you, right? I heard you gave Cuz your word. Six Pink Magic. Don’t ask where I got it. Just use that to help Cuz, then come holla at me.”"
-    : "“Six Pink Magic. Don’t ask where I got it. That’s for you, no debt. Come holla at me.”";
+    ? "“You know I got you, right? I heard you gave Cuz your word. My uncle’s moving Downtown today and he’s paying us to load the truck. Use that to help Cuz. He’s right down the block.”"
+    : "“My uncle’s moving Downtown today and he’s paying us to load the truck. He’s right down the block.”";
 }
 /** If nobody has told you where the three hang by now, Flacco has heard. */
 export const needsLead = (s: GameState) => onTheHunt(s) && !knowsTrioSpot(s);
 export const FLACCO_LEAD =
   " He lowers his voice. “And they be at the courtyard apartments in Rio Gabriel. Talk to Joker.”";
-export function giveFlaccoStock(s: GameState) {
-  const t = s.streetLife;
-  if (
-    !t ||
-    t.legacy ||
-    !flaccoWork(s) ||
-    !safeStory(s) ||
-    gainError(s, s.playerId, gain("nightgoods", 6, "gift", "pending-lot"))
-  )
-    return;
-  const id = `lot-${s.nextId++}`;
-  s.street.lots.push({
-    id,
-    category: "nightgoods",
-    owner: s.playerId,
-    supplier: "flacco",
-    zone: "south",
-    received: 6,
-    remaining: 6,
-    lost: 0,
-    cost: 0,
-    expectedGross: 6 * unitPrice(s, "south"),
-    collected: 0,
-    owed: 0,
-    paid: 0,
-    losses: 0,
-    crewPaid: 0,
-    dueDay: s.day + 6,
-    acquiredDay: s.day,
-    arrangement: "cash",
-    status: "held",
-  });
-  receivePhysical(s, s.playerId, gain("nightgoods", 6, id, id));
-  t.giftLot = id;
+/** You're in: you two walk down to his uncle's. */
+export function takeFlaccoWork(s: GameState) {
+  if (!flaccoWork(s) || !safeStory(s)) return;
   const lead = needsLead(s);
+  startMove(s);
   const e = record(
     s,
-    "money",
-    `Flacco gave you six Pink Magic, free and clear.${lead ? " The three who took the chains hang at the courtyard apartments in Rio Gabriel." : ""}`,
+    "social",
+    `You and Flacco are loading his uncle’s truck, down the block from the Lot.${lead ? " The three who took the chains hang at the courtyard apartments in Rio Gabriel." : ""}`,
     ["flacco", s.playerId],
     undefined,
-    { title: t.initialDecision === "decline" ? "Flacco came through anyway" : "Flacco has your back", importance: "major" },
+    { title: s.streetLife!.initialDecision === "decline" ? "Flacco came through anyway" : "Flacco has your back", importance: "major" },
   );
   if (lead) learnTrioSpot(s, e.id);
 }

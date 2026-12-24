@@ -38,6 +38,7 @@ import {
   syncEncounters,
 } from "../systems/Encounters";
 import { askAround, canAsk, onTheHunt } from "../systems/Chains";
+import { movePaid } from "../systems/MovingJob";
 import { workIntroError } from "../systems/StreetAccess";
 import { openSupplier } from "../content/streetEncounters";
 import { saleLot } from "../systems/StreetEconomy";
@@ -493,12 +494,13 @@ function inspect(state: GameState, context: LocationContext) {
         { interaction: { kind: "encounter", characterIds: [target] } },
       );
   }
-  // Packs are bought from Mega in person, once Flacco has come through with the first one.
+  // Packs are bought from Mega in person, once you have worked: the job Flacco found you, or a shift.
+  // (The shift matters to the old board, which has no truck to load.)
   if (
     people.has("mega") &&
     state.streetLife &&
     !workIntroError(state) &&
-    (!onTheHunt(state) || state.streetLife.giftLot) &&
+    (!onTheHunt(state) || movePaid(state) || Boolean(state.streetLife.workEvent)) &&
     !state.encounters.some((e) => e.definitionId === "street-supplier" && e.status === "active")
   )
     add(

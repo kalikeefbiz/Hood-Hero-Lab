@@ -54,11 +54,9 @@ import {
   robberyStartError,
 } from "../systems/Robbery";
 import { serialize, deserialize } from "../persistence/SaveSystem";
-import { giveFlaccoStock } from "../systems/StreetLife";
 import { skillsOf } from "../systems/Skills";
 import { advanceDay } from "../core/TimeSystem";
 import { respondEncounter } from "../systems/Encounters";
-import { FLACCO_GIFT } from "../content/streetLifeEncounters";
 import { validateAction, performAction } from "../core/ActionEngine";
 import { oneBuyer } from "./sessionFixtures";
 const ok = (s: GameState | string): GameState => {
@@ -325,27 +323,6 @@ describe("GOAL 012 dual capacity and physical inventory", () => {
     s = ok(claimOverflow(s, s.playerId, overflow.slots[0].id, 10, a.id));
     expect(s.residences![a.id].safe.slots[0].quantity).toBe(10);
     expect(deserialize(serialize(s))).toEqual(s);
-  });
-  it("leaves a full-capacity tutorial gift pending and grants it exactly once after space is freed", () => {
-    let s = fresh("Tutorial", "south");
-    s = respondEncounter(s, s.encounters.find((e) => e.definitionId === "mega-chains-request")!.id, "promise").state;
-    s.day = 2;
-    s.encounters.forEach((e) => (e.status = "closed"));
-    stock(s, 20);
-    const before = s.nextId;
-    giveFlaccoStock(s);
-    expect(s.streetLife!.giftLot).toBeUndefined();
-    expect(s.nextId).toBe(before);
-    expect(FLACCO_GIFT.trigger(s)).toEqual([]);
-    s = ok(
-      discardItem(s, inventoryOf(s).slots[0].id, 6, presenceOf(s).location),
-    );
-    giveFlaccoStock(s);
-    const id = s.streetLife!.giftLot;
-    expect(id).toBeTruthy();
-    giveFlaccoStock(s);
-    expect(s.street.lots.filter((l) => l.id === id)).toHaveLength(1);
-    expect(usedLoad(inventoryOf(s))).toBe(20);
   });
 });
 

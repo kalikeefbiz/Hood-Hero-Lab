@@ -12,7 +12,7 @@ export function flaccoExpression(
   if (e.definitionId === "flacco-six")
     return last ? "confident" : e.deferred ? "neutral" : "proposing";
   if (e.definitionId === "life-flacco-follow") return "confident";
-  if (e.definitionId === "life-flacco-set") return "skeptical";
+  if (["life-flacco-set", "life-flacco-broke"].includes(e.definitionId)) return "skeptical";
   if (e.definitionId.startsWith("crew-")) {
     const assignment = s.assignments.find(
       (a) => a.member === "flacco" && a.eventIds.some((id) => evidence.has(id)),
