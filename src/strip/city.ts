@@ -731,6 +731,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       setShadows: (on) => { r.shadowMap.autoUpdate = on; },
       setNight: (on) => { mode = on ? "night" : "dusk"; applyMode(); },
       gpu: String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER)),
+      ready: () => !progress.isConnected,
       signal,
     }) : null;
     const sharpness = phoneTest || params.has("sharp") || params.has("hq") ? null : createSharpness(fullSharpness, (n) => r.setPixelRatio(n));

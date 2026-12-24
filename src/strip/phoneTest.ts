@@ -5,6 +5,8 @@ export interface PhoneTestHost {
   setShadows(on: boolean): void;
   setNight(on: boolean): void;
   gpu: string;
+  /** False while streets are still arriving, which would spoil the first readings. */
+  ready(): boolean;
   signal: AbortSignal;
 }
 const SETTLE = 1.5, LOOK = 5;
@@ -26,7 +28,7 @@ export function startPhoneTest(host: PhoneTestHost) {
   document.body.append(card);
   host.signal.addEventListener("abort", () => card.remove());
 
-  let at = 0, clock = 0, frames = 0, work = 0, slowest = 0, done = false;
+  let waiting = true, at = 0, clock = 0, frames = 0, work = 0, slowest = 0, done = false;
   const results: string[][] = [];
   const say = () => { card.textContent = `Speed test ${at + 1} of ${steps.length}. Leave the phone alone for ${Math.ceil((steps.length - at) * (SETTLE + LOOK))} seconds.`; };
   const begin = () => { reset(); steps[at].set(); clock = frames = work = slowest = 0; say(); };
@@ -45,13 +47,14 @@ export function startPhoneTest(host: PhoneTestHost) {
     close.onclick = () => card.remove();
     card.replaceChildren(head, table, foot, close);
   };
-  begin();
+  card.textContent = "Speed test: loading the streets around you first.";
   return {
     get done() { return done; },
     results,
     /** `seconds`: how long the last frame really took; `busy`: how much of it our own code worked. */
     frame(seconds: number, busy: number) {
       if (done) return;
+      if (waiting) { if (host.ready()) { waiting = false; begin(); } return; }
       clock += seconds;
       if (clock < SETTLE) return;
       frames++; work += busy; slowest = Math.max(slowest, seconds);
