@@ -28,7 +28,7 @@ describe("baked people", () => {
     expect(triangles[2]).toBeLessThan(1_600);
   });
   it("includes the characters the owner has approved", () => {
-    for (const id of ["big-riq", "dooda", "j-money", "bam", "trell", "boogie", "nook", "baby-reek", "tay-savage", "k3", "sy"]) expect(ASTRA_CAST[id]?.model).toContain(`/${id}.glb`);
+    for (const id of ["big-riq", "dooda", "j-money", "bam", "trell", "boogie", "nook", "baby-reek", "tay-savage", "k3", "sy", "tre-court", "smoke", "nique", "dre-towers"]) expect(ASTRA_CAST[id]?.model).toContain(`/${id}.glb`);
   });
 });
 
