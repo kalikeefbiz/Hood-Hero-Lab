@@ -240,6 +240,8 @@ export interface GameState {
   housing: import("../systems/Properties").HousingState;
   /** The rented workshop, once the player has one. */
   workshop?: import("../systems/Workshop").Workshop;
+  /** Things people around the way have asked of the player by hand. */
+  neighbors?: { stock?: import("../systems/MissingStock").MissingStock };
   residences?: Record<string, import("../systems/Residences").Residence>;
   streetLife?: import("../systems/StreetLifeState").StreetLifeState;
   activeRobbery?: import("../systems/Robbery").RobberySession;

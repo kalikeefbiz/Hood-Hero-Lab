@@ -6,16 +6,11 @@ import { flaccoWork } from "../../systems/StreetLife";
 import { FLACCO_SHARE, MOVING_ITEMS, breaks, movePaid, moveUnderway, movingItem, movingPay, truckLoaded, uncVerdict, brokenCount, type Handling, type MovingItemId } from "../../systems/MovingJob";
 import { streetHeight } from "../centralMap";
 import { WALLS } from "../cityMap";
-import type { startLiving } from "../living";
-import { el } from "../placePanel";
 import { firstWallHit } from "../player/collision";
-import type { PreviewSession } from "../previewSession";
-import { uiRoot } from "../uiRoot";
-import type { startWalk } from "../walk";
 import { LOOKS, TRUCK, movingProps } from "./movingProps";
-import { routeBetween, type Point } from "./route";
+import { away, dist, routeBetween, turned, type Point } from "./route";
+import { speech, type SceneHost } from "./scene";
 
-interface Host { session: PreviewSession; scene: THREE.Scene; living: ReturnType<typeof startLiving>; walk: ReturnType<typeof startWalk> }
 
 /** ?sandbox&move starts by Flacco at the Lot. */
 export const MOVE_START = { x: 100.5, z: 257, heading: Math.PI / 2 };
@@ -31,13 +26,6 @@ const UNC = "flacco-unc", UNC_NAME = "Uncle Jaybo";
 const NEAR = 95, GONE = 130;
 const REACH = 1.45, LOAD_REACH = 1.9, THROW = 3.4, AIMED = 5.6;
 const WALK = 1.5, JOG = 2.6;
-
-const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
-const away = (from: Point, to: Point) => Math.atan2(to.x - from.x, to.z - from.z);
-const turned = (from: number, to: number, most: number) => {
-  const d = Math.atan2(Math.sin(to - from), Math.cos(to - from));
-  return from + Math.max(-most, Math.min(most, d));
-};
 
 // ---------------------------------------------------------------- what they say
 const SAY = {
@@ -55,7 +43,6 @@ const SAY = {
   wander: ["“Where you going with my stuff?”"],
   downtown: ["“Look who’s Downtown. Elevator, doorman, everything. Tell Flacco come see me.”"],
 };
-type Line = keyof typeof SAY;
 
 interface Thing {
   id: MovingItemId; mesh: THREE.Mesh; home: Point; at: "ground" | "hands" | "flacco" | "air" | "truck";
@@ -63,20 +50,9 @@ interface Thing {
   move: { t: number; time: number; from: THREE.Vector3; to: THREE.Vector3; turn: THREE.Quaternion; toTurn: THREE.Quaternion; arc: number; spin: number; done?: () => void } | null;
 }
 
-export function mountMoving({ session, scene, living, walk }: Host) {
+export function mountMoving({ session, scene, living, walk }: SceneHost) {
   let set: ReturnType<typeof build> | null = null;
-  let caption: HTMLElement | null = null;
-  const turns: Partial<Record<Line, number>> = {};
-  function say(who: string, line: Line | string) {
-    const lines = SAY[line as Line];
-    const text = lines ? lines[(turns[line as Line] = (turns[line as Line] ?? -1) + 1) % lines.length] : line;
-    caption?.remove();
-    const n = (caption = el("div", "story-say"));
-    n.setAttribute("role", "status");
-    n.append(el("strong", "", who), el("span", "", text));
-    n.addEventListener("animationend", () => { n.remove(); if (caption === n) caption = null; });
-    uiRoot().append(n);
-  }
+  const { say, dispose: hush } = speech(SAY);
 
   function build() {
     const props = movingProps(), root = new THREE.Group();
@@ -86,7 +62,7 @@ export function mountMoving({ session, scene, living, walk }: Host) {
     scene.add(root);
     let truckAt = 0;
     const obstacle = () => ({ id: "moving-truck", top: TRUCK.top, x0: BACK.x + truckAt - 0.05, x1: BACK.x + truckAt + TRUCK.length, z0: BACK.z - TRUCK.half, z1: BACK.z + TRUCK.half });
-    walk.api.setObstacles([obstacle()]);
+    walk.api.setObstacles("moving", [obstacle()]);
 
     // ------------------------------------------------------------ his things
     const items = session.state.streetLife?.move?.items ?? {};
@@ -219,7 +195,7 @@ export function mountMoving({ session, scene, living, walk }: Host) {
       const far = clearTo(p, p.heading, THROW), to = { x: p.x + dx * far, z: p.z + dz * far };
       send(t, new THREE.Vector3(to.x, streetHeight(to.x, to.z) + LOOKS[t.id].h / 2, to.z), new THREE.Quaternion().setFromAxisAngle(up, p.heading + 0.7), 0.6, 0.9, 1.5, () => { t.at = "ground"; handled(t, "player", "ground"); });
     }
-    walk.api.setTask({
+    walk.api.setTask("moving", {
       prompt() {
         if (leaving) return null;
         const p = me();
@@ -341,7 +317,7 @@ export function mountMoving({ session, scene, living, walk }: Host) {
           truckAt += leaving.speed * dt;
           props.truck.position.x = BACK.x + truckAt;
           for (const t of things) t.mesh.visible = false; // behind the shut door
-          walk.api.setObstacles([obstacle()]);
+          walk.api.setObstacles("moving", [obstacle()]);
           return;
         }
       }
@@ -391,8 +367,8 @@ export function mountMoving({ session, scene, living, walk }: Host) {
       flacco: () => ({ ...flacco, has: flacco.has?.id ?? null, wants: flacco.wants?.id ?? null, way: flacco.way.length }),
       dispose() {
         if (holding) letGo();
-        walk.api.setTask(null);
-        walk.api.setObstacles([]);
+        walk.api.setTask("moving", null);
+        walk.api.setObstacles("moving", []);
         living.stage("flacco", null);
         living.stage(UNC, null);
         for (const t of things) t.mesh.removeFromParent();
@@ -423,6 +399,6 @@ export function mountMoving({ session, scene, living, walk }: Host) {
     },
     target: () => (set && !set.busy() ? set.target() : GATE),
     get set() { return set; },
-    dispose() { set?.dispose(); set = null; living.stage(UNC, null); caption?.remove(); },
+    dispose() { set?.dispose(); set = null; living.stage(UNC, null); hush(); },
   };
 }

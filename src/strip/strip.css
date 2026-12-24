@@ -311,6 +311,7 @@ body.off-street #pad, body.off-street .hint, body.off-street #prompt { visibilit
 .objective .arrow { display: grid; place-items: center; width: 34px; height: 34px; color: #f0c24b; }
 .objective .text { min-width: 0; }
 .objective strong { display: block; font: 700 17px/1.1 "Barlow Condensed", system-ui, sans-serif; letter-spacing: .02em; }
+.objective p:empty { display: none; }
 .objective p { margin: 3px 0 0; font: 500 12px/1.35 system-ui; color: #d8d6cf; }
 .objective small { align-self: start; font: 700 13px/1.4 system-ui; color: #f0c24b; font-variant-numeric: tabular-nums; }
 .objective .rest { pointer-events: auto; grid-column: 2 / -1; margin-top: 6px; min-height: 44px; border-radius: 10px; border: 1px solid #f0c24b77;
@@ -365,6 +366,21 @@ body.story-intro .newstoast, body.story-intro .devfb-fab { visibility: hidden; }
 .story-say { position: fixed; z-index: 4; left: 24px; right: 24px; bottom: calc(210px + env(safe-area-inset-bottom)); max-width: 340px; margin: 0 auto; padding: 10px 14px; border-radius: 14px; pointer-events: none;
   background: #0b0d12e0; color: #f4f2ec; font: 500 14px/1.35 system-ui; text-align: center; animation: note-by 4.6s ease both; }
 .story-say strong { display: block; font: 700 13px/1.3 system-ui; color: #f0c24b; }
+.story-talk .choices { display: grid; gap: 9px; margin-top: 16px; }
+.story-talk .choices button { text-align: left; }
+/* How the following is going (story/stock.ts): how far back you are, and how sure he is. */
+.tail-gauge { position: fixed; z-index: 3; right: 14px; bottom: calc(44px + env(safe-area-inset-bottom)); width: 214px; box-sizing: border-box; padding: 9px 12px 11px; border-radius: 14px;
+  background: #0f1116d9; border: 1px solid #ffffff1f; color: #f4f2ec; pointer-events: none; }
+.tail-gauge[hidden] { display: none; }
+body:has(.tail-gauge:not([hidden])) :is(.hint, #prompt) { display: none; }
+.tail-gauge strong { display: block; font: 700 14px/1.2 system-ui; }
+.tail-gauge[data-tone="good"] strong { color: #6fe09c; }
+.tail-gauge[data-tone="warn"] strong { color: #f0c24b; }
+.tail-gauge[data-tone="bad"] strong { color: #ffb4a8; }
+.tail-gauge .far { position: relative; height: 8px; margin-top: 8px; border-radius: 4px; background: linear-gradient(90deg, #a8443a 0 20%, #2f9e5f 20% 80%, #a8443a 80%); }
+.tail-gauge .far i { position: absolute; top: -4px; width: 6px; height: 16px; margin-left: -3px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 2px #0008; }
+.tail-gauge .sure { height: 5px; margin-top: 9px; border-radius: 3px; background: #ffffff1f; overflow: hidden; }
+.tail-gauge .sure i { display: block; height: 100%; background: #e0675a; transform-origin: left; transform: scaleX(0); }
 .story-night { position: fixed; inset: 0; z-index: 40; display: grid; place-content: center; justify-items: center; gap: 6px; background: #000; color: #f4f2ec;
   animation: night 2.4s ease both; }
 .story-night strong { font: 700 56px/1 "Barlow Condensed", system-ui, sans-serif; }

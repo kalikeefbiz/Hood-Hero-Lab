@@ -67,7 +67,8 @@ import { SKILLS, skillsOf } from "../systems/Skills";
 import { addGrievance } from "../systems/Danger";
 import { record } from "../core/EventLog";
 import { currentEncounter, respondEncounter } from "../systems/Encounters";
-import { finishMove, handleItem, movingPayError, type Handling, type Mover } from "../systems/MovingJob";
+import { MOVING_ITEMS, finishMove, handleItem, movingPayError, type Handling, type Mover } from "../systems/MovingJob";
+import { askForStock, blowTail, findStock, settleStock, takeCut, takeStockJob, type Angle, type StockOutcome } from "../systems/MissingStock";
 import { takeFlaccoWork } from "../systems/StreetLife";
 
 export type LocationQuery = ReturnType<typeof queryLocation>;
@@ -487,6 +488,30 @@ export class PreviewSession {
     finishMove(next);
     this.commit(next, "action");
     return null;
+  }
+  // ------------------------------------------------------------ Ms. Tonya's missing stock (story/stock.ts)
+  /** What happened on the street; the engine says what it means. */
+  stock(what: "take" | "blow" | "find" | "cut" | { ask: Angle } | { settle: StockOutcome }) {
+    const next = structuredClone(this.state);
+    if (what === "take") takeStockJob(next);
+    else if (what === "blow") blowTail(next);
+    else if (what === "find") findStock(next);
+    else if (what === "cut") takeCut(next);
+    else if ("ask" in what) askForStock(next, what.ask);
+    else settleStock(next, what.settle);
+    this.commit(next, "action");
+  }
+  /** ?sandbox&stock: the morning after the move, with her shop open. */
+  setupStock() {
+    if (this.mode !== "sandbox") return;
+    this.setupMove();
+    const s = structuredClone(this.state);
+    for (const { id } of MOVING_ITEMS) handleItem(s, id, "player", "placed");
+    finishMove(s);
+    const next = structuredClone(advanceWorldTime(advanceDay(s), 240));
+    for (const scene of next.danger.scenes) scene.status = "left";
+    for (const e of next.encounters) if (e.dangerSceneId) e.status = "closed";
+    this.commit(next, "dev");
   }
   /** ?sandbox&move: Day 2 with your word given to Mega and Flacco's work taken, for trying the job by itself. */
   setupMove() {
