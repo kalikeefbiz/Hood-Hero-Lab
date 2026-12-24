@@ -4,6 +4,7 @@ import { worldTime } from "../core/TimeSystem";
 import type { GameState } from "../core/GameState";
 import { TRIO } from "./StreetAccess";
 import { megaWaiting } from "./Chains";
+import { movePaid } from "./MovingJob";
 
 export const TOWERS = "south.towers";
 export const COURT = "south.court";
@@ -19,11 +20,11 @@ export function storyPlace(s: GameState, id: string): string | null {
   const life = s.streetLife;
   if (!life || life.legacy) return null;
   const chains = s.incidents["the-chains"];
-  // Flacco meets you at the Lot with the work, then goes back to the Court.
-  if (id === "flacco") return chains && !life.giftLot ? LOT : COURT;
+  // Flacco meets you at the Lot with work, loads his uncle's truck down the block, then goes back to the Court.
+  if (id === "flacco") return chains && !movePaid(s) ? LOT : COURT;
   if (id !== "mega" || !chains) return null;
   // The lesson is at the Lot, once you have honest work to go with it.
-  if (life.giftLot && life.workEvent && life.lesson !== "complete") return LOT;
+  if (movePaid(s) && life.workEvent && life.lesson !== "complete") return LOT;
   if (chains.status === "active" && life.decision !== "promise") return TOWERS;
   if (megaWaiting(s)) return COURT;
   if (s.encounters.some((e) => e.definitionId === "chains-reaction" && ["active", "pending"].includes(e.status))) return TOWERS;

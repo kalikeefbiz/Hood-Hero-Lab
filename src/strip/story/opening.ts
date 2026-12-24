@@ -17,6 +17,7 @@ import { WALLS } from "../cityMap";
 import { firstWallHit } from "../player/collision";
 import { uiRoot } from "../uiRoot";
 import { chainsEnding, chainsOpen, openingMessage, openingObjective, storyWord, type ChainsEnding, type Objective } from "./chains";
+import { mountMoving } from "./moving";
 import { routeBetween, stepsAlong, type Route } from "./route";
 
 export interface OpeningHost {
@@ -164,6 +165,7 @@ export function mountOpening(host: OpeningHost) {
   chip.append(arrow, text, far, rest);
   uiRoot().append(chip);
 
+  const moving = mountMoving({ session, scene, living, walk });
   let objective: Objective | null = null;
   let revision = -1, minute = -1;
   function refresh(announce = false) {
@@ -184,6 +186,8 @@ export function mountOpening(host: OpeningHost) {
 
   /** Where the objective is: the person when they're at their place, otherwise the place itself. */
   function target(o: Objective) {
+    const task = o.key.startsWith("move") ? moving.target() : null;
+    if (task) return { ...task, person: false };
     const a = o.anchorId ? anchorById(o.anchorId) : undefined;
     const n = o.characterId ? living.sim.getNpc(o.characterId) : undefined;
     if (n && (!a || Math.hypot(n.x - a.x, n.z - a.z) < 25)) return { x: n.x, z: n.z, person: true };
@@ -324,7 +328,11 @@ export function mountOpening(host: OpeningHost) {
       else if (!card && !ending && !body.contains("place-open") && !body.contains("in-combat") && !body.contains("off-street")) passOnWord();
       guide(dt);
     },
+    /** Before people are drawn: where the ones in a scene are this frame. */
+    stage: (dt: number) => moving.update(card ? 0 : dt),
+    moving,
     dispose() {
+      moving.dispose();
       closeCard();
       chip.remove();
       note?.remove();

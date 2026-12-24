@@ -32,6 +32,7 @@ import { mountNewsPanel } from "./newsPanel";
 import { mountConditionPanel } from "./conditionPanel";
 import { LABEL_LAYER } from "./pins";
 import { mountOpening } from "./story/opening";
+import { MOVE_START } from "./story/moving";
 import { mountSimControls } from "./simControls";
 import { mountGearPanel } from "./gearPanel";
 import { PreviewSession, type PresenceSource } from "./previewSession";
@@ -399,7 +400,10 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       station: { x: 63.8, z: -303.2, heading: 1.88, pitch: -.085 },
     };
     const movesReview = session.mode === "sandbox" && params.has("moves");
-    const start = movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
+    // ?sandbox&move: straight to Flacco's uncle's truck (story/moving.ts).
+    const moveReview = session.mode === "sandbox" && params.has("move");
+    if (moveReview) session.setupMove();
+    const start = moveReview ? MOVE_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
       : districtStart && Object.hasOwn(arrivals, districtStart)
       ? arrivals[districtStart]
       : at && session.mode === "campaign"
@@ -554,9 +558,9 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     if (condition) cleanups.push(() => condition.dispose());
     // Season 1's opening (story/opening.ts): in the player's campaign, or ?sandbox&opening to look at it
     // without touching a save. The arrival shot only plays for a new life.
-    const opening = walk && (session.mode === "campaign" || params.has("opening")) ? mountOpening({
+    const opening = walk && (session.mode === "campaign" || params.has("opening") || moveReview) ? mountOpening({
       session, scene, camera, living, walk,
-      intro: session.mode === "sandbox" || session.origin === "fresh",
+      intro: (session.mode === "sandbox" && !moveReview) || session.origin === "fresh",
     }) : null;
     if (opening) cleanups.push(() => opening.dispose());
     const simUi = mountSimControls({
@@ -677,6 +681,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       updateDistrict(here, dt);
       detail.update(camera.position);
       sky.position.copy(camera.position);   // keep the dome inside the far plane anywhere in the city
+      opening?.stage(dt);
       living.update(dt, here, camera);
       review?.update(dt);
       lineup?.update(dt);

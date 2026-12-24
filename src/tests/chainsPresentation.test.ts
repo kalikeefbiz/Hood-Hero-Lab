@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { SOUTHSIDE_RESIDENTS } from "../content/southsideResidents";
 import { cash } from "../core/GameState";
 import { anchorById } from "../strip/anchors";
-import { clearScenes } from "./chainsFixtures";
+import { clearScenes, doTheMove } from "./chainsFixtures";
+import { MOVING_ITEMS, finishMove, handleItem } from "../systems/MovingJob";
 import { PreviewSession } from "../strip/previewSession";
 import { chainsEnding, chainsOpen, openingMessage, openingObjective, storyWord } from "../strip/story/chains";
 
@@ -87,8 +88,14 @@ describe("The Chains in the walkable city", () => {
     nextDay();
     expect(objective()).toMatchObject({ key: "flacco", characterId: "flacco", anchorId: "south.the-lot" });
     meet("flacco", "south.the-lot");
-    say("receive");
-    expect(objective()?.key).toBe("work");
+    say("work");
+    expect(objective()).toMatchObject({ key: "move", title: "Load Unc’s truck: 0 of 12" });
+    session.devApply((s) => { handleItem(s, "tv", "flacco", "tossed"); });
+    expect(objective()).toMatchObject({ title: "Load Unc’s truck: 1 of 12", detail: "1 broken. You’re both down to $110." });
+    session.devApply((s) => { for (const { id } of MOVING_ITEMS) handleItem(s, id, "player", "placed"); });
+    expect(objective()).toMatchObject({ key: "move:pay", detail: "$110 each, after $10 for what broke." });
+    session.devApply((s) => finishMove(s));
+    expect(objective()).toMatchObject({ key: "restock", characterId: "mega" });
     session.devApply((s) => { s.streetLife!.lesson = "complete"; });
     expect(objective()).toMatchObject({ key: "meet", characterId: "joker", anchorId: "rio.courtyard" });
     meet("joker", "rio.courtyard");
@@ -124,8 +131,9 @@ describe("The Chains in the walkable city", () => {
     nextDay();
     expect(objective()?.key).toBe("flacco");
     meet("flacco", "south.the-lot");
-    say("receive");
-    expect(objective()?.key).toBe("work");
+    say("work");
+    session.devApply((s) => { Object.assign(s, doTheMove(s)); });
+    expect(objective()?.key).toBe("restock");
   });
 
   it("is lost with a broken word when the days run out", () => {

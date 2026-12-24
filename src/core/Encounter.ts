@@ -2,7 +2,7 @@ import type { Expression } from "../ui/characterArt";
 import type { Action } from "./ActionEngine";
 import type { EncounterInstance, GameState } from "./GameState";
 export type EncounterEffect =
-  | { type: "life"; choice: "gift" | "aftermath" }
+  | { type: "life"; choice: "work" | "aftermath" }
   | { type: "quanny"; choice: string }
   | { type: "danger"; choice: import("../systems/Danger").StreetResponse }
   | {

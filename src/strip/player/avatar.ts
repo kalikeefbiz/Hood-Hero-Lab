@@ -3,7 +3,7 @@
 // AvatarSpec; nothing else changes.
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import type { PlayerView } from "./controller";
+import type { CarriedBox, PlayerView } from "./controller";
 import { restPoseOf, retargetClip, bodyScale } from "../skeleton/humanoidRetarget";
 import humanoidSpec from "../skeleton/humanoid_v1.json";
 import type { SkeletonSpec } from "../skeleton/humanoidSkeleton";
@@ -303,6 +303,10 @@ export class Avatar {
   private standingFor = 0;
   private nextFidget = 8 + Math.random() * 6;
   private lastFidget = "";
+  /** What they carry in both hands (PlayerView.carrying): put a mesh in here, its middle at the origin. */
+  readonly held = new THREE.Group();
+  private carry: { box: CarriedBox; weight: number } | null = null;
+  private arms: { s: 1 | -1; upper: THREE.Object3D; fore: THREE.Object3D; hand: THREE.Object3D }[] | null = null;
   ready: Promise<void>;
   loaded = false;
   private wardrobe: Wardrobe | null = null;
@@ -332,6 +336,7 @@ export class Avatar {
 
   constructor(private spec: AvatarSpec, private loader: GLTFLoader, private url: (p: string) => string) {
     this.root.name = "player-avatar";
+    this.root.add(this.held);
     this.ready = this.load(loader, url);
   }
 
@@ -751,6 +756,48 @@ export class Avatar {
     }
     this.mixer.update(dt);
     this.applyKick(dt);
+    this.carryBox(dt, p.carrying ?? null);
+  }
+
+  /** Both arms round a box held against the stomach, over whatever the clip does with them. */
+  private carryBox(dt: number, box: CarriedBox | null) {
+    this.held.visible = Boolean(box);
+    if (box) this.carry = { box, weight: this.carry?.weight ?? 0 };
+    if (!this.carry) return;
+    const c = this.carry;
+    c.weight += (Number(Boolean(box)) - c.weight) * Math.min(1, dt * 10);
+    if (!box && c.weight < 0.02) { this.carry = null; return; }
+    this.arms ??= ([[1, "L"], [-1, "R"]] as const).flatMap(([s, side]) => {
+      // GLTFLoader drops the dots from bone names.
+      const [upper, fore, hand] = ["upper_arm", "forearm", "hand"].map((n) => this.root.getObjectByName(n + side) ?? this.root.getObjectByName(`${n}.${side}`));
+      return upper && fore && hand ? [{ s, upper, fore, hand }] : [];
+    });
+    const { w, h, d } = c.box;
+    this.held.position.set(0, this.spec.height * 0.58 - Math.max(0, h - 0.4) * 0.3, 0.2 + Math.min(d, 0.5) / 2);
+    this.root.updateMatrixWorld(true);
+    const at = (x: number, y: number, z: number) => this.root.localToWorld(new THREE.Vector3(x, y, z).add(this.held.position));
+    for (const arm of this.arms) {
+      const shoulder = arm.upper.getWorldPosition(new THREE.Vector3()), elbow = arm.fore.getWorldPosition(new THREE.Vector3()), wrist = arm.hand.getWorldPosition(new THREE.Vector3());
+      const a = shoulder.distanceTo(elbow), b = elbow.distanceTo(wrist);
+      const goal = at(arm.s * (Math.min(w, 0.62) / 2 + 0.03), -0.06, -0.06);
+      const way = goal.clone().sub(shoulder), reach = THREE.MathUtils.clamp(way.length(), Math.abs(a - b) + 0.01, (a + b) * 0.995);
+      way.normalize();
+      // The elbow drops down and a little out.
+      const bend = new THREE.Vector3(arm.s * 0.5, -1, -0.5).applyQuaternion(this.root.quaternion);
+      bend.addScaledVector(way, -bend.dot(way)).normalize();
+      const along = (a * a - b * b + reach * reach) / (2 * reach), off = Math.sqrt(Math.max(0, a * a - along * along));
+      this.aim(arm.upper, arm.fore, shoulder.clone().addScaledVector(way, along).addScaledVector(bend, off), c.weight);
+      this.aim(arm.fore, arm.hand, goal, c.weight);
+    }
+  }
+  /** Turn a bone so its child points at a place. */
+  private aim(bone: THREE.Object3D, child: THREE.Object3D, to: THREE.Vector3, weight: number) {
+    const from = bone.getWorldPosition(new THREE.Vector3());
+    const now = child.getWorldPosition(new THREE.Vector3()).sub(from).normalize();
+    const turn = new THREE.Quaternion().setFromUnitVectors(now, to.clone().sub(from).normalize());
+    const world = turn.multiply(bone.getWorldQuaternion(new THREE.Quaternion()));
+    bone.quaternion.slerp(bone.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world), weight);
+    bone.updateMatrixWorld(true);
   }
 
   /** Locomotion state (idle / walk / run), for tests and the debug readout. */

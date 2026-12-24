@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { newGame } from "./legacyGame";
 import { DANGER_ENCOUNTER } from "../content/dangerEncounters";
 import { QUANNY_ENCOUNTER } from "../content/quannyEncounters";
-import { FLACCO_GIFT } from "../content/streetLifeEncounters";
+import { FLACCO_WORK } from "../content/streetLifeEncounters";
 import { sceneDialogue } from "../systems/Danger";
 import type { StreetScene } from "../systems/DangerState";
 
@@ -58,13 +58,13 @@ describe("contextual dialogue without rule changes", () => {
       QUANNY_ENCOUNTER.responses(s, e).find((r) => r.id === "leave")?.label,
     ).toBe("Leave it unresolved");
   });
-  it("keeps gift terms outside Flacco's dialogue", () => {
+  it("keeps the pay terms outside Flacco's dialogue", () => {
     const { s, e } = setup("family");
-    expect(FLACCO_GIFT.dialogue(s, e)).not.toContain(
+    expect(FLACCO_WORK.dialogue(s, e)).not.toContain(
       "introduction still comes first",
     );
-    expect(FLACCO_GIFT.responses(s, e)[0].detail).toContain(
-      "You don’t owe him anything",
+    expect(FLACCO_WORK.responses(s, e)[0].detail).toContain(
+      "$120 each",
     );
   });
 });
@@ -117,7 +117,7 @@ it("preserves Chains outcomes and the trio's established response to recovery", 
   s.incidents["the-chains"].resolvedBy = s.playerId;
   expect(megaDialogue(s, e)).toContain("My chain’s back");
   expect(TRIO_AFTERMATH.dialogue(s, e)).toContain("challenged all three");
-  expect(FLACCO_GIFT.dialogue(s, e)).not.toContain("use that to help Cuz");
+  expect(FLACCO_WORK.dialogue(s, e)).not.toContain("use that to help Cuz");
 });
 it("crew conversation acknowledges an existing commitment", () => {
   const { s, e } = setup("family");

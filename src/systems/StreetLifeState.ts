@@ -7,7 +7,14 @@ export const streetLifeSchema = z.object({
   initialDecision: z.enum(["promise", "decline"]).optional(),
   decisionDay: count.optional(),
   workEvent: z.string().optional(),
-  giftLot: z.string().optional(),
+  /** Loading Flacco's uncle's truck (MovingJob.ts): what is in it, and what got broken on the way. */
+  move: z
+    .object({
+      status: z.enum(["loading", "paid"]),
+      items: z.record(z.string(), z.object({ broken: z.boolean(), loadedBy: z.enum(["player", "flacco"]).optional() })),
+      eventId: z.string().optional(),
+    })
+    .optional(),
   starterLot: z.string().optional(),
   lesson: z.enum(["waiting", "started", "complete"]),
   aftermath: z.enum(["hostile", "discount", "buster", "nonfactor"]).optional(),

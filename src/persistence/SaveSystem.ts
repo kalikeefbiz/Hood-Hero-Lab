@@ -4,6 +4,7 @@ import {
 } from "./SimulationSnapshot";
 import { eventPlace } from "../core/WorldEvents";
 import { registerReservoirResidents } from "../core/Simulation";
+import { movingItem } from "../systems/MovingJob";
 import { politicsOf } from "../systems/FactionDiplomacy";
 import { informationOf } from "../systems/InformationChannels";
 import { BALANCE } from "../content/balance";
@@ -585,13 +586,14 @@ export function deserialize(raw: string): GameState {
   validateRobberyReferences(s);
   const life = data.streetLife;
   if (
-    [life.giftLot, life.starterLot].some(
-      (id) =>
-        id &&
-        !s.street.lots.some(
-          (l) => l.id === id && l.owner === s.playerId && l.received === 6,
-        ),
-    ) ||
+    (life.starterLot &&
+      !s.street.lots.some(
+        (l) => l.id === life.starterLot && l.owner === s.playerId && l.received === 6,
+      )) ||
+    (life.move &&
+      ((life.move.status === "paid") !== !!life.move.eventId ||
+        (life.move.eventId && !eventIds.has(life.move.eventId)) ||
+        Object.keys(life.move.items).some((id) => !movingItem(id)))) ||
     (life.workEvent && !eventIds.has(life.workEvent)) ||
     life.tribute.some(
       (t) =>
