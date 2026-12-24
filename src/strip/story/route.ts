@@ -6,6 +6,15 @@ import { RESERVOIR_NAV_MAP } from "../navMap";
 export interface Point { x: number; z: number }
 export interface Route { points: Point[]; length: number }
 
+export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
+/** The heading from one point to another. */
+export const away = (from: Point, to: Point) => Math.atan2(to.x - from.x, to.z - from.z);
+/** Turn from one heading towards another by at most this much. */
+export const turned = (from: number, to: number, most: number) => {
+  const d = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+  return from + Math.max(-most, Math.min(most, d));
+};
+
 const index = buildNavGraphIndex(RESERVOIR_NAV_MAP);
 const linked = RESERVOIR_NAV_MAP.nodes.filter((n) => (index.adjacency.get(n.id)?.length ?? 0) > 0);
 const nearest = (p: Point) => {
@@ -16,7 +25,6 @@ const nearest = (p: Point) => {
   }
   return best;
 };
-const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Null when the map has no way there. The first point is `from`, the last is `to`. */
 export function routeBetween(from: Point, to: Point): Route | null {

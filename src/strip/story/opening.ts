@@ -10,22 +10,17 @@ import { anchorById } from "../anchors";
 import { streetHeight } from "../centralMap";
 import { LABEL_LAYER } from "../pins";
 import { el } from "../placePanel";
-import type { PreviewSession } from "../previewSession";
-import type { startLiving } from "../living";
-import type { startWalk } from "../walk";
+import type { SceneHost } from "./scene";
 import { WALLS } from "../cityMap";
 import { firstWallHit } from "../player/collision";
 import { uiRoot } from "../uiRoot";
 import { chainsEnding, chainsOpen, openingMessage, openingObjective, storyWord, type ChainsEnding, type Objective } from "./chains";
 import { mountMoving } from "./moving";
+import { mountStock } from "./stock";
 import { routeBetween, stepsAlong, type Route } from "./route";
 
-export interface OpeningHost {
-  session: PreviewSession;
-  scene: THREE.Scene;
+export interface OpeningHost extends SceneHost {
   camera: THREE.PerspectiveCamera;
-  living: ReturnType<typeof startLiving>;
-  walk: ReturnType<typeof startWalk>;
   /** Play the arrival shot and the message first (a new life, not a continued one). */
   intro: boolean;
 }
@@ -165,12 +160,15 @@ export function mountOpening(host: OpeningHost) {
   chip.append(arrow, text, far, rest);
   uiRoot().append(chip);
 
-  const moving = mountMoving({ session, scene, living, walk });
+  const moving = mountMoving(host);
+  const stock = mountStock(host);
+  /** What there is to do: the story, unless you are in the middle of something for a neighbor or have nothing else on. */
+  const nextUp = () => (stock.first() ? stock.objective() : openingObjective(session.state) ?? stock.objective());
   let objective: Objective | null = null;
-  let revision = -1, minute = -1;
+  let revision = -1, minute = -1, sinceAsked = 0;
   function refresh(announce = false) {
     revision = session.revision;
-    const next = openingObjective(session.state);
+    const next = nextUp();
     const changed = next?.key !== objective?.key;
     objective = next;
     title.textContent = next?.title ?? "";
@@ -186,8 +184,10 @@ export function mountOpening(host: OpeningHost) {
 
   /** Where the objective is: the person when they're at their place, otherwise the place itself. */
   function target(o: Objective) {
-    const task = o.key.startsWith("move") ? moving.target() : null;
-    if (task) return { ...task, person: false };
+    if (o.key.startsWith("move") || o.key.startsWith("stock")) {
+      const task = o.key.startsWith("move") ? moving.target() : stock.target();
+      return task && { ...task, person: false };
+    }
     const a = o.anchorId ? anchorById(o.anchorId) : undefined;
     const n = o.characterId ? living.sim.getNpc(o.characterId) : undefined;
     if (n && (!a || Math.hypot(n.x - a.x, n.z - a.z) < 25)) return { x: n.x, z: n.z, person: true };
@@ -217,7 +217,7 @@ export function mountOpening(host: OpeningHost) {
   function guide(dt: number) {
     const o = objective;
     const at = o && target(o);
-    const busy = body.contains("place-open") || body.contains("in-combat") || body.contains("off-street") || card !== null;
+    const busy = body.contains("place-open") || body.contains("in-combat") || body.contains("off-street") || card !== null || stock.talking;
     chip.hidden = !o || busy;
     arrow.hidden = far.hidden = !at;
     if (!o || !at || busy) { trail.visible = false; return; }
@@ -235,6 +235,7 @@ export function mountOpening(host: OpeningHost) {
     clock += dt;
     trail.visible = true;
     marker.visible = straight > 2.5;
+    steps.visible = !stock.quiet;
     marker.position.set(at.x, streetHeight(at.x, at.z) + 2.75 + Math.sin(clock * 2.4) * 0.08, at.z);
     marker.rotation.y = clock * 1.4;
     const marks = route && metres > ARRIVED ? stepsAlong(route, 2.2, STEP_GAP, STEPS) : [];
@@ -248,7 +249,7 @@ export function mountOpening(host: OpeningHost) {
     steps.instanceMatrix.needsUpdate = true;
     if (steps.instanceColor) steps.instanceColor.needsUpdate = true;
     // The arrow points along the way, a few steps ahead, as seen from the camera.
-    const ahead = shown[Math.min(3, shown.length - 1)] ?? at;
+    const ahead = (stock.quiet ? null : shown[Math.min(3, shown.length - 1)]) ?? at;
     const bearing = Math.atan2(ahead.x - p.x, ahead.z - p.z);
     arrow.style.transform = `rotate(${(walk.api.camera().yaw - bearing).toFixed(3)}rad)`;
   }
@@ -308,7 +309,7 @@ export function mountOpening(host: OpeningHost) {
 
   return {
     /** The city's clock stands still and the player can't walk while a story card is up. */
-    paused: () => card !== null,
+    paused: () => card !== null || stock.talking,
     craneCamera,
     /** Jump the arrival shot to a moment (review captures and tests). */
     seek: (seconds: number) => { if (shot >= 0) shot = Math.min(SHOT, seconds); },
@@ -323,16 +324,23 @@ export function mountOpening(host: OpeningHost) {
       }
       // The clock alone can change what's worth saying (a day running out), never more than once a minute.
       const now = Math.floor(worldTime(session.state).minuteOfDay);
-      if (now !== minute) { minute = now; if (objective) refresh(); }
+      sinceAsked += dt;
+      if (now !== minute || (sinceAsked > 0.25 && nextUp()?.key !== objective?.key)) { minute = now; refresh(); }
+      if (sinceAsked > 0.25) sinceAsked = 0;
       if (ending && !card && !body.contains("place-open") && !body.contains("in-combat") && !body.contains("off-street")) showEnding(ending);
-      else if (!card && !ending && !body.contains("place-open") && !body.contains("in-combat") && !body.contains("off-street")) passOnWord();
+      else if (!card && !stock.talking && !ending && !body.contains("place-open") && !body.contains("in-combat") && !body.contains("off-street")) passOnWord();
       guide(dt);
     },
     /** Before people are drawn: where the ones in a scene are this frame. */
-    stage: (dt: number) => moving.update(card ? 0 : dt),
-    moving,
+    stage(dt: number) {
+      const on = card || stock.talking ? 0 : dt;
+      moving.update(on);
+      stock.update(on);
+    },
+    moving, stock,
     dispose() {
       moving.dispose();
+      stock.dispose();
       closeCard();
       chip.remove();
       note?.remove();

@@ -34,6 +34,7 @@ import { mountConditionPanel } from "./conditionPanel";
 import { LABEL_LAYER } from "./pins";
 import { mountOpening } from "./story/opening";
 import { MOVE_START } from "./story/moving";
+import { STOCK_START } from "./story/stock";
 import { mountSimControls } from "./simControls";
 import { mountWorkshop, WORKSHOP_DOOR, APPROACH } from "./workshop";
 import { mountGearPanel } from "./gearPanel";
@@ -408,7 +409,10 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // ?sandbox&move: straight to Flacco's uncle's truck (story/moving.ts).
     const moveReview = session.mode === "sandbox" && params.has("move");
     if (moveReview) session.setupMove();
-    const start = workshopReview ? APPROACH : moveReview ? MOVE_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
+    // ?sandbox&stock: outside Ms. Tonya's beauty supply (story/stock.ts).
+    const stockReview = session.mode === "sandbox" && params.has("stock");
+    if (stockReview) session.setupStock();
+    const start = workshopReview ? APPROACH : moveReview ? MOVE_START : stockReview ? STOCK_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
       : districtStart && Object.hasOwn(arrivals, districtStart)
       ? arrivals[districtStart]
       : at && session.mode === "campaign"
@@ -563,9 +567,9 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     if (condition) cleanups.push(() => condition.dispose());
     // Season 1's opening (story/opening.ts): in the player's campaign, or ?sandbox&opening to look at it
     // without touching a save. The arrival shot only plays for a new life.
-    const opening = walk && (session.mode === "campaign" || params.has("opening") || moveReview) ? mountOpening({
-      session, scene, camera, living, walk,
-      intro: (session.mode === "sandbox" && !moveReview) || session.origin === "fresh",
+    const opening = walk && (session.mode === "campaign" || params.has("opening") || moveReview || stockReview) ? mountOpening({
+      session, scene, camera, living, walk, loader, url,
+      intro: (session.mode === "sandbox" && !moveReview && !stockReview) || session.origin === "fresh",
     }) : null;
     if (opening) cleanups.push(() => opening.dispose());
     const workshop = walk ? mountWorkshop({
