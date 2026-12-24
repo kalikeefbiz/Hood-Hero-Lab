@@ -169,6 +169,8 @@ export const bystander = (who: string) => BYSTANDERS.find((b) => b.id === who ||
 
 /** People are drawn within VISIBLE metres of the player and let go of (memory included) past FORGET. */
 const VISIBLE = 70, FORGET = 95;
+/** People this near the start are loaded before play begins. */
+const FIRST = 28;
 /** Closer than NEAR metres to the camera: full detail, for at most MAX_NEAR people. Past MIDDLE: the far version. */
 const NEAR = 9, MIDDLE = 26, MAX_NEAR = 6, SHADOWS = 22;
 
@@ -431,6 +433,8 @@ export function startLiving(host: LivingHost) {
       if (d > FORGET) { dropFigure(p.id); continue; }
       // Build a figure the first time someone comes into range; keep it while they're public.
       if (!visible && !figures.has(p.id)) continue;
+      // Before play only the people the opening waits for are fetched; the ones further off arrive while you play.
+      if (dt === 0 && d > FIRST && !figures.has(p.id)) continue;
       const f = figureFor(p);
       f.near = visible;
       f.draw.root.visible = visible && seen(p.x, p.z);
@@ -501,7 +505,7 @@ export function startLiving(host: LivingHost) {
   /** Loading of the people close enough to be missed when the city opens; the rest arrive while you play. */
   const firstPeople = (x: number, z: number) => [
     ...[...figures.values()].map((f) => f.draw), ...(crowd?.walkers ?? []).map((w) => w.avatar),
-  ].flatMap((a) => ("ready" in a && Math.hypot(a.root.position.x - x, a.root.position.z - z) < 28 ? [a.ready] : []));
+  ].flatMap((a) => ("ready" in a && Math.hypot(a.root.position.x - x, a.root.position.z - z) < FIRST ? [a.ready] : []));
 
   /** Canonical people within reach of the player, nearest first, with where the sim has them. */
   function peopleNear(x: number, z: number, radius = 1.9) {

@@ -39,6 +39,7 @@ export function splitTriangles(root: THREE.Object3D, take: (corners: readonly TH
     piece.name = `${mesh.name}-part`;
     piece.castShadow = mesh.castShadow;
     piece.receiveShadow = mesh.receiveShadow;
+    piece.layers.mask = mesh.layers.mask; // a piece of the building's shadow shape stays out of the picture (streetShadows.ts)
     piece.applyMatrix4(mesh.matrixWorld);
     out.add(piece);
     // The model itself is left whole: another copy of the building may be using it.

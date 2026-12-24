@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STREETS } from "../strip/layout";
 import { PLAYER_START } from "../strip/cityMap";
-import { DISTRICTS, districtAt, districtOfStreet, filesOf, planStreets, streetsInReach, STREAM_RADIUS } from "../strip/districts";
+import { DISTRICTS, districtAt, districtOfStreet, filesOf, planStreets, streetsInReach, streetsLeftBehind, LEAVE_RADIUS, STREAM_RADIUS } from "../strip/districts";
 
 describe("districts and the street plan", () => {
   it("puts every city street in exactly one district", () => {
@@ -38,6 +38,16 @@ describe("districts and the street plan", () => {
     const atTowers = names({ x: 40, z: 211 });
     expect(atTowers.filter((d) => d === "south")).toHaveLength(DISTRICTS.find((d) => d.id === "south")!.streets.length);
     expect(atTowers).not.toContain("rio");
+  });
+
+  it("lets go of streets well behind the player, but never one it would fetch right back", () => {
+    expect(LEAVE_RADIUS).toBeGreaterThan(STREAM_RADIUS + 40);
+    const towers = { x: 40, z: 330 }, loaded = streetsInReach(STREETS, PLAYER_START);
+    const left = streetsLeftBehind(loaded, [towers]);
+    expect(left.length).toBeGreaterThan(0);
+    for (const s of left) expect(streetsInReach(STREETS, towers)).not.toContain(s);
+    // A story shot with the camera back home keeps home standing.
+    expect(streetsLeftBehind(loaded, [towers, PLAYER_START])).toEqual([]);
   });
 
   it("requires all of a neighborhood preview, whose streets are in no district", () => {
