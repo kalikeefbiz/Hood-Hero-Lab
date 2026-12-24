@@ -132,7 +132,7 @@ export const LIFE_TALKS = [
   {
     key: "flacco-follow",
     expression: "confident" as const,
-    label: "Talk about his uncle’s move",
+    label: "Talk about Uncle Jaybo’s move",
     person: "flacco",
     when: (s: Parameters<typeof safeStory>[0]) => movePaid(s) && !brokenCount(s),
     text: "“Unc called my mama to brag on us. Not one thing broke. You know he don’t brag on nobody. Keep your word like that with Cuz too.”",
@@ -140,7 +140,7 @@ export const LIFE_TALKS = [
   {
     key: "flacco-broke",
     expression: "skeptical" as const,
-    label: "Talk about his uncle’s move",
+    label: "Talk about Uncle Jaybo’s move",
     person: "flacco",
     when: (s: Parameters<typeof safeStory>[0]) => movePaid(s) && brokenCount(s) > 0,
     text: "“Unc’s still calling about what broke. That was my money too, you know. We good. Just carry it like it’s yours next time.”",
