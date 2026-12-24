@@ -26,7 +26,7 @@ const g = JSON.parse(file.toString("utf8", 20, 20 + jsonLength));
 const bin = file.subarray(28 + jsonLength);
 if (g.extensionsUsed?.includes("EXT_meshopt_compression")) throw new Error(`${input} is already compressed`);
 
-const TYPES = { 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+const TYPES = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 const viewBytes = (i) => {
   const v = g.bufferViews[i];
@@ -153,7 +153,7 @@ function dropUnused() {
 let trianglesIn = 0, trianglesOut = 0;
 for (const mesh of g.meshes) for (const p of mesh.primitives) {
   const known = ["POSITION", "NORMAL", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0"], correctives = /^_CORRECT[0-3]$/;
-  for (const name of Object.keys(p.attributes)) if (!known.includes(name) && !correctives.test(name)) throw new Error(`Unexpected attribute ${name}`);
+  for (const name of Object.keys(p.attributes)) if (!known.includes(name) && !correctives.test(name) && !["_AUX", "_TONE"].includes(name)) throw new Error(`Unexpected attribute ${name}`);
   let index = Uint32Array.from(values(p.indices));
   trianglesIn += index.length / 3;
   if (thin.has(mesh.name)) {
@@ -175,6 +175,12 @@ for (const mesh of g.meshes) for (const p of mesh.primitives) {
   // The wardrobe's packed corrective shapes: whole numbers, kept exactly.
   for (const name of Object.keys(p.attributes)) if (correctives.test(name)) {
     accessors.push({ bufferView: pack(attribute(name, 4), unique, 8, "ATTRIBUTES").view, componentType: 5122, count: unique, type: "VEC4" });
+    attributes[name] = accessors.length - 1;
+  }
+  // One-piece people (bake-cast.mjs): layer, metal, shine and dye zone, four small whole numbers a point.
+  // _TONE is a distant copy's colour, kept on its points.
+  for (const [name, componentType] of [["_AUX", 5120], ["_TONE", 5121]]) if (p.attributes[name] !== undefined) {
+    accessors.push({ bufferView: pack(attribute(name, 4), unique, 4, "ATTRIBUTES").view, componentType, count: unique, type: "VEC4" });
     attributes[name] = accessors.length - 1;
   }
   p.attributes = attributes;

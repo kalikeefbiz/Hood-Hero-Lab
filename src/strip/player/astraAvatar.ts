@@ -11,7 +11,7 @@ import { adapt } from "../../astra/deform.js";
 import { Pose, STOUT, TRIM, type Stance } from "../../astra/pose.js";
 import { BodyRig } from "../../astra/bodies/fit.js";
 import { typeOf } from "../../astra/bodies/types.js";
-import type { Closet } from "../../astra/wardrobe/wear.js";
+import { CastModel, type Tints } from "./castModel";
 import type { PlayerView } from "./controller";
 import { MoveLayer, type Act } from "./moveLayer";
 import { sampleMove } from "./moves";
@@ -19,83 +19,67 @@ import type { CombatPose } from "./avatar";
 import type { Outfit } from "./wardrobe";
 
 export interface AstraSpec {
-  /** GLB on Astra's skeleton (BHLab tools/mc-likeness output). */
+  /** The player's GLB on Astra's skeleton (BHLab tools/mc-likeness output), or for `cast` a one-piece person from scripts/bake-cast.mjs. */
   model: string;
-  /** Body type (src/astra/bodies/types.js) when it isn't the athletic one: the motion is refitted to it live. */
+  /** Body type or named figure (src/astra/bodies/types.js) when it isn't the athletic one: the motion is refitted to it live. */
   body?: string;
-  /** Clothes and jewelry from the wardrobe (src/astra/wardrobe/items.js OUTFITS), put on over the model. */
-  outfit?: string;
+  /** Body, face and clothes baked into one light mesh with distance versions (castModel.ts). Everyone but the player. */
+  cast?: boolean;
   /** Uses the action moves by himself: goes over fences in his way in a fight, ducks into cover and to reload (npcMoves.ts). */
   hero?: boolean;
-  /** A neighbor on the plain body with a blank face: the shared base reshaped to `body`, in these colours. */
-  plain?: { skin: string; jacket?: string; tee: string; pants: string };
+  /** Colours for a passerby's clothes; the file has them pale. */
+  tints?: Tints;
 }
 
-const ASTRA_DIR = "assets/models/characters/astra";
-const neighbor = (body: string, plain: AstraSpec["plain"]): AstraSpec => ({ model: `${ASTRA_DIR}/neighbor.glb`, body, plain });
+const DIR = "assets/models/characters";
 /** The MC: likeness head with scanned curls on Astra's body (BHLab hero/MC-scan.glb). */
-export const astraMC = (): AstraSpec => ({ model: `${ASTRA_DIR}/mc.glb` });
-/** Characters rebuilt on Astra's body. The living city draws these ids with AstraAvatar. */
+export const astraMC = (): AstraSpec => ({ model: `${DIR}/astra/mc.glb` });
+/** Someone baked from BHLab; `body` is the body type or figure they were baked on. */
+export const castSpec = (id: string, body = id, more: Partial<AstraSpec> = {}): AstraSpec => ({ model: `${DIR}/cast/${id}.glb`, body, cast: true, ...more });
+/**
+ * Characters on Astra's body. The living city draws these ids with AstraAvatar. A changed face, body or outfit in
+ * BHLab reaches the city by baking that one person again (scripts/bake-cast.mjs); nothing here changes.
+ */
 export const ASTRA_CAST: Record<string, AstraSpec> = {
-  quanny: { model: `${ASTRA_DIR}/quanny.glb` },
-  // Mega (approved by Keith 2026-12-22, BHLab 64c1dbf): heavy body, own outfit, removable chain. A new head is a new
-  // mega.glb; the clothes and chain refit themselves.
-  mega: { model: `${ASTRA_DIR}/mega.glb`, body: "male-heavy", outfit: "mega", hero: true },
-  // The three Angels from The Chains, with BHLab's heads. A changed head is a new
-  // model file (src/astra/README.md has the command).
-  joker: { model: `${ASTRA_DIR}/joker.glb`, outfit: "joker" },
-  dizzy: { model: `${ASTRA_DIR}/dizzy.glb`, outfit: "dizzy" },
-  babycanon: { model: `${ASTRA_DIR}/babycanon.glb`, outfit: "babycanon" },
+  quanny: castSpec("quanny", "male-athletic"),
+  mega: castSpec("mega", "male-heavy", { hero: true }),
+  // Mega's girlfriend (Keith approved her look 2026-12-23). No gameplay character yet: living.ts BYSTANDERS.
+  sy: castSpec("sy"),
+  // The three Angels from The Chains.
+  joker: castSpec("joker"),
+  dizzy: castSpec("dizzy", "male-athletic"),
+  babycanon: castSpec("babycanon", "male-athletic"),
+  // The ten Blocc Boys (Keith approved their looks 2026-12-23).
+  ...Object.fromEntries(["big-riq", "dooda", "j-money", "bam", "trell", "boogie", "nook", "baby-reek", "tay-savage", "k3"].map((id) => [id, castSpec(id)])),
   // The Southside's neighbors: stand-ins on BHLab's approved body types until somebody gives them faces.
-  "dre-towers": neighbor("male-average", { skin: "#b98a6a", jacket: "#4a5a78", tee: "#d9dde2", pants: "#5a606c" }),
-  "miss-rochelle": neighbor("female-older", { skin: "#a87450", jacket: "#7d3f58", tee: "#ece6d3", pants: "#6a6470" }),
-  "pops-leonard": neighbor("male-older", { skin: "#94643f", jacket: "#7a6a4c", tee: "#cfc9b8", pants: "#6f665c" }),
-  "tre-court": neighbor("male-lean", { skin: "#8a5a3a", tee: "#c23b32", pants: "#33363e" }),
-  nique: neighbor("female-average", { skin: "#a06c48", tee: "#e0a83c", pants: "#7f93b4" }),
-  "miss-viv": neighbor("female-heavy", { skin: "#8f5f3e", jacket: "#2f7f7b", tee: "#e2f0ee", pants: "#5b6478" }),
-  smoke: neighbor("male-short", { skin: "#7a4e33", jacket: "#2e3b33", tee: "#8c8f94", pants: "#3a3c42" }),
-  "hector-auto": neighbor("male-average", { skin: "#c39a76", tee: "#4f6f94", pants: "#40506a" }),
+  "dre-towers": castSpec("dre-towers", "male-average"),
+  "miss-rochelle": castSpec("miss-rochelle", "female-older"),
+  "pops-leonard": castSpec("pops-leonard", "male-older"),
+  "tre-court": castSpec("tre-court", "male-lean"),
+  nique: castSpec("nique", "female-average"),
+  "miss-viv": castSpec("miss-viv", "female-heavy"),
+  smoke: castSpec("smoke", "male-short"),
+  "hector-auto": castSpec("hector-auto", "male-average"),
+  // The Reservoir's residents without a body of their own yet: a passerby's, in fixed colours, until each one's is approved.
+  "ty-ty": castSpec("walker-zip", "male-athletic", { tints: { top: "#e8e4da", outer: "#3b3d42", legs: "#4a5058", feet: "#f1efe9" } }),
+  "nell-price": castSpec("walker-tee", "male-average", { tints: { top: "#8a6a3c", legs: "#4a5058", feet: "#3a3a3c" } }),
+  "reggie-auto": castSpec("walker-tee", "male-average", { tints: { top: "#59616b", legs: "#2f3136", feet: "#6a4f3c" } }),
+  "resident-reservoir": castSpec("walker-hoodie", "male-lean", { tints: { top: "#5f7466", legs: "#8b98a8", feet: "#f1efe9" } }),
+  "mr-harris": castSpec("walker-older", "male-older", { tints: { top: "#a08a60", legs: "#5a5348", feet: "#3a3a3c" } }),
+  "unc-ray": castSpec("walker-older", "male-older", { tints: { top: "#6d7078", legs: "#4a5058", feet: "#a8a59d" } }),
+  "miss-denise": castSpec("walker-lady", "female-heavy", { tints: { top: "#e8e4da", outer: "#6b5a78", legs: "#4a5058", feet: "#f1efe9" } }),
+  "miss-pat": castSpec("walker-lady", "female-heavy", { tints: { top: "#d9dcdf", outer: "#5f7a68", legs: "#5a5348", feet: "#3a3a3c" } }),
+  "ms-tonya": castSpec("walker-woman", "female-average", { tints: { top: "#8d6f9a", legs: "#2f3136", feet: "#3a3a3c" } }),
+  "keisha-reservoir": castSpec("walker-girl", "female-young", { tints: { top: "#f1efe9", outer: "#a39a86", legs: "#8b98a8", feet: "#f1efe9" } }),
+  "shay-reservoir": castSpec("walker-woman", "female-average", { tints: { top: "#c9b79c", legs: "#6b7480", feet: "#f1efe9" } }),
 };
 
 /** The city is flat where people walk: one level floor with no edge. */
 const street = (): AstraEnvironment => ({ id: 0, spawn: V(0, 0, 0), heading: 0, radius: 1e9, blocks: [], height: () => 0 });
 const STEP = 1 / 60;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-/** Past this many metres small jewelry can't be seen, so it isn't drawn. */
-const JEWEL_RANGE = 22;
-const STONE_LIGHT = 0.14;
 /** Muzzle tip in the gun's own frame (pose.js builds the gun with its barrel along -Z). */
 const MUZZLE = new THREE.Vector3(0, 0.062, -0.14);
-
-/** The shared base's own skin, linear. */
-const BASE_SKIN = [0.33, 0.16, 0.085] as const;
-/** Reshapes a mesh of the shared base to the neighbor's body type and colours it (BHLab bodies/crew.js). */
-async function plainBody(spec: AstraSpec) {
-  const { reshape, clothOf } = await import("../../astra/bodies/shape.js");
-  const type = typeOf(spec.body!), wear = spec.plain!;
-  return (mesh: THREE.Mesh, skin: THREE.SkinnedMesh) => {
-    const g = mesh.geometry, joints = g.attributes.skinIndex, weights = g.attributes.skinWeight;
-    const garment = [skin.name, skin.parent?.name].find((n) => n && /^(Hoodie|Crewneck|Denim|LowTops|Base|Hands|Head)/.test(n)) ?? skin.name;
-    const flat = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => Float32Array.from({ length: a.count * 3 }, (_, i) => a.getComponent(Math.floor(i / 3), i % 3));
-    const shaped = reshape(type, flat(g.attributes.position), flat(g.attributes.normal),
-      (i) => [0, 1, 2, 3].map((k) => [names[joints.getComponent(i, k)], weights.getComponent(i, k)]), clothOf(garment));
-    g.setAttribute("position", new THREE.BufferAttribute(shaped.position, 3));
-    g.setAttribute("normal", new THREE.BufferAttribute(shaped.normal, 3));
-    const m = mesh.material as THREE.MeshStandardMaterial;
-    const hoodie = garment.startsWith("Hoodie");
-    if (hoodie && !wear.jacket) mesh.visible = false;
-    if (/^skin$/i.test(m.name)) {
-      // The head is one flat colour; the hands are a photograph of that same tone, so they take the difference.
-      const skin = new THREE.Color(wear.skin);
-      if (m.map) m.color.setRGB(skin.r / BASE_SKIN[0], skin.g / BASE_SKIN[1], skin.b / BASE_SKIN[2]);
-      else m.color.copy(skin);
-    }
-    const tint = hoodie && !/silver/.test(m.name) ? wear.jacket
-      : garment.startsWith("Crewneck") ? wear.tee
-      : garment.startsWith("Denim") ? wear.pants : undefined;
-    if (tint) m.color.multiply(new THREE.Color(tint)).multiplyScalar(hoodie ? 3 : garment.startsWith("Denim") ? 1.8 : 1.1);
-  };
-}
 
 export class AstraAvatar {
   readonly root = new THREE.Group();
@@ -108,9 +92,8 @@ export class AstraAvatar {
   /** Drawn size against the rig's, for body types shorter than Astra's. */
   private size = 1;
   private pose: Pose;
-  private closet: Closet | null = null;
-  private hidden = new Set<string>();
-  private near = true;
+  private cast: CastModel | null = null;
+  private placed = false;
   /** Jumps, vaults, climbs, crouch and cover (moveLayer.ts), under the weapon stance. */
   private moves: MoveLayer;
   private crouch = 0;
@@ -140,7 +123,7 @@ export class AstraAvatar {
     this.root.name = "player-avatar";
     const type = spec.body ? typeOf(spec.body) : null;
     this.fitted = type && new BodyRig(type);
-    if (type && spec.plain) this.size = type.scale;
+    if (type && spec.cast) this.size = type.scale;
     this.rig = this.fitted ?? this.m.rig;
     this.pose = new Pose(type?.stout ? STOUT : TRIM);
     this.moves = new MoveLayer(type?.stout ? 0.6 : 1);
@@ -148,36 +131,27 @@ export class AstraAvatar {
   }
 
   private async load(loader: GLTFLoader, url: (p: string) => string) {
+    if (this.spec.cast) {
+      const cast = (this.cast = new CastModel(loader, url(this.spec.model), this.palette, this.spec.tints));
+      await cast.ready;
+      if (this.gone) return;
+      cast.group.add(this.pose.gun);
+      cast.group.scale.setScalar(this.size);
+      this.root.add(cast.group);
+      this.model = cast.group;
+      this.loaded = true;
+      return;
+    }
     const model = (await loader.loadAsync(url(this.spec.model))).scene;
     const skins: THREE.SkinnedMesh[] = [];
     model.traverse((n) => { if ((n as THREE.SkinnedMesh).isSkinnedMesh) skins.push(n as THREE.SkinnedMesh); });
-    const draw = (skin: THREE.SkinnedMesh) => adapt(skin, this.rig, this.palette, this.follow);
-    const plain = this.spec.plain && await plainBody(this.spec);
     this.surfaces = skins.map((skin) => {
-      const mesh = draw(skin);
+      const mesh = adapt(skin, this.rig, this.palette, this.follow);
       mesh.name = skin.name;
-      plain?.(mesh, skin);
       skin.parent!.add(mesh);
       skin.removeFromParent();
       return mesh;
     });
-    if (this.spec.outfit) {
-      // The wardrobe is only fetched for people who wear it.
-      const [{ Closet }, { OUTFITS }, { fitTo }] = await Promise.all([
-        import("../../astra/wardrobe/wear.js"), import("../../astra/wardrobe/items.js"), import("../../astra/wardrobe/fit.js"),
-      ]);
-      const closet = new Closet(model, draw, { fit: fitTo(this.spec.body ?? "male-athletic") });
-      await closet.outfit(OUTFITS[this.spec.outfit]);
-      this.closet = closet;
-      // Leaning over, a flat pendant mirrors the dark ground of its own reflection map: a little light of
-      // their own keeps the stones reading as stones.
-      for (const mesh of closet.meshes) {
-        const m = mesh.material as THREE.MeshStandardMaterial;
-        if (m.name === "jewel-ice") { m.emissive.set(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = STONE_LIGHT; }
-      }
-      for (const id of this.hidden) closet.show(id, false);
-    }
-    model.scale.setScalar(this.size);
     model.add(this.pose.gun);
     this.root.add(model);
     this.model = model;
@@ -185,19 +159,26 @@ export class AstraAvatar {
   }
 
   /** Take a worn piece off or put it back (Mega's chain, stolen and returned). It stays loaded, so neither hitches. */
-  setWorn(piece: string, on: boolean) {
-    if (on !== this.hidden.has(piece)) return;
-    if (on) this.hidden.delete(piece); else this.hidden.add(piece);
-    this.closet?.show(piece, on);
-    this.near = true;
+  setWorn(piece: string, on: boolean) { this.cast?.show(piece, on); }
+  /** Which version of a baked person to draw (0 close, 1 middle, 2 far), and whether they throw a shadow. */
+  setLevel(lod: number, shadow = true) { this.cast?.setLevel(lod, shadow); }
+  get level() { return this.cast?.level ?? 0; }
+  /** Unposed since they were last seen: the next pose starts from where they face instead of turning there. */
+  place() { this.placed = false; }
+  /** Frees this person's part of the graphics memory; the file's own goes when nobody else is drawn from it. */
+  dispose() {
+    this.gone = true;
+    this.root.removeFromParent();
+    this.cast?.dispose();
+    this.palette.dispose();
+    this.pose.gun.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.geometry.dispose();
+      for (const x of [m.material].flat()) x.dispose();
+    });
   }
-  /** How far the viewer is, in metres: leaves out what is too small to see. */
-  setDistance(d: number) {
-    const near = d < JEWEL_RANGE;
-    if (near === this.near || !this.closet) return;
-    this.near = near;
-    for (const [piece, meshes] of this.closet.worn) for (const m of meshes) if (m.name.startsWith("Jewel_")) m.visible = near && !this.hidden.has(piece);
-  }
+  private gone = false;
 
   /** Clothes are part of each character's build on this body for now; gameplay's outfit is not applied. */
   get outfit(): Partial<Outfit> { return {}; }
@@ -283,17 +264,19 @@ export class AstraAvatar {
     this.reloadT = Math.max(0, this.reloadT - dt);
     this.pose.set(this.stance(p));
     const m = this.m;
+    if (!this.placed && this.spec.cast) m.yaw = p.heading;
+    this.placed = true;
     const moving = p.speed > 0.05;
     // World direction and speed from the controller; standing still, turn in place to its heading.
     const input = moving
-      ? { move: V(Math.sin(p.heading), 0, Math.cos(p.heading)), speed: p.speed }
+      ? { move: V(Math.sin(p.heading), 0, Math.cos(p.heading)), speed: p.speed / this.size }
       : { move: V(), speed: 0.01, heading: p.heading, strafe: Math.abs(wrap(p.heading - m.yaw)) > 0.35 };
     // Backing off or sidestepping while facing someone.
     if (moving && p.travel !== undefined && Math.abs(wrap(p.travel - p.heading)) > 0.5)
       Object.assign(input, { move: V(Math.sin(p.travel), 0, Math.cos(p.travel)), heading: p.heading, strafe: true });
     this.peek = Math.max(0, this.peek - dt);
     m.low = Boolean(p.crouched) && !this.peek;
-    this.debt += Math.min(dt, 0.1);
+    this.debt += Math.min(dt, 0.2); // far people are posed every few frames
     this.pose.restore(this.rig);
     this.moves.restore(this.rig);
     while (this.debt >= STEP) {
@@ -308,11 +291,11 @@ export class AstraAvatar {
     this.pose.apply(rig, dt, this.time, !moving && this.crouch < 0.3);
     (this.palette.image as unknown as { data: Float32Array }).data = rig.skin();
     this.palette.needsUpdate = true;
-    this.closet?.tick(dt, rig);
     for (const mesh of this.surfaces) (mesh.userData.weights as { value: Float32Array }).value.set(rig.morph);
-    if (this.closet) for (const mesh of this.closet.meshes) (mesh.userData.weights as { value: Float32Array }).value.set(rig.morph);
+    this.cast?.weights.value.set(rig.morph);
     // Motion keeps its own world position; draw it where the controller says the character is.
     this.model.position.copy(m.pos).multiplyScalar(-this.size);
+    if (this.cast) this.model.position.y += this.cast.raise * this.size;
   }
 
   private layMoves(dt: number, p: PlayerView) {
@@ -343,14 +326,14 @@ export class AstraAvatar {
 
   /** Where a hand or foot is in the city: for the contact checks. */
   boneWorld(name: string) {
-    const q = this.rig.b[name]!.p.clone().sub(this.m.pos);
+    const q = this.rig.b[name]!.p.clone().sub(this.m.pos).multiplyScalar(this.size);
     return { x: q.x + this.root.position.x, y: q.y, z: q.z + this.root.position.z };
   }
 
   /** Where the balls of the feet are in the city (left, right): for the foot-slip checks. */
   feetWorld() {
     return ["toe.L", "toe.R"].map((n) => {
-      const q = this.rig.b[n]!.p.clone().sub(this.m.pos);
+      const q = this.rig.b[n]!.p.clone().sub(this.m.pos).multiplyScalar(this.size);
       return { x: q.x + this.root.position.x, y: q.y, z: q.z + this.root.position.z };
     });
   }

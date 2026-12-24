@@ -13,7 +13,7 @@ import type { AutonomousIntentionProposal } from "../sim/agency/types";
 import type { InformationPropagationSnapshot } from "../sim/informationPropagation";
 import { queryGangWorld } from "../systems/gang";
 import { withSimulationSnapshot } from "../persistence/SimulationSnapshot";
-import { RESERVOIR_NAV_MAP } from "./navMap";
+import { edgeBlocked, RESERVOIR_NAV_MAP } from "./navMap";
 import { LABEL_LAYER } from "./pins";
 import { Avatar, type AvatarSpec, type CombatPose } from "./player/avatar";
 import { onTheHunt } from "../systems/Chains";
@@ -26,6 +26,8 @@ import { storyPostObligations } from "./storyPosts";
 import { firearmState } from "../systems/Combat";
 import { combatEngaged } from "../systems/CombatState";
 import { createHandgunMesh } from "./weaponVisuals";
+import { streetHeight } from "./centralMap";
+import { startCrowd, type Body } from "./crowd";
 
 /** Draw settings for an approved rig from the registry. */
 function specFor(id: string, assets: AvatarAssetDescriptor): AvatarSpec | null {
@@ -139,10 +141,23 @@ export interface LivingHost {
    * host only delivers. Omitted in tests that only watch people move.
    */
   settle?: (proposals: readonly AutonomousIntentionProposal[], info: InformationPropagationSnapshot) => void;
+  /** Passersby on the sidewalks (crowd.ts): a fixed number, or null to follow what the phone manages. Omitted: none. */
+  crowd?: number | null;
 }
 
 /** Jewelry that is part of the story: it is on its owner only while the campaign says they have it. */
 const STORY_JEWELRY = [{ owner: "mega", piece: "mega-chain", property: "chains" }] as const;
+
+/** Approved people with no gameplay character yet: they stand where they belong, with a name over their head and nothing to say. */
+export const BYSTANDERS = [
+  // Mega's girlfriend, out front of Southside Towers where he posts up.
+  { id: "sy", name: "Sy", x: 41.5, z: 209.7, facing: Math.PI + 0.35 },
+] as const;
+
+/** People are drawn within VISIBLE metres of the player and let go of (memory included) past FORGET. */
+const VISIBLE = 70, FORGET = 95;
+/** Closer than NEAR metres to the camera: full detail, for at most MAX_NEAR people. Past MIDDLE: the far version. */
+const NEAR = 9, MIDDLE = 26, MAX_NEAR = 6, SHADOWS = 22;
 
 /** How often (real seconds) the simulation's proposals and rumors are handed to the engine. */
 const SETTLE_EVERY = 8;
@@ -154,6 +169,10 @@ interface Figure {
   /** Heroes use the action moves by themselves. */
   moves: NpcMoves | null;
   last: { x: number; z: number };
+  /** How far they are drawn from the simulation's spot for them, when others stand on the same one. */
+  aside: { x: number; z: number };
+  /** Within drawing range of the player, on camera or not. */
+  near: boolean;
 }
 
 export function startLiving(host: LivingHost) {
@@ -195,7 +214,7 @@ export function startLiving(host: LivingHost) {
     const tag = nameTag(p.displayName, p.isTemporaryVisual);
     tag.name = `tag:${p.id}`;
     host.scene.add(draw.root, tag);
-    f = { draw, tag, temporary: p.isTemporaryVisual, moves: astra?.hero ? new NpcMoves() : null, last: { x: p.x, z: p.z } };
+    f = { draw, tag, temporary: p.isTemporaryVisual, moves: astra?.hero ? new NpcMoves() : null, last: { x: p.x, z: p.z }, aside: { x: 0, z: 0 }, near: true };
     figures.set(p.id, f);
     return f;
   }
@@ -207,7 +226,7 @@ export function startLiving(host: LivingHost) {
     host.scene.remove(f.draw.root, f.tag);
     f.tag.material.map?.dispose();
     f.tag.material.dispose();
-    if (f.draw instanceof PlaceholderPerson) f.draw.dispose();
+    if (!(f.draw instanceof Avatar)) f.draw.dispose();
     figures.delete(id);
   }
 
@@ -219,7 +238,7 @@ export function startLiving(host: LivingHost) {
   /** In a fight, off to somewhere across a fence: a hero goes over it. True while they are doing it. */
   function goOver(id: string, to?: { x: number; z: number }): boolean {
     const f = figures.get(id), npc = sim.getNpc(id);
-    if (!f?.moves || !npc || !f.draw.root.visible) return false;
+    if (!f?.moves || !npc || !f.near) return false;
     return f.moves.busy || Boolean(to && f.moves.tryOver(npc, to, npc.speed));
   }
   /** Someone started to reload: a hero gets down for it. */
@@ -227,6 +246,7 @@ export function startLiving(host: LivingHost) {
 
   /** While someone is going over a fence, that move says where they are; then the simulation takes over again. */
   const crossing = new Map<string, PlayerView>();
+  const over = (id: string) => crossing.get(id);
   function advanceCrossings(dt: number) {
     crossing.clear();
     for (const [id, f] of figures) {
@@ -244,6 +264,86 @@ export function startLiving(host: LivingHost) {
         const next = sim.navIndex.nodeById.get(npc.path[npc.pathIndex] ?? "");
         if (next && Math.hypot(next.x - npc.x, next.z - npc.z) > 0.6) f.moves.tryOver(npc, next, npc.speed);
         else f.moves.astray = false;
+      }
+    }
+  }
+
+  const bystanders = BYSTANDERS.map((b): AvatarPose => ({
+    id: b.id, displayName: b.name, isCanonical: false, isTemporaryVisual: false, temporaryVisualLabel: null,
+    x: b.x, y: 0, z: b.z, facing: b.facing, speed: 0, locomotion: "idle", clip: "idle", activity: "post_up",
+    destinationLabel: "", accentColor: "#94a3b8", inView: true, assets: { modelUrl: null, clips: {}, usesApprovedModel: true },
+  }));
+  const crowd = host.crowd === undefined ? null : startCrowd(host.scene, host.loader, host.url, host.crowd);
+
+  // ------------------------------------------------------------ who is drawn, and how well
+  const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 1.6);
+  const seen = (x: number, z: number) => { ball.center.set(x, 1 + streetHeight(x, z), z); return frustum.intersectsSphere(ball); };
+  /** Everyone on Astra's body this frame, with how to pose them; drawn nearest first. */
+  const cast: { avatar: AstraAvatar; pose: PlayerView; d: number; always: boolean }[] = [];
+  const owed = new WeakMap<AstraAvatar, number>();
+  let turn = 0;
+  function drawCast(dt: number) {
+    turn++;
+    cast.sort((a, b) => a.d - b.d);
+    let close = 0;
+    cast.forEach(({ avatar, pose, d, always }, i) => {
+      const { root } = avatar, on = seen(pose.x, pose.z);
+      // Just off camera they still throw a shadow into the picture.
+      root.visible = on || d < 7;
+      const due = (owed.get(avatar) ?? 0) + dt;
+      if (!root.visible && !always) {
+        root.position.set(pose.x, streetHeight(pose.x, pose.z), pose.z);
+        if (due > 0.5) avatar.place();
+        owed.set(avatar, due);
+        return;
+      }
+      // A little further out before stepping down than before stepping up, so nobody flickers between two versions.
+      const now = avatar.level, keep = 1.15;
+      let lod = d < NEAR * (now === 0 ? keep : 1) ? 0 : d < MIDDLE * (now < 2 ? keep : 1) ? 1 : 2;
+      if (lod === 0 && ++close > MAX_NEAR) lod = 1;
+      avatar.setLevel(lod, d < SHADOWS);
+      // Far people are posed every second or fourth frame, in turns; their steps are too small to tell.
+      const every = always || d < 14 ? 1 : d < 30 ? 2 : 4;
+      if (dt > 0 && (turn + i) % every) {
+        root.position.x = pose.x; root.position.z = pose.z;
+        owed.set(avatar, due);
+        return;
+      }
+      owed.set(avatar, 0);
+      avatar.update(Math.min(due, 0.2), pose);
+      root.position.y = streetHeight(pose.x, pose.z);
+    });
+    cast.length = 0;
+  }
+
+  /**
+   * The simulation stands everyone who is at a door or a stoop on one point. They are drawn round that point instead,
+   * facing in, so a household reads as a group of people and not one body with five faces.
+   */
+  const spots = new Map<string, AvatarPose[]>();
+  const besides = new Map<string, { x: number; z: number; facing: number }>();
+  function standApart(poses: readonly AvatarPose[]) {
+    spots.clear(); besides.clear();
+    for (const p of poses) {
+      if (p.speed > 0.05) continue;
+      const key = `${Math.round(p.x)},${Math.round(p.z)}`;
+      const here = spots.get(key);
+      if (here) here.push(p); else spots.set(key, [p]);
+    }
+    for (const group of spots.values()) {
+      if (group.length < 2) continue;
+      const r = Math.max(0.55, group.length * 0.14);
+      let place = 0;
+      for (const p of group.sort((a, b) => (a.id < b.id ? -1 : 1))) {
+        // Round the point, skipping places a wall or fence cuts off.
+        for (let tries = 0; tries < group.length * 2; tries++, place++) {
+          const ring = r * (1 + Math.floor(place / group.length) * 0.9), a = ((place % group.length) / group.length) * Math.PI * 2 + p.facing;
+          const x = Math.sin(a) * ring, z = Math.cos(a) * ring;
+          if (edgeBlocked(p.x, p.z, p.x + x, p.z + z, 0.25)) continue;
+          besides.set(p.id, { x, z, facing: Math.atan2(-x, -z) });
+          place++;
+          break;
+        }
       }
     }
   }
@@ -271,40 +371,59 @@ export function startLiving(host: LivingHost) {
       const proposals = sim.drainAutonomousProposals().slice(0, SETTLE_MAX);
       host.settle(proposals, sim.getInformationPropagation().serialize());
     }
-    const poses = adapter.sync(sim, alpha);
+    const poses: AvatarPose[] = [...adapter.sync(sim, alpha), ...bystanders];
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert()));
+    standApart(poses);
+    const eye = camera.position;
+    let danger: Body | null = state.playerId && combatEngaged(state, state.playerId) ? { x: player.x, z: player.z } : null;
     const unitsPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / (innerHeight || 800);
     live.clear();
     tagCandidates.length = 0;
     for (const p of poses) {
       live.add(p.id);
       const d = Math.hypot(p.x - player.x, p.z - player.z);
-      const visible = d < 70;
+      const visible = d < VISIBLE;
+      if (d > FORGET) { dropFigure(p.id); continue; }
       // Build a figure the first time someone comes into range; keep it while they're public.
       if (!visible && !figures.has(p.id)) continue;
       const f = figureFor(p);
-      f.draw.root.visible = visible;
+      f.near = visible;
+      f.draw.root.visible = visible && seen(p.x, p.z);
+      const beside = besides.get(p.id), settle = dt ? Math.min(1, dt * 3) : 1;
+      f.aside.x += ((beside?.x ?? 0) - f.aside.x) * settle;
+      f.aside.z += ((beside?.z ?? 0) - f.aside.z) * settle;
+      const x = p.x + f.aside.x, z = p.z + f.aside.z;
       if (visible) {
         const ch = state.characters[p.id];
         const drawn = ch ? firearmState(ch).drawn : false;
         const engaged = ch ? combatEngaged(state, p.id) : false;
+        if (engaged) danger ??= { x: p.x, z: p.z };
         f.draw.setWeaponDrawn(drawn);
         f.draw.setCombatPose(drawn ? (engaged ? "aim" : "carry") : "none");
         if (f.draw instanceof AstraAvatar) {
-          f.draw.setDistance(d);
           for (const j of STORY_JEWELRY) if (j.owner === p.id) f.draw.setWorn(j.piece, state.properties[j.property]?.possession.id === j.owner);
         }
         const moved = Math.hypot(p.x - f.last.x, p.z - f.last.z);
-        f.draw.update(dt, crossing.get(p.id) ?? {
-          x: p.x, z: p.z, heading: p.facing, speed: p.speed, motion: motionOf(p), nearby: [],
+        const jump = over(p.id);
+        const pose: PlayerView = jump ?? {
+          x, z, heading: engaged ? p.facing : beside?.facing ?? p.facing, speed: p.speed, motion: motionOf(p), nearby: [],
           // In a fight people back off and sidestep while facing the other side.
           ...(engaged && p.speed > 0.15 && moved > 1e-4 ? { travel: Math.atan2(p.x - f.last.x, p.z - f.last.z) } : {}),
           ...f.moves?.low(p, p.facing, engaged && drawn && p.speed < 0.15),
-        });
+        };
+        if (f.draw instanceof AstraAvatar) cast.push({ avatar: f.draw, pose, d: Math.hypot(x - eye.x, z - eye.z), always: Boolean(jump) || drawn || engaged });
+        else f.draw.update(dt, pose);
         f.last.x = p.x; f.last.z = p.z;
       }
       f.tag.visible = false;
-      if (visible && d < TAG_RANGE) tagCandidates.push({ f, d, x: p.x, z: p.z });
+      if (visible && d < TAG_RANGE) tagCandidates.push({ f, d, x: over(p.id)?.x ?? x, z: over(p.id)?.z ?? z });
     }
+    if (crowd) {
+      const hour = worldTime(state).minuteOfDay / 60;
+      crowd.update(dt, player, poses, seen, hour < 6 ? 0.35 : hour < 8 || hour > 22 ? 0.65 : 1, danger);
+      for (const w of crowd.walkers) cast.push({ avatar: w.avatar, pose: crowd.view(w), d: Math.hypot(w.x - eye.x, w.z - eye.z), always: false });
+    }
+    drawCast(dt);
     // Only the nearest few get a tag, and a tag that would land on top of a nearer one is skipped,
     // so a crowd reads as people, not a pile of labels.
     tagCandidates.sort((a, b) => a.d - b.d);
@@ -326,6 +445,16 @@ export function startLiving(host: LivingHost) {
     for (const id of [...figures.keys()]) if (!live.has(id)) dropFigure(id);
   }
 
+  /** Bodies the player walks around: everyone near (x, z) who is on the street. */
+  function bodiesNear(x: number, z: number, r = 4): Body[] {
+    const people = [...figures.values()].filter((f) => f.near).map((f) => ({ x: f.last.x + f.aside.x, z: f.last.z + f.aside.z }));
+    return [...people, ...(crowd?.walkers ?? [])].filter((b) => Math.abs(b.x - x) < r && Math.abs(b.z - z) < r);
+  }
+  /** Loading of the people close enough to be missed when the city opens; the rest arrive while you play. */
+  const firstPeople = (x: number, z: number) => [
+    ...[...figures.values()].map((f) => f.draw), ...(crowd?.walkers ?? []).map((w) => w.avatar),
+  ].flatMap((a) => ("ready" in a && Math.hypot(a.root.position.x - x, a.root.position.z - z) < 28 ? [a.ready] : []));
+
   /** Canonical people within reach of the player, nearest first, with where the sim has them. */
   function peopleNear(x: number, z: number, radius = 1.9) {
     const chars = host.state().characters;
@@ -343,5 +472,5 @@ export function startLiving(host: LivingHost) {
     return withSimulationSnapshot(state, extractSimSnapshot(sim));
   }
 
-  return { sim, boot, presence, update, peopleNear, goOver, reloading, figures, assets, withCheckpoint, sync };
+  return { sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, goOver, reloading, figures, assets, withCheckpoint, sync };
 }

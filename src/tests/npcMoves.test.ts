@@ -54,8 +54,8 @@ describe("a hero NPC's own moves", () => {
 
 describe("Mega in the city", () => {
   it("is a hero on the heavy body, in his own outfit, light enough for a phone", () => {
-    expect(ASTRA_CAST.mega).toMatchObject({ body: "male-heavy", outfit: "mega", hero: true });
-    const file = "public/assets/models/characters/astra/mega.glb";
+    expect(ASTRA_CAST.mega).toMatchObject({ body: "male-heavy", cast: true, hero: true });
+    const file = `public/${ASTRA_CAST.mega.model}`;
     expect(existsSync(file)).toBe(true);
     expect(statSync(file).size).toBeLessThan(3_000_000);
   });
