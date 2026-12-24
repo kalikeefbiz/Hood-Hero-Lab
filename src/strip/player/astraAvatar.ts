@@ -12,7 +12,7 @@ import { Pose, STOUT, TRIM, type Stance } from "../../astra/pose.js";
 import { BodyRig } from "../../astra/bodies/fit.js";
 import { typeOf } from "../../astra/bodies/types.js";
 import { CastModel, type Tints } from "./castModel";
-import type { PlayerView } from "./controller";
+import type { CarriedBox, PlayerView } from "./controller";
 import { MoveLayer, type Act } from "./moveLayer";
 import { sampleMove } from "./moves";
 import type { CombatPose } from "./avatar";
@@ -103,6 +103,9 @@ export class AstraAvatar {
   private moves: MoveLayer;
   private crouch = 0;
   private cover: { side: 1 | -1; gap: number; top: number; weight: number } | null = null;
+  /** What the character carries in both hands (PlayerView.carrying): put a mesh in here, its middle at the origin. */
+  readonly held = new THREE.Group();
+  private lifted: { box: CarriedBox; weight: number } | null = null;
   private palette = new THREE.DataTexture(new Float32Array(names.length * 8), 2 * names.length, 1, THREE.RGBAFormat, THREE.FloatType);
   private model: THREE.Object3D | null = null;
   private surfaces: THREE.Mesh[] = [];
@@ -140,7 +143,7 @@ export class AstraAvatar {
       const cast = (this.cast = new CastModel(loader, url(this.spec.model), this.palette, this.spec.tints));
       await cast.ready;
       if (this.gone) return;
-      cast.group.add(this.pose.gun);
+      cast.group.add(this.pose.gun, this.held);
       cast.group.scale.setScalar(this.size);
       this.root.add(cast.group);
       this.model = cast.group;
@@ -157,7 +160,7 @@ export class AstraAvatar {
       skin.removeFromParent();
       return mesh;
     });
-    model.add(this.pose.gun);
+    model.add(this.pose.gun, this.held);
     this.root.add(model);
     this.model = model;
     this.loaded = true;
@@ -234,7 +237,7 @@ export class AstraAvatar {
   }
 
   private stance(p: PlayerView): Stance {
-    if (!this.drawn || p.action) return "off"; // both hands for a climb; it comes back out on landing
+    if (!this.drawn || p.action || p.carrying) return "off"; // both hands for a climb; it comes back out on landing
     if (this.reloadT > 0 || (p.crouched && !this.peek)) return "low";
     return this.combatPose === "aim" ? this.hand : "low";
   }
@@ -314,6 +317,11 @@ export class AstraAvatar {
       this.cover.weight += ((keep ? 1 : 0) - this.cover.weight) * Math.min(1, dt * 8);
       if (!keep && this.cover.weight < 0.01) this.cover = null;
     }
+    if (p.carrying) this.lifted = { box: p.carrying, weight: this.lifted?.weight ?? 0 };
+    if (this.lifted) {
+      this.lifted.weight += (Number(Boolean(p.carrying)) - this.lifted.weight) * Math.min(1, dt * 10);
+      if (!p.carrying && this.lifted.weight < 0.02) this.lifted = null;
+    }
     const at = m.pos.clone().setY(0);
     let act: Act | null = null;
     if (p.action) {
@@ -326,7 +334,16 @@ export class AstraAvatar {
         yaw: over ? Math.atan2(over.nx, over.nz) : m.yaw,
       };
     }
-    this.moves.apply(this.rig, { at, yaw: m.yaw, speed: p.speed, stride: m.gait.wave, time: this.time, crouch: this.crouch, cover: this.cover, empty: !this.drawn }, act);
+    this.moves.apply(this.rig, { at, yaw: m.yaw, speed: p.speed, stride: m.gait.wave, time: this.time, crouch: this.crouch, cover: this.cover, empty: !this.drawn, carry: this.lifted }, act);
+    this.held.visible = Boolean(p.carrying);
+    if (this.lifted) { this.held.position.copy(this.moves.boxAt); this.held.rotation.y = m.yaw; }
+  }
+
+  /** Where the middle of a carried box is, in the city, and which way it faces: for a box that is not in `held`. */
+  heldBox(out: THREE.Object3D) {
+    this.held.updateWorldMatrix(true, false);
+    this.held.matrixWorld.decompose(out.position, out.quaternion, new THREE.Vector3());
+    return out;
   }
 
   /** Where a hand or foot is in the city: for the contact checks. */

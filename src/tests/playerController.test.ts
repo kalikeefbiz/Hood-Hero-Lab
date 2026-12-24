@@ -145,4 +145,21 @@ describe("player controller", () => {
     expect(Object.isFrozen(v)).toBe(true);
     expect(v.x).toBe(PLAYER_START.x);
   });
+
+  it("carrying a box: a hurried walk at most, and no jumping or crouching until it is put down", () => {
+    const p = new PlayerController({ x: PLAYER_START.x, z: PLAYER_START.z, heading: WEST });
+    p.crouch(true);
+    p.carrying = { w: 0.5, h: 0.4, d: 0.4 };
+    expect(p.crouched).toBe(false);
+    expect(p.jump()).toBe(false);
+    expect(p.crouch(true)).toBe(false);
+    hold(p, WEST, 1, 1);
+    expect(p.speed).toBeGreaterThan(p.walkSpeed);
+    expect(p.speed).toBeLessThan(3);
+    expect(p.view().carrying).toEqual({ w: 0.5, h: 0.4, d: 0.4 });
+    p.carrying = null;
+    hold(p, WEST, 1, 1);
+    expect(p.speed).toBeGreaterThan(3.5);
+    expect(p.jump()).toBe(true);
+  });
 });

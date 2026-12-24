@@ -11,7 +11,7 @@ import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { PLAYER_START, type Rect } from "./cityMap";
 import { edgeBlocked } from "./navMap";
 import { anchorById, isInteractive, type CityAnchor } from "./anchors";
-import { PlayerController } from "./player/controller";
+import { PlayerController, type CarriedBox } from "./player/controller";
 import { MAP_SOLIDS, type Circle } from "./player/collision";
 import { AstraAvatar, astraMC } from "./player/astraAvatar";
 import { Avatar, PROTAGONIST_MALE_HEADS, protagonistMale, protagonistMC, protagonistMCDec5, bodyMaleV1, libraryBody, type AvatarSpec, type ProtagonistHead } from "./player/avatar";
@@ -153,7 +153,7 @@ export function startWalk(host: WalkHost) {
   let offStreet = false;
   /** A story card is up: stand still and offer nothing until it's closed. */
   let held = false;
-  const canMove = () => !moveKeys.hidden && !held && !offStreet && !combatRef?.isPlayerMovementBlocked();
+  const canMove = () => !moveKeys.hidden && !player.carrying && !held && !offStreet && !combatRef?.isPlayerMovementBlocked();
   const crouchBtn = moveButton("crouch", () => { if (canMove()) player.crouch(); });
   const jumpBtn = moveButton("jump", () => { if (canMove()) player.jump(); });
   uiRoot().append(moveKeys);
@@ -497,6 +497,13 @@ export function startWalk(host: WalkHost) {
       crossing: () => player.crossing()?.kind ?? null,
       jump: () => player.jump(),
       crouch: (on?: boolean) => player.crouch(on),
+      /** Put a box in the player's hands, drawn as `mesh` with its middle at the origin; null puts it down. */
+      carry: (box: CarriedBox | null, mesh?: THREE.Object3D) => {
+        player.carrying = box;
+        if (!(avatar instanceof AstraAvatar)) return;
+        avatar.held.clear();
+        if (box && mesh) avatar.held.add(mesh);
+      },
       /** Presentation only: play a named avatar action (e.g. "drawOneHand"), for previews and tests. */
       avatarPerform: (name: string, hold = false) => avatar.perform(name, hold),
       avatarRelease: () => avatar.release(),
