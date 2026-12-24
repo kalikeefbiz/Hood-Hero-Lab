@@ -28,6 +28,9 @@ export interface PlayerCover {
   readonly top: number;
 }
 
+/** Something carried in both hands in front of the body, by its size in metres. */
+export interface CarriedBox { readonly w: number; readonly h: number; readonly d: number }
+
 /** Read-only view of the player for anyone else (UI, NPC simulation, gameplay host). */
 export interface PlayerView {
   readonly x: number;
@@ -44,6 +47,7 @@ export interface PlayerView {
   readonly action?: PlayerAction | null;
   readonly crouched?: boolean;
   readonly cover?: PlayerCover | null;
+  readonly carrying?: CarriedBox | null;
 }
 
 export interface ControllerOptions {
@@ -70,6 +74,8 @@ type Listener = (anchor: CityAnchor) => void;
 const TAKEOFF = { vault: 0.74, climb: 0.5 };
 /** Crouched walking tops out here (m/s); in cover, a little slower. */
 const CROUCH_SPEED = 1.5, COVER_SPEED = 1.1;
+/** With both hands full a run is a hurried walk (m/s). */
+const CARRY_SPEED = 2.6;
 const ease = (u: number) => { const c = Math.min(1, Math.max(0, u)); return c * c * (3 - 2 * c); };
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -79,6 +85,10 @@ export class PlayerController implements PlayerView {
   motion: Motion = "idle";
   nearby: CityAnchor[] = [];
   crouched = false;
+  /** Set while both hands are full: no jumping, climbing or crouching, and no full run. */
+  private load: CarriedBox | null = null;
+  get carrying() { return this.load; }
+  set carrying(box: CarriedBox | null) { this.load = box; if (box) this.stand(); }
   private act: { move: Move; t: number; over: Crossing | null; side: number; speed: number } | null = null;
   /** Running up to a fence before leaving the ground. */
   private runup: { over: Crossing; time: number } | null = null;
@@ -124,13 +134,13 @@ export class PlayerController implements PlayerView {
   }
 
   /** What the jump button would do right here: go over what's in front, or just jump. */
-  crossing(): Crossing | null { return this.busy ? null : findCrossing(this.x, this.z, this.heading, this.radius, this.solids); }
+  crossing(): Crossing | null { return this.busy || this.load ? null : findCrossing(this.x, this.z, this.heading, this.radius, this.solids); }
   /** Cover the crouch button would take right here. */
   coverHere() { return findCover(this.x, this.z, this.solids); }
 
   /** Jump, or vault or climb what's in front. False while another move is still playing. */
   jump(): boolean {
-    if (this.busy) return false;
+    if (this.busy || this.load) return false;
     const over = this.crossing();
     this.stand();
     if (over) this.runup = { over, time: 0 };
@@ -139,7 +149,7 @@ export class PlayerController implements PlayerView {
   }
 
   crouch(on = !this.crouched): boolean {
-    if (this.busy) return false;
+    if (this.busy || (on && this.load)) return false;
     if (!on) { this.stand(); return true; }
     this.crouched = true;
     this.takeCover(this.coverHere());
@@ -242,7 +252,7 @@ export class PlayerController implements PlayerView {
     }
     const running = input.run || mag >= this.runAt;
     const target = mag < 0.12 ? 0 : this.crouched ? CROUCH_SPEED * Math.min(1, mag / 0.8)
-      : running ? this.runSpeed : this.walkSpeed * Math.min(1, mag / 0.6);
+      : running ? (this.load ? CARRY_SPEED : this.runSpeed) : this.walkSpeed * Math.min(1, mag / 0.6);
 
     // Ease speed: quick to start, a short slide to stop. Coming out of a run carries a little more
     // momentum (about 0.4 s instead of 0.2 s), which the avatar's run-out steps play over.
@@ -293,6 +303,6 @@ export class PlayerController implements PlayerView {
   /** A frozen snapshot for consumers who must not mutate the controller. */
   view(): PlayerView {
     return Object.freeze({ x: this.x, z: this.z, heading: this.heading, speed: this.speed, motion: this.motion, nearby: [...this.nearby],
-      action: this.act && { move: this.act.move, t: this.act.t, over: this.act.over }, crouched: this.crouched, cover: this.cover });
+      action: this.act && { move: this.act.move, t: this.act.t, over: this.act.over }, crouched: this.crouched, cover: this.cover, carrying: this.load });
   }
 }

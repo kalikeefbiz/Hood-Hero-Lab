@@ -7,10 +7,12 @@
 //   run     - the loose street run of Keith's reference clip (2026-12-21): the trailing arm opens out
 //             from the hip with its shoulder up, relaxed hands, feet close to one line;
 //             armed (second clip), the gun arm hangs still and low while the free arm swings
+//   carry   - a box held against the stomach, a flat hand on each side of it, the back a little arched
 import type { Quaternion, Vector3 } from "three";
 import { V, Q, rot, clamp, smooth, palm, type Rig } from "../../astra/rig.js";
 import { fingers } from "../../astra/grip.js";
 import type { MovePose } from "./moves";
+import type { CarriedBox } from "./controller";
 
 const Y = V(0, 1, 0);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -40,6 +42,8 @@ export interface Ground {
   cover: { side: 1 | -1; gap: number; top: number; weight: number } | null;
   /** Hands are free (no gun out). */
   empty: boolean;
+  /** A box in both hands, and how much of the way up it is. */
+  carry?: { box: CarriedBox; weight: number } | null;
 }
 
 export class MoveLayer {
@@ -57,7 +61,29 @@ export class MoveLayer {
     const run = smooth(2.4, 4.2, g.speed) * (1 - g.crouch);
     if (run > 0.01) this.run(rig, g, run);
     if (g.crouch > 0.01) this.crouch(rig, g);
+    if (g.carry && g.carry.weight > 0.01) this.carry(rig, g, g.carry.box, g.carry.weight);
     if (act && act.weight > 0) this.act(rig, g, act);
+  }
+
+  /** Middle of the carried box, in the rig's space. */
+  readonly boxAt = V();
+  private carry(rig: Rig, g: Ground, box: CarriedBox, w: number) {
+    const face = rot(0, g.yaw);
+    this.bend(rig, "lumbar", rot(-0.05 * w));
+    this.bend(rig, "spine", rot(-0.05 * w));
+    this.bend(rig, "neck", rot(0.06 * w));
+    rig.fk();
+    // Against the stomach; a tall box sits lower so he can see over it.
+    const hips = rig.b["pelvis"].p, deep = Math.min(box.d, 0.5);
+    this.boxAt.set(0, 0, 0.17 / this.fold ** 0.5 + deep / 2).applyQuaternion(face).add(hips);
+    this.boxAt.y = hips.y + 0.1 - Math.max(0, box.h - 0.4) * 0.3;
+    for (const [s] of SIDES) {
+      const wrist = V(s * (Math.min(box.w, 0.62) / 2 + 0.015), -0.04, -0.07).applyQuaternion(face).add(this.boxAt);
+      const out = V(s, 0, 0).applyQuaternion(face), along = V(0, -0.25, 1).applyQuaternion(face);
+      this.arm(rig, s, wrist, palm(s, along, out), face, w, 1, 0.25);
+      fingers(rig, s, { curl: 0.16, grip: 0, radius: 0.02, time: g.time, flat: 0.7 * w });
+    }
+    rig.fk();
   }
 
   restore(rig: Rig) {
