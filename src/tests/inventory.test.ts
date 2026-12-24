@@ -84,7 +84,7 @@ function meet(s: GameState, id = "flacco") {
 function stock(s: GameState, qty = 6) {
   const l = {
     id: `lot-${s.nextId++}`,
-    category: "nightgoods",
+    category: "nightgoods" as const,
     owner: s.playerId,
     supplier: "mega",
     zone: "south" as const,

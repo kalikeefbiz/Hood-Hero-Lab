@@ -33,6 +33,9 @@ export class FollowCamera {
   private look = new THREE.Vector3();
 
   /** `occluders`: footprints that can hide the player (the city's by default; a test scene passes its own). */
+  /** Footprints to use instead for now (a room indoors); undefined goes back to the usual ones. */
+  walls: readonly Rect[] | undefined;
+
   constructor(private camera: THREE.PerspectiveCamera, private el: HTMLElement, startYaw: number, private occluders: readonly Rect[] = WALLS) {
     this.yaw = startYaw;
     el.addEventListener("pointerdown", this.down);
@@ -104,7 +107,7 @@ export class FollowCamera {
     // constructing per-wall ray data, preserving the original order for every candidate.
     const x0 = Math.min(p.x, ex), x1 = Math.max(p.x, ex);
     const z0 = Math.min(p.z, ez), z1 = Math.max(p.z, ez);
-    for (const w of localWalls(this.occluders, p.x, p.z, want)) {
+    for (const w of localWalls(this.walls ?? this.occluders, p.x, p.z, want)) {
       if (w.x0 > x1 || w.x1 < x0 || w.z0 > z1 || w.z1 < z0) continue;
       const hit = firstWallHit(p.x, p.z, ex, ez, [w]);
       if (hit >= t) continue;

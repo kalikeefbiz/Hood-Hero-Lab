@@ -96,7 +96,7 @@ afterEach(() => vi.restoreAllMocks());
 describe("eight canonical persistent skill tracks", () => {
   it("initializes independent player/NPC records and conservative established competence", () => {
     const s = newGame("Test", "south");
-    expect(skillIds).toHaveLength(8);
+    expect(skillIds).toHaveLength(9);
     expect(Object.keys(skillsOf(player(s)).xp)).toEqual(skillIds);
     for (const id of skillIds) expect(skillRank(player(s), id)).toBe(1);
     expect(skillRank(s.characters.quanny, "combat")).toBe(3);
@@ -306,7 +306,7 @@ describe("physical and transactional City sessions", () => {
     const physical = inventoryOf(s).slots;
     player(s).inventory = {slots: []};
     s.street.lots[0].remaining = 0;
-    expect(validateStartStreetSession(s, "south.the-lot")).toContain("any Pink Magic on you");
+    expect(validateStartStreetSession(s, "south.the-lot")).toContain("any product on you");
     s.street.lots[0].remaining = 6;
     player(s).inventory = {slots: physical};
     s.street.markets.south.usedDay = s.day;

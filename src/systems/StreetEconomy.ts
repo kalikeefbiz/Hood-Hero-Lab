@@ -24,7 +24,7 @@ import {
   type ZoneId,
 } from "../core/GameState";
 import { ZONES } from "../content/city";
-import { MERCHANDISE, STREET_BALANCE as B } from "../content/street";
+import { MERCHANDISE, QUALITY_PRICE, STREET_BALANCE as B } from "../content/street";
 import type { StreetState, MerchandiseLot } from "./StreetTypes";
 import { record } from "../core/EventLog";
 import { random } from "../core/Random";
@@ -400,19 +400,33 @@ export function acquire(
   }
   remember(s, n.id, p.id, e.id, "Trusted me with a pack.", 0);
 }
-export function unitPrice(s: GameState, zone: ZoneId) {
-  const m = s.street.markets[zone];
+/** Street price of one unit: a plug's Pink Magic unless given the goods. */
+export function unitPrice(
+  s: GameState,
+  zone: ZoneId,
+  goods: Pick<MerchandiseLot, "category" | "quality"> = { category: "nightgoods" },
+) {
+  const m = s.street.markets[zone],
+    base = MERCHANDISE[goods.category].unitPrice;
+  const made =
+    goods.quality === undefined
+      ? 1
+      : QUALITY_PRICE.floor + (QUALITY_PRICE.span * goods.quality) / 100;
   return Math.max(
-    30,
+    Math.round(base * 0.6),
     Math.round(
-      MERCHANDISE.nightgoods.unitPrice +
+      base * made +
         (m.demand - 50) / 5 -
         m.pressure / 10 -
         m.competition / 12,
     ),
   );
 }
-export function saleLot(s: GameState, actor = s.playerId) {
+export function saleLot(
+  s: GameState,
+  actor = s.playerId,
+  category?: MerchandiseLot["category"],
+) {
   const selected =
     actor === s.playerId &&
     s.activeSession &&
@@ -423,6 +437,7 @@ export function saleLot(s: GameState, actor = s.playerId) {
     .filter(
       (l) =>
         l.owner === actor &&
+        (!category || l.category === category) &&
         carriedLotQuantity(s, actor, l.id) > 0 &&
         (!selected || l.id === selected),
     )
@@ -527,6 +542,7 @@ function resolveTransaction(
   if (actor === s.playerId && !buyer) s.ap--;
   else s.characters[actor].lastActionDay = s.day;
   const l = saleLot(s, actor)!,
+    goods = MERCHANDISE[l.category],
     c = s.characters[actor],
     m = s.street.markets[zone];
   const policeChance = transactionArrestChance(s, actor, zone);
@@ -560,7 +576,7 @@ function resolveTransaction(
       outcome = "money-loss";
     }
   }
-  const gross = sold * (unitPrice(s, zone) + (skillRank(c, "trapper") - 1) * 2),
+  const gross = sold * (unitPrice(s, zone, l) + (skillRank(c, "trapper") - 1) * 2),
     share = partner ? Math.floor(gross * B.crewShare) : 0;
   consumeLot(s, actor, l.id, sold + lost);
   l.remaining -= sold + lost;
@@ -568,7 +584,7 @@ function resolveTransaction(
   l.collected += gross;
   l.losses += loss;
   l.crewPaid += share;
-  if (gross) earn(s, c, gross, "illicit", "Pink Magic transaction");
+  if (gross) earn(s, c, gross, "illicit", `${goods.name} transaction`);
   if (loss) expense(s, c, loss, "Street transaction loss");
   const crewLoss =
     partner && loss ? Math.min(B.crewLoss, cash(s.characters[partner])) : 0;
@@ -613,7 +629,7 @@ function resolveTransaction(
       : sold
         ? B.actionExposure
         : B.noBuyerExposure;
-  addExposure(s, actor, zone, buyer ? weight / 3 : weight);
+  addExposure(s, actor, zone, (buyer ? weight / 3 : weight) * goods.heat);
   if (actor === s.playerId || partner === s.playerId)
     s.strategic.lastCrimeDay = s.day;
   if (partner) {
@@ -622,13 +638,13 @@ function resolveTransaction(
       s,
       partner,
       zone,
-      (weight * B.crewExposureShare) / (buyer ? 3 : 1),
+      ((weight * B.crewExposureShare) / (buyer ? 3 : 1)) * goods.heat,
       lost > 0,
     );
     n.stress = clamp(n.stress + (buyer ? 2 : 7));
     n.rivalThreat = clamp(n.rivalThreat + 3);
   }
-  const text = `${c.name} · ${s.zones[zone].name}: ${sold ? `${outcome === "partial" ? "Partly sold" : "Sold"} ${sold} Pink Magic for $${gross}.` : `No sale.${lost ? ` You lost ${lost}, and you still owe for them.` : loss ? ` You lost $${loss}.` : " Nobody bit."}`} ${l.remaining} left on you.${partner ? ` ${s.characters[partner].name} worked it with you and took $${share}.` : ""}`;
+  const text = `${c.name} · ${s.zones[zone].name}: ${sold ? `${outcome === "partial" ? "Partly sold" : "Sold"} ${sold} ${goods.name} for $${gross}.` : `No sale.${lost ? ` You lost ${lost}${l.owed ? ", and you still owe for them" : ""}.` : loss ? ` You lost $${loss}.` : " Nobody bit."}`} ${l.remaining} left on you.${partner ? ` ${s.characters[partner].name} worked it with you and took $${share}.` : ""}`;
   const e = record(
     s,
     "money",
@@ -643,7 +659,7 @@ function resolveTransaction(
   );
   if (l.agreementId)
     s.street.agreements.find((a) => a.id === l.agreementId)!.history.push(e.id);
-  if (!l.remaining && l.arrangement === "cash") {
+  if (!l.remaining && l.arrangement === "cash" && l.supplier !== actor) {
     change(s.characters[l.supplier], actor, { trust: 2 });
     remember(s, l.supplier, actor, e.id, "Moved a whole pack they sold me.", 2);
   }
@@ -669,8 +685,8 @@ function resolveTransaction(
     outcome,
     eventId: e.id,
   });
-  awardBuyer(s, actor, e.id, sold ? "sale" : "failed");
-  if (partner) awardBuyer(s, partner, e.id, sold ? "sale" : "failed");
+  awardBuyer(s, actor, e.id, sold ? "sale" : "failed", goods.tier);
+  if (partner) awardBuyer(s, partner, e.id, sold ? "sale" : "failed", goods.tier);
   const progress = skillsOf(c);
   if (sold) {
     progress.milestones[`zone:${zone}`] = 1;
@@ -710,7 +726,7 @@ export function buyerError(s: GameState, actor: string, zone: ZoneId) {
   if (s.end || s.characters[actor]?.status !== "active")
     return "You can’t do that right now.";
   if (actor === s.playerId && workIntroError(s)) return workIntroError(s);
-  if (!saleLot(s, actor)) return "You don’t have any Pink Magic on you.";
+  if (!saleLot(s, actor)) return "You don’t have any product on you.";
   const access = marketAccess(s, actor, zone);
   if (access) return access;
   const m = s.street.markets[zone];

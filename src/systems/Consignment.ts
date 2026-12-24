@@ -30,14 +30,15 @@ export const receivable = (s: GameState, debtor: string) =>
       a.status !== "disputed",
   );
 export function consignmentTerms(s: GameState, negotiated = false) {
-  const lot = saleLot(s);
+  // Quanny only takes Pink Magic; other goods are the player's to sell.
+  const lot = saleLot(s, s.playerId, "nightgoods");
   if (!lot) return null;
   // Wholesale is the floor; the distributor retains a margin on current market value.
   const unit = s.crew.members.includes("quanny")
     ? MERCHANDISE.nightgoods.wholesale / MERCHANDISE.nightgoods.quantity
     : Math.max(
         MERCHANDISE.nightgoods.wholesale / MERCHANDISE.nightgoods.quantity,
-        Math.floor(unitPrice(s, "reservoir") * (negotiated ? 0.85 : 0.75)),
+        Math.floor(unitPrice(s, "reservoir", lot) * (negotiated ? 0.85 : 0.75)),
       );
   const carried = carriedLotQuantity(s, s.playerId, lot.id);
   const quantity = s.crew.members.includes("quanny")
@@ -111,6 +112,7 @@ export function frontMerchandise(
     id: lotId,
     sourceLotId: source.id,
     category: source.category,
+    ...(source.quality === undefined ? {} : { quality: source.quality }),
     owner: debtor,
     supplier: s.playerId,
     zone: "reservoir",
@@ -119,7 +121,7 @@ export function frontMerchandise(
     transferred: 0,
     lost: 0,
     cost: amount,
-    expectedGross: quantity * unitPrice(s, "reservoir"),
+    expectedGross: quantity * unitPrice(s, "reservoir", source),
     collected: 0,
     owed: amount,
     paid: 0,

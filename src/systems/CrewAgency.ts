@@ -208,7 +208,7 @@ export function requestError(
     return "You already asked them today. Give them some space.";
   if (activity === "work" && cash(player(s)) < compensation)
     return `You need $${compensation} to cover their time`;
-  if (activity === "partner-crime") return lessonError(s) ?? (saleLot(s) ? null : "No Pink Magic on hand.");
+  if (activity === "partner-crime") return lessonError(s) ?? (saleLot(s) ? null : "No product on hand.");
   if (activity === "partner-gig")
     return validateAction(s, {
       actor: s.playerId,

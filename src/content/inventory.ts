@@ -19,6 +19,8 @@ export const ITEM_DEFINITIONS = {
   pc: { kind: "possession", name: "Personal computer", load: 8, stack: 1 },
   art: { kind: "possession", name: "Antique art", load: 10, stack: 1 },
   nightgoods: { kind: "merchandise", name: "Pink Magic", load: 1, stack: 10 },
+  knockoffs: { kind: "merchandise", name: "Knockoff tees", load: 1, stack: 10 },
+  spaceglue: { kind: "merchandise", name: "Space Glue", load: 1, stack: 10 },
   "law-19": { kind: "equipment", name: "Law-19", load: 3, stack: 1 },
   "law-19-switch": {
     kind: "equipment",

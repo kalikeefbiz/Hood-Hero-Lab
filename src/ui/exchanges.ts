@@ -251,6 +251,11 @@ export function newExchanges(
   for (const l of s.street.lots.slice(seen.lots.length)) {
     if (l.owner !== s.playerId || l.acquiredDay !== s.day || l.sourceLotId)
       continue;
+    if (l.supplier === s.playerId) {
+      // Off the player's own workshop shelf: already paid for, so only the goods move.
+      exchanges.push({ id: l.id, get: item(l.category, l.received, "Taken from your shelf") });
+      continue;
+    }
     const from = nameOf(s, l.supplier);
     exchanges.push({
       id: l.id,

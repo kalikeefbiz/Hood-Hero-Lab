@@ -45,6 +45,12 @@ export function SkillsView({ character }: { character: Character }) {
                 have the stock.
               </p>
             )}
+            {id === "production" && (
+              <p>
+                You work faster in the shop, handle bigger crates, turn out
+                better goods and can run better equipment.
+              </p>
+            )}
             {id === "leadership" && (
               <p>
                 Your Set does better when you lead it well. Your rank in an

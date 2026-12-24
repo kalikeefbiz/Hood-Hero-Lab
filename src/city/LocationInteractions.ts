@@ -9,6 +9,7 @@ import {
 import { worldTime } from "../core/TimeSystem";
 import { presenceOf } from "../board/presence";
 import { ITEMS } from "../content/economy";
+import { MERCHANDISE, merchandiseIds } from "../content/street";
 import { registeredProperty } from "../content/properties";
 import { robberyTarget, ROBBERY_TARGETS } from "../content/robberyCareer";
 import { BUSINESSES } from "../content/strategy";
@@ -40,6 +41,7 @@ import { askAround, canAsk, onTheHunt } from "../systems/Chains";
 import { movePaid } from "../systems/MovingJob";
 import { workIntroError } from "../systems/StreetAccess";
 import { openSupplier } from "../content/streetEncounters";
+import { saleLot } from "../systems/StreetEconomy";
 import { currentEmployment } from "../systems/Employment";
 import { inventoryOf } from "../systems/Inventory";
 import { beginQuanny } from "../systems/Quanny";
@@ -668,13 +670,16 @@ function inspect(state: GameState, context: LocationContext) {
         () => fromState(endStreetSession(state, targetId)),
       );
     } else {
-      add(
-        { type: "startTrapping" },
-        "Start trapping",
-        1,
-        () => validateStartStreetSession(state, locationId),
-        () => startStreetSession(state, locationId),
-      );
+      // Carrying more than one kind of goods, the player picks what to work with.
+      const kinds = merchandiseIds.flatMap((id) => saleLot(state, actorId, id) ?? []);
+      for (const lot of kinds.length > 1 ? kinds : [undefined])
+        add(
+          { type: "startTrapping", ...(lot ? { targetId: lot.id } : {}) },
+          lot ? `Start trapping · ${MERCHANDISE[lot.category].name}` : "Start trapping",
+          1,
+          () => validateStartStreetSession(state, locationId),
+          () => startStreetSession(state, locationId, lot?.id),
+        );
     }
   }
 

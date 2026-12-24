@@ -390,3 +390,46 @@ body.story-intro .newstoast, body.story-intro .devfb-fab { visibility: hidden; }
 
 /* A conversation: the other person's face has the top of the screen to itself (walk.ts talkCamera). */
 body.talking .hud button, body.talking #progress, body.talking .hud h1, body.talking .hud small { visibility: hidden; }
+
+/* ---------------------------------------------------------------- the workshop (workshop/) */
+.shop-prompt { position: fixed; right: 16px; bottom: calc(40px + env(safe-area-inset-bottom)); max-width: calc(100vw - 160px);
+  min-height: 52px; padding: 10px 16px; border-radius: 16px; border: 1px solid #f0c24b; background: #16130bf0; color: #f6e7b8;
+  font: 700 15px/1.25 system-ui; text-align: left; box-shadow: 0 6px 20px #0009; z-index: 3; }
+.shop-prompt:disabled { border-color: #ffffff2e; background: #101215e0; color: #c5c8cf; }
+.shop-prompt[hidden], body.place-open .shop-prompt, body.in-combat .shop-prompt, body.talking .shop-prompt { display: none; }
+/* Someone at the alley door too: their prompt keeps its place, the door's sits above it. */
+#prompt:not([hidden]) ~ .shop-prompt { bottom: calc(102px + env(safe-area-inset-bottom)); }
+body.indoors #moves, body.indoors .hint, body.indoors #progress, body.indoors .objective { display: none; }
+.shop-goal { position: fixed; z-index: 3; left: 12px; top: calc(116px + env(safe-area-inset-top)); max-width: calc(100vw - 90px); margin: 0;
+  padding: 10px 14px; border-radius: 12px; background: #0f1116d9; border-left: 3px solid #f0c24b; color: #f4f2ec;
+  font: 700 17px/1.15 "Barlow Condensed", system-ui, sans-serif; letter-spacing: .02em; pointer-events: none; }
+.shop-goal[hidden] { display: none; }
+.shop-toast { position: fixed; left: 50%; top: calc(172px + env(safe-area-inset-top)); transform: translateX(-50%); width: max-content;
+  max-width: calc(100vw - 32px); box-sizing: border-box; margin: 0; padding: 10px 14px; border-radius: 12px; background: #0f1116ee;
+  border: 1px solid #ffffff22; font: 600 13px/1.35 system-ui; color: #f2f1ed; pointer-events: none; z-index: 6; }
+.shop-toast[hidden] { display: none; }
+.place.shop .lbl { margin-top: 12px; }
+.place.shop .lbl.gap { margin-top: 20px; }
+.place.shop .act em { font-size: 13px; }
+body.working #pad { display: none; }
+.handson { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; max-width: 560px; margin: 0 auto; box-sizing: border-box;
+  padding: 14px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; background: #0f1116f2;
+  border-top: 1px solid #ffffff22; box-shadow: 0 -10px 30px #0009; touch-action: none; }
+.handson header { display: flex; gap: 10px; align-items: flex-start; }
+.handson .titles { flex: 1; min-width: 0; }
+.handson h2 { margin: 0; font: 700 20px/1.1 "Barlow Condensed", system-ui, sans-serif; letter-spacing: .03em; }
+.handson small { display: block; margin-top: 3px; font: 500 13px/1.35 system-ui; color: #d8d6cf; }
+.handson .close { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #ffffff2a; background: #1a1d24; color: #f2f1ed; font: 600 16px system-ui; }
+.handson .bar { position: relative; height: 34px; margin: 14px 0 0; border-radius: 10px; background: #23262e; overflow: hidden; }
+.handson .green { position: absolute; top: 0; bottom: 0; background: #2f9e5f; }
+.handson .bar.on .green { background: #43c97c; }
+.handson .fill { position: absolute; top: 0; bottom: 0; left: 0; background: #f0c24b; opacity: .85; }
+.handson .seal .green { opacity: .8; }
+.handson .marker { position: absolute; top: 0; bottom: 0; width: 5px; margin-left: -2.5px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 2px #0008; }
+.handson .word { min-height: 20px; margin: 8px 0; text-align: center; font: 700 15px/20px system-ui; color: #a9adb8; }
+.handson .word[data-tone="good"] { color: #6fe09c; }
+.handson .word[data-tone="bad"] { color: #ffb4a8; }
+.handson .work { display: block; width: 100%; min-height: 64px; border-radius: 16px; border: 1px solid #f0c24b; background: #f0c24b; color: #1a1406;
+  font: 800 18px/1 system-ui; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.handson .work:active { background: #d9a92f; transform: scale(.985); }
+.handson .done { height: 4px; margin-top: 12px; border-radius: 2px; background: #f0c24b; transform-origin: left; transform: scaleX(0); }

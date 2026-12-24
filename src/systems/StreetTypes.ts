@@ -1,7 +1,9 @@
 import type { ZoneId, FactionId } from "../core/GameState";
 export interface MerchandiseLot {
   id: string;
-  category: string;
+  category: import("../content/street").MerchandiseId;
+  /** 0 to 100 for goods the player made; absent for a plug's standard pack. */
+  quality?: number;
   owner: string;
   supplier: string;
   zone: ZoneId;

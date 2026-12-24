@@ -8,8 +8,28 @@ export const MERCHANDISE = {
     wholesale: 90,
     consignment: 102,
     unitPrice: 50,
+    heat: 1,
+  },
+  // Made in the player's workshop (content/workshop.ts); no plug sells these.
+  knockoffs: {
+    name: "Knockoff tees",
+    description: "Counterfeit designer tees, folded and bagged.",
+    tier: 1,
+    unitPrice: 40,
+    heat: 0.4,
+  },
+  spaceglue: {
+    name: "Space Glue",
+    description: "Fictional Space Glue in a sealed foil pouch.",
+    tier: 2,
+    unitPrice: 76,
+    heat: 1.5,
   },
 };
+export type MerchandiseId = keyof typeof MERCHANDISE;
+export const merchandiseIds = Object.keys(MERCHANDISE) as MerchandiseId[];
+/** What a plug sells is the baseline; goods made well are worth more, made badly less. */
+export const QUALITY_PRICE = { floor: 0.8, span: 0.45 };
 export const STREET_BALANCE = {
   deadline: 6,
   resupplyDays: 3,

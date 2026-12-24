@@ -12,7 +12,7 @@ import { PLAYER_START, type Rect } from "./cityMap";
 import { edgeBlocked } from "./navMap";
 import { anchorById, isInteractive, type CityAnchor } from "./anchors";
 import { PlayerController, type CarriedBox } from "./player/controller";
-import { MAP_SOLIDS, type Circle } from "./player/collision";
+import { MAP_SOLIDS, type Circle, type Solids } from "./player/collision";
 import { AstraAvatar, astraMC } from "./player/astraAvatar";
 import { Avatar, PROTAGONIST_MALE_HEADS, protagonistMale, protagonistMC, protagonistMCDec5, bodyMaleV1, libraryBody, type AvatarSpec, type ProtagonistHead } from "./player/avatar";
 import { WARDROBE_CATALOG, wardrobeOf } from "../systems/Wardrobe";
@@ -161,10 +161,12 @@ export function startWalk(host: WalkHost) {
   let offStreet = false;
   /** A story card is up: stand still and offer nothing until it's closed. */
   let held = false;
+  /** Inside a room of its own (the workshop): the street's doors and people are out of reach. */
+  let indoors = false;
   let task: WalkTask | null = null;
   /** What the two buttons do with a box in the player's hands, when nothing else has hold of them. */
-  const busyHands = () => (player.carrying && !held && !offStreet && !combatRef?.isPlayerMovementBlocked() ? task?.hands() ?? null : null);
-  const canMove = () => !moveKeys.hidden && !player.carrying && !held && !offStreet && !combatRef?.isPlayerMovementBlocked();
+  const busyHands = () => (player.carrying && !indoors && !held && !offStreet && !combatRef?.isPlayerMovementBlocked() ? task?.hands() ?? null : null);
+  const canMove = () => !moveKeys.hidden && !indoors && !player.carrying && !held && !offStreet && !combatRef?.isPlayerMovementBlocked();
   const crouchBtn = moveButton("crouch", () => crouchPress());
   const jumpBtn = moveButton("jump", () => jumpPress());
   function jumpPress() { const h = busyHands(); if (h) h.jump.act(); else if (canMove()) player.jump(); }
@@ -499,7 +501,7 @@ export function startWalk(host: WalkHost) {
     talkCamera(dt);
     // Walking away (or them being taken off the street, or combat starting) ends the conversation.
     if (people.open && (combat.active || !living.peopleNear(player.x, player.z, KEEP_RADIUS).some((p) => p.characterId === people.current))) people.hide();
-    if (held) { prompt.hidden = doorPrompt.hidden = true; offerKey = "held"; }
+    if (held || indoors) { prompt.hidden = doorPrompt.hidden = true; offerKey = "held"; }
     else offer();
   }
 
@@ -559,6 +561,21 @@ export function startWalk(host: WalkHost) {
       people,
       combat,
       hold: (on: boolean) => { held = on; },
+      /** Take the player into a room drawn as its own scene, or (null) back out to the street, at a spot. */
+      indoors: (room: { scene: THREE.Scene; solids: Solids } | null, at: { x: number; z: number; heading: number }) => {
+        indoors = room !== null;
+        people.hide();
+        (room?.scene ?? scene).add(avatar.root);
+        player.solids = room?.solids ?? solids;
+        player.place(at.x, at.z, at.heading);
+        cam.walls = room ? [] : undefined;
+        cam.yaw = at.heading;
+        offerKey = "";
+      },
+      /** The room's furniture changed. */
+      resolid: (next: Solids) => { if (indoors) player.solids = next; },
+      /** Stand the player on a spot without moving the camera (stepping up to a workstation). */
+      stepTo: (at: { x: number; z: number; heading: number }) => player.place(at.x, at.z, at.heading),
       /** Turn the camera to look at a point (review arrivals). */
       face: (x: number, z: number) => { cam.yaw = Math.atan2(x - player.x, z - player.z); },
       /** Turn the player on the spot, with the camera behind them (the opening shot). */
