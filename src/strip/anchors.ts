@@ -28,6 +28,8 @@ export interface CityAnchor {
   radius: number;
   /** Direction the doorway or person faces (radians about +Y, 0 = +Z). */
   facing: number;
+  /** A shop you walk into: standing at its counter counts as being there too, and is where you buy. */
+  counter?: { x: number; z: number; radius: number };
   /** Hangout spots: how many people fit (GATHERING_SPOTS capacity). */
   capacity?: number;
 }
@@ -41,7 +43,7 @@ export const presenceIdOf = (a: CityAnchor) => (a.kind === "home" && a.propertyI
 export const CITY_ANCHORS: readonly CityAnchor[] = Object.freeze([
   ...DOORS.map((d): CityAnchor => ({
     id: d.locationId!, kind: "place", label: d.label, locationId: d.locationId,
-    x: d.x, z: d.z, radius: d.radius, facing: d.facing,
+    x: d.x, z: d.z, radius: d.radius, facing: d.facing, counter: d.counter,
   })),
   ...HOUSES.map((h): CityAnchor => ({
     id: h.id, kind: "home", label: householdOf.get(h.id) ? `${h.label} · ${householdLabel(householdOf.get(h.id)!)}` : h.label,
@@ -77,9 +79,14 @@ export function anchorsAt(x: number, z: number, kinds?: readonly AnchorKind[]): 
     if (kinds && !kinds.includes(a.kind)) continue;
     const d = Math.hypot(a.x - x, a.z - z);
     if (d <= a.radius) hits.push({ a, d });
+    else if (atCounter(a, x, z)) hits.push({ a, d: Math.hypot(a.counter!.x - x, a.counter!.z - z) });
   }
   return hits.sort((p, q) => p.d - q.d).map((h) => h.a);
 }
+
+/** Standing at a walk-in shop's counter. */
+export const atCounter = (a: CityAnchor, x: number, z: number) =>
+  Boolean(a.counter && Math.hypot(a.counter.x - x, a.counter.z - z) <= a.counter.radius);
 
 /** Anchors that open the engine's location API (place doors and mapped homes). */
 export const isInteractive = (a: CityAnchor) => (a.kind === "place" || a.kind === "home") && a.locationId !== null;

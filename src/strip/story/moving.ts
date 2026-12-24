@@ -86,7 +86,7 @@ export function mountMoving({ session, scene, living, walk }: Host) {
     scene.add(root);
     let truckAt = 0;
     const obstacle = () => ({ id: "moving-truck", top: TRUCK.top, x0: BACK.x + truckAt - 0.05, x1: BACK.x + truckAt + TRUCK.length, z0: BACK.z - TRUCK.half, z1: BACK.z + TRUCK.half });
-    walk.api.setObstacles([obstacle()]);
+    walk.api.setObstacles("moving", [obstacle()]);
 
     // ------------------------------------------------------------ his things
     const items = session.state.streetLife?.move?.items ?? {};
@@ -341,7 +341,7 @@ export function mountMoving({ session, scene, living, walk }: Host) {
           truckAt += leaving.speed * dt;
           props.truck.position.x = BACK.x + truckAt;
           for (const t of things) t.mesh.visible = false; // behind the shut door
-          walk.api.setObstacles([obstacle()]);
+          walk.api.setObstacles("moving", [obstacle()]);
           return;
         }
       }
@@ -392,7 +392,7 @@ export function mountMoving({ session, scene, living, walk }: Host) {
       dispose() {
         if (holding) letGo();
         walk.api.setTask(null);
-        walk.api.setObstacles([]);
+        walk.api.setObstacles("moving", []);
         living.stage("flacco", null);
         living.stage(UNC, null);
         for (const t of things) t.mesh.removeFromParent();

@@ -6,12 +6,14 @@ import { CITY_BUILT_BOUNDS, DISTRICT_FRAMES } from "./cityGeography";
 // Lil Bit Lane's fences and solid props, written by art/strip/scripts/street.py with the same
 // numbers that draw them (HH-ENV-01: visual and collision from one source).
 import LIL_BIT_LANE from "./generated/lilBitLane.json";
+import { INTERIOR_WALLS, INTERIORS } from "./interiors/registry";
 // Walkable map of the Reservoir for gameplay wiring (Claude owns this file; Codex reads it).
 // Units: metres, three.js world coords (x east, z south, y up), same as layout.ts.
 // Regenerate the wall rectangles when buildings move (art/reservoir/README.md, "Map data").
 // Check it visually: open strip.html?map — walls draw red, fences orange, doors green.
 
-export interface Rect { id: string; top?: number; x0: number; x1: number; z0: number; z1: number }
+/** `top`: low enough to climb or take cover behind. `eye`: how high it hides the player from the camera (furniture). */
+export interface Rect { id: string; top?: number; eye?: number; x0: number; x1: number; z0: number; z1: number }
 export interface Segment { id: string; ax: number; az: number; bx: number; bz: number }
 export interface Door {
   /** Game location id from src/board/locations.ts, or null for scenery/unassigned. */
@@ -23,11 +25,15 @@ export interface Door {
   radius: number;
   /** Direction the doorway faces, radians about +Y (0 = +Z). */
   facing: number;
+  /** A shop you walk into: its card opens here, at the counter, instead of at the door. */
+  counter?: { x: number; z: number; radius: number };
 }
 export interface NpcSpot {
   characterId: string; x: number; z: number; rotY: number;
   /** The game location this spot belongs to (for co-presence checks). */
   locationId: string;
+  /** The way there from the place's door, for a spot inside it. */
+  path?: readonly (readonly [number, number])[];
 }
 
 /** Building footprints (everything above 1.6 m). Solid: the player can't enter them. */
@@ -43,7 +49,8 @@ export const WALLS: Rect[] = [
   ...CENTRAL_WALLS,
   // The Nawf extends farther west. Keep the Reservoir boundary below the junction.
   { id: "edge-west-of-reservoir", x0: -84, x1: -62, z0: -118, z1: 112 },
-  { id: "lil-jays", x0: -4.04, x1: 4.79, z0: -10.05, z1: 0.95 },  // Lil Bit Lane
+  // Shops you can walk into (Lil Jay's on Lil Bit Lane): walls with a doorway, and what stands inside.
+  ...INTERIOR_WALLS,
   { id: "house-dark", x0: -14.05, x1: -6.2, z0: -13.75, z1: -2.0 },  // Lil Bit Lane
   { id: "house-tan", x0: -23.5, x1: -15.25, z0: -15.3, z1: -2.03 },  // Lil Bit Lane
   { id: "house-tan-garage", x0: -18.9, x1: -15.5, z0: -21.3, z1: -15.8 },  // Lil Bit Lane (its detached garage)
@@ -93,7 +100,7 @@ export const DOORS: Door[] = [
   ...SOUTH_DOORS,
   // Rio Gabriel's places (generated, src/strip/eastsideMap.ts); the location API resolves rio.* since #150.
   ...EAST_PLACES,
-  { locationId: "reservoir.lil-jays", label: "Lil Jay's Market", x: 0.0, z: 1.9, radius: 2.2, facing: 0 },
+  { locationId: "reservoir.lil-jays", label: "Lil Jay's Market", x: 0.0, z: 1.9, radius: 2.2, facing: 0, counter: INTERIORS[0].counter },
   { locationId: "reservoir.pawn", label: "Reservoir Pawn & Resale", x: 0.52, z: 46.2, radius: 2.0, facing: 0 },
   { locationId: "reservoir.warehouse", label: "Westside Warehouse", x: -33.85, z: 91.2, radius: 2.4, facing: 0 },
   { locationId: "reservoir.lot-court", label: "Reservoir Lot Court", x: -16.98, z: 89.5, radius: 2.4, facing: 0 },
@@ -199,11 +206,15 @@ export const PROPERTIES: PropertyRecord[] = [
 /**
  * Where people stand when they are at a place. These are physical anchors, not schedules:
  * who is actually here, and when, is decided by the NPC simulation (Gemini) and the engine.
- * Quanny posts up outside Lil Jay's; Mr. Lewis works his own counter by the door.
+ * Quanny posts up outside Lil Jay's; Mr. Lewis works his own counter, inside.
  */
 export const NPC_SPOTS: NpcSpot[] = [
   { characterId: "quanny", locationId: "reservoir.lil-jays", x: 2.7, z: 1.5, rotY: 0.35 },
-  { characterId: "mr-lewis", locationId: "reservoir.lil-jays", x: -1.5, z: 1.4, rotY: 0 },
+  // Behind the counter of a shop you can walk into.
+  ...INTERIORS.map(({ locationId, staff }): NpcSpot => {
+    const [x, z] = staff.path[staff.path.length - 1];
+    return { characterId: staff.characterId, locationId, x, z, rotY: staff.facing, path: staff.path };
+  }),
   // Season 1, Week 1: the Southside's neighbors (src/content/southsideResidents.ts)...
   { characterId: "miss-rochelle", locationId: "south.towers", x: 36.8, z: 209.8, rotY: Math.PI - 0.3 },
   { characterId: "dre-towers", locationId: "south.towers", x: 43.3, z: 209.8, rotY: Math.PI + 0.3 },
