@@ -46,6 +46,8 @@ import { mountGearPanel } from "./gearPanel";
 import { PreviewSession, type PresenceSource } from "./previewSession";
 import { loadNeighborhood } from "./neighborhoodPreview";
 import { streetDetail } from "./streetDetail";
+import { mountFlyCamera, parsePose, districtPose } from "./flyCamera";
+import { blocked } from "./player/collision";
 import { districtAt, filesOf, planStreets, streetsInReach, streetsLeftBehind, STREAM_RADIUS, type District } from "./districts";
 import { MOVES_SOLIDS, MOVES_START, addReviewCar } from "./movesReview";
 import { LoadError, type CityHandle, type Reporter, type StartChoice } from "./loading";
@@ -188,14 +190,30 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
 
     // The shadow box follows the player around the block, snapped to a 4 m grid so shadows don't
     // shimmer while walking.
+    let fly: ReturnType<typeof mountFlyCamera> | null = null;
     const sunOffset = new THREE.Vector3(-55, 14, -38);
     let sunFollows = new THREE.Vector3(0, 0, 4);   // becomes the camera target once controls exist
+    let sunSpread = 1;
     const followSun = (force = false) => {
-      const t = sunFollows;
+      const t = fly?.on ? fly.focus : sunFollows;
+      // From the air (flyCamera.ts) the box grows with the height, light and all.
+      const spread = fly?.on ? fly.spread : 1;
+      if (spread !== sunSpread) {
+        sunSpread = spread;
+        sc.left = -45 * spread; sc.right = 45 * spread; sc.top = 30 * spread; sc.bottom = -30 * spread; sc.far = 160 * spread;
+        sc.updateProjectionMatrix();
+        force = true;
+      }
       const x = Math.round(t.x / 4) * 4, z = Math.round(t.z / 4) * 4;
       if (!force && x === sun.target.position.x && z === sun.target.position.z) return;
       sun.target.position.set(x, 0, z);
-      sun.position.set(x, 0, z).add(sunOffset);
+      sun.position.set(x, 0, z).addScaledVector(sunOffset, sunSpread);
+    };
+    /** No fog and a sky beyond the whole city while the fly camera is up. */
+    const clearAir = (on: boolean) => {
+      const fog = scene.fog as THREE.Fog;
+      fog.near = on ? 1e5 : 35; fog.far = on ? 2e5 : 160;
+      sky.scale.setScalar(on ? 14 : 1);
     };
     const nightLights: THREE.PointLight[] = [];
     const emissiveMats: { m: THREE.MeshStandardMaterial; night: number; dusk: number }[] = [];
@@ -215,6 +233,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       hemi.intensity = night ? 0.12 : 0.9;
       r.toneMappingExposure = night ? 1.35 : 1.0;
       scene.fog = new THREE.Fog(night ? 0x0b0d16 : 0xc98f6c, 35, 160);
+      if (fly?.on) clearAir(true);
       scene.environmentIntensity = night ? 0.07 : 0.7;
       for (const l of nightLights) l.visible = night;
       for (const e of emissiveMats) e.m.emissiveIntensity = night ? e.night : e.dusk;
@@ -648,6 +667,27 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       setObstacles: walk.api.setObstacles,
     }) : null;
     if (interiors) cleanups.push(() => interiors.dispose());
+    // ?fly: the developer fly camera, on the throwaway sandbox only.
+    if (walk && session.mode === "sandbox" && params.has("fly")) {
+      const w = walk;
+      fly = mountFlyCamera({
+        camera, canvas, signal,
+        busy: () => w.combat.active || Boolean(workshop?.inside) || (opening?.paused() ?? false),
+        land: ({ x, z, heading }) => {
+          // The nearest spot with room to stand, ringing outwards.
+          for (let d = 0; d <= 40; d += 0.5) for (let a = 0; a < (d ? 16 : 1); a++) {
+            const at = { x: x + Math.sin(a * Math.PI / 8) * d, z: z + Math.cos(a * Math.PI / 8) * d, heading };
+            if (blocked(at.x, at.z, 0.35)) continue;
+            w.api.stepTo(at);
+            w.api.turnTo(heading);
+            return;
+          }
+        },
+        loaded: () => ({ standing: loadedStreets.size - (streaming ? 1 : 0), total: loadedStreets.size + [...waiting.keys()].filter((s) => !loadedStreets.has(s)).length }),
+        onChange: (on) => { clearAir(on); followSun(true); void stream(); },
+      });
+      cleanups.push(() => fly?.dispose());
+    }
     const simUi = mountSimControls({
       sim: living.sim, session, speed, dev, save: () => save("manual"), signal,
       where: () => (walk ? walk.focus() : controls!.target),
@@ -727,7 +767,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
           const p = walk?.api.player();
           const t = session.time.minuteOfDay;
           return `City (${view}) · ${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}` +
-            (p ? ` · player ${p.x.toFixed(1)},${p.z.toFixed(1)}` : "");
+            (fly?.on ? ` · fly camera: ${fly.text()}` : p ? ` · player ${p.x.toFixed(1)},${p.z.toFixed(1)}` : "");
         },
         visibleText: () =>
           [document.querySelector(".place:not([hidden])"), document.querySelector("#prompt:not([hidden])"), document.querySelector("#waiting:not([hidden])")]
@@ -758,10 +798,11 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       frameAt = now;
       if (notePaused) return;
       if (walk) {
-        walk.api.hold((opening?.paused() ?? false) || (workshop?.holding() ?? false));
+        walk.api.hold((opening?.paused() ?? false) || (workshop?.holding() ?? false) || (fly?.on ?? false));
         walk.update(dt);
         workshop?.frameCamera(dt);
         opening?.craneCamera();
+        fly?.update(dt);
         walk.focus();
       } else if (controls && move) {
         const kx = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
@@ -783,7 +824,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       const daytime = session.time.isDaytime;
       if (daytime !== wasDaytime) { wasDaytime = daytime; mode = daytime ? "dusk" : "night"; applyMode(); }
       // In the workshop the player is far from the map; the city carries on around its door.
-      const here = workshop?.inside ? workshopDoor : walk ? walk.focus() : controls!.target;
+      const here = fly?.on ? fly.focus : workshop?.inside ? workshopDoor : walk ? walk.focus() : controls!.target;
       placeLampLights(here, dt);
       interiors?.update(dt);
       // After dark in a shop, one of the street's lamps comes in to light whoever is there.
@@ -791,7 +832,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       if (bulb) bulb.intensity = shop ? 9 : 70;
       if (bulb && shop) bulb.position.set((shop.room.x0 + shop.room.x1) / 2, shop.room.ceiling - 0.4, (shop.room.z0 + shop.room.z1) / 2);
       updateDistrict(here, dt);
-      detail.update(camera.position);
+      detail.update(camera.position, fly?.on);
       sky.position.copy(camera.position);   // keep the dome inside the far plane anywhere in the city
       opening?.stage(dt);
       living.update(dt, here, camera);
@@ -821,8 +862,6 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       frames++; acc += took;
       if (acc > 1) { fpsEl.textContent = `${Math.round(frames / acc)} fps`; frames = 0; acc = 0; }
     };
-    clock.getDelta();
-    frame();
 
     // The rest of the city arrives as you come near it, nearest first (the small line above the stick
     // counts the first batch, around where you start), and leaves again well behind you.
@@ -836,11 +875,11 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     const stream = async () => {
       if (streaming || disposed) return;
       // In the workshop the player is off the map; the city around its door stays.
-      const at = workshop?.inside ? workshopDoor : walk ? walk.focus() : controls!.target;
-      const [street] = streetsInReach([...waiting.keys()].filter((s) => waiting.get(s)!.at <= performance.now()), at, reach);
+      const at = fly?.on ? fly.focus : workshop?.inside ? workshopDoor : walk ? walk.focus() : controls!.target;
+      const [street] = streetsInReach([...waiting.keys()].filter((s) => waiting.get(s)!.at <= performance.now()), at, fly?.on ? Infinity : reach);
       if (!street) {
         progress.remove();
-        const [behind] = mayLeave ? streetsLeftBehind(loadedStreets, workshop?.inside ? [at] : [at, camera.position]) : [];
+        const [behind] = mayLeave && !fly?.on ? streetsLeftBehind(loadedStreets, workshop?.inside ? [at] : [at, camera.position]) : [];
         if (behind) { takeDown(behind); loadedStreets.delete(behind); waiting.set(behind, { assets: behind.assets, tries: 0, at: 0 }); }
         return;
       }
@@ -859,6 +898,9 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     };
     const streamTimer = setInterval(() => void stream(), 700);
     cleanups.push(() => clearInterval(streamTimer));
+    if (fly) fly.start(parsePose(params.get("fly")) ?? districtPose("reservoir"));
+    clock.getDelta();
+    frame();
     void stream();
 
     // Developer levers for checking the world reacts to real engine outcomes (?dev only). The
@@ -909,7 +951,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
 
     api = {
       scene, camera, controls, renderer: r, view, preview: preview.api, walk: walk?.api ?? null, workshop, sim: living.sim,
-      session, living, interiors, save, sharpness, phoneTest, combat: walk?.combat ?? null, gear, condition, opening, get review() { return review; }, get lineup() { return lineup; }, setMode: (m: Mode) => { mode = m; applyMode(); },
+      session, living, interiors, fly, save, sharpness, phoneTest, combat: walk?.combat ?? null, gear, condition, opening, get review() { return review; }, get lineup() { return lineup; }, setMode: (m: Mode) => { mode = m; applyMode(); },
       /** Sandbox clock speed (the campaign always runs at 1×). */
       setSpeed: (n: number) => { if (session.mode === "sandbox") speed.value = n; },
       dev: dev ? levers : null,
