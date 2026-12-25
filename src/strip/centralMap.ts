@@ -2,12 +2,15 @@
 // Ranges are in city metres, including the short road joins outside the district rectangle.
 import nawf from "./generated/nawf.json";
 import downtown from "./generated/downtown.json";
+import kirkwoodEl from "./generated/kirkwoodEl.json";
 import type { Street } from "./layout";
 import type { Bounds } from "./cityGeography";
 
 export const DOWNTOWN_STREETS: Street[] = downtown;
+/** The elevated line over Kirkwood St, between the Westside and Downtown (art/streets/kirkwood_el.py). */
+export const KIRKWOOD_EL: Street[] = kirkwoodEl;
 export const NAWF_STREETS: Street[] = nawf;
-const blocks = [...downtown, ...nawf];
+const blocks = [...downtown, ...kirkwoodEl, ...nawf];
 export const CENTRAL_WALLS = blocks.flatMap((b) => b.walls);
 export const CENTRAL_LAMPS = blocks.flatMap((b) => b.lamps) as [
   number,

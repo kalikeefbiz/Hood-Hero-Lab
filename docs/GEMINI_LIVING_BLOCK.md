@@ -74,7 +74,7 @@ export interface NavMap {
 
 **Documented gaps in the current derived graph (`src/sim/derivedNavMap.ts`):**
 - Scenery storefronts (`Reservoir Barber Shop`, `Liquor & Deli`, `Beauty Supply`, `No Refund Auto & Tires`) have `locationId: null` and are excluded as destinations until promoted in `cityMap.ts`.
-- Baylor Ave (west-end N–S connector) and back-lot alleys are not yet authored in `cityMap.ts`; inter-street routes currently use Kirkwood St.
+- Baylor Ave (west-end N–S connector) stands in the city since 2026-12-25 but has no routes in `navMap.ts` yet; inter-street routes still use Kirkwood St.
 - Inter-district portals (Southside, Eastside, Northside, Downtown) await `src/strip/navMap.ts`.
 
 ---

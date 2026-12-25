@@ -89,6 +89,8 @@ Shots: `shots/register/E01..E06`.
 - **Fixed: Z04 and S05, missing and black roofs.** Eleven models had roof faces wound the wrong way, so the city drew only the underside: the two-story and tan bungalow on Dirty Money Drive and Big Mouth Blvd, the boarded house's and duplex's porch gables, the church, bandos, vacant houses and food mart awning, the San Gabriel Mission, the Courtyard Apartments and two Eastside homes. `Builder.roof()` in lib3d.py always faces a slope up; `src/tests/roofs.test.ts` fails if one comes back.
 - **Fixed: Dirty Money Drive houses.** The two-story's porch, posts, railings and stairs are square to the house, stairs meet their doors, chimneys stand on the roof, and the photo's background no longer shows at the porch ends.
 - **Fixed: Lil Bit Lane trees** stood in the gaps between houses and cut into the roofs; they are in the back yards now.
+- **Fixed: the Westside's open west side.** Baylor Ave runs north to south past the ends of No Refund Road, Blocc Boy Blvd and Lil Bit Lane, with six shops (blockouts, `art/reservoir/scripts/build_westside.sh`) and homes on the empty lots. `src/strip/cityEdge.ts` draws streets and houses past the walkable edge.
+- **Added: the elevated line over Kirkwood St** (`art/streets/kirkwood_el.py`), the edge between the Westside and Downtown.
 - Sky views used to check this pass: 75 m up over each district, compared before and after.
 
 ## Recommended order once the benchmark is approved

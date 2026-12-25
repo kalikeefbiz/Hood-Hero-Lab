@@ -248,7 +248,7 @@ export function buildReservoirNavMap(): NavMap {
 
   missing.push(
     "No district portals yet. Downtown and the Nawf have exterior geometry without new destination anchors. Existing paths cross Downtown on Lil Bit Lane, Big Mouth Blvd and Blocc Boy Blvd.",
-    "No back alleys or Baylor Ave: the as-built Reservoir has neither; all north-south travel is Kirkwood St.",
+    "People don't use Baylor Ave or the back alleys yet: all north-south travel is Kirkwood St.",
   );
   return {
     version: 1,

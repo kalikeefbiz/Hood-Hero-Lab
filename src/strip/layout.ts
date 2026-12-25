@@ -1,6 +1,6 @@
 import { SOUTH_STREETS } from "./southsideMap";
 import { EAST_STREETS, EAST_LAMPS } from "./eastsideMap";
-import { CENTRAL_LAMPS, DOWNTOWN_STREETS, NAWF_STREETS } from "./centralMap";
+import { CENTRAL_LAMPS, DOWNTOWN_STREETS, KIRKWOOD_EL, NAWF_STREETS } from "./centralMap";
 import { CITY_BUILT_BOUNDS } from "./cityGeography";
 // World layout for the Reservoir (metres, Y up; x east, z south). Streets run along X;
 // Kirkwood St (x 6.6..14) links them north to south. Grid: docs/RESERVOIR_LAYOUT.md.
@@ -41,6 +41,9 @@ export const STREETS: Street[] = [
       { file: R + "reservoir-liquor-deli.glb", x: -14.6, z: 44.8 },
       { file: R + "reservoir-beauty-supply.glb", x: -7.0, z: 44.8 },
       { file: R + "reservoir-pawn.glb", x: 0.5, z: 44.8 },
+      // added with Baylor Ave: homes and shops on the empty lots
+      { file: R + "dollar-store.glb", x: -24, z: 60.8, rotY: Math.PI },
+      { file: R + "phone-repair.glb", x: -11, z: 60.8, rotY: Math.PI },
     ],
   },
   {
@@ -53,6 +56,9 @@ export const STREETS: Street[] = [
       { file: R + "boarded-house.glb", x: -50, z: -48.1 },
       { file: R + "house-dark-two-story.glb", x: -39, z: -48.0 },
       { file: H + "house-dark.glb", x: -29.5, z: -48.2 },
+      // added with Baylor Ave: homes and shops on the empty lots
+      { file: H + "house-abandoned.glb", x: -18.5, z: -48.1 },
+      { file: R + "house-dark-two-story.glb", x: -7, z: -48.0 },
     ],
   },
   {
@@ -69,6 +75,12 @@ export const STREETS: Street[] = [
       { file: R + "house-duplex-721.glb", x: -5.0, z: -76.4, rotY: Math.PI },
       { file: H + "house-abandoned.glb", x: -26.0, z: -75.0, rotY: Math.PI },
       { file: R + "house-tan-bungalow.glb", x: -47.0, z: -75.6, rotY: Math.PI },
+      // added with Baylor Ave: homes and shops on the empty lots
+      { file: R + "house-dark-two-story.glb", x: -65.4, z: -87.3, rotY: Math.PI / 2 },
+      { file: H + "house-abandoned.glb", x: -53.5, z: -99.6 },
+      { file: H + "house-dark.glb", x: -20.3, z: -99.6 },
+      { file: R + "house-dark-two-story.glb", x: -15.8, z: -75.6, rotY: Math.PI },
+      { file: R + "mr-phams.glb", x: -65, z: -57, rotY: Math.PI / 2 },
     ],
   },
   {
@@ -80,6 +92,27 @@ export const STREETS: Street[] = [
       { file: R + "westside-warehouse.glb", x: -38, z: 88.8 },
       { file: R + "lot-court.glb", x: -16.98, z: 88.8 },
       { file: R + "no-refund-auto.glb", x: -0.5, z: 88.8 },
+      // added with Baylor Ave: homes and shops on the empty lots
+      { file: R + "house-tan-bungalow.glb", x: -36, z: 106.6, rotY: Math.PI },
+      { file: H + "house-dark.glb", x: -22, z: 107.4, rotY: Math.PI },
+      { file: H + "house-abandoned.glb", x: -8, z: 107.4, rotY: Math.PI },
+    ],
+  },
+  {
+    // The Westside's own north-south street (docs/RESERVOIR_LAYOUT.md names it). It closes the open west ends of
+    // Lil Bit Lane, Blocc Boy Blvd and No Refund Road. Its shops are blockouts until their pictures arrive.
+    name: "Baylor Avenue", z: 38.3,
+    assets: [
+      { file: R + "baylor-ave.glb", x: 0, z: 0, rotY: Math.PI / 2 },
+      { file: H + "house-dark.glb", x: -70.6, z: -19, rotY: Math.PI / 2 },
+      { file: R + "house-tan-bungalow.glb", x: -70.0, z: -5.5, rotY: Math.PI / 2 },
+      { file: H + "house-abandoned.glb", x: -70.6, z: 8, rotY: Math.PI / 2 },
+      { file: R + "house-dark-two-story.glb", x: -70.6, z: 21.5, rotY: Math.PI / 2 },
+      { file: R + "laundromat.glb", x: -67.2, z: 36.5, rotY: Math.PI / 2 },
+      { file: R + "corner-flats.glb", x: -67.2, z: 52.7, rotY: Math.PI / 2 },
+      { file: R + "check-cashing.glb", x: -67.2, z: 66, rotY: Math.PI / 2 },
+      { file: H + "house-abandoned.glb", x: -70.6, z: 81, rotY: Math.PI / 2 },
+      { file: H + "house-dark.glb", x: -70.6, z: 97, rotY: Math.PI / 2 },
     ],
   },
   // ---- Southside (Back Street territory): generated from art/southside/placement.json.
@@ -87,6 +120,7 @@ export const STREETS: Street[] = [
   // ---- Eastside (Rio Gabriel, Gabriel's Angels territory): Gemini's manifest, placed at its district
   // origin east of Downtown (cityGeography.json, eastsideMap.ts).
   ...EAST_STREETS,
+  ...KIRKWOOD_EL,
   ...DOWNTOWN_STREETS,
   ...NAWF_STREETS,
 ];
@@ -111,6 +145,8 @@ export const STREET_LAMPS: [number, number, number][] = [
   [-34, 6.1, -39.2], [-16, 6.1, -39.2], [-30, 6.1, 93.4], [-14, 6.1, 93.4],
   // Dirty Money Drive
   [-34, 6.1, -90.6], [-16, 6.1, -90.6],
+  // Baylor Ave
+  [-55.8, 6.1, 78], [-55.8, 6.1, 38], [-55.8, 6.1, 18], [-55.8, 6.1, -10],
   // Southside: the lamp heads on the south side of each street (art/southside/streets.json lights_s)
   [30, 6.1, 158.0], [54, 6.1, 158.0], [78, 6.1, 158.0], [102, 6.1, 158.0], [126, 6.1, 158.0], [150, 6.1, 158.0], [174, 6.1, 158.0],
   [30, 6.1, 206.0], [54, 6.1, 206.0], [78, 6.1, 206.0], [102, 6.1, 206.0], [126, 6.1, 206.0], [150, 6.1, 206.0], [174, 6.1, 206.0],
