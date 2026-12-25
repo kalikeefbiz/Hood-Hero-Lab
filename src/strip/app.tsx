@@ -28,7 +28,7 @@ type CityModule = typeof import("./city");
 
 const params = new URLSearchParams(location.search);
 const devStart =
-  ["sandbox", "select", "hood"].some((k) => params.has(k)) ||
+  ["sandbox", "select", "hood", "fly"].some((k) => params.has(k)) ||
   ["#sandbox", "#select"].includes(location.hash) ||
   !!import.meta.env.VITE_NEIGHBORHOOD_PREVIEW;
 

@@ -27,21 +27,22 @@ export function streetDetail() {
       const i = groups.findIndex((g) => g.root === root);
       if (i >= 0) groups.splice(i, 1);
     },
-    update(eye: Vector3) {
+    /** `everything`: full detail at any distance (the fly camera, which has no fog to hide the switch). */
+    update(eye: Vector3, everything = false) {
       for (const { root, shell, near, signs } of groups) {
         const dx = root.position.x - eye.x,
           dz = root.position.z - eye.z;
         const d2 = dx * dx + dz * dz;
         // Beyond opaque fog plus the widest half-block. Use horizontal distance so looking
         // down from the inspection camera doesn't remove the roofs beneath it.
-        root.visible = d2 < 218 ** 2;
+        root.visible = everything || d2 < 218 ** 2;
         if (!root.visible) continue;
-        const far = d2 > (shell.visible ? 90 : 96) ** 2;
+        const far = !everything && d2 > (shell.visible ? 90 : 96) ** 2;
         if (shell.visible !== far) {
           shell.visible = far;
           for (const mesh of near) mesh.visible = !far;
         }
-        for (const mesh of signs) mesh.visible = d2 < 131 ** 2;
+        for (const mesh of signs) mesh.visible = everything || d2 < 131 ** 2;
       }
     },
   };
