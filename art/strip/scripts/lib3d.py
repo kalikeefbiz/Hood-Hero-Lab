@@ -92,6 +92,17 @@ class Builder:
             loop[layer].uv = t
         return f
 
+    def roof(self, pts, mat, uvs=None, under=None, t=0.06, tile=(2.0, 2.0)):
+        """A roof slope that always shows its upper side, whichever way round pts run: the game draws
+        one side of a face only, so a slope wound the wrong way is a missing roof from outside. With
+        `under`, a second face `t` lower closes it from below (level with it, the baked light is black)."""
+        n = (Vector(pts[1]) - Vector(pts[0])).cross(Vector(pts[-1]) - Vector(pts[0]))
+        if n.z < 0:
+            pts = pts[::-1]; uvs = uvs and uvs[::-1]
+        if uvs: self.face(pts, mat, uvs)
+        else: self.poly(pts, mat, tile)
+        if under: self.poly([(x, y, z - t) for x, y, z in reversed(pts)], under, tile)
+
     # planar tiling UVs by dominant axis
     @staticmethod
     def tuv(p, n, tile):

@@ -86,7 +86,9 @@ Shots: `shots/register/E01..E06`.
 - **Fixed: flickering paint, kerbs and signs (Z01).** Paint lay level with the asphalt once packed. `src/strip/surfaceLayers.ts` draws the thing on top a few depth steps nearer. `node scripts/env/zfight.mjs out.json` lists what is left: overlaps inside one material, mostly unseen undersides, plus the two below.
 - **Fixed: uneven pictures (Z02).** Four pictures were 1448x1086, which desktop graphics chips refuse; now 1448x1088. `scripts/pack-pictures.mjs` repairs any such picture it meets.
 - **Open: Z03**, Southside pure black patches baked where two surfaces coincide: the Towers court walkway cross (66, 223.7) and the sides of the rowhouse steps. Needs the source separated and the light baked again.
-- **Open: Z04**, S05's black roofs (church, vacant houses, bandos), plain from above.
+- **Fixed: Z04 and S05, missing and black roofs.** Eleven models had roof faces wound the wrong way, so the city drew only the underside: the two-story and tan bungalow on Dirty Money Drive and Big Mouth Blvd, the boarded house's and duplex's porch gables, the church, bandos, vacant houses and food mart awning, the San Gabriel Mission, the Courtyard Apartments and two Eastside homes. `Builder.roof()` in lib3d.py always faces a slope up; `src/tests/roofs.test.ts` fails if one comes back.
+- **Fixed: Dirty Money Drive houses.** The two-story's porch, posts, railings and stairs are square to the house, stairs meet their doors, chimneys stand on the roof, and the photo's background no longer shows at the porch ends.
+- **Fixed: Lil Bit Lane trees** stood in the gaps between houses and cut into the roofs; they are in the back yards now.
 - Sky views used to check this pass: 75 m up over each district, compared before and after.
 
 ## Recommended order once the benchmark is approved

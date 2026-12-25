@@ -160,10 +160,8 @@ Z_EAVE = H_WALL - 0.18
 # Left & right roof planes (U along ridge->barrel columns, V down slope)
 l_pts = [(-W - OH_X, 0.35, Z_EAVE), (-W - OH_X, D + OH_Y, Z_EAVE), (0, D + OH_Y, H_RIDGE), (0, 0.35, H_RIDGE)]
 r_pts = [(W + OH_X, D + OH_Y, Z_EAVE), (W + OH_X, 0.35, Z_EAVE), (0, 0.35, H_RIDGE), (0, D + OH_Y, H_RIDGE)]
-B.face(l_pts, "tile", [(0, 0), (5.5, 0), (5.5, 2.4), (0, 2.4)])
-B.face(l_pts[::-1], "wood", [(0, 0)] * 4)
-B.face(r_pts, "tile", [(0, 0), (5.5, 0), (5.5, 2.4), (0, 2.4)])
-B.face(r_pts[::-1], "wood", [(0, 0)] * 4)
+B.roof(l_pts, "tile", [(0, 0), (5.5, 0), (5.5, 2.4), (0, 2.4)], under="wood")
+B.roof(r_pts, "tile", [(0, 0), (5.5, 0), (5.5, 2.4), (0, 2.4)], under="wood")
 # Ridge barrel cap
 B.cyl((0, 0.35, H_RIDGE + 0.08), (0, D + OH_Y, H_RIDGE + 0.08), 0.16, "terracotta", seg=8)
 # Exposed timber rafter tails along both eaves

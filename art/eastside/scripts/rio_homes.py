@@ -179,7 +179,7 @@ for sx in (px0 + 0.16, px1 - 0.16):
 B.cyl((dx - 0.68, PY - 0.85, 0.88), (dx - 0.68, PY + 0.05, DZ + 0.88), 0.02, "metal", 6)
 B.cyl((dx - 0.68, PY - 0.85, 0.0), (dx - 0.68, PY - 0.85, 0.88), 0.02, "metal", 6)
 # Sloped terracotta porch roof
-B.face([(px0 - 0.18, PY - 0.18, H - 0.48), (px1 + 0.18, PY - 0.18, H - 0.48), (px1 + 0.18, 0.0, H - 0.06), (px0 - 0.18, 0.0, H - 0.06)], "tile", [(0, 0), (2.2, 0), (2.2, 1.0), (0, 1.0)])
+B.roof([(px0 - 0.18, PY - 0.18, H - 0.48), (px1 + 0.18, PY - 0.18, H - 0.48), (px1 + 0.18, 0.0, H - 0.06), (px0 - 0.18, 0.0, H - 0.06)], "tile", [(0, 0), (2.2, 0), (2.2, 1.0), (0, 1.0)], under="trim")
 B.box(px0 - 0.16, px1 + 0.16, PY - 0.16, 0.0, H - 0.56, H - 0.46, "trim")
 
 # Roof type
@@ -188,16 +188,16 @@ if S["roof"] == "gable":
     HR = H + 1.55
     B.poly([(-HW, 0, H), (HW, 0, H), (0, 0, HR)], "wall", (3, 3))
     B.poly([(HW, D, H), (-HW, D, H), (0, D, HR)], "wall", (3, 3))
-    B.face([(-HW - OH, -OH, H - 0.10), (-HW - OH, D + OH, H - 0.10), (0, D + OH, HR), (0, -OH, HR)], "tile", [(0, 0), (4.5, 0), (4.5, 2.2), (0, 2.2)])
-    B.face([(HW + OH, D + OH, H - 0.10), (HW + OH, -OH, H - 0.10), (0, -OH, HR), (0, D + OH, HR)], "tile", [(0, 0), (4.5, 0), (4.5, 2.2), (0, 2.2)])
+    B.roof([(-HW - OH, -OH, H - 0.10), (-HW - OH, D + OH, H - 0.10), (0, D + OH, HR), (0, -OH, HR)], "tile", [(0, 0), (4.5, 0), (4.5, 2.2), (0, 2.2)], under="trim")
+    B.roof([(HW + OH, D + OH, H - 0.10), (HW + OH, -OH, H - 0.10), (0, -OH, HR), (0, D + OH, HR)], "tile", [(0, 0), (4.5, 0), (4.5, 2.2), (0, 2.2)], under="trim")
     B.cyl((0, -OH, HR + 0.05), (0, D + OH, HR + 0.05), 0.12, "terracotta", 6)
 elif S["roof"] == "hip":
     HR = H + 1.45
     yr0, yr1 = 2.6, D - 2.6
-    B.face([(-HW - OH, -OH, H - 0.08), (HW + OH, -OH, H - 0.08), (0, yr0, HR)], "tile", [(0, 0), (4, 0), (2, 1.8)])
-    B.face([(HW + OH, D + OH, H - 0.08), (-HW - OH, D + OH, H - 0.08), (0, yr1, HR)], "tile", [(0, 0), (4, 0), (2, 1.8)])
-    B.face([(-HW - OH, -OH, H - 0.08), (-HW - OH, D + OH, H - 0.08), (0, yr1, HR), (0, yr0, HR)], "tile", [(0, 0), (4.5, 0), (3.5, 2.0), (1, 2.0)])
-    B.face([(HW + OH, D + OH, H - 0.08), (HW + OH, -OH, H - 0.08), (0, yr0, HR), (0, yr1, HR)], "tile", [(0, 0), (4.5, 0), (3.5, 2.0), (1, 2.0)])
+    B.roof([(-HW - OH, -OH, H - 0.08), (HW + OH, -OH, H - 0.08), (0, yr0, HR)], "tile", [(0, 0), (4, 0), (2, 1.8)], under="trim")
+    B.roof([(HW + OH, D + OH, H - 0.08), (-HW - OH, D + OH, H - 0.08), (0, yr1, HR)], "tile", [(0, 0), (4, 0), (2, 1.8)], under="trim")
+    B.roof([(-HW - OH, -OH, H - 0.08), (-HW - OH, D + OH, H - 0.08), (0, yr1, HR), (0, yr0, HR)], "tile", [(0, 0), (4.5, 0), (3.5, 2.0), (1, 2.0)], under="trim")
+    B.roof([(HW + OH, D + OH, H - 0.08), (HW + OH, -OH, H - 0.08), (0, yr0, HR), (0, yr1, HR)], "tile", [(0, 0), (4.5, 0), (3.5, 2.0), (1, 2.0)], under="trim")
     B.cyl((0, yr0, HR + 0.05), (0, yr1, HR + 0.05), 0.12, "terracotta", 6)
 else:  # stepped Spanish mission parapet + flat roof
     B.quad((-HW + 0.22, 0.22, H - 0.22), (HW - 0.22, 0.22, H - 0.22), (HW - 0.22, D - 0.22, H - 0.22), (-HW + 0.22, D - 0.22, H - 0.22), "roof", (3, 3))
