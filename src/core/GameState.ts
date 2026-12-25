@@ -241,7 +241,7 @@ export interface GameState {
   /** The rented workshop, once the player has one. */
   workshop?: import("../systems/Workshop").Workshop;
   /** Things people around the way have asked of the player by hand. */
-  neighbors?: { stock?: import("../systems/MissingStock").MissingStock; cuts?: import("../systems/SidewalkCuts").SidewalkCuts };
+  neighbors?: { stock?: import("../systems/MissingStock").MissingStock; cuts?: import("../systems/SidewalkCuts").SidewalkCuts; cruise?: import("../systems/CruiseNight").CruiseNight };
   residences?: Record<string, import("../systems/Residences").Residence>;
   streetLife?: import("../systems/StreetLifeState").StreetLifeState;
   activeRobbery?: import("../systems/Robbery").RobberySession;

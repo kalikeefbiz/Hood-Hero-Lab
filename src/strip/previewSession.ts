@@ -69,7 +69,10 @@ import { record } from "../core/EventLog";
 import { currentEncounter, respondEncounter } from "../systems/Encounters";
 import { MOVING_ITEMS, finishMove, handleItem, movingPayError, type Handling, type Mover } from "../systems/MovingJob";
 import { askForStock, blowTail, findStock, settleStock, takeCut, takeStockJob, type Angle, type StockOutcome } from "../systems/MissingStock";
-import { chairTalk, finishCut, finishCuts, takeClippers, type CustomerId } from "../systems/SidewalkCuts";
+import { drive, finishCruise, finishRound, takeSwitches, type RoundResult } from "../systems/CruiseNight";
+import { handOverChain } from "../systems/Chains";
+import { resolveIncident } from "../systems/Incidents";
+import { chairTalk, finishCut, finishCuts, takeClippers, CUSTOMERS, type CustomerId } from "../systems/SidewalkCuts";
 import { takeFlaccoWork } from "../systems/StreetLife";
 
 export type LocationQuery = ReturnType<typeof queryLocation>;
@@ -535,6 +538,30 @@ export class PreviewSession {
     const s = structuredClone(this.state);
     takeStockJob(s); findStock(s); askForStock(s, "people"); settleStock(s, "returned");
     const next = structuredClone(advanceWorldTime(advanceDay(s), 240));
+    for (const scene of next.danger.scenes) scene.status = "left";
+    for (const e of next.encounters) e.status = "closed";
+    this.commit(next, "dev");
+  }
+  // ------------------------------------------------------------ cruise night (story/cruise.ts)
+  cruise(what: "take" | "drive" | "finish" | { round: RoundResult }) {
+    const next = what === "drive" ? drive(this.state) : structuredClone(this.state);
+    if (what === "take") takeSwitches(next);
+    else if (what === "finish") finishCruise(next);
+    else if (what !== "drive") finishRound(next, what.round);
+    this.commit(next, "action");
+  }
+  /** ?sandbox&cruise: the day after the haircuts, late afternoon, with the chain paid for and brought back. */
+  setupCruise() {
+    if (this.mode !== "sandbox") return;
+    this.setupCuts();
+    const s = structuredClone(this.state);
+    takeClippers(s);
+    for (const id of CUSTOMERS) finishCut(s, id, 80);
+    finishCuts(s);
+    const chains = s.incidents["the-chains"];
+    if (chains?.status === "active") resolveIncident(s, chains, "buyback", s.playerId);
+    handOverChain(s);
+    const next = structuredClone(advanceWorldTime(advanceDay(s), 11 * 60));
     for (const scene of next.danger.scenes) scene.status = "left";
     for (const e of next.encounters) e.status = "closed";
     this.commit(next, "dev");

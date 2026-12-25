@@ -9,6 +9,7 @@ import { BREAKAGE, MOVING_ITEMS, MOVING_PAY, brokenCount, loadedCount, movePaid,
 import { QUANNY_INTRO_DAY } from "../../systems/QuannyState";
 import { COURT, LOT, storyPlace, TOWERS, TRIO_SPOT } from "../../systems/StoryPlaces";
 import { flaccoWork } from "../../systems/StreetLife";
+import { cruiseOf, cruiseOffered } from "../../systems/CruiseNight";
 import { cutsOffered } from "../../systems/SidewalkCuts";
 import { stockOffered } from "../../systems/MissingStock";
 
@@ -149,6 +150,9 @@ export interface StoryWord { id: string; kind: "text" | "notice"; text: string }
 export function storyWord(s: GameState): StoryWord[] {
   const offer: StoryWord[] = stockOffered(s) ? [{ id: "stock-offer", kind: "text", text: "Unc said Ms. Tonya at the beauty supply on Blocc Boy need somebody she can trust. It pay. I told her you." }] : [];
   if (cutsOffered(s)) offer.push({ id: "cuts-offer", kind: "text", text: "Unc Ray lights got cut off and his other barber ain’t show. He got the chair out on the sidewalk. Go help him, he pay." });
+  if (cruiseOffered(s)) offer.push({ id: "cruise-offer", kind: "text", text: "Reggie at No Refund Auto finally finished that lowrider. It’s cruise night out in Rio Gabriel and he need somebody on the switches. I told him you got rhythm. Don’t make me a liar." });
+  const cruised = cruiseOf(s)?.eventId, night = cruised && s.events.find((e) => e.id === cruised);
+  if (night && s.day > night.day && s.day <= night.day + 2) offer.push({ id: "cruise-after", kind: "text", text: "Quanny asking what you was doing in Rio Gabriel. I told him hitting switches. He ain’t laugh." });
   return offer.concat(s.events.flatMap((e): StoryWord[] =>
     e.presentationKey === FLACCO_LINK ? [{ id: e.id, kind: "text" as const, text: spoken(e.text) }]
       : e.presentationKey === EAST_SIDE_WORD ? [{ id: e.id, kind: "notice" as const, text: e.text }]
