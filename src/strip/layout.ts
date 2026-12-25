@@ -1,4 +1,5 @@
 import { SOUTH_STREETS } from "./southsideMap";
+import { FLANK_LAMPS, SOUTHEAST_STREETS, SOUTHWEST_STREETS } from "./southFlanksMap";
 import { EAST_STREETS, EAST_LAMPS } from "./eastsideMap";
 import { CENTRAL_LAMPS, DOWNTOWN_STREETS, KIRKWOOD_EL, NAWF_STREETS } from "./centralMap";
 import { CITY_BUILT_BOUNDS } from "./cityGeography";
@@ -117,6 +118,9 @@ export const STREETS: Street[] = [
   },
   // ---- Southside (Back Street territory): generated from art/southside/placement.json.
   ...SOUTH_STREETS,
+  // South-West and South-East, either side of it: generated from art/southside/flanks.json.
+  ...SOUTHWEST_STREETS,
+  ...SOUTHEAST_STREETS,
   // ---- Eastside (Rio Gabriel, Gabriel's Angels territory): Gemini's manifest, placed at its district
   // origin east of Downtown (cityGeography.json, eastsideMap.ts).
   ...EAST_STREETS,
@@ -155,6 +159,7 @@ export const STREET_LAMPS: [number, number, number][] = [
   [30, 6.1, 350.0], [54, 6.1, 350.0], [78, 6.1, 350.0], [102, 6.1, 350.0], [126, 6.1, 350.0], [150, 6.1, 350.0], [174, 6.1, 350.0],
   // Eastside: the lamp heads on the south side of each street (art/eastside/streets.json lights_s)
   ...EAST_LAMPS,
+  ...FLANK_LAMPS,
   ...CENTRAL_LAMPS,
 ];
 export const START = { eye: [12.5, 2.3, 10.5], target: [-1.5, 2.4, 0.5] };

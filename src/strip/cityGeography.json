@@ -30,6 +30,20 @@
       "origin": [0, 0],
       "bounds": { "x0": -2, "x1": 184, "z0": 112, "z1": 378 }
     },
+    "southwest": {
+      "name": "South-West",
+      "side": "Southside",
+      "status": "built",
+      "origin": [0, 0],
+      "bounds": { "x0": -82, "x1": -2, "z0": 112, "z1": 378 }
+    },
+    "southeast": {
+      "name": "South-East",
+      "side": "Southside",
+      "status": "built",
+      "origin": [0, 0],
+      "bounds": { "x0": 184, "x1": 310, "z0": 114, "z1": 378 }
+    },
     "nawf": {
       "name": "The Nawf",
       "side": "Northside",

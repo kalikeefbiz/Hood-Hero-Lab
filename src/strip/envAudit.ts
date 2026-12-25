@@ -150,7 +150,8 @@ export function placedItems(scene: THREE.Scene): Item[] {
     const placed = o.userData.placed as Placed | undefined;
     if (!placed) continue;
     // The elevated line is part of the street too: you walk under it, and only its piers are solid.
-    let road = placed.file.includes("/kirkwood-el/");
+    // An open lot (a court, a park) is ground with separate solid things on it, not one building.
+    let road = /\/kirkwood-el\/|\/lot-/.test(placed.file);
     o.traverse((m) => { const mat = (m as THREE.Mesh).material as THREE.Material | undefined; if (mat && ROAD_MAT.test(mat.name)) road = true; });
     const st = streetOf.get(placed);
     items.push({ obj: o, placed, street: st?.name ?? "?", district: districtAt(placed.x, placed.z).title, road });

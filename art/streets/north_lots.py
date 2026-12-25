@@ -60,7 +60,7 @@ def fence(m, x, z, turn, length, height=2.7):
                 )
 
 
-def court(m, x, z):
+def court(m, x, z, sign=26):
     with m.local(x, z):
         m.ground(0, 0.024, 0, 31, 18, "397068", "Metal")
         for s in [-1, 1]:
@@ -101,7 +101,8 @@ def court(m, x, z):
             a = k * pi / 12
             with m.local(1.88 * cos(a), 1.88 * sin(a), pi / 2 - a):
                 m.ground(0, 0.047, 0, 0.51, 0.09, CREAM, "Metal")
-        label(m, -6, 1.5, 9.1, 3.41, 0.79, 26)
+        if sign is not None:
+            label(m, -6, 1.5, 9.1, 3.41, 0.79, sign)
 
 
 def tents(m, x, z):

@@ -30,8 +30,8 @@ export interface PreviewHost {
 }
 
 export const streetOf = (a: CityAnchor) =>
-  // The elevated line and Baylor Ave run across the others: neither is the street a spot is on.
-  a.street ?? STREETS.filter((s) => !/^(Kirkwood El|Baylor)/.test(s.name)).sort((p, q) => Math.abs(p.z - a.z) - Math.abs(q.z - a.z))[0].name;
+  // The elevated line and Baylor Ave run across the others: neither is the street a spot is on. Nor has any spot been placed in South-West or South-East yet.
+  a.street ?? STREETS.filter((s) => !/^(Kirkwood El|Baylor|West |East )/.test(s.name)).sort((p, q) => Math.abs(p.z - a.z) - Math.abs(q.z - a.z))[0].name;
 
 export function startPreview(host: PreviewHost) {
   const { scene, camera, canvas, mode } = host;
