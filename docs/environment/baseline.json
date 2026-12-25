@@ -1,8 +1,7 @@
 {
- "_doc": "Environment audit baseline (tests/strip-environment.spec.ts). Counts may only go down: lower a number in the PR that fixes the defects behind it. Lil Bit Lane (the benchmark) must have none. Defects: docs/environment/DEFECT_REGISTER.md.",
- "date": "2026-12-13",
+ "_doc": "Environment audit baseline (tests/strip-environment.spec.ts). Counts may only go down: lower a number in the PR that fixes the defects behind it. Lil Bit Lane (the benchmark) must have none. Defects: docs/environment/DEFECT_REGISTER.md. 2026-12-25: every drawn fence is solid (zero allowed); Downtown and the Nawf joined the audit, so the triangle budget covers all five districts loaded at once (the game streams about a third of that). Downtown's five are road paint, which shares its material with ironwork there, so the audit can't tell it apart.",
+ "date": "2026-12-25",
  "counts": {
-  "Rio Gabriel major fence-no-collision": 25,
   "Rio Gabriel major floating": 7,
   "Rio Gabriel minor collision-mismatch": 19,
   "Rio Gabriel minor uneven-ground": 8,
@@ -15,10 +14,10 @@
   "The Reservoir critical no-collision": 1,
   "The Reservoir major anchor-in-road": 1,
   "The Reservoir major collision-mismatch": 1,
-  "The Reservoir major fence-no-collision": 23,
-  "The Reservoir minor in-road": 6
+  "The Reservoir minor in-road": 6,
+  "Downtown major in-road": 5
  },
  "budget": {
-  "cityTriangles": 300000
+  "cityTriangles": 950000
  }
 }

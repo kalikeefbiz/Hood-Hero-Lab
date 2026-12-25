@@ -17,6 +17,7 @@ import { STREETS, START, STREET_LAMPS, BOUNDS, type Placed, type Street } from "
 import { runEnvAudit } from "./envAudit";
 import { releaseModelPictures } from "./pictureMemory";
 import { applyPlacement } from "./placement";
+import { layerSurface } from "./surfaceLayers";
 import { startPhoneTest } from "./phoneTest";
 import { createSharpness } from "./sharpness";
 import { drawShadowShapes, mergeShadows } from "./streetShadows";
@@ -268,6 +269,9 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       // Southside and Eastside exports leave the emissive colour black (Blender strength 0); their
       // glass and lit signs glow through the emissive map, so it is switched on here.
       const lift = file.includes("/eastside/");
+      // Each street's road model (its first) brings open ground that overlaps its neighbour's. Not in the Southside,
+      // where the same earth also fills tree pits level with the sidewalk.
+      const ground = file.includes("/southside/") ? 0 : Math.max(0, STREETS.findIndex((s) => s.assets[0].file === file));
       obj.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
@@ -278,6 +282,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
           const m = raw as THREE.MeshStandardMaterial;
           const n = m.name || "";
           m.side = THREE.FrontSide;
+          layerSurface(m, ground);
           if (/Decal|Fence|Leaves|Grass|Wire/.test(n)) {
             m.transparent = /Decal/.test(n);
             m.alphaTest = /Decal/.test(n) ? 0.02 : 0.5;

@@ -23,6 +23,8 @@ The bar every street, lot and building in the city meets before it ships. Lil Bi
 | Architectural alignment | Buildings square to the street grid; walks meet porch steps; gates line up with walks | rotation a multiple of 90° unless authored otherwise |
 | Bounds and placement | Every placed object lies inside its lot and district; nothing leaves a lot into a neighbour's | lot bounds |
 | Sidewalk continuity | Walks run unbroken to corners, cross streets and dead ends; a dead end gets a finished terminator | no open cuts |
+| Same plane | Two surfaces never share a plane at the same depth: separate them by 1 cm or more at the source, or rank the material in `src/strip/surfaceLayers.ts` | `node scripts/env/zfight.mjs out.json` |
+| Pictures | Sides are multiples of 4 (desktop graphics chips refuse others) | `scripts/pack-pictures.mjs` repairs them |
 
 ## 3. Lots and streets
 

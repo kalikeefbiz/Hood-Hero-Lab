@@ -3,7 +3,8 @@
 //   node scripts/pack-pictures.mjs <in.glb> <out.glb> [--bumps 1024] [--redo atlas_albedo]
 //
 // --bumps shrinks normal maps wider than that many pixels. --redo also packs again the KTX2 pictures with that in their
-// name, for ones kept in the much larger UASTC form.
+// name, for ones kept in the much larger UASTC form. A KTX2 picture whose sides aren't multiples of 4 is always packed
+// again, stretched to the next one: desktop graphics chips refuse it otherwise. A lone .ktx2 file works too.
 //
 // A JPEG is small to download but the phone unpacks it to four bytes a pixel (22 MB for one 2048 picture); a KTX2
 // stays packed on the graphics chip, at a quarter of that or less. Geometry and everything else is copied as it is.
@@ -16,6 +17,7 @@ const [, , input, output, ...options] = process.argv;
 const option = (name) => (options.includes(name) ? options[options.indexOf(name) + 1] : undefined);
 const widest = Number(option("--bumps") ?? Infinity), redo = option("--redo");
 if (!input || !output) throw new Error("Usage: node scripts/pack-pictures.mjs <in.glb> <out.glb>");
+if (input.endsWith(".ktx2")) await lonePicture();
 const file = readFileSync(input), headLength = file.readUInt32LE(12);
 const g = JSON.parse(file.toString("utf8", 20, 20 + headLength)), bin = file.subarray(28 + headLength);
 
@@ -44,16 +46,51 @@ async function unpack(bytes) {
   return picture;
 }
 
+function four(n) { return Math.ceil(n / 4) * 4; }
+const uneven = (ktx2) => { const [w, h] = [ktx2.readUInt32LE(20), ktx2.readUInt32LE(24)]; return w % 4 > 0 || h % 4 > 0; };
+/** Stretch a picture to sides that are multiples of 4 (at most three rows or columns more). */
+function evenOut({ width, height, data }) {
+  const w = four(width), h = four(height), from = Buffer.from(data, "base64");
+  if (w === width && h === height) return { width, height, data };
+  const to = Buffer.alloc(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const sx = Math.max(0, ((x + 0.5) * width) / w - 0.5), sy = Math.max(0, ((y + 0.5) * height) / h - 0.5);
+    const x0 = Math.floor(sx), y0 = Math.floor(sy), x1 = Math.min(width - 1, x0 + 1), y1 = Math.min(height - 1, y0 + 1), fx = sx - x0, fy = sy - y0;
+    for (let c = 0; c < 4; c++) {
+      const at = (px, py) => from[(py * width + px) * 4 + c];
+      to[(y * w + x) * 4 + c] = Math.round((at(x0, y0) * (1 - fx) + at(x1, y0) * fx) * (1 - fy) + (at(x0, y1) * (1 - fx) + at(x1, y1) * fx) * fy);
+    }
+  }
+  return { width: w, height: h, data: to.toString("base64") };
+}
+async function pack({ width, height, data }, { color, bump }) {
+  const say = console.log;
+  console.log = () => {};
+  const ktx2 = new Uint8Array(await encodeToKTX2(new Uint8Array(Buffer.from(data, "base64")), {
+    isUASTC: false, generateMipmap: true, qualityLevel: 255, compressionLevel: 2, isNormalMap: bump, isPerceptual: color, isSetKTX2SRGBTransferFunc: color,
+    imageDecoder: async (d) => ({ data: d, width, height }),
+  }));
+  console.log = say;
+  return ktx2;
+}
+/** A shared colour picture on its own (public/assets/tex). */
+async function lonePicture() {
+  const bytes = readFileSync(input), picture = evenOut(await unpack(bytes)), out = await pack(picture, { color: true, bump: false });
+  writeFileSync(output, out);
+  console.log(`${input}: ${picture.width}×${picture.height}, ${(bytes.length / 1024).toFixed(0)} KB → ${(out.length / 1024).toFixed(0)} KB`);
+  process.exit(0);
+}
+
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 const page = await browser.newPage();
 const log = console.log;
 const packed = new Map(); // buffer view → new bytes
 let before = 0, after = 0;
 for (const [i, image] of (g.images ?? []).entries()) {
-  const again = image.mimeType === "image/ktx2" && redo && image.name?.includes(redo);
-  if (!again && !/jpeg|png/.test(image.mimeType)) continue;
   const v = g.bufferViews[image.bufferView], bytes = bin.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength);
-  const { width, height, data } = again ? await unpack(bytes) : await page.evaluate(async ([base64, type, widest]) => {
+  const again = image.mimeType === "image/ktx2" && ((redo && image.name?.includes(redo)) || uneven(bytes));
+  if (!again && !/jpeg|png/.test(image.mimeType)) continue;
+  const { width, height, data } = again ? evenOut(await unpack(bytes)) : await page.evaluate(async ([base64, type, widest]) => {
     const raw = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
     const bitmap = await createImageBitmap(new Blob([raw], { type }), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
     const scale = Math.min(1, widest / bitmap.width), width = Math.round(bitmap.width * scale), height = Math.round(bitmap.height * scale);
@@ -66,13 +103,7 @@ for (const [i, image] of (g.images ?? []).entries()) {
     return { width, height, data: btoa(out) };
   }, [bytes.toString("base64"), image.mimeType, bumps.has(i) ? widest : Infinity]);
   if (width % 4 || height % 4) throw new Error(`Picture ${i} is ${width}×${height}: sides must be multiples of 4`);
-  const color = colors.has(i), rgba = new Uint8Array(Buffer.from(data, "base64"));
-  console.log = () => {};
-  const ktx2 = new Uint8Array(await encodeToKTX2(rgba, {
-    isUASTC: false, generateMipmap: true, qualityLevel: 255, compressionLevel: 2, isNormalMap: bumps.has(i), isPerceptual: color, isSetKTX2SRGBTransferFunc: color,
-    imageDecoder: async (d) => ({ data: d, width, height }),
-  }));
-  console.log = log;
+  const ktx2 = await pack({ width, height, data }, { color: colors.has(i), bump: bumps.has(i) });
   log(`${image.name ?? i}: ${width}×${height}, ${(bytes.length / 1024).toFixed(0)} KB → ${(ktx2.length / 1024).toFixed(0)} KB`);
   before += bytes.length; after += ktx2.length;
   packed.set(image.bufferView, ktx2);

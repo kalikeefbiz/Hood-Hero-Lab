@@ -80,6 +80,15 @@ Shots: `shots/register/E01..E06`.
 
 `street.glb` went from about 524 KB to 498 KB.
 
+## Environment pass, 2026-12-25
+
+- **Fixed: R10, E01 (and R15's fence).** Every fence a model draws is solid. `node scripts/trace-fences.mjs && node scripts/measure-fences.mjs` traces them from the shipped models into `src/strip/generated/drawnFences.json` (58 runs, 608 m) and measures their height for vaulting. Three walking spots moved to use the gates the fences leave (Lot Court gate and sideline, Miss Pat's walk, the Dirty Money bando yard).
+- **Fixed: flickering paint, kerbs and signs (Z01).** Paint lay level with the asphalt once packed. `src/strip/surfaceLayers.ts` draws the thing on top a few depth steps nearer. `node scripts/env/zfight.mjs out.json` lists what is left: overlaps inside one material, mostly unseen undersides, plus the two below.
+- **Fixed: uneven pictures (Z02).** Four pictures were 1448x1086, which desktop graphics chips refuse; now 1448x1088. `scripts/pack-pictures.mjs` repairs any such picture it meets.
+- **Open: Z03**, Southside pure black patches baked where two surfaces coincide: the Towers court walkway cross (66, 223.7) and the sides of the rowhouse steps. Needs the source separated and the light baked again.
+- **Open: Z04**, S05's black roofs (church, vacant houses, bandos), plain from above.
+- Sky views used to check this pass: 75 m up over each district, compared before and after.
+
 ## Recommended order once the benchmark is approved
 
 1. R10/E01: generate fence collision from source for every street and building GLB (the L08 route).

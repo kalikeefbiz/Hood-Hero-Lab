@@ -28,6 +28,14 @@ function resolve(v) {
 const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM ?? (fs.existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined), args: ["--use-gl=angle", "--use-angle=swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 page.on("pageerror", (e) => console.error("pageerror", e.message));
+// The city's frames are stepped by hand: this machine draws them in software, and drawing all the time slows loading.
+await page.addInitScript(() => {
+  let waiting = new Map(), n = 0;
+  window.requestAnimationFrame = (f) => { waiting.set(++n, f); return n; };
+  window.cancelAnimationFrame = (id) => { waiting.delete(id); };
+  window.__step = () => { const now = [...waiting.values()]; waiting = new Map(); for (const f of now) f(performance.now()); };
+  setInterval(() => { if (!window.__hold) window.__step(); }, 1500);
+});
 const first = resolve(views[0]);
 await page.goto(`${base}strip.html?select&sandbox&full&eye=${first.eye.join(",")}&look=${first.look.join(",")}${rest.includes("--map") ? "&map" : ""}`);
 await page.waitForFunction(() => (window).__strip && !document.querySelector("#progress"), null, { timeout: 600_000 });
@@ -35,7 +43,7 @@ await page.evaluate((m) => (window).__strip.setMode(m), mode);
 // Hide every overlay: the review is of the world only.
 await page.addStyleTag({ content: "#game > :not(canvas){display:none!important} .pin,.pins,.label,.tag{display:none!important}" });
 // Freeze the NPC simulation so people don't wander through shots, and hide them.
-await page.evaluate(() => { const s = (window).__strip; s.setSpeed?.(0); });
+await page.evaluate(() => { const s = (window).__strip; s.setSpeed?.(0); window.__hold = true; });
 for (const raw of views) {
   const v = resolve(raw);
   await page.evaluate(({ eye, look, hidePeople }) => {
@@ -49,9 +57,14 @@ for (const raw of views) {
       if (/^(npc|tag):/.test(o.name ?? "") || o.isSprite) Object.defineProperty(o, "visible", { get: () => false, set: () => {}, configurable: true });
     });
   }, { eye: v.eye, look: v.look, hidePeople: true });
-  await page.waitForTimeout(1500);
   const file = path.join(outDir, `${v.id}.jpg`);
-  await page.locator("#strip").screenshot({ path: file, type: "jpeg", quality: 82 });
+  const shot = await page.evaluate(() => {
+    for (let i = 0; i < 3; i++) window.__step();
+    const s = window.__strip;
+    s.renderer.render(s.scene, s.camera);
+    return s.renderer.domElement.toDataURL("image/jpeg", 0.86);
+  });
+  fs.writeFileSync(file, Buffer.from(shot.split(",")[1], "base64"));
   console.log("captured", file);
 }
 await browser.close();
