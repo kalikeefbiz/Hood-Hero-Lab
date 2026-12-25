@@ -150,8 +150,8 @@ for side in (-1, 1):
     cx = -W + 0.45 if side < 0 else W - 0.45
     B.box(cx - 0.48, cx + 0.48, -0.06, 0.65, 0.65, H1, "coral")
     # Sloped terracotta front roof cap over front wing
-    B.face([(xa - 0.15, -0.35, H1 - 0.10), (xb + 0.15, -0.35, H1 - 0.10), (xb + 0.15, 1.7, H1 + 0.85), (xa - 0.15, 1.7, H1 + 0.85)], "tile", [(0, 0), (3.5, 0), (3.5, 1.2), (0, 1.2)])
-    B.face([(xb + 0.15, 3.55, H1 - 0.10), (xa - 0.15, 3.55, H1 - 0.10), (xa - 0.15, 1.7, H1 + 0.85), (xb + 0.15, 1.7, H1 + 0.85)], "tile", [(0, 0), (3.5, 0), (3.5, 1.2), (0, 1.2)])
+    B.roof([(xa - 0.15, -0.35, H1 - 0.10), (xb + 0.15, -0.35, H1 - 0.10), (xb + 0.15, 1.7, H1 + 0.85), (xa - 0.15, 1.7, H1 + 0.85)], "tile", [(0, 0), (3.5, 0), (3.5, 1.2), (0, 1.2)], under="cream")
+    B.roof([(xb + 0.15, 3.55, H1 - 0.10), (xa - 0.15, 3.55, H1 - 0.10), (xa - 0.15, 1.7, H1 + 0.85), (xb + 0.15, 1.7, H1 + 0.85)], "tile", [(0, 0), (3.5, 0), (3.5, 1.2), (0, 1.2)], under="cream")
     # Two front windows per front wing
     for wx in (xa + 1.8, xb - 2.1):
         win_front(wx - 0.72, wx + 0.72, 0.0, 1.15, 2.45, -1)
@@ -250,17 +250,17 @@ def wing_roof(x_out, x_in, y0, y1, xr, yr0, yr1):
     # Ensure outward normals
     xa, xb = min(x_out, x_in), max(x_out, x_in)
     # West slope, East slope, South hip, North hip
-    B.face([(xa, y0, H2), (xa, y1, H2), (xr, yr1, HR), (xr, yr0, HR)], "tile", [(0, 0), (5, 0), (4, 2), (1, 2)])
-    B.face([(xb, y1, H2), (xb, y0, H2), (xr, yr0, HR), (xr, yr1, HR)], "tile", [(0, 0), (5, 0), (4, 2), (1, 2)])
-    B.face([(xa, y0, H2), (xb, y0, H2), (xr, yr0, HR)], "tile", [(0, 0), (2, 0), (1, 1.5)])
-    B.face([(xb, y1, H2), (xa, y1, H2), (xr, yr1, HR)], "tile", [(0, 0), (2, 0), (1, 1.5)])
+    B.roof([(xa, y0, H2), (xa, y1, H2), (xr, yr1, HR), (xr, yr0, HR)], "tile", [(0, 0), (5, 0), (4, 2), (1, 2)], under="cream")
+    B.roof([(xb, y1, H2), (xb, y0, H2), (xr, yr0, HR), (xr, yr1, HR)], "tile", [(0, 0), (5, 0), (4, 2), (1, 2)], under="cream")
+    B.roof([(xa, y0, H2), (xb, y0, H2), (xr, yr0, HR)], "tile", [(0, 0), (2, 0), (1, 1.5)], under="cream")
+    B.roof([(xb, y1, H2), (xa, y1, H2), (xr, yr1, HR)], "tile", [(0, 0), (2, 0), (1, 1.5)], under="cream")
     B.cyl((xr, yr0, HR + 0.05), (xr, yr1, HR + 0.05), 0.14, "terracotta", 6)
 
 wing_roof(-W - OH, -4.0, 3.0, D + OH, -7.2, 5.2, 16.5)
 wing_roof(4.0, W + OH, 3.0, D + OH, 7.2, 5.2, 16.5)
 # Rear connecting roof bridging left & right ridges (y: 12.4..D+OH, ridge y=16.5)
-B.face([(-7.2, 12.4, H2), (7.2, 12.4, H2), (7.2, 16.5, HR), (-7.2, 16.5, HR)], "tile", [(0, 0), (5, 0), (5, 2), (0, 2)])
-B.face([(7.2, D + OH, H2), (-7.2, D + OH, H2), (-7.2, 16.5, HR), (7.2, 16.5, HR)], "tile", [(0, 0), (5, 0), (5, 2), (0, 2)])
+B.roof([(-7.2, 12.4, H2), (7.2, 12.4, H2), (7.2, 16.5, HR), (-7.2, 16.5, HR)], "tile", [(0, 0), (5, 0), (5, 2), (0, 2)], under="cream")
+B.roof([(7.2, D + OH, H2), (-7.2, D + OH, H2), (-7.2, 16.5, HR), (7.2, 16.5, HR)], "tile", [(0, 0), (5, 0), (5, 2), (0, 2)], under="cream")
 B.cyl((-7.2, 16.5, HR + 0.05), (7.2, 16.5, HR + 0.05), 0.14, "terracotta", 6)
 
 B.finish()

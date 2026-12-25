@@ -126,7 +126,7 @@ GB = 3.0   # the porch gable's roof runs back to here and is closed by a small g
 for x0 in (lx, rx):
     pts = [(x0, GY - 0.12, gz - 0.05), (x0, GB, gz - 0.05), (ax, GB, az + 0.06), (ax, GY - 0.12, az + 0.06)]
     uvs = [(0, 0), (3, 0), (3, 1.5), (0, 1.5)]
-    B.face(pts, "roof", uvs); B.face(pts[::-1], "roof", uvs[::-1])        # visible from both sides
+    B.roof(pts, "roof", uvs, under="roof")
     B.cyl((x0, GY - 0.12, gz - 0.08), (ax, GY - 0.12, az + 0.02), 0.06, "trim", 4)
 tri = [(rx, GB, gz - 0.05), (lx, GB, gz - 0.05), (ax, GB, az)]
 B.face(tri, "side", [(0, 0), (2, 0), (1, 0.6)]); B.face(tri[::-1], "side", [(1, 0.6), (2, 0), (0, 0)])

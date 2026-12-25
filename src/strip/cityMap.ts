@@ -68,15 +68,15 @@ export const WALLS: Rect[] = [
   { id: "reservoir-pawn", x0: -2.66, x1: 3.66, z0: 34.75, z1: 45.33 },  // Blocc Boy Boulevard
   { id: "reservoir-water-tower", x0: -74.79, x1: -61.21, z0: -42.69, z1: -29.11 },  // Big Mouth Boulevard
   { id: "boarded-house", x0: -54.27, x1: -45.44, z0: -57.45, z1: -45.75 },  // Big Mouth Boulevard
-  { id: "house-dark-two-story", x0: -42.58, x1: -35.45, z0: -57.3, z1: -45.7 },  // Big Mouth Boulevard
+  { id: "house-dark-two-story", x0: -42.19, x1: -35.81, z0: -57.3, z1: -45.7 },  // Big Mouth Boulevard
   { id: "house-dark", x0: -33.05, x1: -25.2, z0: -57.55, z1: -45.8 },  // Big Mouth Boulevard
   { id: "reservoir-laundry", x0: -3.68, x1: 3.68, z0: -107.25, z1: -94.67 },  // Dirty Money Drive
   { id: "house-dark", x0: -14.05, x1: -6.2, z0: -108.95, z1: -97.2 },  // Dirty Money Drive
-  { id: "house-dark-two-story", x0: -34.08, x1: -26.95, z0: -108.7, z1: -97.1 },  // Dirty Money Drive
-  { id: "house-tan-bungalow", x0: -44.86, x1: -37.96, z0: -109.3, z1: -98.75 },  // Dirty Money Drive
+  { id: "house-dark-two-story", x0: -33.69, x1: -27.31, z0: -108.7, z1: -97.1 },  // Dirty Money Drive
+  { id: "house-tan-bungalow", x0: -44.86, x1: -38.28, z0: -109.3, z1: -98.75 },  // Dirty Money Drive
   { id: "house-duplex-721", x0: -9.82, x1: -0.18, z0: -78.0, z1: -67.1 },  // Dirty Money Drive
   { id: "house-abandoned", x0: -29.95, x1: -22.2, z0: -77.62, z1: -65.2 },  // Dirty Money Drive
-  { id: "house-tan-bungalow", x0: -50.54, x1: -43.64, z0: -75.85, z1: -65.3 },  // Dirty Money Drive
+  { id: "house-tan-bungalow", x0: -50.22, x1: -43.64, z0: -75.85, z1: -65.3 },  // Dirty Money Drive
   { id: "westside-warehouse", x0: -44.08, x1: -31.92, z0: 66.75, z1: 89.33 },  // No Refund Road
   { id: "no-refund-auto", x0: -4.9, x1: 3.9, z0: 76.75, z1: 89.9 },  // No Refund Road
 ];

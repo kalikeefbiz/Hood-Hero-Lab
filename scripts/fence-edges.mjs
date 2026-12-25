@@ -1,5 +1,5 @@
-// Reads the fence triangles out of a street or building model (Claude). Used by measure-fences.mjs (how high each
-// fence is drawn) and trace-fences.mjs (where fences are drawn).
+// Reads triangles out of a street or building model (Claude). Used by measure-fences.mjs (how high each fence is
+// drawn), trace-fences.mjs (where fences are drawn) and src/tests/roofs.test.ts (roofs that face the sky).
 import fs from "node:fs";
 import path from "node:path";
 import { Matrix4, Vector3, Quaternion } from "three";
@@ -11,7 +11,10 @@ await MeshoptDecoder.ready;
 const READ = { 5120: ["getInt8", 1, 127], 5121: ["getUint8", 1, 255], 5122: ["getInt16", 2, 32767], 5123: ["getUint16", 2, 65535], 5126: ["getFloat32", 4, 1] };
 
 /** Edges of a GLB's fence triangles, in the model's own space: three to a triangle, in order. */
-export function fenceEdges(file) {
+export const fenceEdges = (file) => triangles(file, (m) => /Fence/.test(m?.name ?? "")).flatMap(([u, v, w]) => [[u, v], [v, w], [w, u]]);
+
+/** Triangles of a GLB whose material passes `wanted`, in the model's own space. */
+export function triangles(file, wanted) {
   const glb = fs.readFileSync(path.join(root, "public", file));
   const jsonLength = glb.readUInt32LE(12);
   const gltf = JSON.parse(glb.subarray(20, 20 + jsonLength));
@@ -43,12 +46,11 @@ export function fenceEdges(file) {
       : new Matrix4().compose(new Vector3(...(n.translation ?? [0, 0, 0])), new Quaternion(...(n.rotation ?? [0, 0, 0, 1])), new Vector3(...(n.scale ?? [1, 1, 1])));
     m.premultiply(parent);
     for (const p of n.mesh === undefined ? [] : gltf.meshes[n.mesh].primitives) {
-      if (!/Fence/.test(gltf.materials?.[p.material]?.name ?? "")) continue;
+      if (!wanted(gltf.materials?.[p.material])) continue;
       const at = read(p.attributes.POSITION, 3).map((c) => new Vector3(...c).applyMatrix4(m));
       const index = p.indices === undefined ? at.map((_, i) => i) : read(p.indices, 1).map(([i]) => i);
       for (let i = 0; i + 2 < index.length; i += 3) {
-        const [u, v, w] = [at[index[i]], at[index[i + 1]], at[index[i + 2]]];
-        out.push([u, v], [v, w], [w, u]);
+        out.push([at[index[i]], at[index[i + 1]], at[index[i + 2]]]);
       }
     }
     for (const c of n.children ?? []) visit(c, m);

@@ -229,7 +229,7 @@ def church():
     for s in (-1, 1):
         e = (s * (W2 + ov), EAVE - ov * (RIDGE - EAVE) / W2)
         pts = [(e[0], -0.3, e[1]), (0, -0.3, RIDGE), (0, D + 0.3, RIDGE), (e[0], D + 0.3, e[1])]
-        if s < 0: pts = [pts[0], pts[3], pts[2], pts[1]]
+        if s > 0: pts = [pts[0], pts[3], pts[2], pts[1]]     # wound to face up and out
         B.poly(pts, "shingle", (2.0, 2.0))
         under = list(reversed(pts)); under = [(p[0], p[1], p[2] - 0.12) for p in under]
         B.poly(under, "roof", (2, 2))
@@ -492,7 +492,7 @@ def gable_roof(x0, x1, y0, y1, z, h, mat="shingle", ov=0.35):
         ex = x1 + ov if s > 0 else x0 - ov
         ez = z - ov * h / ((x1 - x0) / 2)
         pts = [(ex, y0 - ov, ez), (cx, y0 - ov, z + h), (cx, y1 + ov, z + h), (ex, y1 + ov, ez)]
-        if s < 0: pts = [pts[0], pts[3], pts[2], pts[1]]
+        if s > 0: pts = [pts[0], pts[3], pts[2], pts[1]]     # wound to face up and out
         B.poly(pts, mat, (2, 2))
         B.poly([(p[0], p[1], p[2] - 0.1) for p in reversed(pts)], "roof", (2, 2))
     for y, w in ((y0, Wall((x0, y0), (x1, y0))), (y1, Wall((x1, y1), (x0, y1)))):
@@ -678,8 +678,8 @@ def food_mart():
     for h in up: f.opening(*h, win_kind(0.45), r=0.14)
     f.box(-0.05, f.L + 0.05, 2.95, 3.6, 0, 0.12, "concrete")
     # red awning with the sign above it (render), cornice and ATM panel
-    B.poly([(-W2 - 0.1, 0, 3.0), (W2 + 0.1, 0, 3.0), (W2 + 0.1, -1.3, 2.55), (-W2 - 0.1, -1.3, 2.55)], "awning")
-    B.poly([(-W2 - 0.1, -1.3, 2.55), (W2 + 0.1, -1.3, 2.55), (W2 + 0.1, -1.3, 2.25), (-W2 - 0.1, -1.3, 2.25)], "awning")
+    B.poly([(-W2 - 0.1, 0, 3.0), (W2 + 0.1, 0, 3.0), (W2 + 0.1, -1.3, 2.55), (-W2 - 0.1, -1.3, 2.55)][::-1], "awning")
+    B.poly([(-W2 - 0.1, -1.3, 2.55), (W2 + 0.1, -1.3, 2.55), (W2 + 0.1, -1.3, 2.25), (-W2 - 0.1, -1.3, 2.25)][::-1], "awning")
     sign_row(f, 1.0, 12.0, 3.05, 3.85, 0, o=0.2)
     f.box(10.4, 12.2, 1.0, 2.2, 0, 0.18, "galv")
     f.box(-0.08, f.L + 0.08, H - 0.5, H, 0, 0.3, "concrete")

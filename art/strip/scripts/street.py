@@ -283,10 +283,12 @@ def icosphere(cx, cy, cz, r):
             j = 0.85 + 0.3 * random.random()
             pts.append((cx + v[0] * r * j, cy + v[1] * r * j, cz + v[2] * r * 0.8 * j))
         B.face(pts, "leaves", [(v[0] * 0.5 + 0.5, v[1] * 0.5 + 0.5) for v in tri])
-tree(-25.5, 9.5, 7.5, 2.6)
+# House roofs reach back to about y 15 and the lots end at a fence at 22.8, so a crown stands clear of
+# both only in the middle of a back yard; the gaps between houses are too narrow for one.
+tree(-28.0, 19.0, 7.5, 2.4)
 tree(-41.0, 4.0, 6.8, 2.4)
 tree(17.5, ROAD_B - 2.0, 7.0, 2.4)
-tree(-14.0, 12.0, 8.0, 2.8)
+tree(-11.5, 19.0, 8.0, 2.4)
 def grass_tuft(x, y, s=1.0):
     for a in (0.0, math.pi / 2):
         dx, dy = math.cos(a) * 0.45 * s, math.sin(a) * 0.45 * s
