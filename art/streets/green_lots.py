@@ -11,6 +11,7 @@ from mesh import WHITE
 from north_lots import court, fence
 from public_realm import CREAM, IRON, bench, bin_, lamp, tree
 from textures import window
+from walkups import walkup
 
 LAWN = "b6b290"
 PATH = "cebfa7"
@@ -69,11 +70,11 @@ def park(m, w, d, seed, play=True):
         bin_(m, s * w * 0.3, 2.2)
 
 
-def ball_court(m, w, d, seed):
+def ball_court(m, w, d, seed, sign=None):
     """A basketball court on a green."""
     m.ground(0, 0.012, 0, w, d, LAWN, "Lawn")
-    m.ground(0, 0.02, 0, 35, d, PATH, "Paving")
-    court(m, 0, 0, None)
+    m.ground(0, 0.02, 0, min(35, w), d, PATH, "Paving")
+    court(m, 0, 0, sign)
     for s in [-1, 1]:
         for q in [-1, 0, 1]:
             tree(m, s * (w / 2 - 2.6), q * (d / 2 - 3), seed + s * 3 + q, 5.75)
@@ -129,7 +130,7 @@ def garden(m, w, d, seed):
     m.ground(0, 0.018, 0, w, d, "a89a78", "Lawn")
     m.ground(0, 0.03, 0, w, 2.4, PATH, "Paving")
     rail(m, w, d)
-    rows = max(2, int((d / 2 - 2.5) / 3.2))
+    rows = max(1, int((d / 2 - 2.5) / 3.2))
     cols = max(2, int((w / 2 - 2.5) / 4.4))
     for s in [-1, 1]:
         for q in [-1, 1]:
@@ -144,5 +145,35 @@ def garden(m, w, d, seed):
     m.box(x, 0, z, 3, 2.3, 2.2, "7b4a35", solid="shed")
     m.box(x, 2.3, z, 3.4, 0.16, 2.6, IRON)
     for s in [-1, 1]:
-        tree(m, s * (w / 2 - 2), d / 2 - 2, seed + s, 4.2)
+        tree(m, s * (w / 2 - (2 if rows > 1 else 1.4)), d / 2 - 2, seed + s, 4.2)
         bench(m, s * 5, 1.9, pi)
+
+
+def row_houses(m, w, d, seed):
+    """Two rows of narrow attached houses, back to back across shared yards."""
+    rng = Random(seed)
+    n = round(w / 6.8)
+    step = w / n
+    m.ground(0, 0.02, 0, w, d - 24, LAWN, "Lawn")
+    for s in [-1, 1]:
+        for k in range(n):
+            x = (k - (n - 1) / 2) * step
+            walkup(m, x, s * (d / 2 - 5.5), step - 0.04, 11, 0 if s > 0 else pi, rng.choice([1, 2, 2]), seed + 7 * k + s, None, iron=False)
+    fence(m, 0, 0, 0, w, 1.6)
+    for k in range(3):
+        tree(m, (k - 1) * w * 0.3, 2.6 if k % 2 else -2.6, seed + k, 5)
+
+
+def plaza(m, w, d, seed):
+    """A small paved square: planters with trees down the middle, benches and lamps between them."""
+    m.ground(0, 0.02, 0, w, d, "c4b6a0", "Paving")
+    n = max(2, round(w / 7.5))
+    for k in range(n):
+        x = (k - (n - 1) / 2) * w / n
+        m.box(x, 0, 0.6, 2.6, 0.5, 2.6, "a08a6c", solid="planter")
+        m.box(x, 0.5, 0.6, 2.3, 0.12, 2.3, "5f7a37", "Lawn")
+        tree(m, x, 0.6, seed + k, 5)
+        bench(m, x, 3.2, pi)
+    for s in [-1, 1]:
+        lamp(m, s * w / n / 2 * (n % 2 or 2), -d / 2 + 0.7, 0, True)
+        bin_(m, s * (w / 2 - 1), d / 2 - 1)

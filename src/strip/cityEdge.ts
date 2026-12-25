@@ -10,24 +10,33 @@ import * as THREE from "three";
 import { SeededRng } from "../sim/rng";
 
 /** A straight background road: along x or z, its middle, and where it starts and ends. */
-interface EdgeRoad { along: "x" | "z"; at: number; from: number; to: number }
-const roads = (along: "x" | "z", ats: readonly number[], from: number, to: number): EdgeRoad[] => ats.map((at) => ({ along, at, from, to }));
+interface EdgeRoad { along: "x" | "z"; at: number; from: number; to: number; /** Brick walk-ups instead of houses. */ tall?: boolean }
+const roads = (along: "x" | "z", ats: readonly number[], from: number, to: number, tall = false): EdgeRoad[] => ats.map((at) => ({ along, at, from, to, tall }));
 /** Streets with houses down both sides. */
 export const EDGE_STREETS: readonly EdgeRoad[] = [
   ...roads("z", [-107.6, -146], -132, 380),   // west
   ...roads("z", [336, 374.4], -132, 380),     // east
   ...roads("x", [403.6, 442], -190, 420),     // south
+  // Round the Nawf
+  ...roads("z", [-107.6, -146], -380, -132, true),
+  ...roads("z", [336, 374.4], -380, -132, true),
+  ...roads("x", [-407, -447], -190, 420, true),
 ];
 /** The city's own streets carried on past the edge, on the same lines. */
 export const EDGE_CROSSINGS: readonly EdgeRoad[] = [
   ...roads("x", [-87.3, -35.9, 52.7, 96.7, 154.7, 202.7, 250.7, 298.7, 346.7], -190, -82),
   ...roads("x", [-87.3, -35.9, 8, 52.7, 96.7, 154.7, 202.7, 250.7, 298.7, 346.7], 306, 420),
   ...roads("z", [-59.1, 10.3, 199.7, 260.7, 293.7], 378, 480),
+  ...roads("x", [-344, -300, -252, -210, -162], -190, -82),
+  ...roads("x", [-344, -300, -252, -210, -162], 310, 420),
+  ...roads("z", [-40, 10.3, 60, 106, 152, 204, 260], -480, -378),
 ];
 /** Lengths of city drawn and culled as one: [x0, x1, z0, z1]. Together they are also the ground under it all. */
 const STRETCHES: readonly (readonly [number, number, number, number])[] = [
   [-200, -82, -140, 0], [-200, -82, 0, 130], [-200, -82, 130, 260], [-200, -82, 260, 378],
   [306, 430, -140, 0], [306, 430, 0, 130], [306, 430, 130, 260], [306, 430, 260, 378],
+  [-200, -82, -378, -260], [-200, -82, -260, -140], [310, 430, -378, -260], [310, 430, -260, -140],
+  [-200, -40, -480, -378], [-40, 115, -480, -378], [115, 270, -480, -378], [270, 430, -480, -378],
   [-200, -40, 378, 480], [-40, 115, 378, 480], [115, 270, 378, 480], [270, 430, 378, 480],
 ];
 const ROAD = 7.4, WALK = 1.8, SPACING = 11.5;
@@ -36,6 +45,7 @@ const LEVEL = -0.26;
 
 const SIDING = [0x7d8a94, 0x9a8c74, 0x6f7f6c, 0x8d8f8c, 0xa3998a, 0x59667a, 0x8a6f62, 0x73594c];
 const ROOFS = [0x3a302d, 0x4a3029, 0x35373a, 0x54382d];
+const BRICKS = [0x81604d, 0x7a4f41, 0x9e785f, 0x685954, 0x8a5a48];
 const LEAVES = [0x5b6f3e, 0x4f6638, 0x6c7a45];
 
 /** Collects flat-shaded triangles with a color each. */
@@ -115,6 +125,21 @@ function house(solid: Shape, glass: Shape, at: Placer, pick: () => number) {
   }
 }
 
+/** A brick walk-up of three to five floors, plain sides, windows front and back. */
+function walkUp(solid: Shape, glass: Shape, at: Placer, pick: () => number) {
+  const w = 4.6 + pick() * 0.9, d = 5.5 + pick(), floors = 3 + Math.floor(pick() * 3), top = floors * 3.1 + 1;
+  box(solid, at, -w, w, 0, top, -d, d, BRICKS[Math.floor(pick() * BRICKS.length)], false);
+  box(solid, at, -w - 0.2, w + 0.2, top, top + 0.5, -d - 0.2, d + 0.2, 0x4a4440);
+  box(solid, at, w * 0.2, w * 0.2 + 1.8, top + 0.5, top + 2.6, -1, 1, 0x5d4a40);
+  solid.face(at([-0.7, 0, d + 0.03], [0.7, 0, d + 0.03], [0.7, 2.6, d + 0.03], [-0.7, 2.6, d + 0.03]), 0x33302e);
+  for (let f = 0; f < floors; f++) for (const x of [-w * 0.62, 0, w * 0.62]) {
+    if (!f && !x) continue;
+    const y = 1.2 + f * 3.1, lit = pick() < 0.3, into = lit ? glass : solid, color = lit ? 0xf2c27a : 0x2a323b;
+    into.face(at([x - 0.6, y, d + 0.03], [x + 0.6, y, d + 0.03], [x + 0.6, y + 1.7, d + 0.03], [x - 0.6, y + 1.7, d + 0.03]), color);
+    into.face(at([x + 0.6, y, -d - 0.03], [x - 0.6, y, -d - 0.03], [x - 0.6, y + 1.7, -d - 0.03], [x + 0.6, y + 1.7, -d - 0.03]), color);
+  }
+}
+
 function tree(solid: Shape, x: number, z: number, pick: () => number) {
   const at = placer(x, z, pick() * 6), h = 2.4 + pick() * 1.6, r = 1.5 + pick() * 0.8;
   box(solid, at, -0.16, 0.16, 0, h + 0.8, -0.16, 0.16, 0x4a3d33, false);
@@ -177,7 +202,7 @@ export function cityEdge() {
           }
           // Every house faces its street.
           const turn = s.along === "z" ? (side < 0 ? Math.PI / 2 : -Math.PI / 2) : side < 0 ? 0 : Math.PI;
-          house(solid, glass, placer(...spot(side * 13.5, at + (pick() - 0.5)), turn), pick);
+          (s.tall ? walkUp : house)(solid, glass, placer(...spot(side * 13.5, at + (pick() - 0.5)), turn), pick);
           if (pick() < 0.4) tree(solid, ...spot(side * (19.5 + pick() * 2), at + SPACING / 2), pick);
         }
     }

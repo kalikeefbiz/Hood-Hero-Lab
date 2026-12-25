@@ -158,12 +158,14 @@ def build():
     zs = [(-118, -92), (-82.6, -40.6), (-31.2, 3.3), (12.7, 48), (57.4, 92), (101.4, 112)]
     names = ["Pier Street", "Exchange Row", "Civic Plaza", "Central Avenue", "Market Street", "South Promenade"]
     # Each street loads in two groups; geometry is batched by material within each group.
+    # (floors above the shops, style, signs). The first and last columns face the Westside and the Eastside and the first row faces
+    # the Nawf: 4 to 6 storeys there, so the city steps up to the tall towers in the middle.
     towers = [
-        [(4, 2, [11]), (8, 3, [28]), None, None],
-        [(10, 3, [30, 6]), (19, 1, [7, 9, 10]), (15, 0, [23, 26]), (5, 2, [25, 15])],
-        [(7, 2, [11, 8]), None, (17, 3, [6, 27]), None],
-        [(13, 0, [12, 10]), None, None, (6, 1, [13, 11])],
-        [(5, 2, [24, 15]), (11, 3, [4, 10]), (15, 1, [7, 9, 8]), (9, 0, [26, 23])],
+        [(4, 2, [11]), (5, 3, [28]), None, None],
+        [(5, 3, [30, 6]), (19, 1, [7, 9, 10]), (15, 0, [23, 26]), (5, 2, [25, 15])],
+        [(4, 2, [11, 8]), None, (17, 3, [6, 27]), None],
+        [(5, 0, [12, 10]), None, None, (5, 1, [13, 11])],
+        [(5, 2, [24, 15]), (11, 3, [4, 10]), (15, 1, [7, 9, 8]), (4, 0, [26, 23])],
     ]
     for j, (z0, z1) in enumerate(zs):
         z = (z0 + z1) / 2

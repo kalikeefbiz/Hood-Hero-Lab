@@ -91,6 +91,8 @@ Shots: `shots/register/E01..E06`.
 - **Fixed: Lil Bit Lane trees** stood in the gaps between houses and cut into the roofs; they are in the back yards now.
 - **Fixed: the Westside's open west side.** Baylor Ave runs north to south past the ends of No Refund Road, Blocc Boy Blvd and Lil Bit Lane, with six shops (blockouts, `art/reservoir/scripts/build_westside.sh`) and homes on the empty lots. `src/strip/cityEdge.ts` draws streets and houses past the walkable edge.
 - **Added: the elevated line over Kirkwood St** (`art/streets/kirkwood_el.py`), the edge between the Westside and Downtown.
+- **Changed: heights and empty lots** (the approved whole-city sketch). Downtown's first and last columns are 4 to 6 storeys and step up to the towers in the middle (`art/streets/downtown.py`). Seven Nawf lots are parks, courts, a garden and row houses (`GREEN` in `nawf.py`, shapes in `green_lots.py`). The Eastside's empty lots hold a market, a soccer pitch, a plaza, a garden (`art/streets/east_lots.py`) and nine more homes, scenery with no property ids.
+- **Changed: the city's edge** now has streets past it on every side (`cityEdge.ts`); the Nawf's row of buildings outside the map is gone.
 - **Added: South-West and South-East**, so the south spans the city's width like the Nawf (docs/CITY_GEOGRAPHY.md). Grand Avenue now reaches Mercy St; the Community Center moved 29 m east to make room. New buildings are the hoods' own; the court, market, park and school (`art/streets/south_lots.py`) are blockouts.
 - **Changed: distant buildings** past the fog are skipped, and past 118 m they go without doors, trim and other small parts (`streetDetail.ts`).
 - Sky views used to check this pass: 75 m up over each district, compared before and after.
