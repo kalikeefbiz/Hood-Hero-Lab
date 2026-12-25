@@ -1,5 +1,5 @@
 {
- "_doc": "Environment audit baseline (tests/strip-environment.spec.ts). Counts may only go down: lower a number in the PR that fixes the defects behind it. Lil Bit Lane (the benchmark) must have none. Defects: docs/environment/DEFECT_REGISTER.md. 2026-12-25: every drawn fence is solid (zero allowed); Downtown and the Nawf joined the audit, so the triangle budget covers all five districts loaded at once (the game streams about a third of that). Downtown's five are road paint, which shares its material with ironwork there, so the audit can't tell it apart.",
+ "_doc": "Environment audit baseline (tests/strip-environment.spec.ts). Counts may only go down: lower a number in the PR that fixes the defects behind it. Lil Bit Lane (the benchmark) must have none. Defects: docs/environment/DEFECT_REGISTER.md. 2026-12-25: every drawn fence is solid (zero allowed); Downtown and the Nawf joined the audit, so the triangle budget covers all five districts loaded at once (the game streams about a third of that). Downtown's five are road paint, which shares its material with ironwork there, so the audit can't tell it apart. Budget 950,000 to 1,010,000 the same day: Baylor Ave and its homes, the elevated line and the scenery past the edge (998,000 measured; the view up a Westside street stays under 460 draws, the Southside corner is 557).",
  "date": "2026-12-25",
  "counts": {
   "Rio Gabriel major floating": 7,
@@ -18,6 +18,6 @@
   "Downtown major in-road": 5
  },
  "budget": {
-  "cityTriangles": 950000
+  "cityTriangles": 1010000
  }
 }

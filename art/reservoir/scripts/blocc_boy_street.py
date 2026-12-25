@@ -110,7 +110,8 @@ def fence(p0, p1, h=1.2):
         t = i / max(1, int(L / 2.4))
         B.cyl((x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 0), (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, h + 0.05), 0.03, "galv", 6)
 fence((X0 + 0.2, -40.2), (-29.0, -40.2), 1.8)          # back of the parking lot
-fence((X0 + 0.2, SC - 0.2), (4.0 - 0.2, SC - 0.2))      # south lots, until their buildings arrive
+for xa, xb in ((X0 + 0.2, -30.6), (-18.4, -16.6), (-5.4, 3.8)):   # south lots, between the shops
+    fence((xa, SC - 0.2), (xb, SC - 0.2))
 fence((SX1 + 2.8, SC - 0.2), (X1, SC - 0.2))
 
 # ---------------------------------------------------------------- poles, wires, lamps

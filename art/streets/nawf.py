@@ -51,7 +51,8 @@ def el(m, i, j, z0, z1):
         if i == 2 and j == 4:
             supports = [-4, 14]
         track(m, x, mid, 0, b - a, supports)
-        if j == 5:
+        # The eastern line ends here. The western one carries on over Kirkwood St (kirkwood_el.py).
+        if j == 5 and i == 7:
             for dx in [-2, 2]:
                 m.box(x + dx, 6.65, -118.44, 2.98, 0.66, 0.53, "9c4f2b")
                 m.box(x + dx, 7.28, -118.44, 2.98, 0.18, 0.51, "e1c06f")

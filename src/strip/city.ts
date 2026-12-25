@@ -18,6 +18,7 @@ import { runEnvAudit } from "./envAudit";
 import { releaseModelPictures } from "./pictureMemory";
 import { applyPlacement } from "./placement";
 import { layerSurface } from "./surfaceLayers";
+import { cityEdge } from "./cityEdge";
 import { startPhoneTest } from "./phoneTest";
 import { createSharpness } from "./sharpness";
 import { drawShadowShapes, mergeShadows } from "./streetShadows";
@@ -329,6 +330,11 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     };
     let onBytes: (() => void) | null = null;
     const detail = streetDetail();
+    // Past the edge of the Westside: background streets, so the city doesn't stop at bare sky.
+    const edge = cityEdge();
+    emissiveMats.push({ m: edge.lit, night: 0.9, dusk: 0.12 });
+    void sharedTextures.attach(edge.group).catch((e) => console.error("The city's edge has no ground pictures", e));
+    scene.add(edge.group);
     const failed: string[] = [];
     /** What stands in the city now, and how many times each file does. */
     const standing = new Map<Placed, THREE.Object3D>(), copies = new Map<string, number>();

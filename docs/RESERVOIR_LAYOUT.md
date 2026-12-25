@@ -59,3 +59,10 @@ The Reservoir's west side is meant to feel thin: empty lots, run-down and abando
 
 ## Loading (2026-11-21)
 Streets load as groups, nearest to the start first, four files at a time; the start street (Lil Bit Lane) is playable after ~8 MB, the rest streams in behind it. Repeated files (houses) download once and are cloned. Tiling textures are shared from `public/assets/tex/`. Whole Reservoir: ~25 MB (was ~45 MB).
+
+## Baylor Ave and the additions of 2026-12-25
+
+- **Baylor Ave** (`baylor-ave.glb`, road x -63.8..-54.4, z -28..104.6) closes the west ends of No Refund Road, Blocc Boy Blvd and Lil Bit Lane. Homes and three shops face it from the west.
+- **Blockout shops:** laundromat, corner store with flats, check cashing (Baylor Ave), dollar store and phone repair (Blocc Boy Blvd, south side), Mr. Pham's Chicken (north of the water tower). Their fronts are stand-ins drawn by `art/reservoir/scripts/blockout_fronts.py`; to replace one, follow the note at the top of that file.
+- The new homes and shops are scenery: no property ids, doors or anchors yet.
+- **Kirkwood St** now runs under the elevated line (`art/streets/kirkwood_el.py`), from the Nawf to a car shed at z 104..120.

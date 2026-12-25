@@ -45,12 +45,12 @@ export const WALLS: Rect[] = [
   // Eastside buildings (generated, src/strip/eastsideMap.ts), and the unbuilt land east of it.
   ...EAST_WALLS,
   { id: "edge-east-of-eastside", x0: EAST_BOUNDS.x1, x1: EAST_BOUNDS.x1 + 8, z0: -118, z1: 112 },
-  { id: "edge-west-of-southside", x0: -66, x1: -2, z0: 112, z1: 380 },
+  { id: "edge-west-of-southside", x0: -89, x1: -2, z0: 118.5, z1: 380 },
   // Southside's east edge: the land south of Rio Gabriel is unbuilt (docs/CITY_GEOGRAPHY.md).
   { id: "edge-east-of-southside", x0: DISTRICT_FRAMES.south.bounds.x1, x1: EAST_BOUNDS.x1 + 8, z0: 112, z1: 380 },
   ...CENTRAL_WALLS,
   // The Nawf extends farther west. Keep the Reservoir boundary below the junction.
-  { id: "edge-west-of-reservoir", x0: -84, x1: -62, z0: -118, z1: 112 },
+  { id: "edge-west-of-reservoir", x0: -89, x1: -81, z0: -118, z1: 119 },
   // Shops you can walk into (Lil Jay's on Lil Bit Lane): walls with a doorway, and what stands inside.
   ...INTERIOR_WALLS,
   { id: "house-dark", x0: -14.05, x1: -6.2, z0: -13.75, z1: -2.0 },  // Lil Bit Lane
@@ -79,6 +79,28 @@ export const WALLS: Rect[] = [
   { id: "house-tan-bungalow", x0: -50.22, x1: -43.64, z0: -75.85, z1: -65.3 },  // Dirty Money Drive
   { id: "westside-warehouse", x0: -44.08, x1: -31.92, z0: 66.75, z1: 89.33 },  // No Refund Road
   { id: "no-refund-auto", x0: -4.9, x1: 3.9, z0: 76.75, z1: 89.9 },  // No Refund Road
+  // The west side of the Westside, and homes and shops on its empty lots. Scenery: no property ids yet.
+  { id: "west-house-dark-1", x0: -79.95, x1: -68.20, z0: -23.30, z1: -15.45 },  // Baylor Avenue
+  { id: "west-house-tan-bungalow-2", x0: -80.30, x1: -69.75, z0: -8.72, z1: -2.14 },  // Baylor Avenue
+  { id: "west-house-abandoned-3", x0: -80.40, x1: -67.98, z0: 4.05, z1: 11.80 },  // Baylor Avenue
+  { id: "west-house-dark-two-story-4", x0: -79.90, x1: -68.30, z0: 18.31, z1: 24.69 },  // Baylor Avenue
+  { id: "west-laundromat-5", x0: -78.20, x1: -67.20, z0: 31.50, z1: 41.50 },  // Baylor Avenue
+  { id: "west-corner-flats-6", x0: -78.20, x1: -67.20, z0: 47.20, z1: 58.20 },  // Baylor Avenue
+  { id: "west-check-cashing-7", x0: -78.20, x1: -67.20, z0: 61.75, z1: 70.25 },  // Baylor Avenue
+  { id: "west-house-abandoned-8", x0: -80.40, x1: -67.98, z0: 77.05, z1: 84.80 },  // Baylor Avenue
+  { id: "west-house-dark-9", x0: -79.95, x1: -68.20, z0: 92.70, z1: 100.55 },  // Baylor Avenue
+  { id: "west-dollar-store-10", x0: -29.20, x1: -18.80, z0: 60.80, z1: 71.40 },  // Blocc Boy Boulevard
+  { id: "west-phone-repair-11", x0: -15.70, x1: -6.30, z0: 60.80, z1: 71.40 },  // Blocc Boy Boulevard
+  { id: "west-house-abandoned-12", x0: -22.30, x1: -14.55, z0: -57.90, z1: -45.48 },  // Big Mouth Boulevard
+  { id: "west-house-dark-two-story-13", x0: -10.19, x1: -3.81, z0: -57.30, z1: -45.70 },  // Big Mouth Boulevard
+  { id: "west-house-dark-two-story-14", x0: -74.70, x1: -63.10, z0: -90.49, z1: -84.11 },  // Dirty Money Drive
+  { id: "west-house-abandoned-15", x0: -57.30, x1: -49.55, z0: -109.40, z1: -96.98 },  // Dirty Money Drive
+  { id: "west-house-dark-16", x0: -23.85, x1: -16.00, z0: -108.95, z1: -97.20 },  // Dirty Money Drive
+  { id: "west-house-dark-two-story-18", x0: -18.99, x1: -12.61, z0: -77.90, z1: -66.30 },  // Dirty Money Drive
+  { id: "west-mr-phams-19", x0: -76.00, x1: -65.00, z0: -62.00, z1: -52.00 },  // Dirty Money Drive
+  { id: "west-house-tan-bungalow-20", x0: -39.22, x1: -32.64, z0: 106.35, z1: 116.90 },  // No Refund Road
+  { id: "west-house-dark-21", x0: -26.30, x1: -18.45, z0: 105.00, z1: 116.75 },  // No Refund Road
+  { id: "west-house-abandoned-22", x0: -11.95, x1: -4.20, z0: 104.78, z1: 117.20 },  // No Refund Road
 ];
 indexCityWalls(WALLS);
 

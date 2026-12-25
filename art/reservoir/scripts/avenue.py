@@ -8,6 +8,11 @@ kirkwood: [[z_from, z_to], ...] stretches of Kirkwood St (x 6.6..14) with curbs 
 sidewalks; poles_n / lights_s: x positions; yards / lots: [x0, x1, z0, z1];
 fences: [[x0, z0, x1, z1, h]]; hydrants, bins: [[x, z]]; base: [x0, x1, z0, z1] for a
 low dirt plane under everything (fills the gaps at the edge of the built area); bases: more of them.
+Junctions: cross: false for a street Kirkwood doesn't cross; gaps_s: [[x0, x1, reach]] opens the
+south sidewalk for a side street that starts there, carrying its road and sidewalks reach metres on;
+end_walk: 3.2 closes the west end with a sidewalk that deep.
+A north-south street (Baylor Ave) is written lying along x and placed turned a quarter
+(rotY 90 degrees: world x = z here, world z = -x here).
 """
 import sys, json, math, random
 sys.path.insert(0, "/tmp/lj")
@@ -55,12 +60,24 @@ def curb_y(ya, yb, x, facing):
     if facing > 0: B.quad((x, ya, RZ), (x, yb, RZ), (x, yb, SZ), (x, ya, SZ), "curb", (1, 0.3))
     else: B.quad((x, yb, RZ), (x, ya, RZ), (x, ya, SZ), (x, yb, SZ), "curb", (1, 0.3))
 
-kx = X0 < SX0 and X1 > SX1           # does Kirkwood cross this street?
+kx = C.get("cross", True) and X0 < SX0 and X1 > SX1           # does Kirkwood cross this street?
+if "end_walk" in C:
+    ground(X0, X0 + C["end_walk"], SC, NC, SZ, "walk", (3, 3)); X0 += C["end_walk"]
+    curb_y(RS, RN, X0, 1)
 segs = [(X0, SX0), (SX1, X1)] if kx else [(X0, X1)]
 ground(X0, X1, RS, RN, RZ, "asphalt", (4, 4))
+gaps = sorted(C.get("gaps_s", []))
 for xa, xb in segs:
-    curb_x(xa, xb, RN, -1); curb_x(xa, xb, RS, 1)
-    ground(xa, xb, RN, NC, SZ, "walk", (3, 3)); ground(xa, xb, SC, RS, SZ, "walk", (3, 3))
+    curb_x(xa, xb, RN, -1); ground(xa, xb, RN, NC, SZ, "walk", (3, 3))
+    at = xa
+    for ga, gb, _ in [g for g in gaps if xa <= g[0] < xb] + [(xb, xb, 0)]:
+        if ga > at: curb_x(at, ga, RS, 1); ground(at, ga, SC, RS, SZ, "walk", (3, 3))
+        at = gb
+for ga, gb, reach in gaps:   # a side street's mouth
+    ground(ga, gb, SC - reach, RS, RZ, "asphalt", (4, 4))
+    curb_y(SC - reach, RS, ga, 1); curb_y(SC - reach, RS, gb, -1)
+    if reach:
+        ground(ga - 3.2, ga, SC - reach, SC, SZ, "walk", (3, 3)); ground(gb, gb + 3.2, SC - reach, SC, SZ, "walk", (3, 3))
 if kx:   # Kirkwood's crossing legs between the road and the sidewalk lines
     for ya, yb in ((RN, NC), (SC, RS)):
         ground(SX0, SX1, ya, yb, RZ, "asphalt", (1, 1))
