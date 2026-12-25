@@ -23,8 +23,8 @@ describe("baked people", () => {
     const glb = read(file);
     const triangles = [0, 1, 2].map((lod) => glb.nodes.filter((n) => n.name.startsWith(`LOD${lod}`))
       .reduce((n, node) => n + glb.accessors[glb.meshes[node.mesh].primitives[0].indices].count / 3, 0));
-    // The three Angels' and Imani's scans don't reduce further without a new unwrap; the rest are under 50,000.
-    expect(triangles[0]).toBeLessThan(/joker|dizzy|babycanon|imani/.test(model) ? 95_000 : 50_000);
+    // These scans don't reduce further without a new unwrap; the rest are under 50,000.
+    expect(triangles[0]).toBeLessThan(/joker|dizzy|babycanon|imani|peso|ga-/.test(model) ? 95_000 : 50_000);
     expect(triangles[1]).toBeLessThan(9_000);
     expect(triangles[2]).toBeLessThan(1_600);
   });
@@ -37,7 +37,7 @@ describe("baked people", () => {
     expect(bystander("marisol")?.id).toBe("contact-angels");
   });
   it("includes the characters the owner has approved", () => {
-    for (const id of ["big-riq", "dooda", "j-money", "bam", "trell", "boogie", "nook", "baby-reek", "tay-savage", "k3", "sy", "tre-court", "smoke", "nique", "dre-towers", "pablo", "loco", "panic"]) expect(ASTRA_CAST[id]?.model).toContain(`/${id}.glb`);
+    for (const id of ["big-riq", "dooda", "j-money", "bam", "trell", "boogie", "nook", "baby-reek", "tay-savage", "k3", "sy", "tre-court", "smoke", "nique", "dre-towers", "pablo", "loco", "panic", "lil-vell", "peso", "deuce-nine", "marty", "junebug", "scoot", "big-ro", "catfish", "ga-nico", "ga-rafa", "ga-beto", "ga-tomas"]) expect(ASTRA_CAST[id]?.model).toContain(`/${id}.glb`);
     for (const [id, who] of [["keisha-reservoir", "keisha"], ["contact-angels", "marisol"], ["contact-blips", "zaire"], ["contact-muds", "imani"]]) expect(ASTRA_CAST[id].model).toContain(`/${who}.glb`);
   });
 });

@@ -162,6 +162,21 @@ export const BYSTANDERS = [
   // The Blips' and Mudgang's contacts, on opposite ends of the Nawf: out front of the Projects, and by the Court's gate.
   { id: "contact-blips", name: "Zaire", x: -61, z: -260.6, facing: 0.1 },
   { id: "contact-muds", name: "Imani", x: -17.2, z: -150.2, facing: Math.PI - 0.15 },
+  // Back Street on its own ground: the young ones by the Court, Marty and Big Ro at the Towers, Junebug and Scoot at
+  // the Lot, and Catfish outside the liquor store.
+  { id: "lil-vell", name: "Lil Vell", x: 45.6, z: 256.3, facing: Math.PI / 2 + 0.5 },
+  { id: "peso", name: "Peso", x: 47.1, z: 256.9, facing: Math.PI - 0.1 },
+  { id: "deuce-nine", name: "Deuce Nine", x: 47.6, z: 255.4, facing: -Math.PI / 2 - 0.2 },
+  { id: "marty", name: "Marty", x: 34.6, z: 209.6, facing: Math.PI - 0.5 },
+  { id: "big-ro", name: "Big Ro", x: 33.1, z: 209.2, facing: Math.PI / 2 + 0.7 },
+  { id: "junebug", name: "Junebug", x: 93.4, z: 256.6, facing: Math.PI - 0.5 },
+  { id: "scoot", name: "Scoot", x: 91.9, z: 256.0, facing: Math.PI / 2 + 0.4 },
+  { id: "catfish", name: "Catfish", x: 55, z: 304.4, facing: Math.PI + 0.2 },
+  // More Angels: Nico and Rafa by the mural, Beto toward the liquor store, Tomas outside El Pueblo Market.
+  { id: "ga-nico", name: "Nico", x: 226.0, z: 1.6, facing: 0.6 },
+  { id: "ga-rafa", name: "Rafa", x: 227.4, z: 2.0, facing: -0.6 },
+  { id: "ga-beto", name: "Beto", x: 236.2, z: 1.7, facing: 0.1 },
+  { id: "ga-tomas", name: "Tomas", x: 223.3, z: -42.0, facing: -0.2 },
   // Not here: Loco and Panic, who are in prison when the game opens.
 ] as const;
 /** Someone out on the street who isn't the simulation's, by id or by name (`?meet=`). */

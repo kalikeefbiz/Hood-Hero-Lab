@@ -61,6 +61,8 @@ export const ASTRA_CAST: Record<string, AstraSpec> = {
   "contact-muds": castSpec("imani"),
   // The Southside's neighbors with their own faces (Keith approved their looks 2026-12-24).
   ...Object.fromEntries(["tre-court", "smoke", "nique", "dre-towers"].map((id) => [id, castSpec(id)])),
+  // Back Street and four more Angels (Keith approved the batch 2026-12-25). No gameplay characters yet: living.ts BYSTANDERS.
+  ...Object.fromEntries(["lil-vell", "peso", "deuce-nine", "marty", "junebug", "scoot", "big-ro", "catfish", "ga-nico", "ga-rafa", "ga-beto", "ga-tomas"].map((id) => [id, castSpec(id)])),
   // The rest of the Southside's neighbors: stand-ins on BHLab's approved body types until somebody gives them faces.
   "miss-rochelle": castSpec("miss-rochelle", "female-older"),
   "pops-leonard": castSpec("pops-leonard", "male-older"),
