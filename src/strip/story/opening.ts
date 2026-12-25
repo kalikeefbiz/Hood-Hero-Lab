@@ -17,6 +17,7 @@ import { uiRoot } from "../uiRoot";
 import { chainsEnding, chainsOpen, openingMessage, openingObjective, storyWord, type ChainsEnding, type Objective } from "./chains";
 import { mountMoving } from "./moving";
 import { mountStock } from "./stock";
+import { mountCruise } from "./cruise";
 import { mountCuts } from "./cuts";
 import { routeBetween, stepsAlong, type Route } from "./route";
 
@@ -124,6 +125,7 @@ export function mountOpening(host: OpeningHost) {
   /** Called right after the follow camera has taken its place for this frame. */
   let last = 0;
   function craneCamera() {
+    cruise.frame(camera);
     if (shot < 0) return;
     // Real time, so a slow phone sees the same shot in fewer frames. One long frame, while the
     // graphics card meets the city, doesn't eat it.
@@ -164,8 +166,9 @@ export function mountOpening(host: OpeningHost) {
   const moving = mountMoving(host);
   const stock = mountStock(host);
   const cuts = mountCuts(host);
+  const cruise = mountCruise(host);
   /** What neighbors ask for by hand: each says what is next, and whether you are in the middle of it. */
-  const favors = [cuts, stock];
+  const favors = [cruise, cuts, stock];
   const talking = () => favors.some((f) => f.talking);
   /** What there is to do: the story, unless you are in the middle of something for a neighbor or have nothing else on. */
   const nextUp = () => favors.find((f) => f.first())?.objective() ?? openingObjective(session.state) ?? favors.map((f) => f.objective()).find(Boolean) ?? null;
@@ -189,7 +192,7 @@ export function mountOpening(host: OpeningHost) {
 
   /** Where the objective is: the person when they're at their place, otherwise the place itself. */
   function target(o: Objective) {
-    const scenes = { move: moving, stock, cuts }, own = Object.entries(scenes).find(([name]) => o.key.startsWith(name))?.[1];
+    const scenes = { move: moving, stock, cuts, cruise }, own = Object.entries(scenes).find(([name]) => o.key.startsWith(name))?.[1];
     if (own) {
       const task = own.target();
       return task && { ...task, person: false };
@@ -342,10 +345,13 @@ export function mountOpening(host: OpeningHost) {
       const on = card || talking() ? 0 : dt;
       moving.update(on);
       for (const f of favors) f.update(on);
+      cruise.live(dt); // the beat doesn't wait
     },
     /** Something of its own fills the screen, so the city needn't be drawn. */
     get covering() { return cuts.covering; },
-    moving, stock, cuts,
+    /** Where a scene wants the street lit after dark. */
+    get lamps() { return cruise.lamps; },
+    moving, stock, cuts, cruise,
     dispose() {
       moving.dispose();
       for (const f of favors) f.dispose();

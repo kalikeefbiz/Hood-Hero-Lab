@@ -11,6 +11,8 @@ import type { startWalk } from "../walk";
 export interface SceneHost {
   session: PreviewSession; scene: THREE.Scene; living: ReturnType<typeof startLiving>; walk: ReturnType<typeof startWalk>;
   loader: GLTFLoader; url: (p: string) => string;
+  /** This street, by name, has arrived and is standing. */
+  streetReady: (name: string) => boolean;
 }
 
 /** Said over the street, one line at a time. A key of `lines` takes its next line in turn. */
