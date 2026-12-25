@@ -14,7 +14,7 @@
 //
 import geo from "./cityGeography.json" with { type: "json" };
 
-export type GeoDistrictId = "reservoir" | "downtown" | "rio" | "south" | "nawf";
+export type GeoDistrictId = "reservoir" | "downtown" | "rio" | "south" | "southwest" | "southeast" | "nawf";
 export type DistrictStatus = "built" | "reserved" | "planned";
 export interface Bounds { x0: number; x1: number; z0: number; z1: number }
 export interface DistrictFrame {

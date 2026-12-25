@@ -21,7 +21,7 @@ const FOV = 50;
 const LOWEST = 0.4, HIGHEST = 1200, STEEPEST = Math.PI / 2;
 /** Metres a second for each notch of the mouse wheel. */
 const SPEEDS = [3, 6, 12, 25, 50, 100, 200];
-const JUMPS: readonly GeoDistrictId[] = ["reservoir", "downtown", "rio", "south", "nawf"];
+const JUMPS: readonly GeoDistrictId[] = ["reservoir", "downtown", "rio", "south", "southwest", "southeast", "nawf"];
 
 /** "x,y,z,turn,tilt" with the angles in degrees (turn as a compass bearing, 0 = north), or null. */
 export function parsePose(text: string | null): FlyPose | null {

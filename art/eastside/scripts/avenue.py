@@ -8,6 +8,8 @@ Matches Reservoir street conventions (art/reservoir/scripts/avenue.py):
 - Supports multiple north-south cross streets (Rio Gabriel Blvd, Mission St, El Camino Ave)
   via cross_x: [[x0, x1], ...] and cross_legs: [[x0, x1, z_from, z_to], ...].
 - Reuses all Reservoir shared tileables (asphalt, sidewalk, concrete, yard, chainlink, grass).
+- `trees`: [[x, z, "leafy"|"bare"]], the Southside's street trees (South-West and South-East use both kinds).
+- `leg_walk`: how wide the cross streets' sidewalks are (2.6 unless given). `legs_only`: no east-west road.
 - Adds Eastside-specific details from the approved master: Mexican fan palm trees
   (Eastside-only), red & yellow curb paint accents, and Rio Gabriel pole banners.
 """
@@ -97,6 +99,8 @@ M = {
     "hydrant": material("S_Hydrant", color=srgb("b8322a"), rough=0.5, metal=0.2),
     "bin": material("S_Bin", color=srgb("24272a"), rough=0.6),
     "grass": material("S_Grass", "grass_card.png", rough=0.9, alpha=True),
+    "bark": material("SS_Bark", color=srgb("4a3d33"), rough=0.95),
+    "leaves": material("SS_Leaves", "south_leaves.png", rough=0.9, alpha=True),
     "palm_trunk": material("E_PalmTrunk", "eastside_palm_trunk.png", rough=0.95),
     "palm_skirt": material("E_PalmSkirt", color=srgb("8c7450"), rough=0.96),
     "palm_frond": material("E_PalmFrond", "eastside_palm_frond.png", rough=0.85, alpha=True),
@@ -139,8 +143,11 @@ for cx0, cx1 in cross_xs:
     cur = cx1
 if X1 > cur + 0.1:
     segs.append((cur, X1))
+if C.get("legs_only"):
+    segs, cross_xs = [], []
 
-ground(X0, X1, RS, RN, RZ, "asphalt", (4, 4))
+if not C.get("legs_only"):
+    ground(X0, X1, RS, RN, RZ, "asphalt", (4, 4))
 for xa, xb in segs:
     curb_x(xa, xb, RN, -1)
     curb_x(xa, xb, RS, 1)
@@ -180,14 +187,15 @@ for cx0, cx1 in cross_xs:
             B.quad((side_x0, y, RZ + 0.004), (side_x0 + 2.2, y, RZ + 0.004),
                    (side_x0 + 2.2, y + 0.5, RZ + 0.004), (side_x0, y + 0.5, RZ + 0.004), "paint_w", (1, 1))
 
+LW = C.get("leg_walk", 2.6)
 # North-south connecting road legs (Rio Gabriel Blvd, Mission St, El Camino Ave)
 for cx0, cx1, za, zb in C.get("cross_legs", []):
     ya, yb = Y(za), Y(zb)
     ground(cx0, cx1, ya, yb, RZ, "asphalt", (4, 4))
     curb_y(ya, yb, cx0, 1)
     curb_y(ya, yb, cx1, -1)
-    ground(cx0 - 2.6, cx0, ya, yb, SZ, "walk", (3, 3))
-    ground(cx1, cx1 + 2.6, ya, yb, SZ, "walk", (3, 3))
+    ground(cx0 - LW, cx0, ya, yb, SZ, "walk", (3, 3))
+    ground(cx1, cx1 + LW, ya, yb, SZ, "walk", (3, 3))
     # Yellow dashed centerline on north-south street
     mx = (cx0 + cx1) / 2.0
     ya_, yb_ = min(ya, yb), max(ya, yb)
@@ -309,6 +317,30 @@ def palm_tree(x, z_world, h=11.5, lean_x=0.35, lean_y=-0.15):
 
 for p in C.get("palms", []):
     palm_tree(*p)
+
+# Leafy or bare street trees in sidewalk pits, as on the Southside
+for x, z, kind in C.get("trees", []):
+    y = Y(z)
+    B.box(x - 0.6, x + 0.6, y - 0.6, y + 0.6, -0.02, 0.012, "yard")
+    h = random.uniform(5.5, 7.5)
+    B.cyl((x, y, 0), (x, y, h * 0.5), 0.16, "bark", 6, r1=0.11)
+    if kind == "bare":
+        for k in range(5):
+            a_ = k * 2 * math.pi / 5 + random.uniform(-0.3, 0.3)
+            L = random.uniform(1.6, 2.6)
+            z0 = h * 0.45 + k * 0.25
+            B.cyl((x, y, z0), (x + math.cos(a_) * L, y + math.sin(a_) * L, z0 + L * 0.9), 0.07, "bark", 5, r1=0.025)
+        continue
+    r, zc = random.uniform(2.1, 2.8), h * 0.5
+    for k in range(3):
+        a_ = k * math.pi / 3 + random.uniform(0, 0.4)
+        dx, dy = math.cos(a_) * r, math.sin(a_) * r
+        B.face([(x - dx, y - dy, zc - r * 0.3), (x + dx, y + dy, zc - r * 0.3),
+                (x + dx, y + dy, zc + r * 1.5), (x - dx, y - dy, zc + r * 1.5)],
+               "leaves", [(0, 0), (1, 0), (1, 1), (0, 1)])
+    B.face([(x - r, y - r, zc + r * 0.55), (x + r, y - r, zc + r * 0.55),
+            (x + r, y + r, zc + r * 0.55), (x - r, y + r, zc + r * 0.55)],
+           "leaves", [(0, 0), (1, 0), (1, 1), (0, 1)])
 
 for x, z in C.get("hydrants", []):
     y = Y(z)

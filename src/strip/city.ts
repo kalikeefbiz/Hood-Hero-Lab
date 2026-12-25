@@ -380,6 +380,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         applyPlacement(obj, a);
         if (/^assets\/(downtown|nawf)\//.test(a.file)) detail.register(obj);
         scene.add(obj);
+        if (!/^assets\/(downtown|nawf)\//.test(a.file)) detail.registerBuilding(obj);
         return true;
       } catch (e) {
         if (!failed.includes(a.file)) failed.push(a.file);
@@ -738,7 +739,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // ------------------------------------------------------------ stage: shaders
     report({ stage: "shaders" });
     followSun(true);
-    detail.update(camera.position);
+    detail.update(camera);
     // Night has lamps the day doesn't, so every surface needs a second program. Building them all at nightfall froze
     // the game for a moment; both sets are ready before play instead.
     const opensAt = mode;
@@ -843,7 +844,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       if (bulb) bulb.intensity = shop ? 9 : 70;
       if (bulb && shop) bulb.position.set((shop.room.x0 + shop.room.x1) / 2, shop.room.ceiling - 0.4, (shop.room.z0 + shop.room.z1) / 2);
       updateDistrict(here, dt);
-      detail.update(camera.position, fly?.on);
+      detail.update(camera, fly?.on);
       sky.position.copy(camera.position);   // keep the dome inside the far plane anywhere in the city
       opening?.stage(dt);
       living.update(dt, here, camera);

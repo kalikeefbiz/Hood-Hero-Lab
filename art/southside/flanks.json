@@ -1,0 +1,264 @@
+{
+ "_doc": "South-West and South-East: what stands on each street. [type, x] on the north (n) and south (s) sides; avenue: [type, z], facing Baylor Ave from its west side. Lots (court, market, park, school) come from art/streets/south_lots.py. python art/southside/scripts/gen_flanks.py <repo root>",
+ "types": {
+  "_doc": "Buildings from the hoods above, beside the Southside's own types in placement.json. wall and setback as there; front is +y toward the street, so porches have negative y.",
+  "house-dark": {
+   "file": "strip/house-dark",
+   "setback": 4.2,
+   "wall": [-3.55, 4.3, -2.4, 9.35]
+  },
+  "house-abandoned": {
+   "file": "strip/house-abandoned",
+   "setback": 4.2,
+   "wall": [-3.8, 3.95, -2.62, 9.8]
+  },
+  "house-tan-bungalow": {
+   "file": "reservoir/house-tan-bungalow",
+   "setback": 3.4,
+   "wall": [-3.36, 3.22, -0.25, 10.3]
+  },
+  "house-dark-two-story": {
+   "file": "reservoir/house-dark-two-story",
+   "setback": 4.2,
+   "wall": [-3.19, 3.19, -2.3, 9.3]
+  },
+  "house-duplex": {
+   "file": "reservoir/house-duplex-721",
+   "setback": 4.0,
+   "wall": [-4.82, 4.82, -1.6, 9.3]
+  },
+  "corner-flats": {
+   "file": "reservoir/corner-flats",
+   "setback": 0.5,
+   "wall": [-5.5, 5.5, 0, 11]
+  },
+  "rio-blue-stucco": {
+   "file": "eastside/rio-home-blue-stucco",
+   "setback": 3.2,
+   "wall": [-4, 4, 0, 9.8]
+  },
+  "rio-corner-bungalow": {
+   "file": "eastside/rio-home-corner-bungalow",
+   "setback": 3.2,
+   "wall": [-4.3, 4.3, 0, 10.2]
+  },
+  "rio-courtyard-end": {
+   "file": "eastside/rio-home-courtyard-end",
+   "setback": 3.2,
+   "wall": [-4.1, 4.1, 0, 9.6]
+  },
+  "rio-duplex": {
+   "file": "eastside/rio-duplex-1508",
+   "setback": 0.6,
+   "wall": [-3.96, 3.96, 0, 11]
+  },
+  "rio-terracotta": {
+   "file": "eastside/rio-terracotta-apt",
+   "setback": 0.6,
+   "wall": [-7.04, 7.04, 0, 11]
+  }
+ },
+ "west": [
+  {
+   "id": "sw-mercy",
+   "name": "West Mercy St",
+   "zn": 150,
+   "road": "southwest-street",
+   "n": [
+    ["corner-flats", -45],
+    ["house-dark", -31],
+    ["house-tan-bungalow", -18.5],
+    ["house-abandoned", -6.5]
+   ],
+   "s": [
+    ["house-dark-two-story", -45],
+    ["house-duplex", -32.5],
+    ["house-abandoned", -19],
+    ["two-flat", -6.5]
+   ],
+   "avenue": [
+    ["house-tan-bungalow", 117],
+    ["house-abandoned", 131.5]
+   ]
+  },
+  {
+   "id": "sw-no-love",
+   "name": "West No Love Lane",
+   "zn": 198,
+   "road": "southwest-street",
+   "n": [
+    ["house-dark", -44.5],
+    ["house-abandoned", -31.5],
+    ["house-dark-two-story", -19]
+   ],
+   "s": [
+    ["two-flat", -45],
+    ["house-tan-bungalow", -32],
+    ["house-duplex", -19],
+    ["bungalow", -6]
+   ],
+   "avenue": [
+    ["house-dark-two-story", 171],
+    ["house-dark", 186]
+   ]
+  },
+  {
+   "id": "sw-back-street",
+   "name": "West Back Street Blvd",
+   "zn": 246,
+   "road": "southwest-street",
+   "n": [
+    ["house-dark", -45],
+    ["two-flat-vacant", -32],
+    ["house-abandoned", -19],
+    ["house-dark-two-story", -6]
+   ],
+   "s": [],
+   "avenue": [
+    ["house-duplex", 219],
+    ["house-abandoned", 234]
+   ]
+  },
+  {
+   "id": "sw-hard-times",
+   "name": "West Hard Times Rd",
+   "zn": 294,
+   "road": "southwest-street",
+   "n": [],
+   "s": [
+    ["vacant-store", -43.5],
+    ["rowhouses", -26],
+    ["two-flat", -6.5]
+   ],
+   "avenue": [
+    ["house-tan-bungalow", 267],
+    ["house-dark-two-story", 282]
+   ]
+  },
+  {
+   "id": "sw-last-chance",
+   "name": "West Last Chance Ave",
+   "zn": 342,
+   "road": "southwest-street",
+   "n": [
+    ["two-flat", -45],
+    ["bungalow", -31],
+    ["bando", -17.5]
+   ],
+   "s": [
+    ["bungalow", -45],
+    ["two-flat", -31],
+    ["vacant-house", -17.5],
+    ["two-flat", -5.5]
+   ],
+   "avenue": [
+    ["house-duplex", 315],
+    ["house-tan-bungalow", 330]
+   ]
+  }
+ ],
+ "east": [
+  {
+   "id": "se-mercy",
+   "name": "East Mercy St",
+   "zn": 150,
+   "road": "southeast-street",
+   "n": [
+    ["two-flat", 186.5],
+    ["rio-blue-stucco", 212],
+    ["rio-corner-bungalow", 224],
+    ["rio-duplex", 236.5],
+    ["rio-courtyard-end", 248.5],
+    ["rio-terracotta", 277.2]
+   ],
+   "s": [
+    ["rio-corner-bungalow", 186.5],
+    ["rio-corner-bungalow", 272.5],
+    ["rio-blue-stucco", 282.5]
+   ],
+   "avenue": []
+  },
+  {
+   "id": "se-no-love",
+   "name": "East No Love Lane",
+   "zn": 198,
+   "road": "southeast-street",
+   "n": [
+    ["two-flat", 186.5],
+    ["rio-duplex", 212],
+    ["rio-courtyard-end", 223.5],
+    ["rio-blue-stucco", 236],
+    ["rio-corner-bungalow", 248.5],
+    ["rio-duplex", 272.5],
+    ["rio-courtyard-end", 282.5]
+   ],
+   "s": [
+    ["rio-blue-stucco", 186.5],
+    ["rio-terracotta", 277.2]
+   ],
+   "avenue": []
+  },
+  {
+   "id": "se-back-street",
+   "name": "East Back Street Blvd",
+   "zn": 246,
+   "road": "southeast-lower-street",
+   "n": [
+    ["two-flat", 186.5],
+    ["rio-corner-bungalow", 272.5],
+    ["two-flat", 282.5]
+   ],
+   "s": [
+    ["two-flat-vacant", 186.5],
+    ["rio-blue-stucco", 212],
+    ["two-flat", 224.5],
+    ["rio-duplex", 237],
+    ["rio-corner-bungalow", 248.5],
+    ["two-flat", 277]
+   ],
+   "avenue": []
+  },
+  {
+   "id": "se-hard-times",
+   "name": "East Hard Times Rd",
+   "zn": 294,
+   "road": "southeast-lower-street",
+   "n": [
+    ["two-flat", 186.5],
+    ["rio-courtyard-end", 277]
+   ],
+   "s": [
+    ["two-flat", 186.5],
+    ["rowhouses", 218],
+    ["vacant-store", 237],
+    ["two-flat", 248.5],
+    ["two-flat", 272.7],
+    ["two-flat", 283]
+   ],
+   "avenue": []
+  },
+  {
+   "id": "se-last-chance",
+   "name": "East Last Chance Ave",
+   "zn": 342,
+   "road": "southeast-lower-street",
+   "n": [
+    ["two-flat", 186.5],
+    ["two-flat", 212],
+    ["rio-blue-stucco", 224],
+    ["rowhouses", 243],
+    ["two-flat", 277]
+   ],
+   "s": [
+    ["two-flat", 186.5],
+    ["bungalow", 212],
+    ["two-flat", 225],
+    ["vacant-house", 238],
+    ["bungalow", 249],
+    ["rio-duplex", 272.5],
+    ["two-flat", 282.5]
+   ],
+   "avenue": []
+  }
+ ]
+}

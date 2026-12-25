@@ -93,6 +93,24 @@ const CROSSWALKS: [string, number, number, number, number][] = [
     [`east-${g.id}-${a.street.toLowerCase().replace(/[^a-z]+/g, "-")}`, a.x0 - 1.6, g.n, a.x0 - 1.6, g.s])),
 ];
 
+/**
+ * Sidewalks only passersby use so far (crowd.ts): South-West and South-East (src/strip/southFlanksMap.ts), with the
+ * near sidewalk of the avenues that link their streets. The simulated residents' graph stays as it was.
+ */
+const FLANK_AVENUES = [-52.8, 194.7, 255.7, 288.7];
+const PASSERSBY_LINES: Line[] = [
+  ...SOUTH.flatMap(([id, street, zn]): Line[] => [
+    { id: `${id}-wn`, street, axis: "x", at: zn - 1.6, from: -78, to: KIRKWOOD_X },
+    { id: `${id}-ws`, street, axis: "x", at: zn + 11.0, from: -78, to: KIRKWOOD_X },
+    { id: `${id}-en`, street, axis: "x", at: zn - 1.6, from: 174, to: 302 },
+    { id: `${id}-es`, street, axis: "x", at: zn + 11.0, from: 174, to: 302 },
+  ]),
+  ...FLANK_AVENUES.flatMap((at) => SOUTH.slice(0, -1).map(([id, , zn], i): Line => (
+    { id: `flank-${at}-${id}`, street: "", axis: "z", at, from: zn + 11.0, to: SOUTH[i + 1][2] - 1.6 }))),
+];
+const PASSERSBY_CROSSWALKS = FLANK_AVENUES.flatMap((at) => SOUTH.map(([id, , zn]): [string, number, number, number, number] =>
+  [`flank-${at}-${id}`, at, zn - 1.6, at, zn + 11.0]));
+
 // ------------------------------------------------------------------ geometry checks
 function segHitsRect(ax: number, az: number, bx: number, bz: number, w: Rect, pad: number) {
   const x0 = w.x0 - pad, x1 = w.x1 + pad, z0 = w.z0 - pad, z1 = w.z1 + pad;
@@ -130,7 +148,8 @@ export function edgeBlocked(ax: number, az: number, bx: number, bz: number, pad 
 }
 
 // ------------------------------------------------------------------ build
-export function buildReservoirNavMap(): NavMap {
+export function buildReservoirNavMap(moreLines: readonly Line[] = [], moreCrosswalks: typeof CROSSWALKS = []): NavMap {
+  const lines = [...LINES, ...moreLines], crosswalks = [...CROSSWALKS, ...moreCrosswalks];
   const nodes: NavNode[] = [];
   const edges: NavEdge[] = [];
   const byId = new Map<string, NavNode>();
@@ -147,7 +166,7 @@ export function buildReservoirNavMap(): NavMap {
   const dests: Dest[] = [];
   const lineFor = (x: number, z: number) => {
     let best: Line | null = null, bestD = 9;
-    for (const l of LINES) {
+    for (const l of lines) {
       const along = l.axis === "x" ? x : z, across = l.axis === "x" ? z : x;
       if (along < l.from - 0.5 || along > l.to + 0.5) continue;
       const d = Math.abs(across - l.at);
@@ -177,10 +196,10 @@ export function buildReservoirNavMap(): NavMap {
 
   // Sidewalk lines: endpoints + each destination's foot point + crosswalk ends + subdivisions.
   const lineNodes = new Map<string, NavNode[]>();
-  for (const l of LINES) {
+  for (const l of lines) {
     const stops = new Set<number>([l.from, l.to]);
     for (const d of dests) if (d.line === l) stops.add(Math.min(l.to, Math.max(l.from, l.axis === "x" ? d.node.x : d.node.z)));
-    for (const [, ax, az, bx, bz] of CROSSWALKS) for (const [px, pz] of [[ax, az], [bx, bz]]) {
+    for (const [, ax, az, bx, bz] of crosswalks) for (const [px, pz] of [[ax, az], [bx, bz]]) {
       const along = l.axis === "x" ? px : pz, across = l.axis === "x" ? pz : px;
       if (Math.abs(across - l.at) < 0.01 && along >= l.from - 0.01 && along <= l.to + 0.01) stops.add(along);
     }
@@ -238,7 +257,7 @@ export function buildReservoirNavMap(): NavMap {
   }
 
   // Crosswalks.
-  for (const [id, ax, az, bx, bz] of CROSSWALKS) {
+  for (const [id, ax, az, bx, bz] of crosswalks) {
     const a = sidewalkAt(ax, az), b = sidewalkAt(bx, bz);
     if (!a || !b) { missing.push(`Crosswalk ${id} has no sidewalk at one end`); continue; }
     const mid = add({ id: `cw:${id}`, kind: "crosswalk", x: (ax + bx) / 2, z: (az + bz) / 2 });
@@ -264,3 +283,5 @@ export function buildReservoirNavMap(): NavMap {
 }
 
 export const RESERVOIR_NAV_MAP: NavMap = buildReservoirNavMap();
+/** The same, with the sidewalks only passersby use yet. */
+export const PASSERSBY_NAV_MAP: NavMap = buildReservoirNavMap(PASSERSBY_LINES, PASSERSBY_CROSSWALKS);

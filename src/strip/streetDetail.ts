@@ -1,11 +1,30 @@
-import type { Mesh, Object3D, Vector3 } from "three";
+import { Box3, Sphere, Vector3, type Camera, type Mesh, type Object3D } from "three";
 
 // Keep the exact glass, trees and lamps through the fog transition. The compressor groups the
 // distant opaque shell into one extra primitive, so the switch needs no network or geometry work.
+//
+// Everywhere else a building is a dozen small pieces, one for each material. Those whose nearest side is
+// deeper than the fog's end are flat color and are left out; past TRIM_DEPTH, where the fog hides most of
+// the difference, a building also goes without its thin and small parts.
+const FOG_ENDS = 161, TRIM_DEPTH = 118;
+const TRIM = /Door(Red|Cream)|WhiteTrim|Bulb|Lens|Galvanized|DarkMetal|RustMetal|Fence|Graffiti|Decal|Bench|Wire|PaintYellow|PaintWhite|Grass/;
+
 export function streetDetail() {
+  const buildings: { root: Object3D; ball: Sphere; trim: Mesh[] }[] = [];
+  const ahead = new Vector3(), to = new Vector3();
   const groups: { root: Object3D; shell: Mesh; near: Mesh[]; signs: Mesh[] }[] =
     [];
   return {
+    /** A building or street that isn't one of Downtown's or the Nawf's blocks. It must be in its place already. */
+    registerBuilding(root: Object3D) {
+      root.updateMatrixWorld(true);
+      const trim: Mesh[] = [];
+      root.traverse((o) => {
+        const mesh = o as Mesh;
+        if (mesh.isMesh && mesh.visible && !Array.isArray(mesh.material) && TRIM.test(mesh.material.name)) trim.push(mesh);
+      });
+      buildings.push({ root, ball: new Box3().setFromObject(root).getBoundingSphere(new Sphere()), trim });
+    },
     register(root: Object3D) {
       let shell: Mesh | undefined;
       const near: Mesh[] = [],
@@ -26,9 +45,20 @@ export function streetDetail() {
     unregister(root: Object3D) {
       const i = groups.findIndex((g) => g.root === root);
       if (i >= 0) groups.splice(i, 1);
+      const j = buildings.findIndex((b) => b.root === root);
+      if (j >= 0) buildings.splice(j, 1);
     },
     /** `everything`: full detail at any distance (the fly camera, which has no fog to hide the switch). */
-    update(eye: Vector3, everything = false) {
+    update(camera: Camera, everything = false) {
+      const eye = camera.position;
+      camera.getWorldDirection(ahead);
+      for (const { root, ball, trim } of buildings) {
+        const depth = to.subVectors(ball.center, eye).dot(ahead) - ball.radius;
+        root.visible = everything || depth < FOG_ENDS;
+        if (!root.visible) continue;
+        const near = everything || depth < TRIM_DEPTH;
+        for (const mesh of trim) mesh.visible = near;
+      }
       for (const { root, shell, near, signs } of groups) {
         const dx = root.position.x - eye.x,
           dz = root.position.z - eye.z;

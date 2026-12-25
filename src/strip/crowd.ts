@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DISTRICT_FRAMES, inBounds } from "./cityGeography";
-import { edgeBlocked, RESERVOIR_NAV_MAP, type NavNode } from "./navMap";
+import { edgeBlocked, PASSERSBY_NAV_MAP, type NavNode } from "./navMap";
 import { AstraAvatar, castSpec } from "./player/astraAvatar";
 import type { Tints } from "./player/castModel";
 import type { Motion } from "./player/controller";
@@ -34,7 +34,7 @@ const SCARED = 26;
 
 interface Way { to: NavNode; side: number }
 /** The sidewalk graph, without doors and porches, and without Downtown (reserved: no population, AGENTS.md 000). */
-export function crowdWays(map = RESERVOIR_NAV_MAP) {
+export function crowdWays(map = PASSERSBY_NAV_MAP) {
   const open = (n: NavNode) => !inBounds(DISTRICT_FRAMES.downtown.bounds, n.x, n.z);
   const node = new Map(map.nodes.map((n) => [n.id, n]));
   const ways = new Map<NavNode, Way[]>();

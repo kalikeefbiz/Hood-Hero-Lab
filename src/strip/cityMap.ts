@@ -1,8 +1,9 @@
 import { indexCityWalls } from "./wallIndex";
 import { SOUTH_WALLS, SOUTH_FENCES, SOUTH_DOORS, SOUTH_HOMES } from "./southsideMap";
+import { FLANK_WALLS } from "./southFlanksMap";
 import { EAST_WALLS, EAST_FENCES, EAST_PLACES, EAST_STOREFRONTS, EAST_HOMES, EAST_BOUNDS } from "./eastsideMap";
 import { CENTRAL_WALLS } from "./centralMap";
-import { CITY_BUILT_BOUNDS, DISTRICT_FRAMES } from "./cityGeography";
+import { CITY_BUILT_BOUNDS } from "./cityGeography";
 // Lil Bit Lane's fences and solid props, written by art/strip/scripts/street.py with the same
 // numbers that draw them (HH-ENV-01: visual and collision from one source).
 import LIL_BIT_LANE from "./generated/lilBitLane.json";
@@ -40,17 +41,15 @@ export interface NpcSpot {
 
 /** Building footprints (everything above 1.6 m). Solid: the player can't enter them. */
 export const WALLS: Rect[] = [
-  // Southside buildings (generated, src/strip/southsideMap.ts) and the unbuilt land at the city edge.
+  // Southside buildings (generated, src/strip/southsideMap.ts) South-West and South-East (generated, src/strip/southFlanksMap.ts).
   ...SOUTH_WALLS,
+  ...FLANK_WALLS,
   // Eastside buildings (generated, src/strip/eastsideMap.ts), and the unbuilt land east of it.
   ...EAST_WALLS,
-  { id: "edge-east-of-eastside", x0: EAST_BOUNDS.x1, x1: EAST_BOUNDS.x1 + 8, z0: -118, z1: 112 },
-  { id: "edge-west-of-southside", x0: -89, x1: -2, z0: 118.5, z1: 380 },
-  // Southside's east edge: the land south of Rio Gabriel is unbuilt (docs/CITY_GEOGRAPHY.md).
-  { id: "edge-east-of-southside", x0: DISTRICT_FRAMES.south.bounds.x1, x1: EAST_BOUNDS.x1 + 8, z0: 112, z1: 380 },
+  { id: "edge-east-of-eastside", x0: EAST_BOUNDS.x1, x1: EAST_BOUNDS.x1 + 8, z0: -118, z1: 380 },
   ...CENTRAL_WALLS,
   // The Nawf extends farther west. Keep the Reservoir boundary below the junction.
-  { id: "edge-west-of-reservoir", x0: -89, x1: -81, z0: -118, z1: 119 },
+  { id: "edge-west-of-reservoir", x0: -89, x1: -81, z0: -118, z1: 380 },
   // Shops you can walk into (Lil Jay's on Lil Bit Lane): walls with a doorway, and what stands inside.
   ...INTERIOR_WALLS,
   { id: "house-dark", x0: -14.05, x1: -6.2, z0: -13.75, z1: -2.0 },  // Lil Bit Lane

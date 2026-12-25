@@ -6,10 +6,11 @@
 import { DOWNTOWN_STREETS, NAWF_STREETS } from "./centralMap";
 import { STREETS, type Street } from "./layout";
 import { SOUTH_STREETS } from "./southsideMap";
+import { SOUTHWEST_STREETS, SOUTHEAST_STREETS } from "./southFlanksMap";
 import { EAST_STREETS } from "./eastsideMap";
 import { DISTRICT_FRAMES, inBounds } from "./cityGeography";
 
-export type DistrictId = "reservoir" | "downtown" | "south" | "rio" | "nawf";
+export type DistrictId = "reservoir" | "downtown" | "south" | "southwest" | "southeast" | "rio" | "nawf";
 export interface District {
   id: DistrictId;
   /** Header title while you stand in it. */
@@ -21,7 +22,7 @@ export interface District {
 }
 
 const centralSet = new Set([...DOWNTOWN_STREETS, ...NAWF_STREETS]);
-const southSet = new Set(SOUTH_STREETS);
+const southSet = new Set([...SOUTH_STREETS, ...SOUTHWEST_STREETS, ...SOUTHEAST_STREETS]);
 const eastSet = new Set(EAST_STREETS);
 
 const F = DISTRICT_FRAMES;
@@ -30,6 +31,8 @@ const F = DISTRICT_FRAMES;
 export const DISTRICTS: readonly District[] = [
   { id: "nawf", title: F.nawf.name, side: F.nawf.side, streets: NAWF_STREETS, contains: (x, z) => inBounds(F.nawf.bounds, x, z) },
   { id: "south", title: F.south.name, side: F.south.side, streets: SOUTH_STREETS, contains: (x, z) => inBounds(F.south.bounds, x, z) },
+  { id: "southwest", title: F.southwest.name, side: F.southwest.side, streets: SOUTHWEST_STREETS, contains: (x, z) => inBounds(F.southwest.bounds, x, z) },
+  { id: "southeast", title: F.southeast.name, side: F.southeast.side, streets: SOUTHEAST_STREETS, contains: (x, z) => inBounds(F.southeast.bounds, x, z) },
   { id: "rio", title: F.rio.name, side: F.rio.side, streets: EAST_STREETS, contains: (x) => x >= F.rio.bounds.x0 },
   { id: "downtown", title: F.downtown.name, side: F.downtown.side, streets: DOWNTOWN_STREETS, contains: (x, z) => inBounds(F.downtown.bounds, x, z) },
   { id: "reservoir", title: F.reservoir.name, side: F.reservoir.side, streets: STREETS.filter((s) => !southSet.has(s) && !eastSet.has(s) && !centralSet.has(s)), contains: () => true },

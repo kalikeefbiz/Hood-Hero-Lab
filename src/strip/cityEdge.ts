@@ -1,31 +1,35 @@
-// What lies past the edge of the walkable Westside (Claude): the streets, small houses and trees
-// that make the neighborhood look like it carries on, where the ground used to stop at bare sky.
-// Scenery only. Nobody can get there (cityMap.ts `edge-west-of-*`), nothing in the game points at
-// it, and it never comes closer than the last real row of lots.
+// What lies past the edges of the walkable city (Claude): the streets, small houses and trees that
+// make the neighborhoods look like they carry on, where the ground used to stop at bare sky.
+// Scenery only. Nobody can get there (cityMap.ts `edge-*`), nothing in the game points at it, and it
+// never comes closer than the last real row of lots.
 //
 // It is built here from a few numbers instead of being downloaded: no file, about 60 triangles a
-// house, four draw calls for each stretch in view. The nearest houses stand 20 m or more past where a
+// house, four draw calls for each stretch in view. The nearest houses stand 10 m or more past where a
 // player can walk, and the fog takes over from there.
 import * as THREE from "three";
 import { SeededRng } from "../sim/rng";
 
-/** Background houses stand in rows along north-south streets: [road middle x, z from, z to]. */
-export const EDGE_STREETS: readonly (readonly [number, number, number])[] = [
-  [-107.6, -132, 380], [-146, -132, 380],
-  // West of the Southside
-  [-42, 122, 380],
+/** A straight background road: along x or z, its middle, and where it starts and ends. */
+interface EdgeRoad { along: "x" | "z"; at: number; from: number; to: number }
+const roads = (along: "x" | "z", ats: readonly number[], from: number, to: number): EdgeRoad[] => ats.map((at) => ({ along, at, from, to }));
+/** Streets with houses down both sides. */
+export const EDGE_STREETS: readonly EdgeRoad[] = [
+  ...roads("z", [-107.6, -146], -132, 380),   // west
+  ...roads("z", [336, 374.4], -132, 380),     // east
+  ...roads("x", [403.6, 442], -190, 420),     // south
 ];
-/** East-west streets carried on past the edge, on the lines of the real ones: [z, x from, x to]. */
-export const EDGE_CROSSINGS: readonly (readonly [number, number, number])[] = [
-  [-87.3, -190, -82], [-35.9, -190, -82], [52.7, -190, -82], [96.7, -190, -82],
-  [154, -190, -8], [202, -190, -8], [250, -190, -8], [298, -190, -8], [346, -190, -8],
+/** The city's own streets carried on past the edge, on the same lines. */
+export const EDGE_CROSSINGS: readonly EdgeRoad[] = [
+  ...roads("x", [-87.3, -35.9, 52.7, 96.7, 154.7, 202.7, 250.7, 298.7, 346.7], -190, -82),
+  ...roads("x", [-87.3, -35.9, 8, 52.7, 96.7, 154.7, 202.7, 250.7, 298.7, 346.7], 306, 420),
+  ...roads("z", [-59.1, 10.3, 199.7, 260.7, 293.7], 378, 480),
 ];
-/** Ground under it all: [x0, x1, z0, z1]. */
-const GROUND: readonly (readonly [number, number, number, number])[] = [
-  [-200, -82, -140, 112], [-200, -66, 112, 390],
+/** Lengths of city drawn and culled as one: [x0, x1, z0, z1]. Together they are also the ground under it all. */
+const STRETCHES: readonly (readonly [number, number, number, number])[] = [
+  [-200, -82, -140, 0], [-200, -82, 0, 130], [-200, -82, 130, 260], [-200, -82, 260, 378],
+  [306, 430, -140, 0], [306, 430, 0, 130], [306, 430, 130, 260], [306, 430, 260, 378],
+  [-200, -40, 378, 480], [-40, 115, 378, 480], [115, 270, 378, 480], [270, 430, 378, 480],
 ];
-/** Lengths of city drawn and culled as one, north to south. */
-const STRETCHES = [-140, 0, 130, 260, 390];
 const ROAD = 7.4, WALK = 1.8, SPACING = 11.5;
 /** A little under the real ground, which it runs beneath at the joins. */
 const LEVEL = -0.26;
@@ -131,7 +135,9 @@ function tree(solid: Shape, x: number, z: number, pick: () => number) {
 }
 const CLUMP = new THREE.IcosahedronGeometry(1, 0).getAttribute("position");
 
-const near = (z: number, x: number, room: number) => EDGE_CROSSINGS.some(([cz, x0, x1]) => x > x0 && x < x1 && Math.abs(z - cz) < room);
+/** Is a point of a street within `room` of a road that crosses it? */
+const atCorner = (s: EdgeRoad, along: number, room: number) =>
+  [...EDGE_CROSSINGS, ...EDGE_STREETS].some((c) => c.along !== s.along && s.at > c.from && s.at < c.to && Math.abs(along - c.at) < room);
 
 /** The scenery, ready to add to the scene. `lit` is the material of lamplit windows, brighter at night. */
 export function cityEdge() {
@@ -146,33 +152,44 @@ export function cityEdge() {
   const yard = material("Edge_Yard", "yard_albedo"), road = material("Edge_Road", "asphalt_albedo"), walls = material("Edge_Houses");
   const lit = material("Edge_Windows", undefined, 0.4);
   lit.emissive.set(0xffb765);
-  for (let i = 0; i + 1 < STRETCHES.length; i++) {
-    const z0 = STRETCHES[i], z1 = STRETCHES[i + 1], rng = new SeededRng(71 + i), pick = () => rng.next();
+  STRETCHES.forEach(([x0, x1, z0, z1], i) => {
+    const rng = new SeededRng(71 + i), pick = () => rng.next();
     const ground = new Shape(6), paving = new Shape(4), solid = new Shape(), glass = new Shape();
-    for (const [x0, x1, a, b] of GROUND) if (Math.max(a, z0) < Math.min(b, z1)) ground.flat(x0, x1, Math.max(a, z0), Math.min(b, z1), LEVEL, 0xffffff);
-    for (const [x, a, b] of EDGE_STREETS) {
-      const from = Math.max(a, z0), to = Math.min(b, z1);
-      if (from >= to) continue;
-      const y = x > -66 ? 0 : LEVEL;   // the Southside's own ground is higher
-      paving.flat(x - ROAD / 2 - WALK, x + ROAD / 2 + WALK, from, to, y + 0.05, 0xc9c2b6);
-      paving.flat(x - ROAD / 2, x + ROAD / 2, from, to, y + 0.1, 0xa8a8a8);
-      for (let z = from + SPACING / 2; z < to; z += SPACING)
+    ground.flat(x0, x1, z0, z1, LEVEL, 0xffffff);
+    const lay = (r: EdgeRoad, half: number, y: number, color: number) => {
+      const [a, b, c0, c1] = r.along === "z" ? [z0, z1, x0, x1] : [x0, x1, z0, z1];
+      const from = Math.max(r.from, a), to = Math.min(r.to, b);
+      if (from >= to || r.at < c0 || r.at >= c1) return null;
+      if (r.along === "z") paving.flat(r.at - half, r.at + half, from, to, y, color);
+      else paving.flat(from, to, r.at - half, r.at + half, y, color);
+      return { from, to };
+    };
+    for (const s of EDGE_STREETS) {
+      const run = lay(s, ROAD / 2 + WALK, LEVEL + 0.05, 0xc9c2b6);
+      if (!run) continue;
+      lay(s, ROAD / 2, LEVEL + 0.1, 0xa8a8a8);
+      const spot = (across: number, along: number): [number, number] => (s.along === "z" ? [s.at + across, along] : [along, s.at + across]);
+      for (let at = run.from + SPACING / 2; at < run.to; at += SPACING)
         for (const side of [-1, 1]) {
-          if (near(z, x, 11) || pick() < 0.16) { if (!near(z, x, 7) && pick() < 0.7) tree(solid, x + side * (11 + pick() * 5), z, pick); continue; }
-          house(solid, glass, placer(x + side * 13.5, z + (pick() - 0.5), side < 0 ? Math.PI / 2 : -Math.PI / 2), pick);
-          if (pick() < 0.4) tree(solid, x + side * (19.5 + pick() * 2), z + SPACING / 2, pick);
+          if (atCorner(s, at, 11) || pick() < 0.16) {
+            if (!atCorner(s, at, 7) && pick() < 0.7) tree(solid, ...spot(side * (11 + pick() * 5), at), pick);
+            continue;
+          }
+          // Every house faces its street.
+          const turn = s.along === "z" ? (side < 0 ? Math.PI / 2 : -Math.PI / 2) : side < 0 ? 0 : Math.PI;
+          house(solid, glass, placer(...spot(side * 13.5, at + (pick() - 0.5)), turn), pick);
+          if (pick() < 0.4) tree(solid, ...spot(side * (19.5 + pick() * 2), at + SPACING / 2), pick);
         }
     }
-    for (const [z, x0, x1] of EDGE_CROSSINGS) if (z >= z0 && z < z1) {
-      const y = z > 112 ? 0.02 : LEVEL;
-      paving.flat(x0, x1, z - ROAD / 2 - WALK, z + ROAD / 2 + WALK, y + 0.07, 0xc9c2b6);
-      paving.flat(x0, x1, z - ROAD / 2, z + ROAD / 2, y + 0.12, 0xa8a8a8);
+    for (const c of EDGE_CROSSINGS) {
+      lay(c, ROAD / 2 + WALK, LEVEL + 0.07, 0xc9c2b6);
+      lay(c, ROAD / 2, LEVEL + 0.12, 0xa8a8a8);
     }
     for (const [shape, m] of [[ground, yard], [paving, road], [solid, walls], [glass, lit]] as const) if (shape.at.length) {
       const mesh = shape.mesh(m);
       mesh.receiveShadow = false;
       group.add(mesh);
     }
-  }
+  });
   return { group, lit };
 }

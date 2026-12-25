@@ -7,14 +7,15 @@
 ## 1. The layout
 
 ```
-                         The Nawf (north, planned)
-                         z -378 .. -118
-  The Reservoir   |   Downtown (reserved)   |   Rio Gabriel
+                         The Nawf (Northside)
+                         x -82 .. 310, z -378 .. -118
+  The Reservoir   |   Downtown              |   Rio Gabriel
   (Westside)      |   (central)             |   (Eastside)
   x -82 .. 28     |   x 28 .. 184           |   x 184 .. 310
   z -118 .. 112   |   z -118 .. 112         |   z -116 .. 114
-                  Southside (south)
-                  x -2 .. 184, z 112 .. 378
+  South-West      |   Southside             |   South-East
+  x -82 .. -2     |   x -2 .. 184           |   x 184 .. 310
+  z 112 .. 378    |   z 112 .. 378          |   z 114 .. 378
 ```
 
 Units are metres in three.js world coordinates: x runs east, z runs south, y is up. One unit is one metre, the same scale as every district's assets.
@@ -22,14 +23,20 @@ Units are metres in three.js world coordinates: x runs east, z runs south, y is 
 | District | Status | World origin of its local (0, 0) | Footprint (world) |
 | --- | --- | --- | --- |
 | The Reservoir | built | (0, 0) | x -82..28, z -118..112 |
-| Downtown | **reserved**: nothing built | (106, 0), the footprint's centre on the street line | x 28..184 (156 m), z -118..112 (230 m) |
+| Downtown | built | (106, 0), the footprint's centre on the street line | x 28..184 (156 m), z -118..112 (230 m) |
 | Rio Gabriel | built | (244, 0) | x 184..310, z -116..114 |
 | Southside | built | (0, 0) | x -2..184, z 112..378 |
-| The Nawf | planned, not reserved in the map | (106, -248) | x -82..310, z -378..-118 |
+| The Nawf | built | (106, -248) | x -82..310, z -378..-118 |
+| South-West | built | (0, 0) | x -82..-2, z 112..378 |
+| South-East | built | (0, 0) | x 184..310, z 114..378 |
 
 **Why Downtown is 156 m wide:** that is wider than Rio Gabriel (126 m) and the Reservoir's built core (about 86 m), and it matches the Southside's ground, which already covers x -66..184. The reserve ends where that ground ends, so Downtown's land is already drawn. Its north-south extent equals the Reservoir's and Rio Gabriel's, so all five of their east-west street lines cross it.
 
 **Rio Gabriel's move:** its origin went from x 78 (directly beside the Reservoir) to x 244, a shift of 166 m east. Its internal geometry, streets, buildings, assets and ids are unchanged; only the origin moved.
+
+**South-West and South-East** (Keith, 2026-12-25: the south spans the city's whole width, as areas that blend the hoods they touch) carry the Southside's five streets west and east. Baylor Ave and Rio Gabriel's three avenues run down through them, and Grand Avenue runs down to Mercy St. The rules still count both as the Southside (`south`); they hold no game places yet. Placement: `art/southside/flanks.json`; rebuild with `art/southside/scripts/build_flanks.sh`. Passersby walk there (`PASSERSBY_NAV_MAP`); the simulated residents' graph doesn't reach them yet.
+
+**Past the edges** the streets and houses carry on as scenery (`src/strip/cityEdge.ts`), behind the `edge-*` walls.
 
 ## 2. One transform
 
@@ -43,6 +50,8 @@ A district's builder works in its own local metres. Its origin places local (0, 
 **Gameplay never sees these numbers.** The location API, saves, the engine and the simulation's territory logic work with stable location, property, anchor and character ids (`rio.bodega`, `rio-home-04`, `door:rio.mission`). None of those ids changed.
 
 ## 3. Temporary connectors (development infrastructure)
+
+**History: Downtown is built, and its own streets replaced these.** The connector lines remain only as the routes residents take across Downtown.
 
 Until Downtown is built, three temporary roads cross its reserve. Each continues a Reservoir street east to the Rio Gabriel street on the same line:
 

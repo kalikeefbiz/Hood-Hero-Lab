@@ -10,6 +10,7 @@ fences: [[x0, z0, x1, z1, h]]; hydrants, bins: [[x, z]]; base: [x0, x1, z0, z1] 
 low dirt plane under everything (fills the gaps at the edge of the built area); bases: more of them.
 Junctions: cross: false for a street Kirkwood doesn't cross; gaps_s: [[x0, x1, reach]] opens the
 south sidewalk for a side street that starts there, carrying its road and sidewalks reach metres on;
+gaps_n: the same on the north side;
 end_walk: 3.2 closes the west end with a sidewalk that deep.
 A north-south street (Baylor Ave) is written lying along x and placed turned a quarter
 (rotY 90 degrees: world x = z here, world z = -x here).
@@ -66,9 +67,12 @@ if "end_walk" in C:
     curb_y(RS, RN, X0, 1)
 segs = [(X0, SX0), (SX1, X1)] if kx else [(X0, X1)]
 ground(X0, X1, RS, RN, RZ, "asphalt", (4, 4))
-gaps = sorted(C.get("gaps_s", []))
+gaps, gaps_n = sorted(C.get("gaps_s", [])), sorted(C.get("gaps_n", []))
 for xa, xb in segs:
-    curb_x(xa, xb, RN, -1); ground(xa, xb, RN, NC, SZ, "walk", (3, 3))
+    at = xa
+    for ga, gb, _ in [g for g in gaps_n if xa <= g[0] < xb] + [(xb, xb, 0)]:
+        if ga > at: curb_x(at, ga, RN, -1); ground(at, ga, RN, NC, SZ, "walk", (3, 3))
+        at = gb
     at = xa
     for ga, gb, _ in [g for g in gaps if xa <= g[0] < xb] + [(xb, xb, 0)]:
         if ga > at: curb_x(at, ga, RS, 1); ground(at, ga, SC, RS, SZ, "walk", (3, 3))
@@ -78,6 +82,11 @@ for ga, gb, reach in gaps:   # a side street's mouth
     curb_y(SC - reach, RS, ga, 1); curb_y(SC - reach, RS, gb, -1)
     if reach:
         ground(ga - 3.2, ga, SC - reach, SC, SZ, "walk", (3, 3)); ground(gb, gb + 3.2, SC - reach, SC, SZ, "walk", (3, 3))
+for ga, gb, reach in gaps_n:
+    ground(ga, gb, RN, NC + reach, RZ, "asphalt", (4, 4))
+    curb_y(RN, NC + reach, ga, 1); curb_y(RN, NC + reach, gb, -1)
+    if reach:
+        ground(ga - 3.2, ga, NC, NC + reach, SZ, "walk", (3, 3)); ground(gb, gb + 3.2, NC, NC + reach, SZ, "walk", (3, 3))
 if kx:   # Kirkwood's crossing legs between the road and the sidewalk lines
     for ya, yb in ((RN, NC), (SC, RS)):
         ground(SX0, SX1, ya, yb, RZ, "asphalt", (1, 1))
@@ -172,6 +181,7 @@ for x, z, kind in C.get("trees", []):
                "leaves", [(0, 0), (1, 0), (1, 1), (0, 1)])
 for _ in range(C.get("weeds", 20)):
     x, y = random.uniform(X0 + 1, X1 - 1), random.uniform(NC - 0.25, NC - 0.05)
+    if any(ga - 0.3 < x < gb + 0.3 for ga, gb, _ in gaps_n): continue
     for ang in (0.0, math.pi / 2):
         s = random.uniform(0.25, 0.4); dx, dy = math.cos(ang) * 0.45 * s, math.sin(ang) * 0.45 * s
         B.face([(x - dx, y - dy, 0.0), (x + dx, y + dy, 0.0), (x + dx, y + dy, 0.7 * s), (x - dx, y - dy, 0.7 * s)], "grass", [(0, 0), (1, 0), (1, 1), (0, 1)])
