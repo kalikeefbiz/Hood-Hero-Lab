@@ -475,3 +475,18 @@ body.working #pad { display: none; }
 #phonetest td:first-child { text-align: left; }
 #phonetest p { margin: 10px 0; font: 500 12px/1.4 system-ui; color: #fffb; }
 #phonetest button { min-height: 44px; width: 100%; border: 1px solid #ffffff2a; border-radius: 999px; background: #1c2027; color: #f2f1ed; font: 600 15px system-ui; }
+
+/* ---------------------------------------------------------------- developer fly camera (flyCamera.ts) */
+#fly { position: fixed; inset: 0; z-index: 6; pointer-events: none; color: #f2f1ed; }
+#fly[hidden] { display: none; }
+#fly .aim { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -6px 0 0 -6px; border: 2px solid #f0c24b; border-radius: 50%; box-shadow: 0 0 0 1px #000a; }
+#fly .where, #fly .keys { position: absolute; left: 14px; padding: 10px 14px; border-radius: 12px; background: #0f1116d9; border: 1px solid #ffffff22; font: 13px/1.45 system-ui; }
+#fly .where { top: 76px; min-width: 260px; font-variant-numeric: tabular-nums; }
+#fly .where b { display: block; font: 700 20px/1.2 "Barlow Condensed", system-ui, sans-serif; letter-spacing: .03em; color: #f0c24b; }
+#fly .where span, #fly .where small { display: block; }
+#fly .where small { font-size: 12px; color: #fffb; }
+#fly .keys { bottom: 14px; }
+#fly .keys p { margin: 2px 0; }
+#fly kbd { display: inline-block; min-width: 12px; margin-right: 2px; padding: 0 5px; border-radius: 5px; background: #ffffff1f; font: 600 11px/1.6 system-ui; text-align: center; }
+body.flying #pad, body.flying #moves, body.flying .hint, body.flying #prompt, body.flying #prompt-door, body.flying #progress { display: none; }
+body.fly-clean #fly, body.fly-clean .hud, body.fly-clean #fps, body.fly-clean .devfb-fab { display: none; }
