@@ -30,7 +30,7 @@ describe("collision", () => {
     const fenceZ = 88.7;
     const wall = moveCircle(-24, 91, 0, -4, 0.3, MAP_SOLIDS); // front fence, west half
     expect(wall.z).toBeGreaterThanOrEqual(fenceZ + 0.3 - 1e-6);
-    const gate = moveCircle(-16.98, 91, 0, -4, 0.3, MAP_SOLIDS);
+    const gate = moveCircle(-16.1, 91, 0, -4, 0.3, MAP_SOLIDS);
     expect(gate.z).toBeLessThan(fenceZ - 1);
   });
 

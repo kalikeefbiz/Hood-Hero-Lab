@@ -6,6 +6,8 @@ import { CITY_BUILT_BOUNDS, DISTRICT_FRAMES } from "./cityGeography";
 // Lil Bit Lane's fences and solid props, written by art/strip/scripts/street.py with the same
 // numbers that draw them (HH-ENV-01: visual and collision from one source).
 import LIL_BIT_LANE from "./generated/lilBitLane.json";
+// Every other fence a model draws and no list below names, traced from the models (scripts/trace-fences.mjs).
+import DRAWN_FENCES from "./generated/drawnFences.json";
 import { INTERIOR_WALLS, INTERIORS } from "./interiors/registry";
 // Walkable map of the Reservoir for gameplay wiring (Claude owns this file; Codex reads it).
 // Units: metres, three.js world coords (x east, z south, y up), same as layout.ts.
@@ -91,6 +93,7 @@ export const FENCES: Segment[] = [
   { id: "lot-court-west", ax: -27.98, az: 88.7, bx: -27.98, bz: 75.8 },
   { id: "lot-court-back", ax: -27.98, az: 75.8, bx: -5.98, bz: 75.8 },
   { id: "lot-court-east", ax: -5.98, az: 75.8, bx: -5.98, bz: 88.7 },
+  ...(DRAWN_FENCES as Segment[]),
 ];
 
 const S = Math.PI; // facing -Z (north-facing fronts on a street's south side)
@@ -103,7 +106,7 @@ export const DOORS: Door[] = [
   { locationId: "reservoir.lil-jays", label: "Lil Jay's Market", x: 0.0, z: 1.9, radius: 2.2, facing: 0, counter: INTERIORS[0].counter },
   { locationId: "reservoir.pawn", label: "Reservoir Pawn & Resale", x: 0.52, z: 46.2, radius: 2.0, facing: 0 },
   { locationId: "reservoir.warehouse", label: "Westside Warehouse", x: -33.85, z: 91.2, radius: 2.4, facing: 0 },
-  { locationId: "reservoir.lot-court", label: "Reservoir Lot Court", x: -16.98, z: 89.5, radius: 2.4, facing: 0 },
+  { locationId: "reservoir.lot-court", label: "Reservoir Lot Court", x: -16.25, z: 89.5, radius: 2.4, facing: 0 },
   { locationId: "reservoir.laundry", label: "Reservoir Laundry", x: 0.0, z: -94.0, radius: 2.0, facing: 0 },
   { locationId: "reservoir.boarded-house", label: "Boarded house (327)", x: -49.9, z: -43.3, radius: 2.0, facing: 0 },
   { locationId: "reservoir.water-tower", label: "Reservoir Water Tower", x: -60.2, z: -35.9, radius: 2.6, facing: Math.PI / 2 },
@@ -268,8 +271,8 @@ export const GATHERING_SPOTS: GatheringSpot[] = [
   { id: "res-corner-blocc-kirkwood-sw", locationId: "reservoir.pawn", label: "Blocc Boy Blvd, across from the pawn", street: "Blocc Boy Blvd", x: 4.6, z: 60.0, radius: 1.8, capacity: 4 },
   { id: "res-corner-blocc-west", locationId: "reservoir.pawn", label: "Blocc Boy Blvd, by the barber lot", street: "Blocc Boy Blvd", x: -27.4, z: 46.6, radius: 1.8, capacity: 4 },
   // ---- No Refund Road
-  // Inside the Lot Court gate, on the sideline (the fence gate is at x -18.8..-15.1, z 88.7).
-  { id: "res-court-sideline", locationId: "reservoir.lot-court", via: "door:reservoir.lot-court", label: "Lot Court sideline", street: "No Refund Road", x: -16.98, z: 86.4, radius: 3.0, capacity: 8 },
+  // Inside the Lot Court gate, on the sideline (the gate's open half is at x -17.0..-15.2, z 88.7).
+  { id: "res-court-sideline", locationId: "reservoir.lot-court", via: "door:reservoir.lot-court", label: "Lot Court sideline", street: "No Refund Road", x: -16.4, z: 86.4, radius: 3.0, capacity: 8 },
   { id: "res-court-east-hoop", locationId: "reservoir.lot-court", via: "spot:res-court-sideline", label: "Lot Court, under the east hoop", street: "No Refund Road", x: -10.5, z: 82.2, radius: 2.4, capacity: 6 },
   { id: "res-court-fence", locationId: "reservoir.lot-court", label: "Outside the Lot Court fence", street: "No Refund Road", x: -23.0, z: 90.4, radius: 1.8, capacity: 4 },
   { id: "res-warehouse-dock", locationId: "reservoir.warehouse", label: "Westside Warehouse dock", street: "No Refund Road", x: -40.5, z: 91.0, radius: 1.8, capacity: 3 },
@@ -278,9 +281,9 @@ export const GATHERING_SPOTS: GatheringSpot[] = [
   { id: "res-porch-big-mouth", locationId: "reservoir.homes", propertyId: "res-home-09", label: "Big Mouth Blvd porch (dark house)", street: "Big Mouth Blvd", x: -27.0, z: -44.6, radius: 1.3, capacity: 3 },
   // ---- Dirty Money Dr
   // Blocc Boys bando: the wide lawn west of the house.
-  { id: "res-yard-bb-dirty-money", locationId: "reservoir.homes", propertyId: "res-home-15", label: "Blocc Boys bando yard (Dirty Money Dr)", street: "Dirty Money Dr", x: -33.6, z: -76.2, radius: 2.4, capacity: 6 },
+  { id: "res-yard-bb-dirty-money", via: "home:res-home-15", locationId: "reservoir.homes", propertyId: "res-home-15", label: "Blocc Boys bando yard (Dirty Money Dr)", street: "Dirty Money Dr", x: -33.6, z: -76.8, radius: 2.4, capacity: 6 },
   { id: "res-stoop-duplex", locationId: "reservoir.homes", propertyId: "res-home-13", label: "Duplex stoop (721-723)", street: "Dirty Money Dr", x: -5.0, z: -79.3, radius: 1.3, capacity: 3 },
-  { id: "res-porch-miss-pat", locationId: "reservoir.homes", propertyId: "res-home-16", label: "Miss Pat's porch", street: "Dirty Money Dr", x: -45.2, z: -78.6, radius: 1.2, capacity: 2 },
+  { id: "res-porch-miss-pat", via: "home:res-home-16", locationId: "reservoir.homes", propertyId: "res-home-16", label: "Miss Pat's porch", street: "Dirty Money Dr", x: -46.5, z: -78.3, radius: 1.2, capacity: 2 },
   { id: "res-laundry-bench", locationId: "reservoir.laundry", label: "Bench outside the laundry", street: "Dirty Money Dr", x: 2.8, z: -93.2, radius: 1.4, capacity: 3 },
 ];
 
