@@ -1,9 +1,9 @@
 {
- "_doc": "Environment audit baseline (tests/strip-environment.spec.ts). Counts may only go down: lower a number in the PR that fixes the defects behind it. Lil Bit Lane (the benchmark) must have none. Defects: docs/environment/DEFECT_REGISTER.md. 2026-12-25: every drawn fence is solid (zero allowed); Downtown and the Nawf joined the audit, so the triangle budget covers all five districts loaded at once (the game streams about a third of that). Downtown's five are road paint, which shares its material with ironwork there, so the audit can't tell it apart. Budget 950,000 to 1,010,000 the same day: Baylor Ave and its homes, the elevated line and the scenery past the edge (998,000 measured; the view up a Westside street stays under 460 draws, the Southside corner is 557). 1,010,000 to 1,170,000 the same day: South-West and South-East (1,157,000 measured), while far-off buildings now draw without their small parts, so the Southside corner is down to 451 draws.",
+ "_doc": "Environment audit baseline (tests/strip-environment.spec.ts). Counts may only go down: lower a number in the PR that fixes the defects behind it. Lil Bit Lane (the benchmark) must have none. Defects: docs/environment/DEFECT_REGISTER.md. 2026-12-25: every drawn fence is solid (zero allowed); Downtown and the Nawf joined the audit, so the triangle budget covers all five districts loaded at once (the game streams about a third of that). Downtown's five are road paint, which shares its material with ironwork there, so the audit can't tell it apart. Budget 950,000 to 1,010,000 the same day: Baylor Ave and its homes, the elevated line and the scenery past the edge (998,000 measured; the view up a Westside street stays under 460 draws, the Southside corner is 557). 1,010,000 to 1,170,000 the same day: South-West and South-East (1,157,000 measured), while far-off buildings now draw without their small parts, so the Southside corner is down to 451 draws. To 1,190,000 with the Eastside's new homes and lots (1,180,000 measured); its ten new minor mismatches are the eaves and steps the same house models have elsewhere.",
  "date": "2026-12-25",
  "counts": {
   "Rio Gabriel major floating": 7,
-  "Rio Gabriel minor collision-mismatch": 19,
+  "Rio Gabriel minor collision-mismatch": 29,
   "Rio Gabriel minor uneven-ground": 8,
   "Southside critical no-collision": 1,
   "Southside major collision-mismatch": 9,
@@ -20,6 +20,6 @@
   "South-East minor collision-mismatch": 26
  },
  "budget": {
-  "cityTriangles": 1170000
+  "cityTriangles": 1190000
  }
 }

@@ -40,8 +40,9 @@ describe("Eastside map (generated from Gemini's public/assets/eastside/placement
     }
   });
   it("keeps buildings apart, from the Reservoir and the Southside too, and every asset on disk", () => {
+    const lot = (id: string) => id.match(/^east-lot-rio-[a-z]+/)?.[0]; // a lot's own fence corners and stalls may meet
     for (const a of EAST_WALLS)
-      for (const b of WALLS) if (a !== b) expect(overlaps(a, b), `${a.id} overlaps ${b.id}`).toBe(false);
+      for (const b of WALLS) if (a !== b && !(lot(a.id) && lot(a.id) === lot(b.id))) expect(overlaps(a, b), `${a.id} overlaps ${b.id}`).toBe(false);
     for (const s of EAST_STREETS) for (const a of s.assets) expect(existsSync(`public/${a.file}`), a.file).toBe(true);
     expect(EAST_FENCES.length).toBeGreaterThan(0);
   });

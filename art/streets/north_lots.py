@@ -118,7 +118,7 @@ def tents(m, x, z):
                             m.face([(2.55, 2.43, 2.55), (-2.55, 2.43, 2.55), (0, 3.56, 0)], col, shade=0.59)
                             m.panel(0, 2.18, 2.55, 5.1, 0.25, col)
                             m.box(-2.45, 0, 2.45, 0.083, 2.46, 0.083, IRON, solid="tent")
-                    label(m, 0, 2, 2.59, 3.38, 0.62, [6, 12, 7, 14][j])
+                    label(m, 0, 2, 2.59, 3.38, 0.62, [6, 12, 7, 6][j])
                     m.box(0, 0, 1.62, 3.95, 0.92, 0.84, "8c6444", solid="stall")
                     for k in range(6):
                         a = (k - 2.5) * 0.64
@@ -204,45 +204,3 @@ def community(m, x, z):
             tree(m, 10 * s, 12, 239 + s)
             bench(m, s * 7, 12)
             m.box(s * 5.16, 0, 12.65, 0.29, 3.37, 0.29, IRON, solid="column")
-
-
-def freight_edge(m, x, z, turn, width, seed, across=False):
-    """Terminate the outward streets at the freight embankment. +Z faces the player."""
-    with m.local(x, z, turn):
-        # Beyond the fence, leave parallax between a low retaining wall and industrial roofs.
-        m.box(0, -1, -2.4, width, 3.67, 4.8, "866553", "Brick")
-        m.box(0, 2.67, -1.99, width, 0.34, 4.12, "b3a394", "Stone")
-        m.box(0, 3.02, -2.33, width, 0.17, 0.23, IRON)
-        if across:
-            m.box(0, -0.16, 0.17, width, 1.11, 0.34, "aa9a86", "Stone", solid="abutment")
-            for k in [-1, 1]:
-                m.box(k * 3.68, 0, 0.07, 0.81, 3.61, 0.31, "8e7d68", "Stone")
-                m.box(k * 3.68, 3.61, 0.07, 0.84, 0.13, 0.34, "ae9d84")
-                for j in range(3):
-                    m.panel(k * 3.68, 1.12 + j * 0.49, 0.247, 0.53, 0.19, "d9a237")
-            label(m, 0, 1.18, 0.13, 4.21, 1.05, 31)
-            return
-        rng = Random(seed)
-        for i in range(2):
-            center = (i - 0.5) * width * 0.5
-            depth = rng.uniform(10, 25)
-            stories = rng.randint(3, 8)
-            w = width * 0.5 - rng.uniform(1, 4)
-            H = stories * 3.12 + 4
-            m.box(center, 0, -depth, w, H, 12, rng.choice(["81604d", "685954", "9e785f"]), "Brick")
-            m.box(center, H, -depth, w + 0.51, 0.49, 12.38, IRON)
-            for j in range(stories):
-                for k in range(4):
-                    m.panel(
-                        center + (k - 1.5) * w * 0.22,
-                        4.81 + j * 3.12,
-                        6.07 - depth,
-                        w * 0.17,
-                        1.93,
-                        WHITE,
-                        "Glass",
-                        window(32 + rng.randrange(16)),
-                    )
-            m.box(center, H + 0.41, -depth, w * 0.41, 2.44, 6.3, "72635b")
-            if seed % 2:
-                m.beam((center, H + 2, -depth), (center, H + 6.5, -depth), 0.52, "874d3c", sides=6, end=0.45)

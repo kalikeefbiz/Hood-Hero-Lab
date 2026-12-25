@@ -6,8 +6,9 @@ from random import Random
 
 from downtown import depot
 from elevated import bend, station, track, train
+from green_lots import ball_court, garden, park, row_houses
 from mesh import ROOT, WHITE, Block
-from north_lots import community, court, fence, freight_edge, overhead, projects, tents
+from north_lots import community, court, fence, overhead, projects, tents
 from public_realm import (
     bench,
     bin_,
@@ -26,6 +27,18 @@ from walkups import label, walkup
 XS = [-40, 10.3, 60, 106, 152, 204, 260]
 ZS = [-344, -300, -252, -210, -162]
 ROWS = ["North End", "Nawf Avenue", "Union Street", "Mason Street", "Freeman Boulevard", "Kirkwood North"]
+
+
+# Lots that break up the brick: parks, courts, a garden and row houses (Keith, 2026-12-25).
+GREEN = {
+    (5, 3): lambda m, w, d, seed: park(m, w - 9, d - 9, seed),
+    (1, 2): lambda m, w, d, seed: park(m, w - 9, d - 9, seed, play=False),
+    (3, 4): lambda m, w, d, seed: ball_court(m, w - 5, d - 9, seed, 26),
+    (4, 1): lambda m, w, d, seed: ball_court(m, w - 5, d - 9, seed, 26),
+    (7, 3): lambda m, w, d, seed: garden(m, w - 11, d - 9, seed),
+    (6, 2): lambda m, w, d, seed: row_houses(m, w - 9, d - 9, seed),
+    (1, 4): lambda m, w, d, seed: row_houses(m, w - 9, d - 9, seed),
+}
 
 
 def intervals(start, ends, finish):
@@ -66,6 +79,10 @@ def lot(m, i, j, x, z, w, d):
     seed = j * 81 + i * 13 + 4
     rng = Random(seed)
     k = (i, j)
+    if k in GREEN:
+        with m.local(x, z):
+            GREEN[k](m, w, d, seed)
+        return
     if k == (2, 4):
         # The memorial, yellow awning and fire escapes form a continuous corner frontage.
         walkup(m, 27.5, -186, 30, 16, -pi / 2, 4, 12, hero=True)
@@ -204,17 +221,11 @@ def build():
                 elif j != 0:
                     tree(m, x + 8, z1 - 1.4, i + j * 5)
             if j == 0:
-                freight_edge(m, x, -378, 0, w, i)
-                if i:
-                    freight_edge(m, x0 - 4.7, -378, 0, 9.4, i, True)
+                # Past the wall the city carries on as scenery (src/strip/cityEdge.ts).
                 m.box(x, 0, -377.81, w, 0.94, 0.3, "86796d", "Stone", solid="boundary")
                 fence(m, x, -377.6, 0, w, 2.62)
             for s in [-1, 1]:
                 if (i == 0 and s == -1) or (i == 7 and s == 1):
-                    side = -s * pi / 2
-                    freight_edge(m, x + s * w / 2, z, side, d, j + s)
-                    if j:
-                        freight_edge(m, x + s * w / 2, z0 - 4.7, side, 9.4, j, True)
                     dx = x + s * (w / 2 - 0.19)
                     m.box(
                         dx,

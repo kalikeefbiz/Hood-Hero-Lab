@@ -48,8 +48,10 @@ export const WALLS: Rect[] = [
   ...EAST_WALLS,
   { id: "edge-east-of-eastside", x0: EAST_BOUNDS.x1, x1: EAST_BOUNDS.x1 + 8, z0: -118, z1: 380 },
   ...CENTRAL_WALLS,
-  // The Nawf extends farther west. Keep the Reservoir boundary below the junction.
   { id: "edge-west-of-reservoir", x0: -89, x1: -81, z0: -118, z1: 380 },
+  { id: "edge-west-of-nawf", x0: -90, x1: -82, z0: -386, z1: -118 },
+  { id: "edge-east-of-nawf", x0: 310, x1: 318, z0: -386, z1: -118 },
+  { id: "edge-north-of-nawf", x0: -90, x1: 318, z0: -386, z1: -378 },
   // Shops you can walk into (Lil Jay's on Lil Bit Lane): walls with a doorway, and what stands inside.
   ...INTERIOR_WALLS,
   { id: "house-dark", x0: -14.05, x1: -6.2, z0: -13.75, z1: -2.0 },  // Lil Bit Lane

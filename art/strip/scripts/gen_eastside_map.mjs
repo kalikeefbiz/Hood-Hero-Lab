@@ -14,6 +14,8 @@ const [OFFSET_X, OFFSET_Z] = GEO.districts.rio.origin;
 if (OFFSET_Z !== 0) throw new Error("gen_eastside_map: a z origin needs the street z values moved too");
 const P = JSON.parse(readFileSync("public/assets/eastside/placement.json", "utf8"));
 const S = JSON.parse(readFileSync("art/eastside/streets.json", "utf8"));
+// The market, pitch, plaza and garden (art/streets/east_lots.py), already in world metres.
+const LOTS = JSON.parse(readFileSync("src/strip/generated/eastLots.json", "utf8"));
 const r = (v) => Math.round(v * 100) / 100;
 const X = (x) => r(x + OFFSET_X);
 const ang = (a) => (Math.abs(a) < 1e-6 ? "0" : Math.abs(a - Math.PI) < 1e-4 ? "PI" : String(a));
@@ -32,6 +34,7 @@ for (const s of P.streets) {
     if (!existsSync(`public/${a.file}`)) fail(`${a.file}: missing`);
     return `    { file: ${q(a.file)}, x: ${X(a.x)}, z: ${r(a.z)}${a.rotY ? `, rotY: ${ang(a.rotY)}` : ""} },`;
   });
+  for (const lot of LOTS) if (lot.street === s.name) for (const a of lot.assets) assets.push(`    { file: ${q(a.file)}, x: ${a.x}, z: ${a.z} },`);
   streets.push(`  { name: ${q(s.name)}, z: ${s.z}, assets: [\n${assets.join("\n")}\n  ] },`);
   for (const w of s.walls ?? []) walls.push(`  { id: ${q("east-" + w.id)}, x0: ${X(w.x0)}, x1: ${X(w.x1)}, z0: ${r(w.z0)}, z1: ${r(w.z1)} },`);
   for (const f of s.fences ?? []) fences.push(`  { id: ${q("east-" + f.id)}, ax: ${X(f.ax)}, az: ${r(f.az)}, bx: ${X(f.bx)}, bz: ${r(f.bz)} },`);
@@ -46,7 +49,8 @@ for (const s of P.streets) {
     homes.push(`  { id: ${q(h.id)}, street: ${q(h.street)}, look: ${q(h.look)}, targetId: ${q(target)}, locationId: "rio.homes", label: ${q(h.label.includes(h.street) ? h.label : `${h.street}, ${h.label.toLowerCase()}`)}, x: ${X(h.x)}, z: ${r(h.z)}, radius: ${h.radius}, facing: ${ang(h.facing)} },`);
   }
 }
-const lamps = [];
+for (const w of LOTS.flatMap((l) => l.walls)) walls.push(`  { id: ${q("east-" + w.id)}, x0: ${w.x0}, x1: ${w.x1}, z0: ${w.z0}, z1: ${w.z1}, top: ${w.top} },`);
+const lamps = LOTS.flatMap((l) => l.lamps).map((l) => `[${l.join(", ")}]`);
 for (const [, st] of Object.entries(S)) {
   if (!st || typeof st !== "object" || !Array.isArray(st.lights_s)) continue;
   for (const x of st.lights_s) lamps.push(`[${X(x)}, 6.1, ${r(st.zn + 8.2)}]`);
