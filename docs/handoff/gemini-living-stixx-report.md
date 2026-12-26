@@ -165,3 +165,22 @@ The audit numbers reproduced exactly, and a separate check against the drawn bui
 2. **People vanished in view** when the target dropped, at nightfall or when a phone struggles. Now only people off camera and 12 m away or more are let go, so the count can run over for a while.
 3. **Southside looked 40% emptier than before**, because people who came in off camera were recycled after five seconds. Four in five now come in far ahead on camera.
 4. `crowd.ts`'s random walk and the audit's `--legacy-crowd` mode are gone.
+
+### Doors for Stage 2: the Nawf and Downtown (Claude, 2026-12-26)
+
+Import from `src/strip/northDoors.ts`. Everything in it is read off the street builders by `art/streets/doors.py`, so positions match the drawn buildings.
+
+| Export | What it holds |
+| --- | --- |
+| `NORTH_DOORS` (256) | Every drawn entrance: 188 in the Nawf, 68 Downtown. `x`, `z` is where to stand, `door` is the doorway, `facing` is the way out. `kind` says what it is (home, shop, food, service, office, dock, stall, police and so on), `floors` how tall the building is, `side` whether it is a front or a back door. |
+| `NORTH_BLOCKS` (72), `NORTH_CROSSINGS` (240) | Pavement blocks and painted crosswalks, kerb to kerb. Enough to lay sidewalks for both hoods: they have none in `navMap.ts` today, apart from the few through-lines Downtown. |
+| `NORTH_BENCHES` (72), `NORTH_SPOTS` (10) | Seats, and places to gather: The Court, two ball courts, the playground, the garden, the memorial wall, the fountain, two bus shelters and the station platform. |
+
+- **The station:** `nawf-1-3-door-0` is the foot of the stairs. The platform is the `platform` spot, 6.84 m up; `streetHeight(x, z)` gives the height on the way. The stairs are the only way up.
+- **Indoors:** walk to `x`, `z`, turn to `facing + π`, walk to `door`, and stop drawing the person there. Coming out is the reverse. City Hall's doors are up the steps, 6 m from where people stand; the walk-up stoops are 1 to 3 m.
+- **Trees, lamps, hydrants, bins and shelters** in both hoods are already in `WALLS`. You don't need a furniture list for them.
+- **Keep these out of `DOORS`.** `DOORS` turns on location cards and prompts for the player, and neither hood has that gameplay yet.
+- **Not confirmed:** `match: "likely"` marks a building that fits a known location by trade and position but not by name. The deli's sign says River Deli, the barber's says Fresh Cuts, and all six towers signed North Courts are taken as the Nawf Projects.
+- **Not covered:** apartments above the shops have only the building's back door. Nothing here says which gang holds which block; that is still Keith's call. Gathering spots for Southside and Rio Gabriel are still to come, so ask when you need them.
+
+`northDoors.test.ts` walks the map's own collision from a Nawf street to every door, bench, spot and crossing end. All are reachable with your `NAV_CLEARANCE`. Nine doors were also checked by eye in the game.
