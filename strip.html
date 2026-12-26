@@ -10,6 +10,30 @@
   <body data-phase="menu">
     <!-- Main menu (src/ui/NewRun.tsx), mounted by src/strip/app.tsx. -->
     <div id="menu"></div>
+    <button id="sound-button" type="button" aria-label="Sound settings" aria-haspopup="dialog" aria-controls="sound-panel">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 9h4l5-4v14l-5-4H3z"/>
+        <path class="rings" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>
+        <path class="cross" d="m16 10 5 5m0-5-5 5"/>
+      </svg>
+    </button>
+    <dialog id="sound-panel" aria-labelledby="sound-heading">
+      <form method="dialog">
+        <header>
+          <h2 id="sound-heading">Sound</h2>
+          <button type="submit" aria-label="Close sound settings" autofocus>✕</button>
+        </header>
+        <div class="track" hidden>
+          <div><small>Now playing</small><strong></strong></div>
+          <button type="button" aria-label="Next track">Next <span aria-hidden="true">›</span></button>
+        </div>
+        <div class="level"><label for="sound-music">Music</label><input type="range" id="sound-music" name="music" /><output for="sound-music"></output></div>
+        <div class="level"><label for="sound-city">City</label><input type="range" id="sound-city" name="city" /><output for="sound-city"></output></div>
+        <div class="level"><label for="sound-chatter">Chatter</label><input type="range" id="sound-chatter" name="chatter" /><output for="sound-chatter"></output></div>
+        <button type="button" class="mute">Mute all</button>
+        <p>On iPhone, turn off Silent Mode to hear the city.</p>
+      </form>
+    </dialog>
 
     <!-- Loading screen: stages and progress come from the city's real initialization (loading.ts). -->
     <div id="boot" role="status" aria-live="polite" hidden>
@@ -41,7 +65,7 @@
         <button id="news" type="button" aria-label="News">News</button>
         <button id="street" class="select-only" type="button">Street level</button>
         <button id="overview" class="select-only" type="button">Overview</button>
-        <button id="mode" type="button">Dusk / Night</button>
+        <button id="mode" type="button"><span>Dusk</span><span> / </span><span>Night</span></button>
         <button id="menu-btn" type="button" aria-label="Save and return to the main menu">Menu</button>
       </div>
       <div id="pad" aria-label="Move"><div class="knob"></div></div>

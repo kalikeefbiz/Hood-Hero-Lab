@@ -122,6 +122,23 @@ body.in-combat #moves { bottom: calc(214px + env(safe-area-inset-bottom)); }
 .hud #gear { margin-left: auto; }
 #simclock { pointer-events: auto; order: -1; min-width: 64px; font: 700 13px ui-monospace, monospace; color: #f0c24b; }
 .hud > div:first-of-type { order: -2; }
+
+/* Keep the clock beside the save state and the five controls together below it,
+   even with the ammo counter. On narrow phones show just the next lighting mode. */
+@media (max-width: 600px) {
+  body[data-view="walk"] .hud { gap: 3px clamp(4px, 3vw - 6px, 8px); }
+  body[data-view="walk"] .hud > div:first-of-type { flex: 1 1 0; min-width: 0; }
+  body[data-view="walk"] .hud .grow { flex: 0 0 100%; height: 0; }
+  body[data-view="walk"] .hud button:not(#sound-button) { min-width: 44px; padding-inline: clamp(4px, 5vw - 12px, 12px); }
+}
+@media (max-width: 430px) {
+  body[data-mode="dusk"] #mode span:not(:last-child),
+  body[data-mode="night"] #mode span:not(:first-child) { display: none; }
+}
+@media (max-width: 360px) {
+  body[data-view="walk"] .hud button { font-size: 12px; }
+  .hud small { letter-spacing: .02em; }
+}
 .simsheet .row { display: flex; gap: 8px; margin: 6px 0 10px; }
 .simsheet .ghost { flex: 1; min-height: 44px; border-radius: 999px; border: 1px solid #ffffff2a; background: transparent; color: #d8d6cf; font: 600 14px system-ui; }
 .simsheet .ghost.on { background: #f0c24b22; border-color: #f0c24b; color: #f6e7b8; }

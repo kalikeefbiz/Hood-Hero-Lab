@@ -11,7 +11,7 @@ export class Motion {
   /** Squat (gait keeps working at the lower height). */
   low: boolean;
   /** `wave` runs -1 to 1 over a stride: positive with the left arm forward and the right arm back. */
-  gait: { readonly wave: number };
+  gait: { readonly wave: number; readonly feet: readonly { readonly swing: object | null }[] };
   tick(dt: number, input?: AstraInput): void;
   do(key: string): void;
   setOrigin(x: number, z: number, yaw?: number): void;

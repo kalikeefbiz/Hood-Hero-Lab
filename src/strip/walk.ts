@@ -23,6 +23,7 @@ import type { startLiving } from "./living";
 import { PersonPanel } from "./personPanel";
 import { homePromptText } from "./placePanel";
 import { startCombatHost } from "./combat";
+import type { createStreetSound } from "./sound/street";
 
 type PreviewApi = ReturnType<typeof startPreview>["api"];
 
@@ -42,6 +43,7 @@ export interface WalkHost {
   url: (p: string) => string;
   preview: PreviewApi;
   living: ReturnType<typeof startLiving>;
+  sound: ReturnType<typeof createStreetSound>;
   avatar?: AvatarSpec;
   /** Where the player stands when the city opens (defaults to the map's player start). */
   start?: { x: number; z: number; heading: number; pitch?: number };
@@ -247,6 +249,7 @@ export function startWalk(host: WalkHost) {
     living,
     player,
     avatar,
+    onShot: host.sound.shot,
     onClosePanels: () => {
       people.hide();
       if (preview.panel.open) preview.panel.hide();
@@ -489,6 +492,7 @@ export function startWalk(host: WalkHost) {
     camera.lookAt(walkLook.lerp(talkLook, t));
   }
 
+  let raisedFeet = 0, inAir = false;
   function update(dt: number) {
     if (conditionRev !== preview.session.revision) {
       conditionRev = preview.session.revision;
@@ -506,6 +510,13 @@ export function startWalk(host: WalkHost) {
     player.update(dt, { x, y, cameraYaw: cam.groundYaw, run: !blocked && keys.has("shift") });
     labelMoves();
     avatar.update(dt, player);
+    const raised = avatar instanceof AstraAvatar ? avatar.raisedFeet : 0;
+    if (!blocked && !offStreet && !player.action) {
+      if (inAir) host.sound.footstep(1.7);
+      else if ((raisedFeet & ~raised) && player.speed > 0.15) host.sound.footstep(player.crouched ? 0.4 : player.speed > 3 ? 1.3 : 1);
+    }
+    raisedFeet = raised;
+    inAir = !!player.action;
     avatar.root.position.y += streetHeight(player.x, player.z);
     cam.update(dt, player);
     talkCamera(dt);

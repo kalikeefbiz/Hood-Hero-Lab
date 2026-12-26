@@ -385,6 +385,11 @@ export class AstraAvatar {
   }
 
   get state() { return this.motionName; }
+  /** One bit per shoe that's off the ground on the walking rig. */
+  get raisedFeet() {
+    const feet = this.m.gait.feet;
+    return (feet[0].swing ? 1 : 0) | (feet[1].swing ? 2 : 0);
+  }
   get oneShot() { return this.shot?.name ?? null; }
   get oneShotTime() { return this.shot?.t ?? null; }
   get actionDone() { return !!this.shot && this.shot.t >= 0.6; }

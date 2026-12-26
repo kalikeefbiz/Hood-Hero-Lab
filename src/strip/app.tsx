@@ -13,6 +13,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { NewRun } from "../ui/NewRun";
 import { AUTO_KEY, SAVE_KEY } from "../persistence/saveKeys";
 import { STAGES, LoadError, type CityHandle, type LoadReport, type StageId, type StartChoice } from "./loading";
+import { createSound, type CitySound } from "./sound/mixer";
+import { mountSoundSettings } from "./sound/settings";
 import menuCss from "../ui/style.css?inline";
 import menuArtCss from "../ui/art-direction.css?inline";
 import gameCss from "./strip.css?inline";
@@ -46,6 +48,8 @@ function applyStyles(which: "menu" | "game") {
 // ---------------------------------------------------------------- state
 let phase: Phase = "menu";
 let city: CityHandle | null = null;
+let sound: CitySound | null = null;
+const soundSettings = mountSoundSettings(() => sound);
 let cityModule: CityModule | null = null;
 let lastChoice: StartChoice | null = null;
 let notice: string | null = null;
@@ -93,6 +97,7 @@ function Menu() {
 }
 function showMenu() {
   setPhase("menu");
+  soundSettings.place();
   applyStyles("menu");
   document.title = "Hood Hero · BLACKHOUSE";
   menuEl.hidden = false;
@@ -171,10 +176,13 @@ async function begin(choice: StartChoice) {
   resetBoot(choice);
   boot.hidden = false;
   try {
+    sound = createSound(soundSettings.levels, soundSettings.sync);
+    if (choice.kind !== "sandbox") sound.unlock(); // still inside the menu tap
     onReport({ stage: "code" });
     cityModule ??= await import("./city");
     (window as unknown as { __app: typeof app }).__app.stats = cityModule.cityStats;
-    city = await cityModule.startCity({ choice, onMenu: backToMenu }, onReport);
+    city = await cityModule.startCity({ choice, sound, onMenu: backToMenu }, onReport);
+    soundSettings.place();
     stageTimes[current] = Math.round(performance.now() - stageStart);
     metrics.plays.push({
       choice: choice.kind, totalMs: Math.round(performance.now() - playStart), stages: stageTimes,
@@ -184,6 +192,8 @@ async function begin(choice: StartChoice) {
     boot.hidden = true;
     setPhase("playing");
   } catch (e) {
+    sound?.dispose();
+    sound = null;
     city = null;
     showError(e);
   }
@@ -215,6 +225,8 @@ function backToMenu() {
   if (phase !== "playing" || !city) return;
   city.save();
   city.dispose();
+  sound?.dispose();
+  sound = null;
   city = null;
   showMenu();
 }
