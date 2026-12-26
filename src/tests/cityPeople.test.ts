@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DISTRICT_FRAMES, inBounds } from "../strip/cityGeography";
 import { WALLS } from "../strip/cityMap";
 import { CROWD_MAX, crowdWays, startCrowd } from "../strip/crowd";
@@ -74,12 +74,25 @@ describe("passersby", () => {
     expect(scene.children.length).toBe(0);
   });
 
+  // Only a few people are still close after three seconds, so one held up behind another could fail a single street.
+  // Eight streets, dealt the same way every run, judged together.
   it("run from a fight", () => {
-    const crowd = startCrowd(new THREE.Scene(), loader, (p) => p, 30), player = { x: 100, z: 248 };
-    crowd.update(0, player, [], () => true, 1, null);
-    for (let t = 0; t < 180; t++) crowd.update(1 / 60, player, [], () => true, 1, player);
-    const close = crowd.walkers.filter((w) => Math.hypot(w.x - player.x, w.z - player.z) < 26);
-    expect(close.filter((w) => w.speed > 1.8).length).toBeGreaterThanOrEqual(close.length * 0.7);
+    const player = { x: 100, z: 248 };
+    let close = 0, running = 0;
+    for (let street = 1; street <= 8; street++) {
+      let seed = street;
+      const dealt = vi.spyOn(Math, "random").mockImplementation(() => (seed = (seed * 48271) % 2147483647) / 2147483647);
+      const crowd = startCrowd(new THREE.Scene(), loader, (p) => p, 30);
+      crowd.update(0, player, [], () => true, 1, null);
+      for (let t = 0; t < 180; t++) crowd.update(1 / 60, player, [], () => true, 1, player);
+      const near = crowd.walkers.filter((w) => Math.hypot(w.x - player.x, w.z - player.z) < 26);
+      close += near.length;
+      running += near.filter((w) => w.speed > 1.8).length;
+      crowd.dispose();
+      dealt.mockRestore();
+    }
+    expect(close).toBeGreaterThan(10);
+    expect(running).toBeGreaterThanOrEqual(close * 0.9);
   });
 
   it("thin out on a phone that can't keep up, and never below the floor", () => {
