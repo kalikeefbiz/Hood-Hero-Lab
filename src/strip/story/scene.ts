@@ -5,10 +5,12 @@ import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { startLiving } from "../living";
 import { el } from "../placePanel";
 import type { PreviewSession } from "../previewSession";
+import type { CitySound } from "../sound/mixer";
 import { uiRoot } from "../uiRoot";
 import type { startWalk } from "../walk";
 
 export interface SceneHost {
+  sound: CitySound;
   session: PreviewSession; scene: THREE.Scene; living: ReturnType<typeof startLiving>; walk: ReturnType<typeof startWalk>;
   loader: GLTFLoader; url: (p: string) => string;
   /** This street, by name, has arrived and is standing. */

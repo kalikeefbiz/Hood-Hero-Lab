@@ -158,6 +158,7 @@ export interface CombatHostDeps {
   player: PlayerController;
   avatar: Avatar | AstraAvatar;
   onClosePanels: () => void;
+  onShot?: (muzzle: { x: number; z: number }) => void;
   onResetScenario?: () => void;
 }
 
@@ -551,6 +552,7 @@ export function startCombatHost(deps: CombatHostDeps) {
       ? session.state.events.find((e) => e.id === res.eventId)
       : undefined;
     const wasHit = Boolean(hitEvent?.text.includes("hit"));
+    deps.onShot?.(muzzle);
     vfx.spawnShot(
       muzzle,
       { x: spatial.impactX, y: wasHit ? 1.25 : 1.15, z: spatial.impactZ },
@@ -816,6 +818,7 @@ export function startCombatHost(deps: CombatHostDeps) {
             ? session.state.events.find((e) => e.id === res.eventId)
             : undefined;
           const wasHit = Boolean(hitEvent?.text.includes("hit"));
+          deps.onShot?.(muzzle);
           vfx.spawnShot(
             muzzle,
             { x: spatial.impactX, y: wasHit ? 1.25 : 1.15, z: spatial.impactZ },

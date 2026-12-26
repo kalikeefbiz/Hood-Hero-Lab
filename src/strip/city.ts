@@ -38,6 +38,8 @@ import { mountNewsPanel } from "./newsPanel";
 import { mountConditionPanel } from "./conditionPanel";
 import { LABEL_LAYER } from "./pins";
 import { mountOpening } from "./story/opening";
+import type { CitySound } from "./sound/mixer";
+import { createStreetSound } from "./sound/street";
 import { MOVE_START } from "./story/moving";
 import { STOCK_START } from "./story/stock";
 import { CUTS_START } from "./story/cuts";
@@ -67,6 +69,7 @@ let feedbackMounted = false;
 
 export interface CityOptions {
   choice: StartChoice;
+  sound: CitySound;
   /** The HUD's Menu button. */
   onMenu: () => void;
 }
@@ -645,8 +648,10 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       },
     });
     preview.api.onPanelOpen(() => gear.hide());
+    const streetSound = createStreetSound(opts.sound, living.bodiesNear);
     if (view === "walk") {
-      walk = startWalk({ scene, camera, canvas, loader, url, preview: preview.api, living, start, signal, solids: movesReview ? MOVES_SOLIDS : undefined });
+      walk = startWalk({ scene, camera, canvas, loader, url, preview: preview.api, living, start, signal,
+        sound: streetSound, solids: movesReview ? MOVES_SOLIDS : undefined });
       if (movesReview) void addReviewCar(scene, loader, url).catch((e) => console.error("review car", e));
       sunFollows = walk.focus();
     }
@@ -661,7 +666,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // Season 1's opening (story/opening.ts): in the player's campaign, or ?sandbox&opening to look at it
     // without touching a save. The arrival shot only plays for a new life.
     const opening = walk && (session.mode === "campaign" || params.has("opening") || moveReview || stockReview || cutsReview || cruiseReview) ? mountOpening({
-      session, scene, camera, living, walk, loader, url,
+      session, scene, camera, living, walk, loader, url, sound: opts.sound,
       streetReady: (name) => [...loadedStreets].some((x) => x.name === name) && ![...waiting.keys()].some((x) => x.name === name),
       intro: (session.mode === "sandbox" && !moveReview && !stockReview && !cutsReview && !cruiseReview) || session.origin === "fresh",
     }) : null;
@@ -809,7 +814,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       signal,
     }) : null;
     const sharpness = phoneTest || params.has("sharp") || params.has("hq") ? null : createSharpness(fullSharpness, (n) => r.setPixelRatio(n));
-    let frameAt = performance.now();
+    let frameAt = performance.now(), nextSound = 0;
     const frame = () => {
       if (disposed) return;
       raf = requestAnimationFrame(frame);
@@ -867,6 +872,17 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       simUi.update(dt);
       preview.update(dt);
       controls?.update();
+      if (now >= nextSound) {
+        nextSound = now + 100;
+        const matrix = camera.matrixWorld.elements;
+        const reading = opening?.paused() || walk?.api.people.open || preview.api.panel.open || condition?.shown()
+          || gear.open || root.querySelector(".story-say, .news:not([hidden]), .simsheet:not([hidden])");
+        streetSound.update({
+          x: here.x, z: here.z, rightX: matrix[0], rightZ: matrix[2], night: mode === "night",
+          room: shop ? "store" : workshop?.inside ? "workshop" : null,
+          scene: opening?.arriving ? "arrival" : walk?.combat.active ? "combat" : reading ? "reading" : "street",
+        });
+      }
       followSun();
       if (camera.position.y < 0.4) camera.position.y = 0.4;
       const indoors = workshop?.scene;

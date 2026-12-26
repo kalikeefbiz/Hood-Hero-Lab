@@ -88,7 +88,7 @@ function bounce(car: ReturnType<typeof buildLowrider>, landed: (h: number) => vo
   };
 }
 
-export function mountCruise({ session, scene, living, walk, loader, url, streetReady }: SceneHost) {
+export function mountCruise({ session, scene, living, walk, loader, url, streetReady, sound }: SceneHost) {
   const { say, dispose: hush } = speech(SAY), talk = choices();
   const me = () => walk.api.player(), state = () => session.state, night = () => cruiseOf(state());
   const wanted = () => cruiseHours(state()) && (cruiseOffered(state()) || cruiseOn(state()));
@@ -233,7 +233,7 @@ export function mountCruise({ session, scene, living, walk, loader, url, streetR
 
     function step(n: number) {
       // Inside the tap, so the phone lets it make sound.
-      groove = startGroove();
+      groove = startGroove(sound.cruise());
       const round = SHOW[n];
       walk.api.stepTo(YOU); walk.api.carry(BOX, box); cord.visible = true;
       document.body.classList.add("on-switches");

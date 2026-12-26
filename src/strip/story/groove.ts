@@ -1,6 +1,7 @@
 // The music on cruise night, made here from nothing (no recording, no sample, nobody's song): four bars of a slow
 // boulevard groove rendered once and looped, and the sounds the car and the street make over it.
 import { BAR, BEAT } from "./switches";
+import type { CitySound } from "../sound/mixer";
 
 const RATE = 32000, BARS = 4;
 const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
@@ -65,28 +66,23 @@ async function loop(): Promise<AudioBuffer> {
  * The beat and the clock it runs on. Time comes from the sound itself while there is any, so what you see and hear
  * can't drift apart; with no sound to be had, it is an ordinary clock and the round still plays.
  */
-export function startGroove() {
-  type Ctor = typeof AudioContext;
-  const Audio: Ctor | undefined = window.AudioContext ?? (window as unknown as { webkitAudioContext?: Ctor }).webkitAudioContext;
-  let ctx: AudioContext | null = null;
-  try { ctx = Audio ? new Audio() : null; } catch { /* no sound, still a game */ }
-  // Called from a tap, which is what lets a phone make sound.
-  void ctx?.resume().catch(() => {});
+export function startGroove({ out, release }: ReturnType<CitySound["cruise"]>) {
+  // The city already owns the phone's audio session, including pause and wake.
+  const ctx = out?.ctx ?? null;
   const music = ctx?.createGain(), sounds = ctx?.createGain();
-  if (ctx) { music!.gain.value = 0.55; sounds!.gain.value = 0.8; music!.connect(ctx.destination); sounds!.connect(ctx.destination); }
+  if (out) { music!.gain.value = 0.55; sounds!.gain.value = 0.8; music!.connect(out.music); sounds!.connect(out.city); }
   const air = ctx && noise(ctx, 1.5);
   const beat = ctx && loop().catch((e) => { console.error("The music didn’t render", e); return null; });
   let source: AudioBufferSourceNode | null = null, zero: number | null = null, heard = false;
   let raw = 0, seen = 0, seenAt = 0, plain = 0, plainAt = 0, away = false, gone = false;
 
-  const wake = () => { if (heard && !document.hidden) void ctx?.resume().catch(() => {}); };
+  const ordinary = () => plain + (away ? 0 : (performance.now() - plainAt) / 1000);
   const visible = () => {
+    if (!away) plain = ordinary();
+    plainAt = performance.now();
     away = document.hidden;
-    if (away) { plain = ordinary(); plainAt = performance.now(); void ctx?.suspend().catch(() => {}); } else { plainAt = performance.now(); wake(); }
   };
   document.addEventListener("visibilitychange", visible);
-  document.addEventListener("pointerdown", wake);
-  const ordinary = () => plain + (away ? 0 : (performance.now() - plainAt) / 1000);
   /** The context's clock moves in steps; fill in between them, but never run on when it has stopped. */
   const audible = () => {
     const c = ctx!.currentTime, now = performance.now();
@@ -140,11 +136,11 @@ export function startGroove() {
       if (gone) return;
       gone = true;
       document.removeEventListener("visibilitychange", visible);
-      document.removeEventListener("pointerdown", wake);
-      const c = ctx;
-      if (!c) return;
-      music!.gain.setTargetAtTime(0, c.currentTime, 0.25);
-      setTimeout(() => { source?.stop(); void c.close().catch(() => {}); }, 1100);
+      if (ctx && source) {
+        music!.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+        source.stop(ctx.currentTime + 0.3);
+      }
+      release();
     },
   };
 }

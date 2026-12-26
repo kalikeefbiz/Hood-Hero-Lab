@@ -319,6 +319,7 @@ export function mountOpening(host: OpeningHost) {
   return {
     /** The city's clock stands still and the player can't walk while a story card is up. */
     paused: () => card !== null || talking(),
+    get arriving() { return shot >= 0; },
     craneCamera,
     /** Jump the arrival shot to a moment (review captures and tests). */
     seek: (seconds: number) => { if (shot >= 0) shot = Math.min(SHOT, seconds); },
