@@ -1,0 +1,221 @@
+{
+  "items": [
+    {
+      "id": "M10",
+      "name": "Yard angel tee",
+      "file": "M10.png",
+      "slot": "top",
+      "view": "front",
+      "sheet": "men.png",
+      "xywh": [
+        0,
+        0,
+        360,
+        344
+      ]
+    },
+    {
+      "id": "M11",
+      "name": "Gloss black puffer",
+      "file": "M11.png",
+      "slot": "outerwear",
+      "view": "front",
+      "sheet": "men.png",
+      "xywh": [
+        360,
+        0,
+        302,
+        344
+      ]
+    },
+    {
+      "id": "M12",
+      "name": "Dusk sun hoodie",
+      "file": "M12.png",
+      "slot": "top",
+      "view": "front",
+      "sheet": "men.png",
+      "xywh": [
+        662,
+        0,
+        304,
+        344
+      ]
+    },
+    {
+      "id": "M13",
+      "name": "B varsity jacket",
+      "file": "M13.png",
+      "slot": "outerwear",
+      "view": "front",
+      "sheet": "men.png",
+      "xywh": [
+        966,
+        0,
+        311,
+        344
+      ]
+    },
+    {
+      "id": "M14",
+      "name": "Uprising angel hoodie",
+      "file": "M14.png",
+      "slot": "top",
+      "view": "back",
+      "sheet": "men.png",
+      "xywh": [
+        1277,
+        0,
+        343,
+        344
+      ]
+    },
+    {
+      "id": "M15",
+      "name": "Piped black cargos",
+      "file": "M15.png",
+      "slot": "bottom",
+      "view": "front",
+      "sheet": "men.png",
+      "xywh": [
+        0,
+        344,
+        360,
+        455
+      ]
+    },
+    {
+      "id": "M16",
+      "name": "Black stacked jeans",
+      "file": "M16.png",
+      "slot": "bottom",
+      "view": "front",
+      "sheet": "men.png",
+      "xywh": [
+        360,
+        344,
+        302,
+        455
+      ]
+    },
+    {
+      "id": "M17",
+      "name": "Distressed ash jeans",
+      "file": "M17.png",
+      "slot": "bottom",
+      "view": "front",
+      "sheet": "men.png",
+      "xywh": [
+        662,
+        344,
+        304,
+        455
+      ]
+    },
+    {
+      "id": "M18",
+      "name": "Ripped light blue jeans",
+      "file": "M18.png",
+      "slot": "bottom",
+      "view": "front",
+      "sheet": "men.png",
+      "xywh": [
+        966,
+        344,
+        311,
+        455
+      ]
+    },
+    {
+      "id": "M19",
+      "name": "Stone cargos",
+      "file": "M19.png",
+      "slot": "bottom",
+      "view": "front",
+      "sheet": "men.png",
+      "xywh": [
+        1277,
+        344,
+        343,
+        455
+      ]
+    },
+    {
+      "id": "M20",
+      "name": "Monochrome high top",
+      "file": "M20.png",
+      "slot": "footwear",
+      "view": "side",
+      "sheet": "men.png",
+      "xywh": [
+        0,
+        799,
+        360,
+        172
+      ]
+    },
+    {
+      "id": "M21",
+      "name": "White leather low",
+      "file": "M21.png",
+      "slot": "footwear",
+      "view": "side",
+      "sheet": "men.png",
+      "xywh": [
+        360,
+        799,
+        302,
+        172
+      ]
+    },
+    {
+      "id": "M22",
+      "name": "Sand high top",
+      "file": "M22.png",
+      "slot": "footwear",
+      "view": "side",
+      "sheet": "men.png",
+      "xywh": [
+        662,
+        799,
+        304,
+        172
+      ]
+    },
+    {
+      "id": "M23",
+      "name": "White chunky court",
+      "file": "M23.png",
+      "slot": "footwear",
+      "view": "side",
+      "sheet": "men.png",
+      "xywh": [
+        966,
+        799,
+        311,
+        172
+      ]
+    },
+    {
+      "id": "M24",
+      "name": "Black skate low",
+      "file": "M24.png",
+      "slot": "footwear",
+      "view": "side",
+      "sheet": "men.png",
+      "xywh": [
+        1277,
+        799,
+        343,
+        172
+      ]
+    }
+  ],
+  "outfits": [
+    "M10 M15 M20",
+    "M11 M16 M21",
+    "M12 M17 M22",
+    "M13 M18 M23",
+    "M14 M19 M24"
+  ]
+}
