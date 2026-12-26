@@ -23,7 +23,9 @@ A face, body, outfit or tattoo changed in BHLab reaches the city like this, and 
 A new person: somebody in BHLab's `wardrobe/gangs.js` needs only their id. Others get a line in
 `scripts/bake-cast/people.mjs`. Then add them to `ASTRA_CAST` in `astraAvatar.ts`, once the owner has approved the look.
 
-The player's model is the exception: `astra/mc.glb`, packed with `scripts/compress-astra.mjs`.
+The player's model is the exception: `astra/mc.glb`, packed with `scripts/compress-astra.mjs`. From BHLab's `hero/MC-scan.glb`:
+`compress-astra.mjs <in> <tmp> --drop Base/tee`, then `pack-pictures.mjs <tmp> <out> --bumps 1024`. The dropped part is the
+bare arms and shoulders under his hoodie, which showed through at the wrist. Keep them once he can take the hoodie off.
 
 ## Passersby
 
