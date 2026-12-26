@@ -2,7 +2,8 @@
 //
 //   node scripts/compress-astra.mjs <in.glb> <out.glb> [--drop Mesh,Mesh] [--thin Mesh=millimetres]
 //
-// --drop leaves out meshes the character never shows (base clothes under an outfit from the wardrobe).
+// --drop leaves out meshes the character never shows (base clothes under an outfit from the wardrobe), or one part of a
+// mesh as Mesh/material.
 // --thin removes triangles from an over-dense mesh, moving its surface by at most that many millimetres.
 //
 // BHLab's builds ship plain float geometry. This keeps every triangle, joint and corrective shape and
@@ -126,8 +127,17 @@ function keep(index) {
   return keepAccessors.get(index);
 }
 
+// One part of a mesh: the rest of it stays.
+let parts = 0;
+for (const name of [...drop].filter((n) => n.includes("/"))) {
+  const [of, material] = name.split("/"), mesh = g.meshes.find((m) => m.name === of);
+  const left = mesh?.primitives.filter((p) => g.materials[p.material]?.name !== material);
+  if (!left?.length || left.length === mesh.primitives.length) throw new Error(`No part "${name}" to leave out`);
+  mesh.primitives = left;
+  drop.delete(name); parts++;
+}
 for (const name of [...drop, ...thin.keys()]) if (!g.meshes.some((m) => m.name === name)) throw new Error(`No mesh "${name}"`);
-if (drop.size) {
+if (drop.size || parts) {
   // The nodes stay (their numbers are the skeleton's); they just draw nothing.
   const kept = g.meshes.map((m, i) => i).filter((i) => !drop.has(g.meshes[i].name));
   for (const n of g.nodes) if (n.mesh !== undefined && !kept.includes(n.mesh)) { delete n.mesh; delete n.skin; } else if (n.mesh !== undefined) n.mesh = kept.indexOf(n.mesh);
