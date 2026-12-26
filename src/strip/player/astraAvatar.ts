@@ -63,6 +63,9 @@ export const ASTRA_CAST: Record<string, AstraSpec> = {
   ...Object.fromEntries(["tre-court", "smoke", "nique", "dre-towers"].map((id) => [id, castSpec(id)])),
   // Back Street and four more Angels (Keith approved the batch 2026-12-25). No gameplay characters yet: living.ts BYSTANDERS.
   ...Object.fromEntries(["lil-vell", "peso", "deuce-nine", "marty", "junebug", "scoot", "big-ro", "catfish", "ga-nico", "ga-rafa", "ga-beto", "ga-tomas"].map((id) => [id, castSpec(id)])),
+  // Eight men for the Nawf and thirteen neighbors on remixed heads (Keith approved them 2026-12-26). Also BYSTANDERS.
+  ...Object.fromEntries(["blips-keel", "blips-dice", "blips-wood", "blips-vern", "muds-rell", "muds-flick", "muds-banks", "muds-sway"].map((id) => [id, castSpec(id)])),
+  ...Object.fromEntries(["walt", "cliff", "corey", "vince", "lamont", "nadine", "bianca", "tasha", "tone", "lex", "otis", "rico", "junie"].map((id) => [id, castSpec(id)])),
   // The rest of the Southside's neighbors: stand-ins on BHLab's approved body types until somebody gives them faces.
   "miss-rochelle": castSpec("miss-rochelle", "female-older"),
   "pops-leonard": castSpec("pops-leonard", "male-older"),

@@ -177,6 +177,33 @@ export const BYSTANDERS = [
   { id: "ga-rafa", name: "Rafa", x: 227.4, z: 2.0, facing: -0.6 },
   { id: "ga-beto", name: "Beto", x: 236.2, z: 1.7, facing: 0.1 },
   { id: "ga-tomas", name: "Tomas", x: 223.3, z: -42.0, facing: -0.2 },
+  // More Blips by the Projects with Zaire, and up on Nawf Avenue.
+  { id: "blips-keel", name: "Keel", x: -62.5, z: -259.9, facing: Math.PI / 2 + 0.3 },
+  { id: "blips-dice", name: "Dice", x: -61, z: -258.9, facing: Math.PI + 0.2 },
+  { id: "blips-wood", name: "Wood", x: -64.3, z: -307.6, facing: 0.8 },
+  { id: "blips-vern", name: "Vern", x: -62.7, z: -307.1, facing: -0.8 },
+  // More Mudgang by the Court's gate with Imani, and on the stoops of Freeman Boulevard behind it.
+  { id: "muds-rell", name: "Rell", x: -15.6, z: -150.9, facing: -Math.PI / 2 },
+  { id: "muds-flick", name: "Flick", x: -16.7, z: -151.9, facing: 0.1 },
+  { id: "muds-banks", name: "Banks", x: -18.2, z: -168.7, facing: 0.6 },
+  { id: "muds-sway", name: "Sway", x: -16.7, z: -168.2, facing: -0.7 },
+  // Neighbors, in nobody's gang. Several share a face with each other or with somebody above, so those are
+  // kept too far apart to be seen together (cityPeople.test.ts has the list). The Reservoir's:
+  { id: "walt", name: "Walt", x: -3.2, z: 45.9, facing: 0.2 },
+  { id: "tone", name: "Tone", x: -4.3, z: -94, facing: 0.25 },
+  { id: "corey", name: "Corey", x: -12, z: 90.5, facing: -0.3 },
+  // The Southside's.
+  { id: "otis", name: "Otis", x: 43.6, z: 146.6, facing: -0.3 },
+  { id: "lamont", name: "Lamont", x: 125, z: 146.6, facing: 0.3 },
+  { id: "junie", name: "Junie", x: 103, z: 258, facing: Math.PI + 0.3 },
+  { id: "vince", name: "Vince", x: 127.6, z: 306.2, facing: Math.PI - 0.3 },
+  { id: "cliff", name: "Cliff", x: 91, z: 308.6, facing: Math.PI + 0.4 },
+  { id: "tasha", name: "Tasha", x: 22.6, z: 305.9, facing: Math.PI - 0.3 },
+  // Rio Gabriel's.
+  { id: "nadine", name: "Nadine", x: 254, z: 16, facing: Math.PI + 0.3 },
+  { id: "lex", name: "Lex", x: 243, z: 59.9, facing: Math.PI - 0.2 },
+  { id: "rico", name: "Rico", x: 217.3, z: -94.5, facing: 0.2 },
+  { id: "bianca", name: "Bianca", x: 246.6, z: -43, facing: -0.3 },
   // Not here: Loco and Panic, who are in prison when the game opens.
 ] as const;
 /** Someone out on the street who isn't the simulation's, by id or by name (`?meet=`). */
