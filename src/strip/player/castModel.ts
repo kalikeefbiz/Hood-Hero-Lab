@@ -9,6 +9,14 @@ export interface Tints { top?: string; outer?: string; legs?: string; feet?: str
 const ZONES = ["", "top", "outer", "legs", "", "feet"] as const;
 
 interface Level { lod: number; piece: string | null; geometry: THREE.BufferGeometry }
+
+/**
+ * The sizes of a person's picture worth keeping. A scanned face is painted in small islands, and the smaller copies
+ * of the picture blend neighbouring islands, so hair colour smears over the eyes a few steps away. People far off
+ * don't use the picture at all.
+ */
+export const sharpest = <T>(sizes: T[] | undefined): T[] => (sizes ?? []).slice(0, 2);
+
 interface Source { levels: Level[]; map: THREE.Texture; normalMap: THREE.Texture; raise: number }
 
 // The same dual-quaternion skinning and corrective shapes as src/astra/deform.js, plus what the baked file
@@ -87,6 +95,7 @@ function take(loader: GLTFLoader, url: string) {
         map ??= m.map!; normalMap ??= m.normalMap!;
       });
       map.anisotropy = 4;
+      map.mipmaps = sharpest((map as THREE.CompressedTexture).mipmaps);
       return { levels, map, normalMap, raise: Number(gltf.userData.raise ?? 0) };
     });
     source.catch(() => files.delete(url)); // a dropped connection may try again
