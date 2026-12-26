@@ -4,7 +4,7 @@ import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { describe, expect, it, vi } from "vitest";
 import { DISTRICT_FRAMES, inBounds } from "../strip/cityGeography";
-import { WALLS } from "../strip/cityMap";
+import { NPC_SPOTS, WALLS } from "../strip/cityMap";
 import { CROWD_MAX, crowdWays, startCrowd } from "../strip/crowd";
 import { BYSTANDERS, bystander } from "../strip/living";
 import { ASTRA_CAST } from "../strip/player/astraAvatar";
@@ -24,7 +24,7 @@ describe("baked people", () => {
     const triangles = [0, 1, 2].map((lod) => glb.nodes.filter((n) => n.name.startsWith(`LOD${lod}`))
       .reduce((n, node) => n + glb.accessors[glb.meshes[node.mesh].primitives[0].indices].count / 3, 0));
     // These scans don't reduce further without a new unwrap; the rest are under 50,000.
-    expect(triangles[0]).toBeLessThan(/joker|dizzy|babycanon|imani|peso|ga-/.test(model) ? 95_000 : 50_000);
+    expect(triangles[0]).toBeLessThan(/joker|dizzy|babycanon|imani|peso|ga-|cliff|vern/.test(model) ? 95_000 : 50_000);
     expect(triangles[1]).toBeLessThan(9_000);
     expect(triangles[2]).toBeLessThan(1_600);
   });
@@ -36,8 +36,19 @@ describe("baked people", () => {
     expect(bystander("loco") ?? bystander("panic")).toBeUndefined();
     expect(bystander("marisol")?.id).toBe("contact-angels");
   });
+  it("keeps people made from the same head scan off each other's street", () => {
+    const at = (id: string) => BYSTANDERS.find((b) => b.id === id) ?? NPC_SPOTS.find((n) => n.characterId === id)!;
+    for (const twins of [
+      ["blips-keel", "tone", "lex", "otis", "rico", "junie"], ["catfish", "walt"], ["ga-tomas", "cliff"], ["tre-court", "corey"],
+      ["dre-towers", "vince"], ["smoke", "lamont"], ["nique", "nadine"], ["contact-angels", "bianca"],
+    ]) for (const a of twins) for (const b of twins) if (a < b) expect(Math.hypot(at(a).x - at(b).x, at(a).z - at(b).z), `${a} and ${b}`).toBeGreaterThan(80);
+    // Keisha moves about, but only in the Reservoir.
+    expect(bystander("tasha")!.z).toBeGreaterThan(DISTRICT_FRAMES.reservoir.bounds.z1 + 80);
+  });
   it("includes the characters the owner has approved", () => {
-    for (const id of ["big-riq", "dooda", "j-money", "bam", "trell", "boogie", "nook", "baby-reek", "tay-savage", "k3", "sy", "tre-court", "smoke", "nique", "dre-towers", "pablo", "loco", "panic", "lil-vell", "peso", "deuce-nine", "marty", "junebug", "scoot", "big-ro", "catfish", "ga-nico", "ga-rafa", "ga-beto", "ga-tomas"]) expect(ASTRA_CAST[id]?.model).toContain(`/${id}.glb`);
+    for (const id of ["big-riq", "dooda", "j-money", "bam", "trell", "boogie", "nook", "baby-reek", "tay-savage", "k3", "sy", "tre-court", "smoke", "nique", "dre-towers", "pablo", "loco", "panic", "lil-vell", "peso", "deuce-nine", "marty", "junebug", "scoot", "big-ro", "catfish", "ga-nico", "ga-rafa", "ga-beto", "ga-tomas",
+      "blips-keel", "blips-dice", "blips-wood", "blips-vern", "muds-rell", "muds-flick", "muds-banks", "muds-sway",
+      "walt", "cliff", "corey", "vince", "lamont", "nadine", "bianca", "tasha", "tone", "lex", "otis", "rico", "junie"]) expect(ASTRA_CAST[id]?.model).toContain(`/${id}.glb`);
     for (const [id, who] of [["keisha-reservoir", "keisha"], ["contact-angels", "marisol"], ["contact-blips", "zaire"], ["contact-muds", "imani"]]) expect(ASTRA_CAST[id].model).toContain(`/${who}.glb`);
   });
 });
