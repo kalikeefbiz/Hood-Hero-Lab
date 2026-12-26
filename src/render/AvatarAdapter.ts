@@ -259,4 +259,34 @@ export class AvatarAdapter {
     this.posesById.set(npc.id, pose);
     return pose;
   }
+
+  /**
+   * Unified per-frame `StreetPerson` snapshot for every simulated person on the street
+   * (named NPCs interpolated by `alpha` plus active unnamed street people).
+   */
+  syncStreetPeople(
+    sim: LivingBlockSim,
+    alpha: number,
+  ): readonly import("../sim/streetTypes").StreetPerson[] {
+    return sim.getStreetPeople(alpha);
+  }
+
+  /**
+   * Returns only the active unnamed street walkers from `LivingBlockSim` so Claude's
+   * `crowd.ts` can act as a thin renderer without duplicating named NPCs drawn by `living.ts`.
+   */
+  syncUnnamedStreetPeople(
+    sim: LivingBlockSim,
+  ): readonly import("../sim/streetTypes").StreetPerson[] {
+    return sim.getUnnamedStreetPeople();
+  }
 }
+
+export type {
+  StreetBody,
+  StreetCrowdContext,
+  StreetPerson,
+  StreetPersonActivity,
+  StreetPersonKind,
+  StreetPersonProvenance,
+} from "../sim/streetTypes";

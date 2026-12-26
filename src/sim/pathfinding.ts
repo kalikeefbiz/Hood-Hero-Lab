@@ -51,10 +51,58 @@ export function buildNavGraphIndex(navMap: NavMap): NavGraphIndex {
   return { nodeById, adjacency, componentByNodeId };
 }
 
+export type EdgeCostModifier = (
+  edge: NavEdge,
+  fromNode: NavNode,
+  toNode: NavNode,
+) => number;
+
+/** Fast deterministic 32-bit hash for corridor-level route preference jitter. */
+function hashStr32(seed: number, text: string): number {
+  let h = (seed ^ 0x811c9dc5) >>> 0;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b) >>> 0;
+  h ^= h >>> 13;
+  return h >>> 0;
+}
+
+/**
+ * Creates a deterministic, admissible-safe (>= 1.0) per-corridor edge multiplier for a single
+ * person/trip. Hashing by street corridor (street + side) rather than per-8m-edge prevents variance
+ * from averaging out over long blocks, so two people on the same trip naturally pick different
+ * parallel sidewalks or corners instead of leaving identical ant trails.
+ */
+export function createPersonalRouteModifier(
+  seed: number,
+  jitter = 0.34,
+): EdgeCostModifier {
+  const clamped = Math.max(0, Math.min(0.65, jitter));
+  return (edge, fromNode, toNode) => {
+    if (edge.kind === "approach") return 1;
+    const dx = Math.abs(toNode.x - fromNode.x);
+    const dz = Math.abs(toNode.z - fromNode.z);
+    // Hash by entire parallel sidewalk/avenue corridor so north vs south or west vs east
+    // receives one consistent personal preference for this trip instead of averaging out.
+    const corridorKey =
+      edge.kind === "crosswalk"
+        ? `cw:${Math.round((fromNode.x + toNode.x) * 0.25)},${Math.round((fromNode.z + toNode.z) * 0.25)}`
+        : dx >= dz
+          ? `x:${Math.round((fromNode.z + toNode.z) * 0.5)}`
+          : `z:${Math.round((fromNode.x + toNode.x) * 0.5)}`;
+    const u = hashStr32(seed, corridorKey) / 0xffffffff;
+    return 1 + u * clamped;
+  };
+}
+
 /**
  * Deterministic A* pathfinder over `NavMap`.
- * Respects `blockedNodes` and optional `nodeCostPredicate` (returning `Infinity` to prohibit
- * transit through hostile or ineligible territory) so unreachable destinations return `null` cleanly.
+ * Respects `blockedNodes`, optional `nodeCostPredicate` (returning `Infinity` to prohibit
+ * transit through hostile or ineligible territory), and optional `edgeCostModifier` (>= 1.0)
+ * for per-person route diversity.
  */
 export function findNavPath(
   index: NavGraphIndex,
@@ -62,6 +110,7 @@ export function findNavPath(
   goalId: string,
   blockedNodes?: ReadonlySet<string>,
   nodeCostPredicate?: (node: NavNode) => number,
+  edgeCostModifier?: EdgeCostModifier,
 ): string[] | null {
   if (!index.nodeById.has(startId) || !index.nodeById.has(goalId)) return null;
   if (index.componentByNodeId.get(startId) !== index.componentByNodeId.get(goalId)) return null;
@@ -104,16 +153,22 @@ export function findNavPath(
 
     open.delete(current);
     const curG = gScore.get(current) ?? Infinity;
+    const curNode = index.nodeById.get(current)!;
     const neighbors = index.adjacency.get(current) ?? [];
 
     for (const { to, edge } of neighbors) {
       if (blockedNodes?.has(to) && to !== startId) continue;
+      const toNode = index.nodeById.get(to);
+      if (!toNode) continue;
       let costMultiplier = 1;
       if (nodeCostPredicate && to !== startId) {
-        const toNode = index.nodeById.get(to);
-        if (!toNode) continue;
         costMultiplier = nodeCostPredicate(toNode);
         if (!Number.isFinite(costMultiplier) || costMultiplier <= 0) continue;
+      }
+      if (edgeCostModifier) {
+        const em = edgeCostModifier(edge, curNode, toNode);
+        if (!Number.isFinite(em) || em <= 0) continue;
+        costMultiplier *= em;
       }
       const tentativeG = curG + edge.cost * costMultiplier;
       if (tentativeG + 1e-9 < (gScore.get(to) ?? Infinity)) {

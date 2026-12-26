@@ -118,6 +118,67 @@ export function segmentIntersectsRect(
   );
 }
 
+const FENCE_CELL = 16;
+const fenceKey = (cx: number, cz: number) => cx * 4096 + cz;
+const fenceGridCache = new WeakMap<readonly Segment[], Map<number, Segment[]>>();
+
+function getFenceGrid(fences: readonly Segment[]): Map<number, Segment[]> {
+  let grid = fenceGridCache.get(fences);
+  if (!grid) {
+    grid = new Map();
+    for (let i = 0; i < fences.length; i++) {
+      const f = fences[i]!;
+      const cx0 = Math.floor(Math.min(f.ax, f.bx) / FENCE_CELL);
+      const cx1 = Math.floor(Math.max(f.ax, f.bx) / FENCE_CELL);
+      const cz0 = Math.floor(Math.min(f.az, f.bz) / FENCE_CELL);
+      const cz1 = Math.floor(Math.max(f.az, f.bz) / FENCE_CELL);
+      for (let cx = cx0; cx <= cx1; cx++) {
+        for (let cz = cz0; cz <= cz1; cz++) {
+          const k = fenceKey(cx, cz);
+          let list = grid.get(k);
+          if (!list) {
+            list = [];
+            grid.set(k, list);
+          }
+          list.push(f);
+        }
+      }
+    }
+    fenceGridCache.set(fences, grid);
+  }
+  return grid;
+}
+
+/** Returns fence segments whose cells overlap `(x, z) ± radius` in O(1) time. */
+export function localFences(
+  fences: readonly Segment[],
+  x: number,
+  z: number,
+  radius: number,
+): readonly Segment[] {
+  if (fences.length <= 8) return fences;
+  const grid = getFenceGrid(fences);
+  const cx0 = Math.floor((x - radius) / FENCE_CELL);
+  const cx1 = Math.floor((x + radius) / FENCE_CELL);
+  const cz0 = Math.floor((z - radius) / FENCE_CELL);
+  const cz1 = Math.floor((z + radius) / FENCE_CELL);
+  if (cx0 === cx1 && cz0 === cz1) {
+    return grid.get(fenceKey(cx0, cz0)) ?? [];
+  }
+  const out: Segment[] = [];
+  for (let cx = cx0; cx <= cx1; cx++) {
+    for (let cz = cz0; cz <= cz1; cz++) {
+      const list = grid.get(fenceKey(cx, cz));
+      if (!list) continue;
+      for (let i = 0; i < list.length; i++) {
+        const f = list[i]!;
+        if (!out.includes(f)) out.push(f);
+      }
+    }
+  }
+  return out;
+}
+
 export function segmentBlockedByWorld(
   ax: number,
   az: number,
@@ -127,10 +188,13 @@ export function segmentBlockedByWorld(
   fences: readonly Segment[],
   margin = NPC_COLLISION_RADIUS,
 ): boolean {
-  for (const w of localWalls(walls, ax, az, Math.max(Math.abs(bx - ax), Math.abs(bz - az)) + margin)) {
+  const reach = Math.max(Math.abs(bx - ax), Math.abs(bz - az)) + margin;
+  const mx = (ax + bx) * 0.5;
+  const mz = (az + bz) * 0.5;
+  for (const w of localWalls(walls, mx, mz, reach * 0.5 + margin)) {
     if (segmentIntersectsRect(ax, az, bx, bz, w, margin)) return true;
   }
-  for (const f of fences) {
+  for (const f of localFences(fences, mx, mz, reach * 0.5 + margin)) {
     if (segmentsIntersect(ax, az, bx, bz, f.ax, f.az, f.bx, f.bz)) return true;
     if (
       distancePointToSegment(ax, az, f.ax, f.az, f.bx, f.bz) < margin * 0.7 ||
@@ -164,7 +228,7 @@ export function isPointWalkable(
     const dz = z - cz;
     if (dx * dx + dz * dz < marginSq) return false;
   }
-  for (const f of navMap.fences) {
+  for (const f of localFences(navMap.fences, x, z, margin)) {
     if (distancePointToSegment(x, z, f.ax, f.az, f.bx, f.bz) < margin) {
       return false;
     }
@@ -219,7 +283,7 @@ export function resolveWorldCollision(
       }
     }
 
-    for (const f of navMap.fences) {
+    for (const f of localFences(navMap.fences, rx, rz, pushRadius)) {
       const vx = f.bx - f.ax;
       const vz = f.bz - f.az;
       const lenSq = vx * vx + vz * vz;
