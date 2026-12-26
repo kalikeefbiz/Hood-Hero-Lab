@@ -262,7 +262,7 @@ export class LivingBlockSim {
     stallRecoveries: 0,
   };
   private readonly edgeLookup = new Map<string, NavEdge>();
-  private readonly npcLaneState = new Map<string, { preferred: number; current: number }>();
+  private readonly npcLaneState = new Map<string, { preferred: number; current: number; turnRate: number }>();
   private streetCrowd: StreetCrowdSim | null = null;
   private readonly streetBodiesScratch: StreetBody[] = [];
   private readonly namedStreetSnapshots = new Map<string, StreetPerson>();
@@ -2550,7 +2550,7 @@ export class LivingBlockSim {
         h = Math.imul(h ^ npc.id.charCodeAt(i), 16777619) >>> 0;
       }
       const preferred = ((h % 1000) / 999) * 1.7 - 0.85;
-      lane = { preferred, current: 0 };
+      lane = { preferred, current: 0, turnRate: 0 };
       this.npcLaneState.set(npc.id, lane);
     }
 
@@ -2596,6 +2596,7 @@ export class LivingBlockSim {
           desiredSpeed: moveSpeed,
           preferredLaneNorm: isApproach ? 0 : lane.preferred,
           currentLane: lane.current,
+          turnRate: lane.turnRate,
           fleeing: running,
         },
         {
@@ -2620,6 +2621,7 @@ export class LivingBlockSim {
       npc.z = res.z;
       npc.facing = res.heading;
       lane.current = res.currentLane;
+      lane.turnRate = res.turnRate;
       lastSpeed = res.speed;
       if (res.reachedWaypoint) {
         npc.currentNodeId = wp.id;

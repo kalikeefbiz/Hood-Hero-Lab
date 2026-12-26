@@ -2,14 +2,11 @@
 // crossing the road in odd places, walking into walls/fences/street furniture, everybody standing outdoors all night.
 //
 //   npx vite-node scripts/sim/street-audit.ts                 unified G6 simulation + named people
-//   npx vite-node scripts/sim/street-audit.ts --legacy-crowd  compare against legacy src/strip/crowd.ts
 //   npx vite-node scripts/sim/street-audit.ts --json          the same, as JSON to keep beside a PR
 //
 // Drives the real code with no browser: the unified unnamed street simulation (src/sim/streetCrowd.ts) around a player
 // standing in one place, a fleeing stress check, and the named people (src/sim) through one campaign day. Same seed,
 // same numbers. What each number means and what to aim for: docs/handoff/gemini-living-stixx.md.
-import * as THREE from "three";
-import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { newGame } from "../../src/core/Simulation";
 import { advanceActiveTime, worldTime } from "../../src/core/TimeSystem";
 import { CYCLE_MS } from "../../src/content/worldClock";
@@ -20,7 +17,6 @@ import {
   touchesStreetObstacle,
 } from "../../src/sim";
 import { FENCES, WALLS } from "../../src/strip/cityMap";
-import { startCrowd } from "../../src/strip/crowd";
 import { districtAt } from "../../src/strip/districts";
 import { EAST_AVENUES } from "../../src/strip/eastsideMap";
 import { PASSERSBY_NAV_MAP, RESERVOIR_NAV_MAP } from "../../src/strip/navMap";
@@ -128,9 +124,7 @@ const PLACES = [
   { name: "Downtown", x: 106, z: 0, turn: 0 },
 ];
 
-const useLegacyCrowd = process.argv.includes("--legacy-crowd");
-
-function passersbyUnified(place: (typeof PLACES)[number], minutes: number, count: number) {
+function passersby(place: (typeof PLACES)[number], minutes: number, count: number) {
   const crowd = new StreetCrowdSim({ navMap: PASSERSBY_NAV_MAP, seed: 20261226 });
   const player = { x: place.x, z: place.z }, fx = Math.sin(place.turn), fz = Math.cos(place.turn);
   const seen = (x: number, z: number) => (x - player.x) * fx + (z - player.z) * fz > 0;
@@ -160,32 +154,6 @@ function passersbyUnified(place: (typeof PLACES)[number], minutes: number, count
     avgStepMs: Math.round((totalStepMs / Math.max(1, totalSteps)) * 1000) / 1000,
     ...watch.result(),
   };
-}
-
-function passersbyLegacy(place: (typeof PLACES)[number], minutes: number, count: number) {
-  const real = Math.random;
-  let seed = 20261226;
-  Math.random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-  try {
-    const loader = { loadAsync: () => new Promise(() => {}) } as unknown as GLTFLoader;
-    const crowd = startCrowd(new THREE.Scene(), loader, (p) => p, count);
-    const player = { x: place.x, z: place.z }, fx = Math.sin(place.turn), fz = Math.cos(place.turn);
-    const seen = (x: number, z: number) => (x - player.x) * fx + (z - player.z) * fz > 0;
-    const watch = new Watch(), ids = new Map<object, string>();
-    crowd.update(0, player, [], seen, 1, null);
-    let most = 0;
-    for (let t = 0; t < minutes * 60 * 30; t++) {
-      crowd.update(1 / 30, player, [], seen, 1, null);
-      most = Math.max(most, crowd.walkers.length);
-      if (t % 15) continue;
-      watch.look(crowd.walkers.map((w) => {
-        if (!ids.has(w)) ids.set(w, `w${ids.size}`);
-        return { id: ids.get(w)!, x: w.x, z: w.z, heading: w.heading, speed: w.speed, hasProvenance: false };
-      }));
-    }
-    crowd.dispose();
-    return { place: place.name, people: most, avgStepMs: 0, ...watch.result() };
-  } finally { Math.random = real; }
 }
 
 /** Five-minute fleeing stress check on Lil Bit Lane & Back Street Blvd (walls, fences, street furniture). */
@@ -274,20 +242,16 @@ function namedPeople() {
 }
 
 const report = {
-  mode: useLegacyCrowd ? "legacy-crowd" : "unified-g6",
-  passersby: PLACES.map((p) => (useLegacyCrowd ? passersbyLegacy(p, 10, 60) : passersbyUnified(p, 10, 60))),
-  fleeing: useLegacyCrowd ? undefined : fleeingCheck(),
+  passersby: PLACES.map((p) => passersby(p, 10, 60)),
+  fleeing: fleeingCheck(),
   named: namedPeople(),
 };
 if (process.argv.includes("--json")) console.log(JSON.stringify(report, null, 2));
 else {
-  console.log(`Street audit mode: ${report.mode}`);
   console.table(report.passersby.map(({ topSpots, ...r }) => r));
   for (const p of report.passersby) if (p.topSpots.length) console.log(`${p.place}: busiest mid-block crossings (x,road): ${p.topSpots.join(" | ")}`);
-  if (report.fleeing) {
-    console.log("\nFleeing stress check (all four built districts)");
-    console.log(report.fleeing);
-  }
+  console.log("\nFleeing stress check (all four built districts)");
+  console.log(report.fleeing);
   console.log("\nNamed people, one campaign day");
   console.log(report.named);
 }

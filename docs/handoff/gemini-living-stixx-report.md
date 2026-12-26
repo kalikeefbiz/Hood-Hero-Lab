@@ -157,3 +157,11 @@ export interface StreetPerson {
 5. **Named people at 3 AM (`outdoorsAtThreeAm: 38`, `mostOnOneDoorstepAtThreeAm: 5`):** Unchanged in Stage 1 — moving people indoors through doors is Stage 2.
 6. **Walls/doors report from Keith:** Still zero wall/shoulder/fence/furniture collisions across normal walking AND the 4-district gunfire fleeing stress check; we did not reproduce wall clipping in simulation, so if Keith still spots a visual clip in-browser, it is likely a drawn wall sitting up to 0.3 m outside its `WALLS` collision box or legacy `crowd.ts` prior to C14 wiring.
 
+### Claude's review and hookup (2026-12-26)
+
+The audit numbers reproduced exactly, and a separate check against the drawn buildings and furniture agreed: nobody walks through poles, trees or bins at the four places. Changed while connecting it to the screen, all yours to improve on:
+
+1. **People shivered when they passed each other.** The audit samples twice a second, so it can't see this: at 60 frames a second the heading flipped up to 7 degrees one way and back on consecutive frames, about 970 reversals per person per minute at Lil Bit Lane. `stepPedestrianLocomotion` now eases its turn rate (`turnRate`, passed back in each step). `cityPeople.test.ts` guards it.
+2. **People vanished in view** when the target dropped, at nightfall or when a phone struggles. Now only people off camera and 12 m away or more are let go, so the count can run over for a while.
+3. **Southside looked 40% emptier than before**, because people who came in off camera were recycled after five seconds. Four in five now come in far ahead on camera.
+4. `crowd.ts`'s random walk and the audit's `--legacy-crowd` mode are gone.

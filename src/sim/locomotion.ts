@@ -56,6 +56,8 @@ export interface PedestrianSteerInput {
   /** Preferred side relative to companion (-1 left, +1 right). */
   companionSide?: number;
   fleeing?: boolean;
+  /** How fast they are turning, in rad/s: pass back what the last step returned. */
+  turnRate?: number;
 }
 
 export interface PedestrianSteerResult {
@@ -64,6 +66,7 @@ export interface PedestrianSteerResult {
   heading: number;
   speed: number;
   currentLane: number;
+  turnRate: number;
   reachedWaypoint: boolean;
   collidedWorld: boolean;
   collidedFurniture: boolean;
@@ -415,7 +418,18 @@ export function stepPedestrianLocomotion(
 
   const desiredHeading = Math.atan2(vx, vz);
   const maxTurn = (seg.isApproach ? 14.0 : self.fleeing ? 10.5 : self.speed > 0.2 ? 6.8 : 8.5) * dt;
-  const heading = turnAngleToward(self.heading, desiredHeading, maxTurn);
+  // Ease into the turn instead of taking the whole of it: who is in the way changes from one frame to the next, and
+  // turning flat out towards each new answer made people shiver from side to side.
+  let heading: number;
+  let turnRate = 0;
+  if (seg.isApproach) {
+    heading = turnAngleToward(self.heading, desiredHeading, maxTurn);
+  } else {
+    const most = maxTurn / Math.max(dt, 1e-5);
+    const wanted = Math.max(-most, Math.min(most, shortestAngleDelta(self.heading, desiredHeading) * (self.fleeing ? 9 : 5)));
+    turnRate = (self.turnRate ?? 0) + (wanted - (self.turnRate ?? 0)) * (1 - Math.exp(-dt * 14));
+    heading = self.heading + turnRate * dt;
+  }
 
   const accelRate = Math.min(1, dt * (self.fleeing ? 7.5 : 4.5));
   let speed = self.speed + (targetSpeed - self.speed) * accelRate;
@@ -468,6 +482,7 @@ export function stepPedestrianLocomotion(
     heading,
     speed: actualSpeed,
     currentLane,
+    turnRate,
     reachedWaypoint,
     collidedWorld: resolved.collidedWorld,
     collidedFurniture: resolved.collidedFurniture,
