@@ -95,7 +95,7 @@ function take(loader: GLTFLoader, url: string) {
         map ??= m.map!; normalMap ??= m.normalMap!;
       });
       map.anisotropy = 4;
-      map.mipmaps = sharpest(map.mipmaps);
+      map.mipmaps = sharpest((map as THREE.CompressedTexture).mipmaps);
       return { levels, map, normalMap, raise: Number(gltf.userData.raise ?? 0) };
     });
     source.catch(() => files.delete(url)); // a dropped connection may try again
