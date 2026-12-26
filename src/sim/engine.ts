@@ -5,10 +5,25 @@ import { isPointWalkable, NPC_COLLISION_RADIUS, resolveWorldCollision } from "./
 import { RESERVOIR_NAV_MAP } from "../strip/navMap";
 import {
   buildNavGraphIndex,
+  createPersonalRouteModifier,
   findNavPath,
   findNearestNavNode,
   type NavGraphIndex,
 } from "./pathfinding";
+import {
+  FURNITURE_BODY_RADIUS,
+  resolveFullCollision,
+  stepPedestrianLocomotion,
+} from "./locomotion";
+import { DEFAULT_STREET_OBSTACLE_INDEX } from "./streetObstacles";
+import { StreetCrowdSim } from "./streetCrowd";
+import type {
+  StreetBody,
+  StreetCrowdContext,
+  StreetPerson,
+  StreetPersonActivity,
+  StreetPersonKind,
+} from "./streetTypes";
 import { GroupSessionManager } from "./groupSessions";
 import { hydratePopulationFromGangWorld } from "./population";
 import { createGangWorldRelationshipAdapter, SimRelationshipCache } from "./relationships";
@@ -62,6 +77,7 @@ import {
   type EngineRelationshipAdapter,
   type GroupSession,
   type HangoutAnchor,
+  type NavEdge,
   type NavMap,
   type NpcStatusRecord,
   type PeopleHereEntry,
@@ -85,7 +101,6 @@ export const OFFVIEW_DT = 1 / OFFVIEW_HZ; // 1.0s
 
 const ARRIVAL_EPSILON = 0.35;
 const SOCIAL_RANGE = 2.6;
-const YIELD_RANGE = 1.15;
 const MAX_DECISION_LOG = 60;
 const TIME_JUMP_THRESHOLD_MIN = 2.0;
 
@@ -210,6 +225,7 @@ export class LivingBlockSim {
   readonly informationPropagation: InformationPropagationEngine;
 
   private clockMode: ClockMode;
+  private readonly seed: number;
   private rng: SeededRng;
   private clock: SimClockState;
   private npcs: SimNpcState[] = [];
@@ -245,6 +261,12 @@ export class LivingBlockSim {
     routesCompleted: 0,
     stallRecoveries: 0,
   };
+  private readonly edgeLookup = new Map<string, NavEdge>();
+  private readonly npcLaneState = new Map<string, { preferred: number; current: number }>();
+  private streetCrowd: StreetCrowdSim | null = null;
+  private readonly streetBodiesScratch: StreetBody[] = [];
+  private readonly namedStreetSnapshots = new Map<string, StreetPerson>();
+  private readonly streetPeopleOut: StreetPerson[] = [];
 
   private accumulator = 0;
   private sessionTickAccumSec = 0;
@@ -267,6 +289,12 @@ export class LivingBlockSim {
   constructor(options: LivingBlockSimOptions = {}) {
     this.navMap = options.navMap ?? RESERVOIR_NAV_MAP;
     this.navIndex = buildNavGraphIndex(this.navMap);
+    for (const e of this.navMap.edges) {
+      this.edgeLookup.set(`${e.from}|${e.to}`, e);
+      if (e.bidirectional !== false) {
+        this.edgeLookup.set(`${e.to}|${e.from}`, e);
+      }
+    }
     this.groupSessions = new GroupSessionManager(this.navMap);
     this.heroProfileOverrides = options.heroProfileOverrides;
     this.ordinaryController = new OrdinaryNpcController();
@@ -322,8 +350,8 @@ export class LivingBlockSim {
     this.cameraInArea = options.cameraInArea ?? true;
     this.perf.mode = this.cameraInArea ? "active-20hz" : "offview-1hz";
 
-    const seed = options.seed ?? 20261122;
-    this.rng = new SeededRng(seed);
+    this.seed = options.seed ?? 20261122;
+    this.rng = new SeededRng(this.seed);
 
     const engineDay = options.gangWorld?.time.day ?? options.engineDay ?? options.engineState?.day ?? 1;
     const rawStartMin = options.gangWorld?.time.minuteOfDay ?? options.startMinuteOfDay ?? 485;
@@ -1765,12 +1793,49 @@ export class LivingBlockSim {
       }
     }
 
-    // 5. Active-view pairwise interactions (yielding & brief social chats).
+    // 5. Active-view pairwise interactions (brief social chats; passing is handled by lateral steering).
     if (this.cameraInArea) {
       this.evaluatePairwiseInteractions();
     }
 
-    // 6. Advance locomotion along paths (with wall/fence collision resolution).
+    // 6. Populate shared body list once per tick and advance locomotion with full steering & collision.
+    this.streetBodiesScratch.length = 0;
+    if (this.playerContext) {
+      this.streetBodiesScratch.push({
+        id: "__player__",
+        x: this.playerContext.x,
+        z: this.playerContext.z,
+        vx: 0,
+        vz: 0,
+        radius: 0.35,
+      });
+    }
+    for (let i = 0; i < this.npcs.length; i++) {
+      const n = this.npcs[i]!;
+      this.streetBodiesScratch.push({
+        id: n.id,
+        x: n.x,
+        z: n.z,
+        vx: Math.sin(n.facing) * n.speed,
+        vz: Math.cos(n.facing) * n.speed,
+        radius: 0.34,
+      });
+    }
+    if (this.streetCrowd) {
+      const unnamed = this.streetCrowd.getStreetPeople();
+      for (let i = 0; i < unnamed.length; i++) {
+        const u = unnamed[i]!;
+        this.streetBodiesScratch.push({
+          id: u.id,
+          x: u.x,
+          z: u.z,
+          vx: Math.sin(u.heading) * u.speed,
+          vz: Math.cos(u.heading) * u.speed,
+          radius: 0.32,
+        });
+      }
+    }
+
     for (const npc of this.npcs) {
       this.stepNpcMovement(npc, dt);
     }
@@ -2110,12 +2175,18 @@ export class LivingBlockSim {
       : undefined;
 
     this.navMetrics.routesPlanned += 1;
+    let tripSeed = (this.seed ^ (this.clock.engineDay * 2654435761) ^ (this.navMetrics.routesPlanned * 2246822519)) >>> 0;
+    for (let i = 0; i < npc.id.length; i++) {
+      tripSeed = Math.imul(tripSeed ^ npc.id.charCodeAt(i), 16777619) >>> 0;
+    }
+    const routeDiversity = createPersonalRouteModifier(tripSeed, 0.24);
     const path = findNavPath(
       this.navIndex,
       startId,
       goal.targetNodeId,
       this.blockedNodes,
       routePred,
+      routeDiversity,
     );
     if (path) {
       this.blockedRouteRetries.delete(npc.id);
@@ -2228,36 +2299,10 @@ export class LivingBlockSim {
         const dz = b.z - a.z;
         const dist = Math.hypot(dx, dz);
 
-        // 1. Path conflict yielding when two moving NPCs are too close head-on.
-        if (
-          dist < YIELD_RANGE &&
-          a.locomotion === "walk" &&
-          b.locomotion === "walk" &&
-          a.goal.priority <= BEHAVIOR_PRIORITY.narrativeObligation &&
-          b.goal.priority <= BEHAVIOR_PRIORITY.narrativeObligation
-        ) {
-          const facingDot =
-            Math.sin(a.facing) * Math.sin(b.facing) + Math.cos(a.facing) * Math.cos(b.facing);
-          if (facingDot < -0.25 && b.yieldTimerSec <= 0) {
-            const yieldGoal: SimGoal = {
-              slotId: `yield:${a.id}:${this.clock.tickCount}`,
-              targetNodeId: b.currentNodeId,
-              destinationId: b.atDestinationId ?? b.currentNodeId,
-              destinationLabel: `Yielding sidewalk to ${a.displayName}`,
-              activity: "yield_wait",
-              reason: `Stepping aside for ${a.displayName}`,
-              priority: BEHAVIOR_PRIORITY.yield,
-              remainingSec: 1.4,
-              partnerId: a.id,
-            };
-            b.yieldTimerSec = 4.0;
-            this.interruptNpc(b, yieldGoal);
-            this.logDecision(b.id, "yield_path", `Yielded sidewalk space to ${a.displayName}`);
-            continue;
-          }
-        }
+        // Passing / stepping aside on sidewalks is handled continuously by lateral steering
+        // in stepNpcMovement (locomotion.ts) rather than freezing one walker for 1.4 s.
 
-        // 2. Brief social interaction when two nearby NPCs have capacity, low fatigue, & compatible ties.
+        // Brief social interaction when two nearby NPCs have capacity, low fatigue, & compatible ties.
         if (
           dist <= SOCIAL_RANGE &&
           a.socialCooldownSec <= 0 &&
@@ -2339,7 +2384,7 @@ export class LivingBlockSim {
     const profile = this.profiles.get(npc.id);
     if (!profile) return;
 
-    // Active combat hold: move tactically with world collision and face opponent or escape path.
+    // Active combat hold: move tactically with full world + furniture collision and face opponent or escape path.
     if (npc.goal.activity === "combat_engage") {
       const tactics = this.combatTargets.get(npc.id);
       const moveTo = tactics?.moveTo;
@@ -2352,7 +2397,16 @@ export class LivingBlockSim {
           const step = Math.min(dist, desiredSpeed * dt);
           const nx = npc.x + (mdx / dist) * step;
           const nz = npc.z + (mdz / dist) * step;
-          const resolved = resolveWorldCollision(nx, nz, this.navMap, NPC_COLLISION_RADIUS);
+          const resolved = resolveFullCollision(
+            npc.x,
+            npc.z,
+            nx,
+            nz,
+            this.navMap,
+            NPC_COLLISION_RADIUS,
+            FURNITURE_BODY_RADIUS,
+            DEFAULT_STREET_OBSTACLE_INDEX,
+          );
           const moved = Math.hypot(resolved.x - npc.x, resolved.z - npc.z);
           npc.x = resolved.x;
           npc.z = resolved.z;
@@ -2436,7 +2490,16 @@ export class LivingBlockSim {
         const sdx = slot.x - npc.x, sdz = slot.z - npc.z, sd = Math.hypot(sdx, sdz);
         if (sd > 0.05) {
           const step = Math.min(sd, profile.walkSpeed * dt);
-          const r = resolveWorldCollision(npc.x + (sdx / sd) * step, npc.z + (sdz / sd) * step, this.navMap, NPC_COLLISION_RADIUS);
+          const r = resolveFullCollision(
+            npc.x,
+            npc.z,
+            npc.x + (sdx / sd) * step,
+            npc.z + (sdz / sd) * step,
+            this.navMap,
+            NPC_COLLISION_RADIUS,
+            FURNITURE_BODY_RADIUS,
+            DEFAULT_STREET_OBSTACLE_INDEX,
+          );
           const moved = Math.hypot(r.x - npc.x, r.z - npc.z);
           npc.x = r.x;
           npc.z = r.z;
@@ -2470,46 +2533,97 @@ export class LivingBlockSim {
       return;
     }
 
-    // Move along path waypoints without teleporting (distance <= speed * dt).
+    // Move along path corridors using shared human steering (full sidewalk width, smooth passing,
+    // overtaking, and zero-collision avoidance around walls, fences, poles, trees, hydrants & bins).
     const running =
       npc.goal.activity === "react_disturbance" && profile.traits.caution >= 60;
     const moveSpeed = running ? profile.runSpeed : profile.walkSpeed;
-    let remainingMove = moveSpeed * dt;
     const startX = npc.x;
     const startZ = npc.z;
     const startPathIndex = npc.pathIndex;
     npc.atDestinationId = null;
 
-    while (remainingMove > 1e-4 && npc.pathIndex < npc.path.length) {
+    let lane = this.npcLaneState.get(npc.id);
+    if (!lane) {
+      let h = (this.seed ^ 0x9e3779b9) >>> 0;
+      for (let i = 0; i < npc.id.length; i++) {
+        h = Math.imul(h ^ npc.id.charCodeAt(i), 16777619) >>> 0;
+      }
+      const preferred = ((h % 1000) / 999) * 1.7 - 0.85;
+      lane = { preferred, current: 0 };
+      this.npcLaneState.set(npc.id, lane);
+    }
+
+    // Sub-step large off-view ticks (1 Hz -> dt = 1.0 s) into <= 0.1 s steps so short doorway
+    // approaches and corner turns are traversed accurately without overshooting into walls.
+    const subSteps = dt > 0.11 ? Math.ceil(dt / 0.1) : 1;
+    const subDt = dt / subSteps;
+    let lastSpeed = moveSpeed;
+
+    for (let s = 0; s < subSteps && npc.pathIndex < npc.path.length; s++) {
       const wpId = npc.path[npc.pathIndex]!;
       const wp = this.navIndex.nodeById.get(wpId);
       if (!wp) {
         npc.pathIndex++;
         continue;
       }
+      const prevId = npc.pathIndex > 0 ? npc.path[npc.pathIndex - 1]! : npc.currentNodeId;
+      const prevNode = this.navIndex.nodeById.get(prevId);
+      const nextNode =
+        npc.pathIndex + 1 < npc.path.length
+          ? this.navIndex.nodeById.get(npc.path[npc.pathIndex + 1]!)
+          : undefined;
+      const edge = this.edgeLookup.get(`${prevId}|${wpId}`);
+      const isApproach =
+        edge?.kind === "approach" ||
+        wp.kind === "door" ||
+        wp.kind === "porch" ||
+        wp.kind === "portal" ||
+        wp.kind === "spot" ||
+        prevNode?.kind === "door" ||
+        prevNode?.kind === "porch" ||
+        prevNode?.kind === "portal";
+      const isCrosswalk =
+        edge?.kind === "crosswalk" || wp.kind === "crosswalk" || prevNode?.kind === "crosswalk";
 
-      const dx = wp.x - npc.x;
-      const dz = wp.z - npc.z;
-      const dist = Math.hypot(dx, dz);
+      const res = stepPedestrianLocomotion(
+        {
+          id: npc.id,
+          x: npc.x,
+          z: npc.z,
+          heading: npc.facing,
+          speed: npc.speed > 0.05 ? npc.speed : moveSpeed,
+          desiredSpeed: moveSpeed,
+          preferredLaneNorm: isApproach ? 0 : lane.preferred,
+          currentLane: lane.current,
+          fleeing: running,
+        },
+        {
+          fromX: prevNode ? prevNode.x : npc.x,
+          fromZ: prevNode ? prevNode.z : npc.z,
+          toX: wp.x,
+          toZ: wp.z,
+          nextX: nextNode?.x,
+          nextZ: nextNode?.z,
+          width: edge?.width ?? 2.4,
+          isCrosswalk,
+          isApproach,
+        },
+        this.streetBodiesScratch,
+        this.navMap,
+        subDt,
+        DEFAULT_STREET_OBSTACLE_INDEX,
+        NPC_COLLISION_RADIUS,
+      );
 
-      if (dist <= ARRIVAL_EPSILON || dist <= remainingMove) {
-        const resolved = resolveWorldCollision(wp.x, wp.z, this.navMap, NPC_COLLISION_RADIUS);
-        npc.x = resolved.x;
-        npc.z = resolved.z;
+      npc.x = res.x;
+      npc.z = res.z;
+      npc.facing = res.heading;
+      lane.current = res.currentLane;
+      lastSpeed = res.speed;
+      if (res.reachedWaypoint) {
         npc.currentNodeId = wp.id;
         npc.pathIndex++;
-        remainingMove = Math.max(0, remainingMove - dist);
-        if (dist > 1e-4) {
-          npc.facing = turnToward(npc.facing, Math.atan2(dx, dz), 8.0 * dt);
-        }
-      } else {
-        const stepX = npc.x + (dx / dist) * remainingMove;
-        const stepZ = npc.z + (dz / dist) * remainingMove;
-        const resolved = resolveWorldCollision(stepX, stepZ, this.navMap, NPC_COLLISION_RADIUS);
-        npc.x = resolved.x;
-        npc.z = resolved.z;
-        npc.facing = turnToward(npc.facing, Math.atan2(dx, dz), 8.0 * dt);
-        remainingMove = 0;
       }
     }
 
@@ -2527,7 +2641,16 @@ export class LivingBlockSim {
         if (nearest) {
           const distToNearest = Math.hypot(nearest.x - npc.x, nearest.z - npc.z);
           if (distToNearest <= 2.5) {
-            const safe = resolveWorldCollision(nearest.x, nearest.z, this.navMap, NPC_COLLISION_RADIUS);
+            const safe = resolveFullCollision(
+              npc.x,
+              npc.z,
+              nearest.x,
+              nearest.z,
+              this.navMap,
+              NPC_COLLISION_RADIUS,
+              FURNITURE_BODY_RADIUS,
+              DEFAULT_STREET_OBSTACLE_INDEX,
+            );
             npc.x = safe.x;
             npc.z = safe.z;
           }
@@ -2545,8 +2668,8 @@ export class LivingBlockSim {
       npc.blockedTicks = 0;
     }
 
-    npc.speed = moveSpeed;
-    npc.locomotion = running ? "run" : "walk";
+    npc.speed = lastSpeed;
+    npc.locomotion = lastSpeed < 0.12 ? "idle" : running ? "run" : "walk";
 
     if (npc.pathIndex >= npc.path.length) {
       this.navMetrics.routesCompleted += 1;
@@ -2945,4 +3068,139 @@ export class LivingBlockSim {
       informationPropagation: this.informationPropagation.serialize(),
     };
   }
+
+  /**
+   * Lazily initialized unified simulation for unnamed street pedestrians (G6 Stage 1).
+   * Unnamed people never enter `peopleHere`, `peopleNear`, or saved checkpoints.
+   */
+  getStreetCrowd(): StreetCrowdSim {
+    if (!this.streetCrowd) {
+      this.streetCrowd = new StreetCrowdSim({
+        seed: (this.seed ^ 0x517cc1b7) >>> 0,
+      });
+    }
+    return this.streetCrowd;
+  }
+
+  /**
+   * Advances unnamed street people around the player in the same physical world as named NPCs.
+   * Returns the unnamed `StreetPerson[]` list so Claude's `crowd.ts` can render them directly.
+   */
+  stepStreetCrowd(dt: number, ctx: StreetCrowdContext): readonly StreetPerson[] {
+    const crowd = this.getStreetCrowd();
+    const extras: StreetBody[] = [];
+    for (let i = 0; i < this.npcs.length; i++) {
+      const n = this.npcs[i]!;
+      extras.push({
+        id: n.id,
+        x: n.x,
+        z: n.z,
+        vx: Math.sin(n.facing) * n.speed,
+        vz: Math.cos(n.facing) * n.speed,
+        radius: 0.34,
+      });
+    }
+    if (ctx.extraBodies) {
+      for (let i = 0; i < ctx.extraBodies.length; i++) {
+        extras.push(ctx.extraBodies[i]!);
+      }
+    }
+    return crowd.step(dt, { ...ctx, extraBodies: extras });
+  }
+
+  /** Returns active unnamed street people only (never includes canonical named NPCs). */
+  getUnnamedStreetPeople(): readonly StreetPerson[] {
+    return this.streetCrowd ? this.streetCrowd.getStreetPeople() : [];
+  }
+
+  /**
+   * Unified per-frame `StreetPerson` view combining named NPCs (interpolated by `alpha`)
+   * and active unnamed street walkers. Zero steady-state allocations.
+   */
+  getStreetPeople(alpha = 1): readonly StreetPerson[] {
+    const t = Math.max(0, Math.min(1, alpha));
+    this.streetPeopleOut.length = 0;
+
+    for (let i = 0; i < this.npcs.length; i++) {
+      const npc = this.npcs[i]!;
+      let snap = this.namedStreetSnapshots.get(npc.id);
+      if (!snap) {
+        let lookHash = 0x811c9dc5;
+        for (let k = 0; k < npc.id.length; k++) {
+          lookHash = Math.imul(lookHash ^ npc.id.charCodeAt(k), 16777619) >>> 0;
+        }
+        const kind: StreetPersonKind = npc.affiliation ?? "named";
+        snap = {
+          id: npc.id,
+          characterId: npc.id,
+          kind,
+          look: lookHash,
+          x: npc.x,
+          z: npc.z,
+          heading: npc.facing,
+          speed: npc.speed,
+          doing: "wait",
+          provenance: {
+            originLabel: npc.homeDestinationId,
+            destinationLabel: npc.goal.destinationLabel,
+            reason: npc.goal.reason,
+            originNodeId: npc.homeNodeId,
+            destinationNodeId: npc.goal.targetNodeId,
+          },
+        };
+        this.namedStreetSnapshots.set(npc.id, snap);
+      }
+
+      const x = npc.prevX + (npc.x - npc.prevX) * t;
+      const z = npc.prevZ + (npc.z - npc.prevZ) * t;
+      let diff = npc.facing - npc.prevFacing;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      snap.x = x;
+      snap.z = z;
+      snap.heading = npc.prevFacing + diff * t;
+      snap.speed = npc.speed;
+      snap.kind = npc.affiliation ?? "named";
+      snap.doing = mapNpcActivityToStreetDoing(npc);
+      snap.withIds = npc.goal.partnerId ? [npc.goal.partnerId] : undefined;
+      if (snap.provenance) {
+        snap.provenance.destinationLabel = npc.goal.destinationLabel;
+        snap.provenance.reason = npc.goal.reason;
+        snap.provenance.destinationNodeId = npc.goal.targetNodeId;
+      }
+      this.streetPeopleOut.push(snap);
+    }
+
+    if (this.streetCrowd) {
+      const unnamed = this.streetCrowd.getStreetPeople();
+      for (let i = 0; i < unnamed.length; i++) {
+        this.streetPeopleOut.push(unnamed[i]!);
+      }
+    }
+
+    return this.streetPeopleOut;
+  }
 }
+
+function mapNpcActivityToStreetDoing(npc: SimNpcState): StreetPersonActivity {
+  if (npc.locomotion === "run") {
+    return npc.goal.activity === "react_disturbance" ? "flee" : "run";
+  }
+  if (npc.locomotion === "walk" || npc.locomotion === "turn") return "walk";
+  switch (npc.goal.activity) {
+    case "social_chat":
+    case "player_talk":
+      return "talk";
+    case "work_shift":
+      return "work";
+    case "shop_errand":
+      return "browse";
+    case "post_up":
+      return "post_up";
+    case "react_disturbance":
+      return "flee";
+    default:
+      return "wait";
+  }
+}
+
