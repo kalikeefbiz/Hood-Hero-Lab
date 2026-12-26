@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DISTRICT_FRAMES } from "../strip/cityGeography";
-import { crowdWays } from "../strip/crowd";
+import { buildNavGraphIndex } from "../sim";
 import { districtAt } from "../strip/districts";
 import { PASSERSBY_NAV_MAP } from "../strip/navMap";
 import { MAP_SOLIDS, blocked } from "../strip/player/collision";
@@ -29,9 +29,8 @@ describe("South-West and South-East (generated from art/southside/flanks.json)",
   });
   it("gives passersby its sidewalks, joined to the rest of the city's", () => {
     expect(PASSERSBY_NAV_MAP.missingConnections.filter((m) => /flank-|-(wn|ws|en|es):/.test(m))).toEqual([]);
-    const ways = crowdWays(), start = [...ways.keys()].find((n) => n.x < -60 && n.z > 340)!;
-    const seen = new Set([start]), next = [start];
-    while (next.length) for (const w of ways.get(next.pop()!)!) if (!seen.has(w.to)) { seen.add(w.to); next.push(w.to); }
-    expect([...seen].some((n) => n.x > 280 && n.z > 340)).toBe(true);
+    const { componentByNodeId: joined } = buildNavGraphIndex(PASSERSBY_NAV_MAP), walk = PASSERSBY_NAV_MAP.nodes.filter((n) => n.kind === "sidewalk");
+    const west = walk.find((n) => n.x < -60 && n.z > 340)!, east = walk.find((n) => n.x > 280 && n.z > 340)!;
+    expect(joined.get(west.id)).toBe(joined.get(east.id));
   });
 });

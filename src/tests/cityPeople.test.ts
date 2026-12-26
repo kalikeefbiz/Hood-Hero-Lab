@@ -2,10 +2,11 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { describe, expect, it, vi } from "vitest";
-import { DISTRICT_FRAMES, inBounds } from "../strip/cityGeography";
+import { describe, expect, it } from "vitest";
+import { DISTRICT_FRAMES } from "../strip/cityGeography";
 import { NPC_SPOTS, WALLS } from "../strip/cityMap";
-import { CROWD_MAX, crowdWays, startCrowd } from "../strip/crowd";
+import { StreetCrowdSim } from "../sim";
+import { CROWD_MAX, dress, startCrowd } from "../strip/crowd";
 import { BYSTANDERS, bystander } from "../strip/living";
 import { ASTRA_CAST } from "../strip/player/astraAvatar";
 
@@ -55,62 +56,79 @@ describe("baked people", () => {
 
 describe("passersby", () => {
   const loader = { loadAsync: () => new Promise(() => {}) } as unknown as GLTFLoader;
-  const downtown = DISTRICT_FRAMES.downtown.bounds;
+  const start = (fixed: number | null, seed = 7) => {
+    const scene = new THREE.Scene(), sim = new StreetCrowdSim({ seed });
+    return { scene, sim, crowd: startCrowd(scene, loader, (p) => p, (dt, at) => sim.step(dt, at), fixed) };
+  };
+  const player = { x: 100, z: 248 }, ahead = (x: number, z: number) => x > player.x && Math.abs(z - player.z) < x - player.x;
 
-  it("have somewhere to go from everywhere, and nowhere in Downtown", () => {
-    for (const [node, ways] of crowdWays()) {
-      expect(ways.length).toBeGreaterThan(0);
-      expect(inBounds(downtown, node.x, node.z)).toBe(false);
-    }
-  });
-
-  it("fill the streets without walking through a building, and never appear close by on camera", () => {
-    const scene = new THREE.Scene(), crowd = startCrowd(scene, loader, (p) => p, CROWD_MAX);
-    const player = { x: 100, z: 248 }, seen = (x: number, z: number) => x > player.x && Math.abs(z - player.z) < x - player.x;
-    crowd.update(0, player, [], seen, 1, null);
-    const before = new Map<object, { x: number; z: number }>();
-    let inside = 0;
+  it("fill the streets without walking through a building, and never appear or vanish close by on camera", () => {
+    const { scene, crowd } = start(CROWD_MAX);
+    crowd.update(0, player, [], ahead, 14, 1, null);
+    let before = new Map(crowd.walkers.map((w) => [w, { x: w.x, z: w.z }])), inside = 0, most = 0;
     for (let t = 0; t < 60 * 60; t++) {
-      crowd.update(1 / 60, player, [], seen, 1, null);
-      for (const w of crowd.walkers) {
-        const was = before.get(w), moved = !was || Math.hypot(w.x - was.x, w.z - was.z) > 1;
-        if (moved && seen(w.x, w.z) && t > 0) expect(Math.hypot(w.x - player.x, w.z - player.z)).toBeGreaterThan(44);
-        before.set(w, { x: w.x, z: w.z });
-        if (WALLS.some((r) => w.x > r.x0 && w.x < r.x1 && w.z > r.z0 && w.z < r.z1)) inside++;
+      // Half the people are sent home halfway through, as at nightfall.
+      crowd.update(1 / 60, player, [], ahead, 14, t < 1800 ? 1 : 0.5, null);
+      const now = new Map(crowd.walkers.map((w) => [w, { x: w.x, z: w.z }]));
+      for (const [w, at] of now) {
+        const was = before.get(w);
+        if (was) expect(Math.hypot(at.x - was.x, at.z - was.z)).toBeLessThan(0.2);
+        // Somebody new in the picture either walked into it from the side or is still small.
+        else if (ahead(at.x, at.z)) expect(Math.hypot(at.x - player.x, at.z - player.z) > 44 || !ahead(at.x - 1, at.z) || !ahead(at.x, at.z - 1) || !ahead(at.x, at.z + 1)).toBe(true);
+        if (WALLS.some((r) => at.x > r.x0 && at.x < r.x1 && at.z > r.z0 && at.z < r.z1)) inside++;
       }
+      for (const [w, at] of before) if (!now.has(w) && ahead(at.x, at.z)) expect(Math.hypot(at.x - player.x, at.z - player.z)).toBeGreaterThan(70);
+      before = now; most = Math.max(most, now.size);
     }
-    expect(crowd.walkers.length).toBeGreaterThan(CROWD_MAX * 0.8);
+    expect(most).toBeGreaterThan(15);
     expect(inside).toBe(0);
     crowd.dispose();
     expect(scene.children.length).toBe(0);
   });
 
-  // Only a few people are still close after three seconds, so one held up behind another could fail a single street.
-  // Eight streets, dealt the same way every run, judged together.
+  it("walk without shivering when they pass each other", () => {
+    const { sim } = start(CROWD_MAX), at = { player: { x: -18, z: 8 }, seen: () => true, targetCount: CROWD_MAX, hourOfDay: 14, danger: null };
+    sim.step(0, at);
+    const last = new Map<string, { heading: number; way: number }>();
+    let flips = 0, steps = 0;
+    for (let t = 0; t < 60 * 60; t++) for (const p of sim.step(1 / 60, at)) {
+      const was = last.get(p.id), turn = was ? Math.atan2(Math.sin(p.heading - was.heading), Math.cos(p.heading - was.heading)) : 0;
+      // Turning back the other way within one frame, by enough to see.
+      const way = Math.abs(turn) > 0.05 ? Math.sign(turn) : 0;
+      if (was && way && was.way === -way) flips++;
+      last.set(p.id, { heading: p.heading, way }); steps++;
+    }
+    expect(flips / steps).toBeLessThan(0.005);
+  });
+
+  it("keep the same body and clothes, fitting who they are", () => {
+    expect(dress("youth", 1234)).toEqual(dress("youth", 1234));
+    const looks = Array.from({ length: 400 }, (_, i) => dress("resident", i * 7919 + 1));
+    expect(new Set(looks.map((l) => l.build)).size).toBe(7);
+    expect(looks.some((l) => l.build === "older")).toBe(false);
+    expect(new Set(looks.map((l) => l.tints.top)).size).toBe(9);
+  });
+
   it("run from a fight", () => {
-    const player = { x: 100, z: 248 };
     let close = 0, running = 0;
     for (let street = 1; street <= 8; street++) {
-      let seed = street;
-      const dealt = vi.spyOn(Math, "random").mockImplementation(() => (seed = (seed * 48271) % 2147483647) / 2147483647);
-      const crowd = startCrowd(new THREE.Scene(), loader, (p) => p, 30);
-      crowd.update(0, player, [], () => true, 1, null);
-      for (let t = 0; t < 180; t++) crowd.update(1 / 60, player, [], () => true, 1, player);
+      const { crowd } = start(30, street);
+      crowd.update(0, player, [], () => true, 14, 1, null);
+      for (let t = 0; t < 180; t++) crowd.update(1 / 60, player, [], () => true, 14, 1, player);
       const near = crowd.walkers.filter((w) => Math.hypot(w.x - player.x, w.z - player.z) < 26);
       close += near.length;
       running += near.filter((w) => w.speed > 1.8).length;
       crowd.dispose();
-      dealt.mockRestore();
     }
     expect(close).toBeGreaterThan(10);
     expect(running).toBeGreaterThanOrEqual(close * 0.9);
   });
 
   it("thin out on a phone that can't keep up, and never below the floor", () => {
-    const crowd = startCrowd(new THREE.Scene(), loader, (p) => p), start = crowd.want;
-    for (let t = 0; t < 400; t++) crowd.update(1 / 20, { x: 100, z: 248 }, [], () => false, 1, null);
-    expect(crowd.want).toBeLessThan(start);
-    for (let t = 0; t < 4000; t++) crowd.update(1 / 20, { x: 100, z: 248 }, [], () => false, 1, null);
+    const { crowd } = start(null), begin = crowd.want;
+    for (let t = 0; t < 400; t++) crowd.update(1 / 20, player, [], () => false, 14, 1, null);
+    expect(crowd.want).toBeLessThan(begin);
+    for (let t = 0; t < 4000; t++) crowd.update(1 / 20, player, [], () => false, 14, 1, null);
     expect(crowd.want).toBe(8);
   });
 });

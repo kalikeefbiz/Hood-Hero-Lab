@@ -29,6 +29,6 @@ bare arms and shoulders under his hoodie, which showed through at the wrist. Kee
 
 ## Passersby
 
-`src/strip/crowd.ts` fills the sidewalks with people who are scenery only: no names, no gameplay, never in the
-simulation or a save. They share eight baked bodies and get their own colours. `?crowd=<n>` fixes how many there
+`src/strip/crowd.ts` draws the unnamed people of the street simulation (`src/sim/streetCrowd.ts`): no names, never in a
+save. They share eight baked bodies and get their own colours. `?crowd=<n>` fixes how many there
 are (0 for none); otherwise the number follows the phone's frame rate.

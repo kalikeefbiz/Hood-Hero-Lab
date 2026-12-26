@@ -40,6 +40,8 @@ const NEAREST_ON_CAM = 46;
 const LEFT_BEHIND = 28;
 const UNSEEN_DESPAWN_SEC = 5;
 const GONE_DIST = 74;
+/** Off camera and at least this far (m): a person can go without the player catching it by turning round. */
+const UNWATCHED_DIST = 12;
 const SCARED_RADIUS = 26;
 const FLEE_DURATION_SEC = 6.0;
 
@@ -74,6 +76,7 @@ interface StreetWalker {
   /** Personal lateral sidewalk preference in [-0.9, 0.9]. */
   preferredLaneNorm: number;
   currentLane: number;
+  turnRate: number;
   /** 0..1 trait governing rare personal mid-block crossings. */
   boldness: number;
   x: number;
@@ -228,17 +231,16 @@ export class StreetCrowdSim {
       this.removeWalkerAt(i);
     }
 
-    // If target dropped below active count, gently remove farthest off-camera walkers.
+    // If target dropped below active count, let people go farthest first, and only where the player can't watch them
+    // vanish. Anyone in view stays until they walk out of it, so the count can run over for a while.
     while (this.walkers.length > target) {
       let dropIdx = -1;
-      let bestScore = -Infinity;
+      let farthest = UNWATCHED_DIST;
       for (let i = 0; i < this.walkers.length; i++) {
         const w = this.walkers[i]!;
         const d = Math.hypot(w.x - ctx.player.x, w.z - ctx.player.z);
-        const offCamBonus = ctx.seen(w.x, w.z) ? 0 : 100;
-        const score = d + offCamBonus;
-        if (score > bestScore) {
-          bestScore = score;
+        if (d > farthest && !ctx.seen(w.x, w.z)) {
+          farthest = d;
           dropIdx = i;
         }
       }
@@ -392,9 +394,9 @@ export class StreetCrowdSim {
     }
     if (candidates.length === 0) return null;
 
-    // Mix off-camera behind/beside entrances (~55%) and far on-camera entrances (~45%) so
+    // Mostly far ahead on camera (80%), where an empty street shows, and the rest from beside and behind, so
     // streets receive natural two-way traffic instead of funneling only from ahead of the camera.
-    const order = this.rng.next() < 0.45 ? ([true, false] as const) : ([false, true] as const);
+    const order = this.rng.next() < 0.8 ? ([true, false] as const) : ([false, true] as const);
     for (const wantSeen of order) {
       for (let tries = 0; tries < 14; tries++) {
         const n = candidates[this.rng.int(0, candidates.length - 1)]!;
@@ -592,6 +594,7 @@ export class StreetCrowdSim {
         runSpeed: params.runSpeed,
         preferredLaneNorm: laneNorm,
         currentLane: laneOffset,
+        turnRate: 0,
         boldness: params.boldness,
         x: resolved.x,
         z: resolved.z,
@@ -830,6 +833,7 @@ export class StreetCrowdSim {
           desiredSpeed: w.walkSpeed * 1.18,
           preferredLaneNorm: 0,
           currentLane: 0,
+          turnRate: w.turnRate,
           fleeing: false,
         },
         {
@@ -849,6 +853,7 @@ export class StreetCrowdSim {
       w.x = res.x;
       w.z = res.z;
       w.heading = res.heading;
+      w.turnRate = res.turnRate;
       w.speed = res.speed;
       w.doing = "walk";
       if (Math.hypot(jt.x - w.x, jt.z - w.z) < 0.9 || res.collidedWorld) {
@@ -905,6 +910,7 @@ export class StreetCrowdSim {
         currentLane: w.currentLane,
         partnerId: fleeing ? undefined : w.partnerId,
         companionSide: w.companionSide,
+        turnRate: w.turnRate,
         fleeing,
       },
       {
@@ -928,6 +934,7 @@ export class StreetCrowdSim {
     w.x = res.x;
     w.z = res.z;
     w.heading = res.heading;
+    w.turnRate = res.turnRate;
     w.speed = res.speed;
     w.currentLane = res.currentLane;
     w.doing = fleeing ? "flee" : res.speed > 0.12 ? "walk" : "wait";
