@@ -1,12 +1,20 @@
-// Unified deterministic simulation for unnamed street people (G6 Stage 1).
+// Unified deterministic simulation for unnamed street people (G6 Stages 1 & 2).
 //
-// Replaces crowd.ts's random corner-flipping walk with real origin->destination trips,
-// corridor-diverse A* routing, full sidewalk width usage, smooth passing & overtaking,
-// side-by-side walking friend pairs, rare personal mid-block cuts, and zero-collision
-// avoidance of walls, fences, poles, trees, palms, hydrants, and bins (including while fleeing).
+// Stage 1: Real origin->destination A* trips, corridor-diverse routing, full sidewalk width,
+// smooth passing & overtaking (with eased turnRate — zero shivering), side-by-side walking
+// friend pairs, rare personal mid-block cuts, and zero-collision avoidance of walls, fences,
+// poles, trees, palms, hydrants, and bins (including while fleeing).
+//
+// Stage 2: Every person belongs somewhere (home door, workplace/errand place, real reason),
+// follows World Clock V3 rhythms (morning rush, midday errands, dusk porches, thin 3 AM night),
+// steps indoors through real doors and re-emerges from the same door with the same identity,
+// and populates all seven built districts (Reservoir, Southside, Rio Gabriel, The Nawf,
+// Downtown, South-West, South-East) including elevated stairs/stoops via streetHeight().
 //
 // Unnamed people NEVER enter Codex's `peopleHere` and are NOT persisted in campaign saves.
-import { DISTRICT_FRAMES, inBounds } from "../strip/cityGeography";
+import { streetHeight } from "../strip/centralMap";
+import { DISTRICT_FRAMES, inBounds, type GeoDistrictId } from "../strip/cityGeography";
+import { districtAt } from "../strip/districts";
 import { edgeBlocked, PASSERSBY_NAV_MAP } from "../strip/navMap";
 import { SeededRng } from "./rng";
 import {
@@ -18,8 +26,17 @@ import {
 import {
   FURNITURE_BODY_RADIUS,
   resolveFullCollision,
+  shortestAngleDelta,
   stepPedestrianLocomotion,
+  turnAngleToward,
 } from "./locomotion";
+import {
+  DEFAULT_CITY_PLACE_INDEX,
+  isPlaceOpen,
+  type CityPlace,
+  type CityPlaceIndex,
+  type CityPlaceRole,
+} from "./streetDoors";
 import {
   DEFAULT_STREET_OBSTACLE_INDEX,
   touchesStreetObstacle,
@@ -44,28 +61,22 @@ const GONE_DIST = 74;
 const UNWATCHED_DIST = 12;
 const SCARED_RADIUS = 26;
 const FLEE_DURATION_SEC = 6.0;
+const MAX_INDOOR_TRACKED = 36;
 
 /** Minimum straight-line trip distance (m) so walkers actually traverse blocks. */
-const MIN_TRIP_DIST = 34;
-const MAX_TRIP_DIST = 128;
+const MIN_TRIP_DIST = 26;
+const MAX_TRIP_DIST = 132;
 
-const STAGE1_KINDS: readonly StreetPersonKind[] = [
-  "resident",
-  "resident",
-  "resident",
-  "shopper",
-  "worker",
-  "youth",
-  "elder",
-];
+type WalkerPhase = "walking" | "entering_door" | "indoors" | "exiting_door";
 
-const REASON_BY_KIND: Record<string, readonly string[]> = {
-  resident: ["walking home", "heading up the block", "running a neighborhood errand"],
-  shopper: ["heading to the corner store", "walking back with groceries", "checking shops on the strip"],
-  worker: ["walking to a shift", "heading home from work", "grabbing lunch down the block"],
-  youth: ["meeting friends down the street", "cutting through the neighborhood", "heading to the court"],
-  elder: ["taking an afternoon walk", "heading to a neighbor's porch", "walking to the market"],
-};
+export interface IndoorWalkerInfo {
+  id: string;
+  kind: StreetPersonKind;
+  look: number;
+  placeId: string;
+  placeLabel: string;
+  remainingSec: number;
+}
 
 interface StreetWalker {
   id: string;
@@ -79,6 +90,13 @@ interface StreetWalker {
   turnRate: number;
   /** 0..1 trait governing rare personal mid-block crossings. */
   boldness: number;
+  /** Persistent life anchors for this person while in the active neighborhood (Stage 2). */
+  homePlaceId: string | null;
+  workPlaceId: string | null;
+  phase: WalkerPhase;
+  activePlace: CityPlace | null;
+  doorPhaseSec: number;
+  indoorSec: number;
   x: number;
   z: number;
   prevX: number;
@@ -110,10 +128,132 @@ interface StreetWalker {
 const BODY_CELL = 16;
 const bodyCellKey = (cx: number, cz: number) => cx * 4096 + cz;
 
-function nodeLabel(n: NavNode): string {
+function nodeLabel(n: NavNode, placeIndex?: CityPlaceIndex): string {
+  const place = placeIndex?.byNavNodeId.get(n.id);
+  if (place) return place.label;
   if (n.street) return n.street;
   if (n.locationId) return n.locationId;
   return "sidewalk";
+}
+
+/** Clock-driven activity factor [0.16..1.0] so streets swell by day and thin out at 3 AM. */
+export function clockCrowdScale(hourOfDay: number, hood: GeoDistrictId): number {
+  const h = ((hourOfDay % 24) + 24) % 24;
+  if (h >= 9 && h < 18) return 1.0;
+  if (h >= 6 && h < 9) {
+    // Morning rush ramp: 0.45 at 06:00 -> 1.0 by 09:00.
+    return 0.45 + ((h - 6) / 3) * 0.55;
+  }
+  if (h >= 18 && h < 22) {
+    // Dusk / evening wind-down (Downtown empties faster after office hours).
+    const t = (h - 18) / 4;
+    const end = hood === "downtown" ? 0.32 : 0.55;
+    return 0.92 - t * (0.92 - end);
+  }
+  // Deep night (22:00..06:00): thin, purposeful night crowd.
+  if (hood === "downtown") return 0.18;
+  return 0.28;
+}
+
+function pickClockKind(rng: SeededRng, hourOfDay: number, hood: GeoDistrictId): StreetPersonKind {
+  const h = ((hourOfDay % 24) + 24) % 24;
+  const deepNight = h >= 22 || h < 5.5;
+  const morningRush = h >= 5.5 && h < 9.5;
+  const afternoon = h >= 14.5 && h < 19;
+
+  if (hood === "downtown") {
+    const pool: readonly StreetPersonKind[] = deepNight
+      ? ["worker", "worker", "commuter", "resident", "police"]
+      : morningRush
+        ? ["commuter", "commuter", "worker", "worker", "shopper", "police"]
+        : ["worker", "commuter", "shopper", "shopper", "resident", "police"];
+    return pool[rng.int(0, pool.length - 1)]!;
+  }
+
+  if (deepNight) {
+    const pool: readonly StreetPersonKind[] = ["worker", "resident", "resident", "commuter", "youth"];
+    return pool[rng.int(0, pool.length - 1)]!;
+  }
+  if (morningRush) {
+    const pool: readonly StreetPersonKind[] = ["worker", "worker", "commuter", "resident", "shopper", "elder"];
+    return pool[rng.int(0, pool.length - 1)]!;
+  }
+  if (afternoon) {
+    const pool: readonly StreetPersonKind[] = ["resident", "resident", "youth", "youth", "shopper", "worker", "elder"];
+    return pool[rng.int(0, pool.length - 1)]!;
+  }
+  const pool: readonly StreetPersonKind[] = ["resident", "resident", "shopper", "shopper", "worker", "elder", "youth"];
+  return pool[rng.int(0, pool.length - 1)]!;
+}
+
+function preferredRolesForClock(hourOfDay: number, kind: StreetPersonKind): readonly CityPlaceRole[] {
+  const h = ((hourOfDay % 24) + 24) % 24;
+  if (h >= 22 || h < 5.5) {
+    if (kind === "worker") return ["work", "home", "transit"];
+    return ["home", "home", "nightlife", "transit", "food"];
+  }
+  if (h >= 5.5 && h < 9.5) {
+    if (kind === "worker" || kind === "commuter") return ["work", "transit", "food", "civic"];
+    return ["food", "shop", "work", "service", "home"];
+  }
+  if (h >= 9.5 && h < 14.5) {
+    if (kind === "shopper") return ["shop", "food", "service"];
+    if (kind === "worker") return ["work", "food", "civic", "service"];
+    if (kind === "elder") return ["food", "service", "civic", "hangout", "home"];
+    return ["shop", "food", "service", "work", "civic"];
+  }
+  if (h >= 14.5 && h < 18.5) {
+    if (kind === "youth") return ["hangout", "food", "shop", "home"];
+    if (kind === "worker" || kind === "commuter") return ["home", "food", "shop", "transit"];
+    return ["home", "shop", "service", "food", "hangout"];
+  }
+  // Evening 18:30..22:00
+  if (kind === "youth") return ["hangout", "food", "home", "nightlife"];
+  return ["home", "home", "food", "hangout", "nightlife", "shop"];
+}
+
+function tripReason(
+  dest: CityPlace | null,
+  fromPlace: CityPlace | null,
+  hourOfDay: number,
+  kind: StreetPersonKind,
+  asPair: boolean,
+): string {
+  const h = ((hourOfDay % 24) + 24) % 24;
+  if (asPair) {
+    if (dest) return `heading to ${dest.label} with a friend`;
+    return "walking the block with a friend";
+  }
+  if (dest) {
+    switch (dest.role) {
+      case "home":
+        if (fromPlace && fromPlace.role !== "home") return `walking home from ${fromPlace.label}`;
+        if (h >= 21 || h < 5) return "heading home for the night";
+        return "heading back home";
+      case "work":
+        return h >= 21 || h < 5 ? `walking to a late shift at ${dest.label}` : `heading to work at ${dest.label}`;
+      case "food":
+        if (h >= 6 && h < 10) return `grabbing breakfast at ${dest.label}`;
+        if (h >= 11 && h < 15) return `picking up lunch at ${dest.label}`;
+        return `stopping by ${dest.label}`;
+      case "shop":
+        return `running an errand at ${dest.label}`;
+      case "service":
+        return `handling an errand at ${dest.label}`;
+      case "civic":
+        return `visiting ${dest.label}`;
+      case "nightlife":
+        return `heading out to ${dest.label}`;
+      case "transit":
+        return h < 12 ? `catching the train at ${dest.label}` : `heading to ${dest.label}`;
+      case "hangout":
+        return `hanging out at ${dest.label}`;
+    }
+  }
+  if (kind === "commuter") return "commuting through the neighborhood";
+  if (kind === "worker") return h >= 17 ? "heading home from a shift" : "walking to a shift";
+  if (kind === "elder") return "taking a neighborhood walk";
+  return "passing through the block";
 }
 
 /**
@@ -123,6 +263,8 @@ export class StreetCrowdSim {
   readonly navMap: NavMap;
   readonly navIndex: NavGraphIndex;
   readonly obstacleIndex: StreetObstacleIndex;
+  readonly placeIndex: CityPlaceIndex;
+  private readonly excludeDowntown: boolean;
   private readonly rng: SeededRng;
   private readonly walkers: StreetWalker[] = [];
   private readonly spawnNodes: NavNode[] = [];
@@ -138,21 +280,24 @@ export class StreetCrowdSim {
   private readonly bodyGrid = new Map<number, StreetBody[]>();
   private readonly nearbyScratch: StreetBody[] = [];
   private readonly allBodiesScratch: StreetBody[] = [];
+  private readonly placeQueryScratch: CityPlace[] = [];
   private readonly snapshotOut: StreetPerson[] = [];
 
   constructor(options?: {
     navMap?: NavMap;
     seed?: number;
     obstacleIndex?: StreetObstacleIndex;
-    /** Stage 1 excludes Downtown (reserved until Stage 2 populates it). */
+    placeIndex?: CityPlaceIndex;
+    /** Stage 2 populates Downtown by default (pass true only for legacy Stage 1 comparison). */
     excludeDowntown?: boolean;
   }) {
     this.navMap = options?.navMap ?? PASSERSBY_NAV_MAP;
     this.navIndex = buildNavGraphIndex(this.navMap);
     this.obstacleIndex = options?.obstacleIndex ?? DEFAULT_STREET_OBSTACLE_INDEX;
+    this.placeIndex = options?.placeIndex ?? DEFAULT_CITY_PLACE_INDEX;
     this.rng = new SeededRng(options?.seed ?? 20261226);
 
-    const excludeDowntown = options?.excludeDowntown ?? true;
+    this.excludeDowntown = options?.excludeDowntown ?? false;
     const downtown = DISTRICT_FRAMES.downtown.bounds;
 
     // Index edges for O(1) width & kind lookup.
@@ -163,10 +308,11 @@ export class StreetCrowdSim {
       }
     }
 
-    // Build sidewalk node list (no doors/porches/approaches; exclude Downtown in Stage 1).
+    // Build sidewalk node list across all built districts (exclude elevated stairs for spawns).
     for (const n of this.navMap.nodes) {
       if (n.kind !== "sidewalk") continue;
-      if (excludeDowntown && inBounds(downtown, n.x, n.z)) continue;
+      if (n.id.startsWith("sw:nawf-stairs:")) continue;
+      if (this.excludeDowntown && inBounds(downtown, n.x, n.z)) continue;
       const adj = this.navIndex.adjacency.get(n.id);
       if (!adj || adj.every((a) => a.edge.kind === "approach")) continue;
       this.spawnNodes.push(n);
@@ -179,7 +325,6 @@ export class StreetCrowdSim {
       }
       bucket.push(n);
 
-      // Group sidewalk nodes by rounded Z so we can detect opposite sidewalks across a 9.4 m road.
       const zr = Math.round(n.z * 10) / 10;
       let row = this.ewLinesByZ.get(zr);
       if (!row) {
@@ -193,51 +338,111 @@ export class StreetCrowdSim {
     }
   }
 
+  /** Number of currently visible outdoor street walkers. */
   get count(): number {
-    return this.walkers.length;
+    let n = 0;
+    for (let i = 0; i < this.walkers.length; i++) {
+      if (this.walkers[i]!.phase !== "indoors") n++;
+    }
+    return n;
   }
 
-  /** Returns the live zero-allocation list of unnamed StreetPerson snapshots. */
+  /** Number of tracked people currently inside nearby buildings (waiting to re-emerge). */
+  getIndoorCount(): number {
+    let n = 0;
+    for (let i = 0; i < this.walkers.length; i++) {
+      if (this.walkers[i]!.phase === "indoors") n++;
+    }
+    return n;
+  }
+
+  /** Read-only diagnostic view of people currently indoors in the active neighborhood. */
+  getIndoorWalkers(): IndoorWalkerInfo[] {
+    const out: IndoorWalkerInfo[] = [];
+    for (let i = 0; i < this.walkers.length; i++) {
+      const w = this.walkers[i]!;
+      if (w.phase !== "indoors" || !w.activePlace) continue;
+      out.push({
+        id: w.id,
+        kind: w.kind,
+        look: w.look,
+        placeId: w.activePlace.id,
+        placeLabel: w.activePlace.label,
+        remainingSec: w.indoorSec,
+      });
+    }
+    return out;
+  }
+
+  /** Returns the live zero-allocation list of outdoor unnamed StreetPerson snapshots. */
   getStreetPeople(): readonly StreetPerson[] {
     this.snapshotOut.length = 0;
     for (let i = 0; i < this.walkers.length; i++) {
-      this.snapshotOut.push(this.walkers[i]!.snapshot);
+      const w = this.walkers[i]!;
+      if (w.phase === "indoors") continue;
+      this.snapshotOut.push(w.snapshot);
     }
     return this.snapshotOut;
   }
 
   /** Advances the unnamed street crowd by `dt` seconds. */
   step(dt: number, ctx: StreetCrowdContext): readonly StreetPerson[] {
-    const target = Math.max(0, Math.round(ctx.targetCount));
+    const rawTarget = Math.max(0, Math.round(ctx.targetCount));
+    const playerHood = districtAt(ctx.player.x, ctx.player.z).id;
+    const clockScale = clockCrowdScale(ctx.hourOfDay, playerHood);
+    const clockCeiling = rawTarget === 0 ? 0 : Math.max(4, Math.round(60 * clockScale));
+    const target = Math.min(rawTarget, clockCeiling);
     const opening = dt === 0;
     const danger = ctx.danger ?? null;
 
-    // 1. Rebuild spatial body grid (player + named NPCs/extras + current walkers).
+    // 1. Rebuild spatial body grid (player + named NPCs/extras + current outdoor walkers).
     this.rebuildBodyGrid(ctx.player, ctx.extraBodies);
 
     // 2. Despawn / recycle walkers who are far behind off-camera or beyond GONE_DIST.
     for (let i = this.walkers.length - 1; i >= 0; i--) {
       const w = this.walkers[i]!;
       const d = Math.hypot(w.x - ctx.player.x, w.z - ctx.player.z);
+      if (w.phase === "indoors") {
+        // Keep tracked indoor people while player is within the neighborhood so they emerge from the same door!
+        if (d >= GONE_DIST) this.removeWalkerAt(i);
+        continue;
+      }
       w.unseenSec = ctx.seen(w.x, w.z) ? 0 : w.unseenSec + dt;
       if (d < LEFT_BEHIND || (d < GONE_DIST && w.unseenSec < UNSEEN_DESPAWN_SEC)) {
         continue;
       }
-      // Keep walking pairs together when checking recycle: wait until partner is also eligible or far.
       if (w.partnerId && d < GONE_DIST) {
         const partner = this.findWalker(w.partnerId);
-        if (partner && ctx.seen(partner.x, partner.z)) continue;
+        if (partner && partner.phase !== "indoors" && ctx.seen(partner.x, partner.z)) continue;
       }
       this.removeWalkerAt(i);
     }
 
-    // If target dropped below active count, let people go farthest first, and only where the player can't watch them
-    // vanish. Anyone in view stays until they walk out of it, so the count can run over for a while.
-    while (this.walkers.length > target) {
+    // Cap indoor tracked cache if it exceeds MAX_INDOOR_TRACKED (drop farthest indoor first).
+    while (this.getIndoorCount() > MAX_INDOOR_TRACKED) {
+      let dropIdx = -1;
+      let farthest = -1;
+      for (let i = 0; i < this.walkers.length; i++) {
+        const w = this.walkers[i]!;
+        if (w.phase !== "indoors") continue;
+        const d = Math.hypot(w.x - ctx.player.x, w.z - ctx.player.z);
+        if (d > farthest) {
+          farthest = d;
+          dropIdx = i;
+        }
+      }
+      if (dropIdx < 0) break;
+      this.removeWalkerAt(dropIdx);
+    }
+
+    // If target dropped below outdoor active count, let people go farthest first, and only where
+    // the player can't watch them vanish. Anyone in view stays until they walk out of it or into a door.
+    while (this.count > target) {
       let dropIdx = -1;
       let farthest = UNWATCHED_DIST;
       for (let i = 0; i < this.walkers.length; i++) {
         const w = this.walkers[i]!;
+        if (w.phase === "indoors") continue;
         const d = Math.hypot(w.x - ctx.player.x, w.z - ctx.player.z);
         if (d > farthest && !ctx.seen(w.x, w.z)) {
           farthest = d;
@@ -253,15 +458,16 @@ export class StreetCrowdSim {
     let spawnedThisStep = 0;
     const maxSpawnsPerFrame = opening ? target : 2;
     while (
-      this.walkers.length < target &&
+      this.count < target &&
       spawnedThisStep < maxSpawnsPerFrame &&
       (opening || this.spawnCooldownSec <= 0)
     ) {
       const origin = this.pickEntranceNode(ctx.player, ctx.seen, opening);
       if (!origin) break;
       const makePair =
-        this.walkers.length + 2 <= target && this.rng.next() < 0.24;
-      const created = this.spawnWalkerOrPair(origin, ctx.player, makePair);
+        this.count + 2 <= target &&
+        this.rng.next() < (ctx.hourOfDay >= 22 || ctx.hourOfDay < 6 ? 0.10 : 0.24);
+      const created = this.spawnWalkerOrPair(origin, ctx.player, ctx.hourOfDay, makePair);
       if (created === 0) break;
       spawnedThisStep += created;
       this.spawnCooldownSec = 0.22;
@@ -272,7 +478,7 @@ export class StreetCrowdSim {
       this.rebuildBodyGrid(ctx.player, ctx.extraBodies);
     }
 
-    // 4. Advance every walker with unified human locomotion & collision avoidance.
+    // 4. Advance every walker (outdoor locomotion + door entry/indoor dwell/same-door exit).
     if (dt > 0) {
       const clampedDt = Math.min(dt, 0.1);
       for (let i = 0; i < this.walkers.length; i++) {
@@ -329,6 +535,7 @@ export class StreetCrowdSim {
     }
     for (let i = 0; i < this.walkers.length; i++) {
       const w = this.walkers[i]!;
+      if (w.phase === "indoors") continue;
       addBody({
         id: w.id,
         x: w.x,
@@ -373,7 +580,6 @@ export class StreetCrowdSim {
     seen: (x: number, z: number) => boolean,
     opening: boolean,
   ): NavNode | null {
-    // Collect candidate nodes from nearby 16 m grid cells within FARTHEST_SPAWN.
     const minDist = opening ? 8 : NEAREST_OFF_CAM;
     const cellSpan = Math.ceil(FARTHEST_SPAWN / BODY_CELL);
     const pcx = Math.floor(player.x / BODY_CELL);
@@ -394,8 +600,8 @@ export class StreetCrowdSim {
     }
     if (candidates.length === 0) return null;
 
-    // Mostly far ahead on camera (80%), where an empty street shows, and the rest from beside and behind, so
-    // streets receive natural two-way traffic instead of funneling only from ahead of the camera.
+    // Most people enter far ahead on camera so visible streets stay lively (Claude #268),
+    // with ~20% arriving from behind/sides off camera for natural two-way flow.
     const order = this.rng.next() < 0.8 ? ([true, false] as const) : ([false, true] as const);
     for (const wantSeen of order) {
       for (let tries = 0; tries < 14; tries++) {
@@ -412,19 +618,120 @@ export class StreetCrowdSim {
     return null;
   }
 
+  private pickPersonalAnchors(origin: NavNode): {
+    homePlaceId: string | null;
+    workPlaceId: string | null;
+  } {
+    const nearby = this.placeIndex.queryRadius(origin.x, origin.z, 140, this.placeQueryScratch);
+    const homes: CityPlace[] = [];
+    const works: CityPlace[] = [];
+    for (let i = 0; i < nearby.length; i++) {
+      const p = nearby[i]!;
+      if (!this.navIndex.nodeById.has(p.navNodeId)) continue;
+      if (p.role === "home" && p.canEnter) homes.push(p);
+      else if (p.role === "work" || p.role === "shop" || p.role === "service" || p.role === "food" || p.role === "civic") {
+        works.push(p);
+      }
+    }
+    const homePlaceId = homes.length > 0 ? homes[this.rng.int(0, homes.length - 1)]!.id : null;
+    const workPlaceId = works.length > 0 ? works[this.rng.int(0, works.length - 1)]!.id : null;
+    return { homePlaceId, workPlaceId };
+  }
+
   private pickDestinationFor(
     origin: NavNode,
+    hourOfDay: number,
+    kind: StreetPersonKind,
+    anchors?: { homePlaceId: string | null; workPlaceId: string | null; excludePlaceId?: string | null },
     biasToward?: { x: number; z: number },
-  ): { dest: NavNode; path: string[] } | null {
+  ): { dest: NavNode; destPlace: CityPlace | null; path: string[] } | null {
     const startComp = this.navIndex.componentByNodeId.get(origin.id);
     if (startComp === undefined) return null;
 
-    const searchRadius = MAX_TRIP_DIST;
-    const cellSpan = Math.ceil(searchRadius / BODY_CELL);
+    const downtown = DISTRICT_FRAMES.downtown.bounds;
+    const routeGuard = this.excludeDowntown
+      ? (n: NavNode) => (inBounds(downtown, n.x, n.z) ? Infinity : 1)
+      : undefined;
+
+    // 1. Prefer a real open CityPlace (door/house/shop/workplace/spot) ~72% of the time so
+    // people genuinely arrive at and enter real buildings instead of wandering sidewalks forever.
+    if (this.rng.next() < 0.72) {
+      const preferredRoles = preferredRolesForClock(hourOfDay, kind);
+      const places = this.placeIndex.queryRadius(origin.x, origin.z, MAX_TRIP_DIST, this.placeQueryScratch);
+      const validPlaces: CityPlace[] = [];
+      for (let i = 0; i < places.length; i++) {
+        const p = places[i]!;
+        if (p.id === anchors?.excludePlaceId) continue;
+        if (this.excludeDowntown && p.hood === "downtown") continue;
+        if (!isPlaceOpen(p, hourOfDay)) continue;
+        const node = this.navIndex.nodeById.get(p.navNodeId);
+        if (!node || node.id === origin.id) continue;
+        if (this.navIndex.componentByNodeId.get(node.id) !== startComp) continue;
+        const d = Math.hypot(node.x - origin.x, node.z - origin.z);
+        if (d < MIN_TRIP_DIST || d > MAX_TRIP_DIST) continue;
+        validPlaces.push(p);
+      }
+
+      // If walker just finished an errand and has a reachable homePlace, strongly favor returning home.
+      if (anchors?.homePlaceId && anchors.excludePlaceId && anchors.excludePlaceId !== anchors.homePlaceId) {
+        const home = this.placeIndex.byId.get(anchors.homePlaceId);
+        if (home) {
+          const homeNode = this.navIndex.nodeById.get(home.navNodeId);
+          if (homeNode && homeNode.id !== origin.id) {
+            const hd = Math.hypot(homeNode.x - origin.x, homeNode.z - origin.z);
+            if (hd >= 14 && hd <= MAX_TRIP_DIST + 40 && this.rng.next() < 0.55) {
+              const tripSeed = this.rng.int(1, 0x7fffffff);
+              const modifier = createPersonalRouteModifier(tripSeed, 0.30);
+              const path = findNavPath(this.navIndex, origin.id, homeNode.id, undefined, routeGuard, modifier);
+              if (path && path.length >= 2) {
+                return { dest: homeNode, destPlace: home, path };
+              }
+            }
+          }
+        }
+      }
+
+      if (validPlaces.length > 0) {
+        let bestPlace: CityPlace | null = null;
+        let bestScore = -Infinity;
+        const samples = Math.min(10, validPlaces.length);
+        for (let s = 0; s < samples; s++) {
+          const cand = validPlaces[this.rng.int(0, validPlaces.length - 1)]!;
+          let score = this.rng.range(0, 12);
+          if (preferredRoles.includes(cand.role)) score += 10;
+          if (cand.id === anchors?.homePlaceId || cand.id === anchors?.workPlaceId) score += 6;
+          if (cand.canEnter) score += 3;
+          if (biasToward) {
+            const vx = cand.x - origin.x;
+            const vz = cand.z - origin.z;
+            const px = biasToward.x - origin.x;
+            const pz = biasToward.z - origin.z;
+            const vLen = Math.hypot(vx, vz) || 1;
+            const pLen = Math.hypot(px, pz) || 1;
+            score += ((vx * px + vz * pz) / (vLen * pLen)) * 7;
+          }
+          if (score > bestScore) {
+            bestScore = score;
+            bestPlace = cand;
+          }
+        }
+        if (bestPlace) {
+          const destNode = this.navIndex.nodeById.get(bestPlace.navNodeId)!;
+          const tripSeed = this.rng.int(1, 0x7fffffff);
+          const modifier = createPersonalRouteModifier(tripSeed, 0.30);
+          const path = findNavPath(this.navIndex, origin.id, destNode.id, undefined, routeGuard, modifier);
+          if (path && path.length >= 2) {
+            return { dest: destNode, destPlace: bestPlace, path };
+          }
+        }
+      }
+    }
+
+    // 2. Through-trip fallback (passing through between streets/districts, or areas without local doors yet).
+    const cellSpan = Math.ceil(MAX_TRIP_DIST / BODY_CELL);
     const ocx = Math.floor(origin.x / BODY_CELL);
     const ocz = Math.floor(origin.z / BODY_CELL);
     const pool: NavNode[] = [];
-
     for (let dx = -cellSpan; dx <= cellSpan; dx++) {
       for (let dz = -cellSpan; dz <= cellSpan; dz++) {
         const list = this.spawnGrid.get(bodyCellKey(ocx + dx, ocz + dz));
@@ -442,8 +749,6 @@ export class StreetCrowdSim {
     }
     if (pool.length === 0) return null;
 
-    // Sample up to 6 candidates; when spawning near the player, favor trips crossing through
-    // the player's general neighborhood so streets don't empty outward.
     let bestDest: NavNode | null = null;
     let bestScore = -Infinity;
     const samples = Math.min(8, pool.length);
@@ -451,16 +756,13 @@ export class StreetCrowdSim {
       const cand = pool[this.rng.int(0, pool.length - 1)]!;
       let score = this.rng.range(0, 14);
       if (biasToward) {
-        // Gently prefer destinations on the far side of the player from origin (passing through)
-        // without funneling every walker through a single pinch corridor.
         const vx = cand.x - origin.x;
         const vz = cand.z - origin.z;
         const px = biasToward.x - origin.x;
         const pz = biasToward.z - origin.z;
         const vLen = Math.hypot(vx, vz) || 1;
         const pLen = Math.hypot(px, pz) || 1;
-        const align = (vx * px + vz * pz) / (vLen * pLen);
-        score += align * 7;
+        score += ((vx * px + vz * pz) / (vLen * pLen)) * 7;
       }
       if (score > bestScore) {
         bestScore = score;
@@ -471,17 +773,9 @@ export class StreetCrowdSim {
 
     const tripSeed = this.rng.int(1, 0x7fffffff);
     const modifier = createPersonalRouteModifier(tripSeed, 0.30);
-    const downtown = DISTRICT_FRAMES.downtown.bounds;
-    const path = findNavPath(
-      this.navIndex,
-      origin.id,
-      bestDest.id,
-      undefined,
-      (n) => (inBounds(downtown, n.x, n.z) ? Infinity : 1),
-      modifier,
-    );
+    const path = findNavPath(this.navIndex, origin.id, bestDest.id, undefined, routeGuard, modifier);
     if (!path || path.length < 2) return null;
-    return { dest: bestDest, path };
+    return { dest: bestDest, destPlace: null, path };
   }
 
   private createWalkerParams(kind: StreetPersonKind): {
@@ -502,8 +796,13 @@ export class StreetCrowdSim {
         boldness = this.rng.range(0.45, 0.96);
         break;
       case "worker":
-        baseWalk = this.rng.range(1.26, 1.48);
+      case "commuter":
+        baseWalk = this.rng.range(1.28, 1.50);
         boldness = this.rng.range(0.25, 0.72);
+        break;
+      case "police":
+        baseWalk = this.rng.range(1.22, 1.38);
+        boldness = this.rng.range(0.05, 0.20);
         break;
       case "shopper":
         baseWalk = this.rng.range(1.12, 1.32);
@@ -514,7 +813,6 @@ export class StreetCrowdSim {
         boldness = this.rng.range(0.20, 0.86);
         break;
     }
-    // Stratify lateral sidewalk preference across the full width [-0.88, +0.88].
     const preferredLaneNorm = this.rng.range(-0.88, 0.88);
     return {
       walkSpeed: baseWalk,
@@ -527,9 +825,13 @@ export class StreetCrowdSim {
   private spawnWalkerOrPair(
     origin: NavNode,
     player: { x: number; z: number },
+    hourOfDay: number,
     asPair: boolean,
   ): number {
-    const trip = this.pickDestinationFor(origin, player);
+    const hood = districtAt(origin.x, origin.z).id;
+    const primaryKind = pickClockKind(this.rng, hourOfDay, hood);
+    const anchors = this.pickPersonalAnchors(origin);
+    const trip = this.pickDestinationFor(origin, hourOfDay, primaryKind, anchors, player);
     if (!trip) return 0;
 
     const nextNode = this.navIndex.nodeById.get(trip.path[1]!)!;
@@ -561,12 +863,11 @@ export class StreetCrowdSim {
         FURNITURE_BODY_RADIUS,
         this.obstacleIndex,
       );
-      const reasons = REASON_BY_KIND[kind] ?? REASON_BY_KIND.resident!;
-      const reason = asPair
-        ? "walking with a friend"
-        : reasons[this.rng.int(0, reasons.length - 1)]!;
-      const originLabel = nodeLabel(origin);
-      const destinationLabel = nodeLabel(trip.dest);
+      const originPlace = this.placeIndex.byNavNodeId.get(origin.id) ?? null;
+      const reason = tripReason(trip.destPlace, originPlace, hourOfDay, kind, asPair);
+      const originLabel = nodeLabel(origin, this.placeIndex);
+      const destinationLabel = trip.destPlace ? trip.destPlace.label : nodeLabel(trip.dest, this.placeIndex);
+      const y = streetHeight(resolved.x, resolved.z);
 
       const snapshot: StreetPerson = {
         id,
@@ -574,6 +875,7 @@ export class StreetCrowdSim {
         look,
         x: resolved.x,
         z: resolved.z,
+        ...(y > 0.001 ? { y } : {}),
         heading,
         speed: walkSpeed,
         doing: "walk",
@@ -596,6 +898,12 @@ export class StreetCrowdSim {
         currentLane: laneOffset,
         turnRate: 0,
         boldness: params.boldness,
+        homePlaceId: anchors.homePlaceId,
+        workPlaceId: anchors.workPlaceId,
+        phase: "walking",
+        activePlace: trip.destPlace,
+        doorPhaseSec: 0,
+        indoorSec: 0,
         x: resolved.x,
         z: resolved.z,
         prevX: resolved.x,
@@ -623,10 +931,9 @@ export class StreetCrowdSim {
     };
 
     if (asPair) {
-      const kindA = STAGE1_KINDS[this.rng.int(0, STAGE1_KINDS.length - 1)]!;
-      const kindB = STAGE1_KINDS[this.rng.int(0, STAGE1_KINDS.length - 1)]!;
+      const kindB = pickClockKind(this.rng, hourOfDay, hood);
       const sharedWalk = this.rng.range(1.14, 1.36);
-      const a = makeOne(kindA, -0.42, sharedWalk, -1);
+      const a = makeOne(primaryKind, -0.42, sharedWalk, -1);
       const b = makeOne(kindB, 0.42, sharedWalk, 1);
       a.partnerId = b.id;
       b.partnerId = a.id;
@@ -636,18 +943,12 @@ export class StreetCrowdSim {
       return 2;
     }
 
-    const kind = STAGE1_KINDS[this.rng.int(0, STAGE1_KINDS.length - 1)]!;
     const laneNorm = this.rng.range(-0.88, 0.88);
-    const w = makeOne(kind, laneNorm);
+    const w = makeOne(primaryKind, laneNorm);
     this.walkers.push(w);
     return 1;
   }
 
-  /**
-   * Rare, personal mid-block crossing check: only for bold/hurried individuals (or late at night)
-   * when cutting straight across an empty stretch saves a meaningful corner detour (> 24 m)
-   * to the opposite sidewalk already on their planned trip. Never uses fixed global hotspots.
-   */
   private maybeStartPersonalMidBlockCut(
     w: StreetWalker,
     fromNode: NavNode,
@@ -656,23 +957,17 @@ export class StreetCrowdSim {
   ): void {
     if (w.jaywalkTarget || w.fleeSec > 0 || w.partnerId || w.midBlockCooldownSec > 0) return;
     if (fromNode.kind !== "sidewalk" || toNode.kind !== "sidewalk") return;
-    // Only on horizontal (east-west) sidewalk stretches.
     if (Math.abs(toNode.z - fromNode.z) > 0.25) return;
 
     const lateNight = hourOfDay >= 21 || hourOfDay < 5;
     const minBold = lateNight ? 0.68 : 0.84;
     if (w.boldness < minBold) return;
 
-    // Must not be near an intersection crosswalk (either current or next node).
     const fromAdj = this.navIndex.adjacency.get(fromNode.id);
     if (fromAdj?.some((a) => a.edge.kind === "crosswalk")) return;
     const toAdj = this.navIndex.adjacency.get(toNode.id);
     if (toAdj?.some((a) => a.edge.kind === "crosswalk")) return;
 
-    // Look ahead on the planned path for a sidewalk node on the opposite side of this same road
-    // (10.5..14.0 m across Z). A bold individual may occasionally cut straight across here
-    // instead of walking all the way to the corner first — always at a personal spot along
-    // their own stretch, never a shared crowd hotspot.
     const moveDirX = Math.sign(toNode.x - fromNode.x);
     let graphDist = 0;
     let prev = toNode;
@@ -692,10 +987,8 @@ export class StreetCrowdSim {
         graphDist > 18
       ) {
         w.midBlockCooldownSec = 28;
-        // Very rare personal choice (~1.8% daytime, ~3.5% late night for bold individuals).
         if (this.rng.next() > (lateNight ? 0.035 : 0.018)) return;
 
-        // Personal crossing X along their own stretch (away from corners).
         const jitter = this.rng.range(-2.5, 2.5);
         const crossX = w.x + moveDirX * this.rng.range(1.0, 4.0) + jitter;
         if (edgeBlocked(crossX, w.z, crossX, n.z, 0.5)) return;
@@ -714,7 +1007,6 @@ export class StreetCrowdSim {
   }
 
   private planFleeRoute(w: StreetWalker, danger: { x: number; z: number }): void {
-    // Find nearest node to current position, then pick a sidewalk node 45-75 m away from danger.
     const currentId = w.path[Math.min(w.pathIndex, w.path.length - 1)] ?? w.originNodeId;
     const startNode = this.navIndex.nodeById.get(currentId);
     if (!startNode) return;
@@ -741,45 +1033,50 @@ export class StreetCrowdSim {
     }
     if (!best) return;
     const downtown = DISTRICT_FRAMES.downtown.bounds;
-    const path = findNavPath(
-      this.navIndex,
-      startNode.id,
-      best.id,
-      undefined,
-      (n) => (inBounds(downtown, n.x, n.z) ? Infinity : 1),
-    );
+    const routeGuard = this.excludeDowntown
+      ? (n: NavNode) => (inBounds(downtown, n.x, n.z) ? Infinity : 1)
+      : undefined;
+    const path = findNavPath(this.navIndex, startNode.id, best.id, undefined, routeGuard);
     if (path && path.length >= 2) {
       w.path = path;
       w.pathIndex = 1;
       w.jaywalkTarget = null;
+      w.activePlace = null;
       w.destinationNodeId = best.id;
-      w.destinationLabel = nodeLabel(best);
+      w.destinationLabel = nodeLabel(best, this.placeIndex);
       w.reason = "fleeing street violence";
     }
   }
 
-  private assignNextTrip(w: StreetWalker): void {
-    const curId = w.path[Math.min(w.path.length - 1, w.pathIndex)] ?? w.destinationNodeId;
+  private assignNextTrip(w: StreetWalker, hourOfDay: number, fromPlace: CityPlace | null = null): void {
+    const curId = fromPlace?.navNodeId ?? w.path[Math.min(w.path.length - 1, w.pathIndex)] ?? w.destinationNodeId;
     const curNode = this.navIndex.nodeById.get(curId);
     if (!curNode) return;
-    const trip = this.pickDestinationFor(curNode);
+    const trip = this.pickDestinationFor(curNode, hourOfDay, w.kind, {
+      homePlaceId: w.homePlaceId,
+      workPlaceId: w.workPlaceId,
+      excludePlaceId: fromPlace?.id ?? null,
+    });
     if (!trip) return;
     w.originNodeId = curNode.id;
-    w.originLabel = nodeLabel(curNode);
+    w.originLabel = fromPlace ? fromPlace.label : nodeLabel(curNode, this.placeIndex);
     w.destinationNodeId = trip.dest.id;
-    w.destinationLabel = nodeLabel(trip.dest);
+    w.destinationLabel = trip.destPlace ? trip.destPlace.label : nodeLabel(trip.dest, this.placeIndex);
+    w.activePlace = trip.destPlace;
+    w.reason = tripReason(trip.destPlace, fromPlace, hourOfDay, w.kind, Boolean(w.partnerId));
     w.path = trip.path;
     w.pathIndex = 1;
     w.tripSeq++;
     w.jaywalkTarget = null;
-    // Sync companion onto the same next leg if still walking together.
     if (w.partnerId) {
       const p = this.findWalker(w.partnerId);
-      if (p && Math.hypot(p.x - w.x, p.z - w.z) < 6) {
+      if (p && p.phase !== "indoors" && Math.hypot(p.x - w.x, p.z - w.z) < 6) {
         p.originNodeId = w.originNodeId;
         p.originLabel = w.originLabel;
         p.destinationNodeId = w.destinationNodeId;
         p.destinationLabel = w.destinationLabel;
+        p.activePlace = w.activePlace;
+        p.reason = w.reason;
         p.path = [...trip.path];
         p.pathIndex = 1;
         p.pauseSec = w.pauseSec;
@@ -798,18 +1095,103 @@ export class StreetCrowdSim {
     w.prevZ = w.z;
     w.midBlockCooldownSec = Math.max(0, w.midBlockCooldownSec - dt);
 
+    // Phase: indoors — stay inside the exact building until dwell completes, then emerge from the same door.
+    if (w.phase === "indoors") {
+      w.indoorSec -= dt;
+      if (w.indoorSec <= 0 && w.activePlace) {
+        const place = w.activePlace;
+        w.phase = "exiting_door";
+        w.doorPhaseSec = 0;
+        w.x = place.doorX;
+        w.z = place.doorZ;
+        w.prevX = place.doorX;
+        w.prevZ = place.doorZ;
+        w.heading = place.facing;
+        w.turnRate = 0;
+        w.speed = w.walkSpeed * 0.7;
+        w.doing = "walk";
+        this.syncSnapshot(w);
+      }
+      return;
+    }
+
     // React to active gunfire / combat nearby.
     if (danger && Math.hypot(danger.x - w.x, danger.z - w.z) < SCARED_RADIUS) {
       const wasFleeing = w.fleeSec > 0;
       w.fleeSec = FLEE_DURATION_SEC;
       w.pauseSec = 0;
+      if (w.phase === "entering_door" || w.phase === "exiting_door") {
+        w.phase = "walking";
+      }
       if (!wasFleeing) {
         this.planFleeRoute(w, danger);
       }
     }
     w.fleeSec = Math.max(0, w.fleeSec - dt);
 
-    // Brief natural pause at a corner or destination (not a collision freeze).
+    // Phase: entering_door — turn to facing + PI and step cleanly up to the doorway threshold, then go indoors.
+    if (w.phase === "entering_door" && w.activePlace) {
+      const place = w.activePlace;
+      w.doorPhaseSec += dt;
+      const intoHeading = place.facing + Math.PI;
+      const dx = place.doorX - w.x;
+      const dz = place.doorZ - w.z;
+      const dist = Math.hypot(dx, dz);
+      const targetHeading = dist > 0.12 ? Math.atan2(dx, dz) : intoHeading;
+      w.heading = turnAngleToward(w.heading, targetHeading, 6.5 * dt);
+      if (dist > 0.12) {
+        const step = Math.min(dist, w.walkSpeed * 0.78 * dt);
+        w.x += (dx / dist) * step;
+        w.z += (dz / dist) * step;
+        w.speed = dt > 0 ? step / dt : 0;
+        w.doing = "walk";
+      } else {
+        w.speed = 0;
+        w.doing = "wait";
+      }
+      const aligned = Math.abs(shortestAngleDelta(w.heading, intoHeading)) < 0.45;
+      if ((dist <= 0.16 && aligned) || w.doorPhaseSec >= 3.2) {
+        // Step inside! Stay tracked in this exact building with the same id & look.
+        w.phase = "indoors";
+        w.speed = 0;
+        w.doing = "wait";
+        w.indoorSec =
+          place.role === "home" || place.role === "work"
+            ? this.rng.range(45, 95)
+            : this.rng.range(18, 42);
+        return;
+      }
+      this.syncSnapshot(w);
+      return;
+    }
+
+    // Phase: exiting_door — emerge from (doorX, doorZ) out to (place.x, place.z) facing outward, then start next trip.
+    if (w.phase === "exiting_door" && w.activePlace) {
+      const place = w.activePlace;
+      w.doorPhaseSec += dt;
+      const dx = place.x - w.x;
+      const dz = place.z - w.z;
+      const dist = Math.hypot(dx, dz);
+      const targetHeading = dist > 0.12 ? Math.atan2(dx, dz) : place.facing;
+      w.heading = turnAngleToward(w.heading, targetHeading, 6.5 * dt);
+      if (dist > 0.14) {
+        const step = Math.min(dist, w.walkSpeed * 0.8 * dt);
+        w.x += (dx / dist) * step;
+        w.z += (dz / dist) * step;
+        w.speed = dt > 0 ? step / dt : 0;
+        w.doing = "walk";
+      }
+      if (dist <= 0.18 || w.doorPhaseSec >= 3.2) {
+        const exitedPlace = place;
+        w.phase = "walking";
+        w.activePlace = null;
+        this.assignNextTrip(w, hourOfDay, exitedPlace);
+      }
+      this.syncSnapshot(w);
+      return;
+    }
+
+    // Brief natural pause at a corner or outdoor hangout spot (not a collision freeze).
     if (w.pauseSec > 0 && w.fleeSec <= 0) {
       w.pauseSec = Math.max(0, w.pauseSec - dt);
       w.speed = Math.max(0, w.speed - dt * 4);
@@ -865,9 +1247,21 @@ export class StreetCrowdSim {
     }
 
     if (w.pathIndex >= w.path.length) {
-      // Arrived at trip destination: pause briefly, then pick a fresh real destination.
-      w.pauseSec = w.fleeSec > 0 ? 0 : this.rng.range(2.0, 6.5);
-      this.assignNextTrip(w);
+      // Arrived at trip destination! If it's a real enterable building door, walk in through the door.
+      if (w.fleeSec <= 0 && w.activePlace?.canEnter && !w.partnerId) {
+        w.phase = "entering_door";
+        w.doorPhaseSec = 0;
+        this.syncSnapshot(w);
+        return;
+      }
+      const arrivedPlace = w.activePlace;
+      w.pauseSec =
+        w.fleeSec > 0
+          ? 0
+          : arrivedPlace?.role === "hangout" || arrivedPlace?.role === "transit"
+            ? this.rng.range(6.0, 14.0)
+            : this.rng.range(2.0, 6.0);
+      this.assignNextTrip(w, hourOfDay, arrivedPlace);
       w.speed = 0;
       w.doing = "wait";
       this.syncSnapshot(w);
@@ -889,6 +1283,14 @@ export class StreetCrowdSim {
         ? this.navIndex.nodeById.get(w.path[w.pathIndex + 1]!)
         : undefined;
     const edge = this.edgeLookup.get(`${fromId}|${toId}`);
+    const isApproach =
+      edge?.kind === "approach" ||
+      toNode.kind === "door" ||
+      toNode.kind === "porch" ||
+      toNode.kind === "spot" ||
+      fromNode.kind === "door" ||
+      fromNode.kind === "porch" ||
+      fromNode.kind === "spot";
     const isCrosswalk =
       edge?.kind === "crosswalk" || fromNode.kind === "crosswalk" || toNode.kind === "crosswalk";
     const fleeing = w.fleeSec > 0;
@@ -906,7 +1308,7 @@ export class StreetCrowdSim {
         heading: w.heading,
         speed: w.speed,
         desiredSpeed,
-        preferredLaneNorm: w.preferredLaneNorm,
+        preferredLaneNorm: isApproach ? 0 : w.preferredLaneNorm,
         currentLane: w.currentLane,
         partnerId: fleeing ? undefined : w.partnerId,
         companionSide: w.companionSide,
@@ -922,6 +1324,7 @@ export class StreetCrowdSim {
         nextZ: nextNode?.z,
         width: edge?.width ?? 2.4,
         isCrosswalk,
+        isApproach,
       },
       nearby,
       this.navMap,
@@ -941,8 +1344,7 @@ export class StreetCrowdSim {
 
     if (res.reachedWaypoint) {
       w.pathIndex++;
-      // Small chance of a brief natural glance/pause at a non-crosswalk node.
-      if (!fleeing && !isCrosswalk && !w.partnerId && this.rng.next() < 0.015) {
+      if (!fleeing && !isCrosswalk && !isApproach && !w.partnerId && this.rng.next() < 0.015) {
         w.pauseSec = this.rng.range(1.8, 4.5);
       } else if (w.pathIndex < w.path.length) {
         const nextFrom = this.navIndex.nodeById.get(w.path[w.pathIndex - 1]!);
@@ -956,7 +1358,7 @@ export class StreetCrowdSim {
       w.stallSec += dt;
       if (w.stallSec > 1.8) {
         w.stallSec = 0;
-        this.assignNextTrip(w);
+        this.assignNextTrip(w, hourOfDay);
       }
     } else {
       w.stallSec = 0;
@@ -969,6 +1371,8 @@ export class StreetCrowdSim {
     const s = w.snapshot;
     s.x = w.x;
     s.z = w.z;
+    const y = streetHeight(w.x, w.z);
+    s.y = y > 0.001 ? y : undefined;
     s.heading = w.heading;
     s.speed = w.speed;
     s.doing = w.doing;

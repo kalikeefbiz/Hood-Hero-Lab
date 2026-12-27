@@ -173,7 +173,12 @@ export class AvatarAdapter {
    */
   sync(sim: LivingBlockSim, alpha: number): readonly AvatarPose[] {
     const t = Math.max(0, Math.min(1, alpha));
-    const npcs = sim.getNpcs();
+    const allNpcs = sim.getNpcs();
+    const npcs: SimNpcState[] = [];
+    for (let i = 0; i < allNpcs.length; i++) {
+      const n = allNpcs[i]!;
+      if (!n.isIndoors) npcs.push(n);
+    }
 
     let rosterChanged = this.poseList.length !== npcs.length;
     if (!rosterChanged) {

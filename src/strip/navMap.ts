@@ -13,6 +13,8 @@
 import { WALLS, FENCES, WALK_BOUNDS, DOORS, HOUSES, STOREFRONTS, NPC_SPOTS, GATHERING_SPOTS, type Rect, type Segment } from "./cityMap";
 import { EAST_GRID, EAST_AVENUES } from "./eastsideMap";
 import { DEV_CONNECTORS } from "./cityGeography";
+import { NORTH_BLOCKS, NORTH_CROSSINGS, NORTH_DOORS, NORTH_SPOTS, type NorthBlock } from "./northDoors";
+import { localWalls } from "./wallIndex";
 
 import type { NavMap, NavNode, NavEdge } from "../sim/types";
 export type { NavMap, NavNode, NavEdge };
@@ -198,11 +200,35 @@ export function edgeBlocked(ax: number, az: number, bx: number, bz: number, pad 
   const len = Math.hypot(bx - ax, bz - az);
   const k = len > 0.4 ? 0.15 / len : 0;
   const sx = ax + (bx - ax) * k, sz = az + (bz - az) * k, ex = bx - (bx - ax) * k, ez = bz - (bz - az) * k;
-  return WALLS.some((w) => segHitsRect(sx, sz, ex, ez, w, pad)) || FENCES.some((f) => segSegDist(sx, sz, ex, ez, f) < pad);
+  const mx = (sx + ex) * 0.5, mz = (sz + ez) * 0.5, half = Math.hypot(ex - sx, ez - sz) * 0.5 + pad + 0.2;
+  return localWalls(WALLS, mx, mz, half).some((w) => segHitsRect(sx, sz, ex, ez, w, pad))
+    || FENCES.some((f) => segSegDist(sx, sz, ex, ez, f) < pad);
+}
+
+function pointBlocked(x: number, z: number, pad = NAV_CLEARANCE) {
+  for (const w of localWalls(WALLS, x, z, pad + 0.5)) {
+    const cx = Math.max(w.x0, Math.min(x, w.x1)), cz = Math.max(w.z0, Math.min(z, w.z1));
+    if (Math.hypot(x - cx, z - cz) < pad) return true;
+  }
+  for (const f of FENCES) {
+    if (segSegDist(x, z, x, z, f) < pad) return true;
+  }
+  return false;
+}
+
+/** Full-segment clearance check (no 0.15 m endpoint shrink) matching segmentBlockedByWorld. */
+function strictEdgeBlocked(ax: number, az: number, bx: number, bz: number, pad = NAV_CLEARANCE) {
+  const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5, half = Math.hypot(bx - ax, bz - az) * 0.5 + pad + 0.2;
+  return localWalls(WALLS, mx, mz, half).some((w) => segHitsRect(ax, az, bx, bz, w, pad))
+    || FENCES.some((f) => segSegDist(ax, az, bx, bz, f) < pad);
 }
 
 // ------------------------------------------------------------------ build
-export function buildReservoirNavMap(moreLines: readonly Line[] = [], moreCrosswalks: typeof CROSSWALKS = []): NavMap {
+export function buildReservoirNavMap(
+  moreLines: readonly Line[] = [],
+  moreCrosswalks: typeof CROSSWALKS = [],
+  includeDowntownPlaces = false,
+): NavMap {
   const lines = [...LINES, ...moreLines], crosswalks = [...CROSSWALKS, ...moreCrosswalks];
   const nodes: NavNode[] = [];
   const edges: NavEdge[] = [];
@@ -332,8 +358,400 @@ export function buildReservoirNavMap(moreLines: readonly Line[] = [], moreCrossw
     link(mid, b, "crosswalk", 2.6);
   }
 
+  // ------------------------------------------------------------------ The Nawf & Downtown (G6 Stage 2)
+  // Built directly from src/strip/northDoors.ts (blocks, painted crossings, doors, spots) — no hand-moved copies.
+  const NORTH_INSET = 1.45;
+  const INSET_CANDIDATES = [1.45, 1.35, 1.6, 1.25, 1.8, 3.4, 3.6, 2.1, 2.5, 3.1, 1.05, 3.9, 4.2];
+  const blockStreetName = (b: NorthBlock): string => {
+    if (b.id.startsWith("downtown")) {
+      if (b.z1 <= -88) return "Pier Street";
+      if (b.z1 <= -38) return "Exchange Row";
+      if (b.z1 <= 8) return "Civic Plaza";
+      if (b.z1 <= 52) return "Downtown Midtown";
+      return "Downtown South";
+    }
+    if (b.z1 <= -344) return "North End";
+    if (b.z1 <= -300) return "Nawf Ave";
+    if (b.z1 <= -252) return "Nawf Projects";
+    if (b.z1 <= -210) return "Upper Nawf";
+    if (b.z1 <= -162) return "Freeman Blvd";
+    return "Lower Nawf";
+  };
+
+  const swKey = (x: number, z: number) => `${x.toFixed(2)},${z.toFixed(2)}`;
+  const swByKey = new Map<string, NavNode>();
+  for (const n of nodes) if (n.kind === "sidewalk") swByKey.set(swKey(n.x, n.z), n);
+  const addNorthSw = (prefix: string, x: number, z: number, street: string): NavNode => {
+    const k = swKey(x, z);
+    const existing = swByKey.get(k);
+    if (existing) return existing;
+    const node = add({ id: `sw:${prefix}:${k}`, kind: "sidewalk", x, z, street });
+    swByKey.set(k, node);
+    return node;
+  };
+  const safeLink = (a: NavNode, b: NavNode, kind: NavEdge["kind"], width: number): boolean => {
+    if (a.id === b.id) return true;
+    if (edgeBlocked(a.x, a.z, b.x, b.z)) return false;
+    edges.push({ from: a.id, to: b.id, kind, cost: Math.hypot(b.x - a.x, b.z - a.z) * (kind === "crosswalk" ? 1.15 : 1), width, bidirectional: true });
+    return true;
+  };
+
+  // Track every sidewalk node created per block for crossings and door approaches.
+  const blockSwNodes = new Map<string, NavNode[]>();
+  const blockCorners = new Map<string, { nw: NavNode; ne: NavNode; sw: NavNode; se: NavNode }>();
+  const pushBlockSw = (blockId: string, node: NavNode) => {
+    let arr = blockSwNodes.get(blockId);
+    if (!arr) { arr = []; blockSwNodes.set(blockId, arr); }
+    if (!arr.includes(node)) arr.push(node);
+  };
+
+  /** Connect two points along a block edge, subdividing at MAX_RUN and nudging laterally around curb furniture if needed. */
+  const buildBlockSide = (
+    b: NorthBlock,
+    side: "n" | "s" | "w" | "e",
+    startCorner: NavNode,
+    endCorner: NavNode,
+    street: string,
+  ) => {
+    const isH = side === "n" || side === "s";
+    const fromA = isH ? b.x0 + NORTH_INSET : b.z0 + NORTH_INSET;
+    const toA = isH ? b.x1 - NORTH_INSET : b.z1 - NORTH_INSET;
+    const coordFor = (along: number, ins: number): [number, number] => {
+      if (side === "n") return [along, b.z0 + ins];
+      if (side === "s") return [along, b.z1 - ins];
+      if (side === "w") return [b.x0 + ins, along];
+      return [b.x1 - ins, along];
+    };
+
+    // Subdivide along-axis cleanly at MAX_RUN.
+    const count = Math.max(1, Math.ceil((toA - fromA) / MAX_RUN));
+    const stops: number[] = [];
+    for (let i = 0; i <= count; i++) stops.push(fromA + ((toA - fromA) * i) / count);
+
+    // 1. Fast path: try a single straight inset across the entire side (succeeds on 281/288 sides).
+    for (const ins of INSET_CANDIDATES) {
+      const [sx, sz] = coordFor(fromA, ins);
+      const [ex, ez] = coordFor(toA, ins);
+      if (edgeBlocked(sx, sz, ex, ez)) continue;
+      if (Math.abs(ins - NORTH_INSET) > 0.01) {
+        if (edgeBlocked(startCorner.x, startCorner.z, sx, sz) || edgeBlocked(endCorner.x, endCorner.z, ex, ez)) continue;
+      }
+      let allClear = true;
+      for (const a of stops) {
+        const [px, pz] = coordFor(a, ins);
+        if (pointBlocked(px, pz)) { allClear = false; break; }
+      }
+      if (!allClear) continue;
+      const chain: NavNode[] = [startCorner];
+      for (let i = 0; i < stops.length; i++) {
+        const [px, pz] = coordFor(stops[i], ins);
+        const node = addNorthSw(`${b.id}-${side}`, px, pz, street);
+        pushBlockSw(b.id, node);
+        if (chain[chain.length - 1]!.id !== node.id) chain.push(node);
+      }
+      if (chain[chain.length - 1]!.id !== endCorner.id) chain.push(endCorner);
+      for (let i = 1; i < chain.length; i++) link(chain[i - 1]!, chain[i]!, "sidewalk", 2.3);
+      return;
+    }
+
+    // 2. Fallback for sides with staggered curb furniture (trees + bins + lamps): pick a clear inset per span.
+    let prev = startCorner;
+    for (let i = 1; i < stops.length; i++) {
+      const a0 = stops[i - 1]!, a1 = stops[i]!;
+      const isLast = i === stops.length - 1;
+      let bridged = false;
+      for (const ins of INSET_CANDIDATES) {
+        const [x0, z0] = coordFor(a0, ins);
+        const [x1, z1] = coordFor(a1, ins);
+        if (pointBlocked(x0, z0) || pointBlocked(x1, z1)) continue;
+        if (edgeBlocked(x0, z0, x1, z1)) continue;
+        if (edgeBlocked(prev.x, prev.z, x0, z0)) continue;
+        if (isLast && edgeBlocked(x1, z1, endCorner.x, endCorner.z)) continue;
+        const n0 = addNorthSw(`${b.id}-${side}`, x0, z0, street);
+        const n1 = isLast && Math.abs(ins - NORTH_INSET) < 0.01 ? endCorner : addNorthSw(`${b.id}-${side}`, x1, z1, street);
+        pushBlockSw(b.id, n0);
+        pushBlockSw(b.id, n1);
+        if (prev.id !== n0.id) link(prev, n0, "sidewalk", 2.1);
+        link(n0, n1, "sidewalk", 2.1);
+        if (isLast && n1.id !== endCorner.id) link(n1, endCorner, "sidewalk", 2.1);
+        prev = isLast ? endCorner : n1;
+        bridged = true;
+        break;
+      }
+      if (!bridged && isLast && !edgeBlocked(prev.x, prev.z, endCorner.x, endCorner.z)) {
+        link(prev, endCorner, "sidewalk", 2.0);
+        prev = endCorner;
+      }
+    }
+  };
+
+  for (const b of NORTH_BLOCKS) {
+    const street = blockStreetName(b);
+    const nw = addNorthSw(b.id, b.x0 + NORTH_INSET, b.z0 + NORTH_INSET, street);
+    const ne = addNorthSw(b.id, b.x1 - NORTH_INSET, b.z0 + NORTH_INSET, street);
+    const sw = addNorthSw(b.id, b.x0 + NORTH_INSET, b.z1 - NORTH_INSET, street);
+    const se = addNorthSw(b.id, b.x1 - NORTH_INSET, b.z1 - NORTH_INSET, street);
+    for (const c of [nw, ne, sw, se]) pushBlockSw(b.id, c);
+    blockCorners.set(b.id, { nw, ne, sw, se });
+    buildBlockSide(b, "n", nw, ne, street);
+    buildBlockSide(b, "s", sw, se, street);
+    buildBlockSide(b, "w", nw, sw, street);
+    buildBlockSide(b, "e", ne, se, street);
+  }
+
+  // Painted crosswalks between Nawf / Downtown blocks (all 240 crossings from northDoors.ts).
+  const nearestCornerForCrossing = (px: number, pz: number): NavNode | null => {
+    let best: NavNode | null = null, bestD = 3.2;
+    for (const b of NORTH_BLOCKS) {
+      if (px < b.x0 - 0.5 || px > b.x1 + 0.5 || pz < b.z0 - 0.5 || pz > b.z1 + 0.5) continue;
+      const c = blockCorners.get(b.id);
+      if (!c) continue;
+      for (const n of [c.nw, c.ne, c.sw, c.se]) {
+        const d = Math.hypot(n.x - px, n.z - pz);
+        if (d < bestD) { bestD = d; best = n; }
+      }
+    }
+    return best;
+  };
+  NORTH_CROSSINGS.forEach((c, idx) => {
+    const a = nearestCornerForCrossing(c.a[0], c.a[1]);
+    const b = nearestCornerForCrossing(c.b[0], c.b[1]);
+    if (!a || !b || a.id === b.id) return;
+    const mx = (a.x + b.x) * 0.5, mz = (a.z + b.z) * 0.5;
+    if (pointBlocked(mx, mz) || edgeBlocked(a.x, a.z, mx, mz) || edgeBlocked(mx, mz, b.x, b.z)) {
+      if (!edgeBlocked(a.x, a.z, b.x, b.z)) safeLink(a, b, "crosswalk", c.width);
+      return;
+    }
+    const mid = add({ id: `cw:north-${idx}`, kind: "crosswalk", x: mx, z: mz });
+    link(a, mid, "crosswalk", c.width);
+    link(mid, b, "crosswalk", c.width);
+  });
+
+  // Helper: route a recessed door/spot (market stalls, fenced courts/playgrounds) through its block's real gate/aisle.
+  const routeThroughBlock = (b: NorthBlock, target: NavNode, candidates: readonly NavNode[], street: string): boolean => {
+    // 1. Direct clear approach to the closest block sidewalk node.
+    const sorted = [...candidates].sort((u, v) => Math.hypot(u.x - target.x, u.z - target.z) - Math.hypot(v.x - target.x, v.z - target.z));
+    for (const sw of sorted) {
+      if (!strictEdgeBlocked(target.x, target.z, sw.x, sw.z)) {
+        link(target, sw, "approach", 1.6);
+        return true;
+      }
+    }
+    // 2. Bounded local BFS inside this single block to find the real gate/aisle opening.
+    const tryGrid = (step: number): boolean => {
+      const cols = Math.max(2, Math.ceil((b.x1 - b.x0) / step) + 1);
+      const rows = Math.max(2, Math.ceil((b.z1 - b.z0) / step) + 1);
+      const toCell = (x: number, z: number): [number, number] => [
+        Math.max(0, Math.min(cols - 1, Math.round((x - b.x0) / step))),
+        Math.max(0, Math.min(rows - 1, Math.round((z - b.z0) / step))),
+      ];
+      const [sc, sr] = toCell(target.x, target.z);
+      const key = (c: number, r: number) => r * cols + c;
+      const parent = new Int32Array(cols * rows).fill(-1);
+      const startK = key(sc, sr);
+      parent[startK] = startK;
+      const queue: number[] = [startK];
+      let hitSw: NavNode | null = null;
+      let hitCell = -1;
+
+      for (let head = 0; head < queue.length && !hitSw; head++) {
+        const cur = queue[head]!;
+        const cc = cur % cols, cr = Math.floor(cur / cols);
+        const cx = cur === startK ? target.x : b.x0 + cc * step;
+        const cz = cur === startK ? target.z : b.z0 + cr * step;
+        // Check if we have line of sight to any perimeter sidewalk node (skip startK since step 1 already checked it).
+        if (cur !== startK) {
+          for (let i = 0; i < sorted.length; i++) {
+            const sw = sorted[i]!;
+            if (Math.hypot(sw.x - cx, sw.z - cz) <= 12 && !strictEdgeBlocked(cx, cz, sw.x, sw.z)) {
+              hitSw = sw;
+              hitCell = cur;
+              break;
+            }
+          }
+          if (hitSw) break;
+        }
+        for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          const nc = cc + dc, nr = cr + dr;
+          if (nc < 0 || nc >= cols || nr < 0 || nr >= rows) continue;
+          const nk = key(nc, nr);
+          if (parent[nk] !== -1) continue;
+          const nx = b.x0 + nc * step, nz = b.z0 + nr * step;
+          if (pointBlocked(nx, nz)) continue;
+          if (strictEdgeBlocked(cx, cz, nx, nz)) continue;
+          parent[nk] = cur;
+          queue.push(nk);
+        }
+      }
+      if (!hitSw || hitCell < 0) return false;
+
+      // Reconstruct raw polyline and simplify via line-of-sight.
+      const raw: { x: number; z: number }[] = [];
+      let cur = hitCell;
+      while (cur !== startK) {
+        const cc = cur % cols, cr = Math.floor(cur / cols);
+        raw.push({ x: b.x0 + cc * step, z: b.z0 + cr * step });
+        cur = parent[cur]!;
+      }
+      raw.reverse();
+      const pts: { x: number; z: number }[] = [{ x: target.x, z: target.z }, ...raw, { x: hitSw.x, z: hitSw.z }];
+      const kept: { x: number; z: number }[] = [pts[0]!];
+      let idx = 0;
+      while (idx < pts.length - 1) {
+        let far = pts.length - 1;
+        while (far > idx + 1 && strictEdgeBlocked(pts[idx]!.x, pts[idx]!.z, pts[far]!.x, pts[far]!.z)) far--;
+        kept.push(pts[far]!);
+        idx = far;
+      }
+      let prev = target;
+      for (let i = 1; i < kept.length - 1; i++) {
+        const wp = addNorthSw(`${b.id}-in`, kept[i]!.x, kept[i]!.z, street);
+        link(prev, wp, "approach", 1.5);
+        prev = wp;
+      }
+      link(prev, hitSw, "approach", 1.5);
+      return true;
+    };
+    return tryGrid(1.0) || tryGrid(0.5);
+  };
+
+  const northBlockById = new Map(NORTH_BLOCKS.map((b) => [b.id, b]));
+  // Attach Nawf NPC doors on both maps, and Downtown NPC doors on PASSERSBY_NAV_MAP (kept separate from player DOORS).
+  for (const d of NORTH_DOORS) {
+    if (d.hood === "downtown" && !includeDowntownPlaces) continue;
+    const b = northBlockById.get(d.block);
+    if (!b) continue;
+    const street = blockStreetName(b);
+    const doorNode = add({
+      id: `ndoor:${d.id}`,
+      kind: "door",
+      x: d.x,
+      z: d.z,
+      street,
+      facing: d.facing,
+      radius: 1.2,
+    });
+    const sws = blockSwNodes.get(d.block) ?? [];
+    if (!routeThroughBlock(b, doorNode, sws, street)) {
+      missing.push(`No sidewalk route to ${doorNode.id}`);
+    }
+  }
+  // Attach Nawf spots (plus Downtown spots on PASSERSBY_NAV_MAP); station platform uses the real station stairs.
+  const clearSpotPos = (x: number, z: number): [number, number] => {
+    if (!pointBlocked(x, z)) return [x, z];
+    for (const r of [0.15, 0.25, 0.4, 0.6]) {
+      for (const [dx, dz] of [[0, -r], [0, r], [-r, 0], [r, 0], [-r, -r], [r, -r], [-r, r], [r, r]]) {
+        if (!pointBlocked(x + dx, z + dz)) return [x + dx, z + dz];
+      }
+    }
+    return [x, z];
+  };
+  for (const s of NORTH_SPOTS) {
+    if (s.hood === "downtown" && !includeDowntownPlaces) continue;
+    const b = northBlockById.get(s.block);
+    if (!b) continue;
+    const street = blockStreetName(b);
+    const [sx, sz] = clearSpotPos(s.x, s.z);
+    const spotNode = add({
+      id: `nspot:${s.id}`,
+      kind: "spot",
+      x: sx,
+      z: sz,
+      street,
+      radius: s.radius,
+      capacity: s.capacity,
+    });
+    if (s.kind === "platform") {
+      // Nawf Ave Station stairs: walk strictly from foot of stairs (66.5, -308.98) up to platform (89.3, -308.98).
+      const foot = byId.get("ndoor:nawf-1-3-door-0");
+      if (foot) {
+        let prev = foot;
+        for (const sx of [70, 74, 78, 82, 86]) {
+          const stepNode = add({ id: `sw:nawf-stairs:${sx}`, kind: "sidewalk", x: sx, z: s.z, street: "Nawf Ave Station" });
+          link(prev, stepNode, "sidewalk", 2.0);
+          prev = stepNode;
+        }
+        link(prev, spotNode, "approach", 2.0);
+      }
+      continue;
+    }
+    const sws = blockSwNodes.get(s.block) ?? [];
+    if (!routeThroughBlock(b, spotNode, sws, street)) {
+      missing.push(`No sidewalk route to ${spotNode.id}`);
+    }
+  }
+
+  // Inter-district seams: connect Nawf <-> Downtown <-> Reservoir / Rio Gabriel / Southside along clear sidewalks.
+  const existingSw = nodes.filter((n) => n.kind === "sidewalk" && !n.id.startsWith("sw:nawf-") && !n.id.startsWith("sw:downtown-"));
+  const nearestIn = (pool: readonly NavNode[], x: number, z: number, maxDist = 28): NavNode | null => {
+    let best: NavNode | null = null, bestD = maxDist;
+    for (const n of pool) {
+      const d = Math.hypot(n.x - x, n.z - z);
+      if (d < bestD && !edgeBlocked(n.x, n.z, x, z)) { bestD = d; best = n; }
+    }
+    return best;
+  };
+  const connectSeam = (id: string, ax: number, az: number, bx: number, bz: number, street: string) => {
+    const a = nearestIn(nodes.filter((n) => n.kind === "sidewalk"), ax, az, 6);
+    const b = nearestIn(nodes.filter((n) => n.kind === "sidewalk"), bx, bz, 6);
+    if (!a || !b || a.id === b.id) return;
+    const dist = Math.hypot(b.x - a.x, b.z - a.z);
+    if (edgeBlocked(a.x, a.z, b.x, b.z)) return;
+    const steps = Math.max(1, Math.ceil(dist / MAX_RUN));
+    let prev = a;
+    for (let i = 1; i < steps; i++) {
+      const px = a.x + ((b.x - a.x) * i) / steps;
+      const pz = a.z + ((b.z - a.z) * i) / steps;
+      if (pointBlocked(px, pz)) return;
+      const mid = addNorthSw(`seam-${id}`, px, pz, street);
+      link(prev, mid, "sidewalk", 2.2);
+      prev = mid;
+    }
+    link(prev, b, "sidewalk", 2.2);
+  };
+
+  // 1. Nawf <-> Downtown across z = -118 on all 6 sidewalks of the 3 shared N-S avenues.
+  for (const ax of [53.85, 66.15, 99.85, 112.15, 145.85, 158.15]) {
+    connectSeam(`nawf-dt-${Math.round(ax)}`, ax, -119.45, ax, -116.55, "Downtown Avenue");
+  }
+  // 2. Nawf <-> Rio Gabriel along Rio Gabriel's 3 N-S avenues (z = -93.6 -> -119.45).
+  for (const a of EAST_AVENUES) {
+    connectSeam(`nawf-rio-w-${Math.round(a.x0)}`, a.x0 - 1.6, -93.6, a.x0 - 1.6, -119.45, a.street);
+    connectSeam(`nawf-rio-e-${Math.round(a.x1)}`, a.x1 + 1.6, -93.6, a.x1 + 1.6, -119.45, a.street);
+  }
+  // 3. Nawf <-> Reservoir across z = -93.4 -> -119.45 on clear north-south seams.
+  for (const ax of [-46.15, -33.85]) {
+    connectSeam(`nawf-res-${Math.round(Math.abs(ax))}`, ax, -93.4, ax, -119.45, "Reservoir North");
+  }
+  // 4. Downtown <-> Reservoir across x = 22 -> 29.45 on east-west streets.
+  for (const [id, z] of [["bigmouth-s", -29.6], ["lilbit-s", 14.1], ["blocc-s", 58.9], ["norefund-s", 102.3]] as const) {
+    connectSeam(`dt-res-${id}`, 22.0, z, 29.45, z, "Downtown Connector");
+  }
+  // 5. Downtown <-> existing 3 DEV_CONNECTORS east-west lines at Downtown's N-S avenues.
+  const dtConnectors = existingSw.filter((n) => n.x >= 28 && n.x <= 184);
+  for (const dc of dtConnectors) {
+    for (const b of NORTH_BLOCKS) {
+      if (!b.id.startsWith("downtown")) continue;
+      const c = blockCorners.get(b.id);
+      if (!c) continue;
+      for (const corner of [c.nw, c.ne, c.sw, c.se]) {
+        if (Math.hypot(corner.x - dc.x, corner.z - dc.z) < 4.5) {
+          safeLink(dc, corner, "sidewalk", 2.2);
+        }
+      }
+    }
+  }
+  // 6. Downtown <-> Rio Gabriel across x = 182.55 -> 194.7 on east-west streets.
+  for (const z of [-93.6, -81.0, -42.2, -29.6, 1.7, 14.3, 46.4, 59.0, 90.4, 103.0]) {
+    connectSeam(`dt-rio-${Math.round(z)}`, 182.55, z, 194.7, z, "Rio Gabriel Connector");
+  }
+  // 7. Downtown <-> Southside along clear N-S avenues (z = 110.55 -> 148.4).
+  for (const ax of [66.15, 99.85, 112.15]) {
+    connectSeam(`dt-south-${Math.round(ax)}`, ax, 110.55, ax, 148.4, "Mercy Connector");
+  }
+
   missing.push(
-    "No district portals yet. Downtown and the Nawf have exterior geometry without new destination anchors (planned for G6 Stage 2).",
+    "Additional district gathering spots and transit portals remain scheduled for later G6 stages.",
   );
   return {
     version: 1,
@@ -349,5 +767,5 @@ export function buildReservoirNavMap(moreLines: readonly Line[] = [], moreCrossw
 }
 
 export const RESERVOIR_NAV_MAP: NavMap = buildReservoirNavMap();
-/** The same, with the sidewalks only passersby use yet. */
-export const PASSERSBY_NAV_MAP: NavMap = buildReservoirNavMap(PASSERSBY_LINES, PASSERSBY_CROSSWALKS);
+/** The same, with flank sidewalks and Downtown NPC door portals for street people. */
+export const PASSERSBY_NAV_MAP: NavMap = buildReservoirNavMap(PASSERSBY_LINES, PASSERSBY_CROSSWALKS, true);

@@ -184,3 +184,71 @@ Import from `src/strip/northDoors.ts`. Everything in it is read off the street b
 - **Not covered:** apartments above the shops have only the building's back door. Nothing here says which gang holds which block; that is still Keith's call. Gathering spots for Southside and Rio Gabriel are still to come, so ask when you need them.
 
 `northDoors.test.ts` walks the map's own collision from a Nawf street to every door, bench, spot and crossing end. All are reachable with your `NAV_CLEARANCE`. Nine doors were also checked by eye in the game.
+
+---
+
+## 6. Stage 2 Progress Log ("Everyone has a reason to be here")
+
+**Branch:** `gemini/g6-stage2-living-population` (based on `main` `d4ffc45`)
+
+### What changed in Stage 2
+1. **Full-city sidewalk, crossing & door graph (`src/strip/navMap.ts`):**
+   - Built per-block sidewalks around all 72 `NORTH_BLOCKS` (The Nawf + Downtown), connected all 240 painted `NORTH_CROSSINGS`, attached all 256 `NORTH_DOORS` (`ndoor:*`, kept strictly separate from player `DOORS`) and all 10 `NORTH_SPOTS` (`nspot:*`), with Nawf Ave Station platform (`nspot:nawf-1-3-spot-0`, `y = 6.84 m`) reachable strictly up the real stairs from `ndoor:nawf-1-3-door-0`, and automatic bounded block-grid gate routing for the 8 Nawf Street Market stalls, Central Precinct entrance, and 4 fenced courts/playgrounds.
+   - Joined The Nawf ↔ Downtown ↔ Reservoir ↔ Rio Gabriel ↔ Southside into **one single connected graph** with **0 blocked edges**, **0 unwalkable nodes**, and **100% agreement** between `resolveHoodHeroNodeZone` and `districtAt`. Kept Downtown's non-sidewalk `ndoor`/`nspot` nodes on `PASSERSBY_NAV_MAP` so `RESERVOIR_NAV_MAP` preserves `cityGeography.test.ts`.
+2. **Named NPC indoors & 3 AM sleep (`src/sim/types.ts`, `src/sim/engine.ts`, `src/sim/groupSessions.ts`, `src/render/AvatarAdapter.ts`):**
+   - Added `isIndoors` / `indoorNodeId` to `SimNpcState`. When settled at home/shop/work doors, named NPCs turn toward the doorway (`facing + π`) and step inside (`isIndoors = true`, keeping coordinates strictly walkable for save compatibility and zero wall penetration).
+   - At deep night (`22:30–06:30`), most residents and off-obligation story cast sleep indoors (~14% night owls stay out; active narrative obligations such as Mega at Southside Towers for *The Chains*, combat, conversations, and Mr. Lewis's interior counter spot stay outdoors/visible). Prevented outdoor `GroupSession` formation/respawn during deep night (`23:00–06:00`).
+   - `AvatarAdapter.sync()`, `peopleNear()`, `getStreetPeople()`, and `stepStreetCrowd()` omit indoors NPCs so `living.ts` automatically hides them on entry and re-draws them stepping back out on exit (zero `living.ts` edits). `peopleHere(locationId)` continues reporting NPCs at public venues/story posts.
+3. **City-wide place catalog & door-to-door persistent crowd (`src/sim/streetDoors.ts`, `src/sim/streetCrowd.ts`):**
+   - Created `CityPlaceIndex` aggregating all 345 real places across Reservoir, Southside, Rio Gabriel, The Nawf, and Downtown (`DOORS`, `STOREFRONTS`, `HOUSES`, `GATHERING_SPOTS`, `NORTH_DOORS`, `NORTH_SPOTS`) with open hours and safe doorway thresholds (`>= 0.24 m` outside `WALLS`).
+   - Upgraded `StreetCrowdSim` to populate **all 7 districts** (including The Nawf and Downtown by default), follow World Clock V3 rhythms (`clockCrowdScale` + clock-driven `kind` and destination mix across morning rush, midday, afternoon, dusk, and thin 3 AM night), step into real doors (`entering_door` → `indoors` → `exiting_door`), and re-emerge from the **exact same door** with the **same `id`, `look`, and `kind`**. Populates `StreetPerson.y` from `streetHeight(x, z)` for stoops, City Hall steps, and Nawf Ave Station stairs.
+   - Preserved all of Claude's #268 fixes (`turnRate` anti-shivering, `UNWATCHED_DIST` off-camera-only pruning, 80% far on-camera entrances).
+4. **Promoted 4 engine-known `BYSTANDERS` (`src/sim/storyCast.ts`):**
+   - `pablo` (Rio Gabriel Auto Repair / Taqueria / Courtyard), `contact-angels` Marisol (Courtyard / Bodega / Taqueria), `contact-blips` Zaire (Nawf Projects / Nawf Bodega), and `contact-muds` Imani (The Court / Freeman Blvd / River Deli) now run live in `LivingBlockSim` with real schedules and 3 AM indoor sleep; `living.ts` automatically retires their static statues. `loco` and `panic` remain in prison and off the street.
+
+### Before / After (`npx vite-node scripts/sim/street-audit.ts`, seed `20261226`, uncontended)
+
+| Place (60 passersby, 10 min) | `people` | `inALine` | `midBlockCrossings` | `halfOfWalkingOn` | `wall / shoulder / fence / furniture` | `overlapping` | `avgStepMs` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Lil Bit Lane, west end** | `61` | `36.0%` → **`4.4%`** | `292` → **`0`** | `155` → **`281 m²`** | **`0 / 0 / 0 / 0`** | `1.0%` | `0.188 ms` |
+| **Blocc Boy Blvd** | `63` | `32.2%` → **`2.8%`** | `172` → **`0`** | `193` → **`279 m²`** *(was 95 in S1)* | **`0 / 0 / 0 / 0`** | `2.3%` | `0.250 ms` |
+| **Back Street Blvd** | `61` | `32.4%` → **`4.0%`** | `98` → **`0`** | `194` → **`293 m²`** | **`0 / 0 / 0 / 0`** | `1.3%` | `0.183 ms` |
+| **Cerveza Blvd, Rio Gabriel** | `61` | `20.5%` → **`3.5%`** | `0` → **`1`** *(personal)* | `380` → **`345 m²`** | **`0 / 0 / 0 / 0`** | `1.4%` | `0.291 ms` |
+| **Nawf Avenue** | `0` → **`61`** | **`2.1%`** | **`0`** | **`407 m²`** | **`0 / 0 / 0 / 0`** | `1.2%` | `0.296 ms` |
+| **Downtown** | `0` → **`62`** | **`1.5%`** | **`0`** | **`445 m²`** | **`0 / 0 / 0 / 0`** | `1.0%` | `0.312 ms` |
+| **Fleeing check (all 6 hoods)** | — | — | — | — | **`0 / 0 / 0 / 0`** | `4.2%` | — |
+| **Named people (42 NPCs, 4 hoods)** | `38` → **`42`** | `8.8%` → **`1.1%`** | `53` → **`0`** | `121` → **`133 m²`** | **`0 / 0 / 0 / 0`** | `2.2%` → **`0.9%`** | `0.724` → **`0.037 ms`** |
+
+- **3 AM Named Sleep:** `outdoorsAtThreeAm`: **`38` → `4.6`**; `mostOnOneDoorstepAtThreeAm`: **`5` → `1`**.
+- **Named hoods active:** `The Reservoir: 26`, `Southside: 10`, `Rio Gabriel: 5`, `The Nawf: 2`.
+- **Combined CPU step budget:** `~0.25 ms` (60 unnamed) + `0.037 ms` (42 named) = **`~0.29 ms/step`** (well under `1 ms`).
+
+### Verification run (all after final edit)
+- `npx vite-node scripts/sim/street-audit.ts`: pass (numbers above).
+- `npm test`: **103 / 103 test files passed, 1,026 / 1,026 tests passed** (including new `src/tests/g6Stage2LivingPopulation.test.ts` 5/5, `cityPeople.test.ts` 79/79, `cityGeography.test.ts` 12/12, `eastsideMap.test.ts` 7/7, `gangDistribution.test.ts` 6/6, `storyCast.test.ts` 5/5, `livingReservoir.test.ts` 8/8, `g2NavigationReliability.test.ts` 8/8, `northDoors.test.ts` 4/4).
+- `npm run build` (`tsc -b && vite build && build-info.mjs`): passed cleanly (`dist/` built in 9.64s).
+- Determinism check (`rg "Math\.random|Date\.now" src/sim/`): zero runtime occurrences.
+
+### `BYSTANDERS` Handoff List for Codex (AGENTS.md 00D)
+**Promoted live in Stage 2 (already registered in engine):** `pablo` (Angels, Rio Gabriel), `contact-angels` Marisol (Angels, Rio Gabriel), `contact-blips` Zaire (Blips, The Nawf), `contact-muds` Imani (Mudgang, The Nawf).  
+**Excluded (in prison per canon):** `loco`, `panic` — must not appear on the street.  
+**Remaining 34 `BYSTANDERS` in `src/strip/living.ts` needing Codex canonical character records before Gemini simulates them:**
+
+| Group | IDs (`name`) | Hood | Affiliation | Suggested Home / Routine Anchor | Head-Twin Constraint (`cityPeople.test.ts`) |
+| --- | --- | --- | --- | --- | --- |
+| Story partner | `sy` (Sy) | Southside | `null` (Mega's girlfriend) | `door:south.towers` home; daytime errands `south.food-mart` / `south.court` | — |
+| Back Street (8) | `lil-vell`, `peso`, `deuce-nine`, `marty`, `big-ro`, `junebug`, `scoot`, `catfish` | Southside | `backstreet` | Towers (`marty`, `big-ro`), Court (`lil-vell`, `peso`, `deuce-nine`), Lot (`junebug`, `scoot`), Liquor (`catfish`); sleep indoors at Southside Towers / rowhouses | Keep `catfish` >80 m from `walt` |
+| Gabriel's Angels (4) | `ga-nico`, `ga-rafa`, `ga-beto`, `ga-tomas` | Rio Gabriel | `angels` | `door:rio.courtyard` / `rio-home-04..06`; post at mural, liquor, El Pueblo Market | Keep `ga-tomas` >80 m from `cliff` |
+| Blips (4) | `blips-keel`, `blips-dice`, `blips-wood`, `blips-vern` | The Nawf | `blips` | `ndoor:nawf-2-0-door-0/1` (Projects) & Nawf Ave west (`z -260..-308`) | Keep `blips-keel` >80 m from `tone`, `lex`, `otis`, `rico`, `junie` |
+| Mudgang (4) | `muds-rell`, `muds-flick`, `muds-banks`, `muds-sway` | The Nawf | `muds` | Freeman Blvd stoops (`ndoor:nawf-4-1-door-*`) & The Court (`nspot:nawf-5-1-spot-0`) | — |
+| Reservoir neighbors (3) | `walt`, `tone`, `corey` | Reservoir | `null` | Blocc Boy (`walt`), Dirty Money (`tone`), No Refund (`corey`) residential houses + local errands | Twins: `walt`/`catfish`, `tone`/`blips-keel`+group, `corey`/`tre-court` |
+| Southside neighbors (6) | `otis`, `lamont`, `junie`, `vince`, `cliff`, `tasha` | Southside | `null` | Mercy St / Back Street / Hard Times homes + food mart / gym / community center errands | Twins: `otis`/`junie` (group), `lamont`/`smoke`, `vince`/`dre-towers`, `cliff`/`ga-tomas`, `tasha`/`keisha-reservoir` |
+| Rio neighbors (4) | `nadine`, `lex`, `rico`, `bianca` | Rio Gabriel | `null` | `rio-home-01..06` + taqueria, mission, bodega errands | Twins: `nadine`/`nique`, `lex`/`rico` (group), `bianca`/`contact-angels` |
+
+### Honest limitations & what was NOT tested
+1. **No live iPhone or browser canvas test:** All verification ran headlessly via Node (`street-audit.ts`, `npm test`, `npm run build`). Visual feel of door entry/exit on walk-up stoops, City Hall steps, and Nawf Ave Station stairs still needs Keith's eyes on his phone after merge.
+2. **Visual variety & animations await Claude C14:** `StreetCrowdSim` now emits `"commuter"` and `"police"` in Downtown (alongside `"worker"`, `"shopper"`, `"resident"`, `"youth"`, `"elder"`), and `crowd.ts` falls back gracefully to neutral bodies for kinds not yet styled by C14. Distinct hood/gang looks, police uniforms, and `sit`/`eat`/`carry`/`board` animations are still queued under C14.
+3. **Southside & Rio Gabriel gathering spots:** Still unauthored outside the Reservoir (`cityMap.ts` has `GATHERING_SPOTS` only in the Reservoir); we need Southside and Rio gathering spots from Claude before Stage 3–4 expands group hangouts there.
+4. **34 non-engine `BYSTANDERS` stay static until Codex registers them:** Per `AGENTS.md` 00D, Gemini promoted only the 4 characters already in `state.characters` and documented the remaining 34 above.
+5. **Stage 3–5 next:** Hood-specific street demographics, gang turf & rough-block danger avoidance (Stage 3), smart-object Hero business customers & Nawf Ave Station commuter flow (Stage 4), and emergent rumor/event street stories (Stage 5).
+
