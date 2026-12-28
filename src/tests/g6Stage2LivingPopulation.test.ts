@@ -19,6 +19,7 @@ import { DISTRICT_FRAMES, inBounds } from "../strip/cityGeography";
 import { FENCES, WALLS } from "../strip/cityMap";
 import { PASSERSBY_NAV_MAP, RESERVOIR_NAV_MAP } from "../strip/navMap";
 import { NORTH_DOORS, NORTH_SPOTS } from "../strip/northDoors";
+import { storyPostObligations } from "../strip/storyPosts";
 
 describe("G6 Stage 2 — Everyone has a reason to be here", () => {
   it("connects all 256 Nawf & Downtown doors, 10 spots, and Nawf Ave Station stairs into one walkable city graph", () => {
@@ -202,5 +203,48 @@ describe("G6 Stage 2 — Everyone has a reason to be here", () => {
     expect(avgOutdoors, "most of the city must be indoors asleep at 3 AM").toBeLessThan(10);
     expect(maxOnOneDoorstep).toBeLessThanOrEqual(2);
     expect(FENCES.length).toBeGreaterThan(0);
+  });
+
+  it("walks people all the way up City Hall's steps before they go in", () => {
+    const crowd = new StreetCrowdSim({ navMap: PASSERSBY_NAV_MAP, seed: 9 });
+    const at = { player: { x: 83, z: 6 }, seen: () => true, targetCount: 60, hourOfDay: 11, danger: null };
+    crowd.step(0, at);
+    let out = new Map<string, { x: number; z: number }>(), entered = 0;
+    for (let t = 0; t < 30 * 240; t++) {
+      const now = new Map(crowd.step(1 / 30, at).map((p) => [p.id, { x: p.x, z: p.z }]));
+      for (const inside of crowd.getIndoorWalkers()) {
+        const last = out.get(inside.id), place = DEFAULT_CITY_PLACE_INDEX.byId.get(inside.placeId)!;
+        if (!last || inside.placeLabel !== "Stixx City Hall") continue;
+        entered++;
+        expect(Math.hypot(last.x - place.doorX, last.z - place.doorZ)).toBeLessThan(0.4);
+      }
+      out = now;
+    }
+    expect(entered).toBeGreaterThan(3);
+  });
+
+  it("keeps shop owners where the player can meet them, and lets the story cast sleep, as the live game runs it", () => {
+    let state = newGame("Stage2", "reservoir", 77, { openCity: true });
+    const { sim } = reconcileSimFromCampaign(state, { navMap: RESERVOIR_NAV_MAP });
+    sim.setCameraInArea(true);
+    sim.setNarrativeObligations(storyPostObligations(sim.profiles, state));
+    const owners = ["ms-tonya", "unc-ray", "reggie-auto", "nell-price", "mr-lewis"];
+    let hidden = 0, night = 0, out = 0;
+    for (let t = 0; t < Math.ceil(CYCLE_MS / 250); t++) {
+      state = advanceActiveTime(state, 250);
+      sim.updateWithClock(0.25, worldTime(state));
+      const minute = worldTime(state).minuteOfDay;
+      for (const n of sim.getNpcs()) {
+        if (owners.includes(n.id) && n.goal.activity === "work_shift" && n.isIndoors) hidden++;
+        // In bed means in bed, obligation or not.
+        if (minute > 150 && minute < 240 && ["pablo", "contact-angels", "contact-blips", "contact-muds"].includes(n.id)) {
+          night++;
+          if (!n.isIndoors) out++;
+        }
+      }
+    }
+    expect(hidden).toBe(0);
+    expect(night).toBeGreaterThan(0);
+    expect(out / night).toBeLessThan(0.05);
   });
 });

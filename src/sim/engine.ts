@@ -3036,14 +3036,16 @@ export class LivingBlockSim {
    * - At night (22:30–06:30), most residents and off-duty story cast sleep indoors (~14% night owls stay out).
    * - Narrative obligations (e.g. Mega at Southside Towers for The Chains), combat, conversations,
    *   active group hangouts, and Mr. Lewis's counter spot stay outdoors/visible.
-   * - Daytime shop errands and indoor work shifts step inside the building door while active.
+   * - Daytime shop errands step inside the building door while active. People at WORK stay out front:
+   *   most shops have no interior the player can enter, so an owner who went in could never be met.
    */
   private shouldNpcBeIndoors(
     npc: SimNpcState,
     profile: SimNpcProfile,
     targetNode: { id: string; kind: NavMap["nodes"][number]["kind"] },
   ): boolean {
-    if (npc.goal.priority >= BEHAVIOR_PRIORITY.narrativeObligation) return false;
+    // The live game holds the story cast to their whole routine this way (strip/storyPosts.ts), bed included.
+    if (npc.goal.priority >= BEHAVIOR_PRIORITY.narrativeObligation && npc.goal.activity !== "home_rest") return false;
     if (npc.groupSessionId) return false;
     // Mr. Lewis already walks physically through Lil Jay's open door to his authored counter spot.
     if (npc.id === "mr-lewis" && targetNode.id === "spot:mr-lewis") return false;
@@ -3075,17 +3077,15 @@ export class LivingBlockSim {
     if (isLateNight && npc.goal.activity === "post_up" && !isNightOwl) {
       if (targetNode.kind === "porch" || targetNode.kind === "door" || targetNode.kind === "spot") {
         // Keep outdoor corner/court posts only for night owls; residents & off-duty cast turn in.
+        // A spot has no door to leave by, so nobody goes while the player is there to watch them vanish.
+        const at = this.playerContext;
+        if (!npc.isIndoors && targetNode.kind === "spot" && at && Math.hypot(npc.x - at.x, npc.z - at.z) < 70) return false;
         return true;
       }
     }
 
-    // 3. Daytime shop errands and indoor workplace shifts step through the door.
-    if (
-      (npc.goal.activity === "shop_errand" || npc.goal.activity === "work_shift") &&
-      targetNode.kind === "door"
-    ) {
-      return true;
-    }
+    // 3. Daytime shop errands step through the door.
+    if (npc.goal.activity === "shop_errand" && targetNode.kind === "door") return true;
 
     return false;
   }

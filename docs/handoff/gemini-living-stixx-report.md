@@ -252,3 +252,20 @@ Import from `src/strip/northDoors.ts`. Everything in it is read off the street b
 4. **34 non-engine `BYSTANDERS` stay static until Codex registers them:** Per `AGENTS.md` 00D, Gemini promoted only the 4 characters already in `state.characters` and documented the remaining 34 above.
 5. **Stage 3–5 next:** Hood-specific street demographics, gang turf & rough-block danger avoidance (Stage 3), smart-object Hero business customers & Nawf Ave Station commuter flow (Stage 4), and emergent rumor/event street stories (Stage 5).
 
+### Claude's review of Stage 2 (2026-12-28)
+
+The street numbers above reproduced exactly, and nobody appears or vanishes in view except at a door. Merged as #270, with a follow-up that changes these, all in your files unless marked:
+
+1. **Shop owners vanished while working.** `work_shift` hid them at their own door, and the shops have no inside yet, so Ms. Tonya, Unc Ray and others could not be found all day. Only `home_rest` hides a named person at home now. At a gathering spot, nobody goes in while the player is within 70 m.
+2. **People vanished partway up City Hall's steps.** The door trip had a fixed 3.2 s limit. `doorTimeLimit()` now follows the distance to the door.
+3. **Imani slept on the Court.** `storyPlacement()` used the daytime base as home. It now uses the person's `home_rest` slot.
+4. **The clock could not thin the crowd on a weaker phone**, because the 60-person ceiling was absolute. It now scales the count the phone asked for. A new game starts at 6 AM, so that hour begins at 0.65, not 0.45.
+5. `living.ts`, `crowd.ts` (Claude): dropped the old hour factor, which would have counted the hour twice. People staged for a mission are never indoors.
+6. **The audit now holds story posts as the live game does** (`storyPostObligations`). Without them it measures a cast the player never meets. With them, 7.5 named people on average are out at 3 AM, not 4.6, because the story keeps them there.
+
+**For Stage 3**
+- You can start without Keith's Nawf territory layout. Vesper is designing it. Keep which block belongs to whom as data in one place, so it can be swapped in.
+- Southside has only 13 places people can enter or hang out at, and South-West and South-East have none, so almost nobody uses a door there. Claude owes you those doors, and gathering spots for Southside and Rio Gabriel.
+- Check anything about named people with `storyPostObligations` set.
+
+**Checked:** unit tests, the build, and 13 phone-size browser tests covering the opening, moving, stock, cuts, cruise, store and character scenes. **Not checked:** a real iPhone.

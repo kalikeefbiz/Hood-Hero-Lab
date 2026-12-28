@@ -128,6 +128,10 @@ interface StreetWalker {
 const BODY_CELL = 16;
 const bodyCellKey = (cx: number, cz: number) => cx * 4096 + cz;
 
+/** Longest a walk between the doorway and the sidewalk may take: City Hall's steps are 6 m, a shop's sill half a metre. */
+const doorTimeLimit = (p: CityPlace, walkSpeed: number) =>
+  2.4 + Math.hypot(p.doorX - p.x, p.doorZ - p.z) / (walkSpeed * 0.6);
+
 function nodeLabel(n: NavNode, placeIndex?: CityPlaceIndex): string {
   const place = placeIndex?.byNavNodeId.get(n.id);
   if (place) return place.label;
@@ -136,13 +140,13 @@ function nodeLabel(n: NavNode, placeIndex?: CityPlaceIndex): string {
   return "sidewalk";
 }
 
-/** Clock-driven activity factor [0.16..1.0] so streets swell by day and thin out at 3 AM. */
+/** Clock-driven activity factor [0.18..1.0] so streets swell by day and thin out at 3 AM. */
 export function clockCrowdScale(hourOfDay: number, hood: GeoDistrictId): number {
   const h = ((hourOfDay % 24) + 24) % 24;
   if (h >= 9 && h < 18) return 1.0;
   if (h >= 6 && h < 9) {
-    // Morning rush ramp: 0.45 at 06:00 -> 1.0 by 09:00.
-    return 0.45 + ((h - 6) / 3) * 0.55;
+    // Morning rush ramp: 0.65 at 06:00 (when a new game starts) -> 1.0 by 09:00.
+    return 0.65 + ((h - 6) / 3) * 0.35;
   }
   if (h >= 18 && h < 22) {
     // Dusk / evening wind-down (Downtown empties faster after office hours).
@@ -390,8 +394,8 @@ export class StreetCrowdSim {
     const rawTarget = Math.max(0, Math.round(ctx.targetCount));
     const playerHood = districtAt(ctx.player.x, ctx.player.z).id;
     const clockScale = clockCrowdScale(ctx.hourOfDay, playerHood);
-    const clockCeiling = rawTarget === 0 ? 0 : Math.max(4, Math.round(60 * clockScale));
-    const target = Math.min(rawTarget, clockCeiling);
+    // A share of what the phone can draw, so the hour and the hood show on a weak phone too.
+    const target = rawTarget === 0 ? 0 : Math.min(rawTarget, Math.max(4, Math.round(rawTarget * clockScale)));
     const opening = dt === 0;
     const danger = ctx.danger ?? null;
 
@@ -1150,7 +1154,7 @@ export class StreetCrowdSim {
         w.doing = "wait";
       }
       const aligned = Math.abs(shortestAngleDelta(w.heading, intoHeading)) < 0.45;
-      if ((dist <= 0.16 && aligned) || w.doorPhaseSec >= 3.2) {
+      if ((dist <= 0.16 && aligned) || w.doorPhaseSec >= doorTimeLimit(place, w.walkSpeed)) {
         // Step inside! Stay tracked in this exact building with the same id & look.
         w.phase = "indoors";
         w.speed = 0;
@@ -1181,7 +1185,7 @@ export class StreetCrowdSim {
         w.speed = dt > 0 ? step / dt : 0;
         w.doing = "walk";
       }
-      if (dist <= 0.18 || w.doorPhaseSec >= 3.2) {
+      if (dist <= 0.18 || w.doorPhaseSec >= doorTimeLimit(place, w.walkSpeed)) {
         const exitedPlace = place;
         w.phase = "walking";
         w.activePlace = null;

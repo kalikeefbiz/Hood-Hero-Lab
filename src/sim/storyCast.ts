@@ -140,8 +140,10 @@ export function storyPlacement(id: string, navMap: NavMap): StoryPlacement | nul
   const { base, slots } = STORY_CAST[id];
   const nodes = new Set(navMap.nodes.map((n) => n.id));
   if (![base, ...slots].every((p) => nodes.has(storyNodeId(p)))) return null;
+  // Home is where they sleep. Someone whose base is a court or a job doesn't sleep there.
+  const bed = slots.find((s) => s.activity === "home_rest");
   return {
-    homeNodeId: storyNodeId(base),
+    homeNodeId: storyNodeId(bed ?? base),
     homeDestinationId: base.locationId,
     homeDestinationLabel: base.label,
     schedule: slots.map(({ locationId, label, spot, nodeId, ...slot }) => ({
