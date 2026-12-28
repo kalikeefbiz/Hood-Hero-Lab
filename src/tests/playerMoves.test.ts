@@ -10,7 +10,7 @@ import { climbMove, jumpMove, leapMove, sampleMove, vaultMove } from "../strip/p
 import { MoveLayer } from "../strip/player/moveLayer";
 import { findCrossing, landing } from "../strip/player/traverse";
 import { Motion } from "../astra/motion.js";
-import { V } from "../astra/rig.js";
+import { smooth, V } from "../astra/rig.js";
 
 const DT = 1 / 60;
 const idle = { x: 0, y: 0, cameraYaw: 0 }, forward = { x: 0, y: 1, cameraYaw: 0 };
@@ -171,7 +171,7 @@ describe("on the rig", () => {
     for (let t = 0; t <= move.duration; t += DT) {
       const pose = sampleMove(move, t);
       const hips = V(0, 0, pose.hip[2]);
-      layer.apply(m.rig, { at: hips, yaw: 0, speed: 0, stride: 0, time: t, crouch: 0, cover: null, empty: true }, { pose, origin: V(), yaw: 0, hips, weight: 1 });
+      layer.apply(m.rig, { at: hips, yaw: 0, speed: 0, time: t, crouch: 0, cover: null, empty: true }, { pose, origin: V(), yaw: 0, hips, weight: 1 });
       for (const [s, hand] of [[".L", pose.handL], [".R", pose.handR]] as const) {
         const foot = m.rig.b["foot" + s].p, toe = m.rig.b["toe" + s].p, wrist = m.rig.b["hand" + s].p;
         // Ankle and ball of the foot, each less the height it has standing flat.
@@ -186,12 +186,32 @@ describe("on the rig", () => {
     expect(low, `a foot is in the ground at ${lowAt.toFixed(2)} s`).toBeGreaterThan(-0.035);
   });
 
+  it("a running jump takes over from any point of the stride without an arm snapping", () => {
+    let worst = 0;
+    for (let start = 240; start < 284; start += 4) {
+      const m = new Motion(0, street), layer = new MoveLayer(), move = leapMove(), was = new Map<string, Quaternion>();
+      for (let i = 0; i < start + 20; i++) {
+        layer.restore(m.rig);
+        m.tick(DT, { move: V(0, 0, 1), speed: 4.2 });
+        const t = (i - start) * DT, at = m.pos.clone().setY(0);
+        layer.apply(m.rig, { at, yaw: 0, speed: 4.2, time: i * DT, crouch: 0, cover: null, empty: true },
+          t < 0 ? null : { pose: sampleMove(move, t), weight: smooth(0, move.blendIn, t), hips: at, origin: at, yaw: 0 });
+        for (const n of ["upperArm.L", "upperArm.R", "forearm.L", "forearm.R", "hand.L", "hand.R"]) {
+          const q = m.rig.b[n].q.clone();
+          if (t > 0) worst = Math.max(worst, (q.angleTo(was.get(n)!) * 180) / Math.PI);
+          was.set(n, q);
+        }
+      }
+    }
+    expect(worst).toBeLessThan(32);
+  });
+
   it.each([[false, 1], [true, -1]])("a vault tips the body over the planted arm, legs out the other way (left hand: %s)", (flip, legs) => {
     const m = new Motion(0, street), layer = new MoveLayer();
     for (const [top, depth] of [[1.2, 0.05], [0.75, 0.2], [1.33, 0.7]]) {
       const move = vaultMove(top, depth, -0.44, 1, flip);
       const pose = sampleMove(move, 0.58), hips = V(0, 0, pose.hip[2]);
-      layer.apply(m.rig, { at: hips, yaw: 0, speed: 0, stride: 0, time: 0, crouch: 0, cover: null, empty: true }, { pose, origin: V(), yaw: 0, hips, weight: 1 });
+      layer.apply(m.rig, { at: hips, yaw: 0, speed: 0, time: 0, crouch: 0, cover: null, empty: true }, { pose, origin: V(), yaw: 0, hips, weight: 1 });
       const side = (n: string) => (m.rig.b[n].p.x - m.rig.b["pelvis"].p.x) * legs;
       expect(side("head")).toBeLessThan(-0.3);
       expect(side("foot.L")).toBeGreaterThan(0.4);
@@ -206,7 +226,7 @@ describe("on the rig", () => {
     const snaps: string[] = [];
     for (let t = 0; t <= move.duration; t += DT) {
       const pose = sampleMove(move, t), hips = V(0, 0, pose.hip[2]);
-      layer.apply(m.rig, { at: hips, yaw: 0, speed: 0, stride: 0, time: t, crouch: 0, cover: null, empty: true }, { pose, origin: V(), yaw: 0, hips, weight: 1 });
+      layer.apply(m.rig, { at: hips, yaw: 0, speed: 0, time: t, crouch: 0, cover: null, empty: true }, { pose, origin: V(), yaw: 0, hips, weight: 1 });
       for (const b of m.rig.list) {
         const turn = ((was.get(b.name)?.angleTo(b.local) ?? 0) * 180) / Math.PI;
         if (turn > 45) snaps.push(`${b.name} ${turn.toFixed(0)} degrees at ${t.toFixed(2)} s`);

@@ -353,7 +353,7 @@ export class AstraAvatar {
         yaw: over ? Math.atan2(over.nx, over.nz) : m.yaw,
       };
     }
-    this.moves.apply(this.rig, { at, yaw: m.yaw, speed: p.speed, stride: m.gait.wave, time: this.time, crouch: this.crouch, cover: this.cover, empty: !this.drawn, carry: this.lifted }, act);
+    this.moves.apply(this.rig, { at, yaw: m.yaw, speed: p.speed, time: this.time, crouch: this.crouch, cover: this.cover, empty: !this.drawn, carry: this.lifted }, act);
     if (this.hat) {
       if (!this.hat.parent) this.model!.add(this.hat);
       const head = this.rig.b["head"]!;
