@@ -1,0 +1,173 @@
+import { describe, it, expect } from "vitest";
+import { newGame } from "../core/Simulation";
+import { serialize, deserialize } from "../persistence/SaveSystem";
+import { RESERVOIR_NAV_MAP as map } from "../strip/navMap";
+import { buildNavGraphIndex } from "../sim/pathfinding";
+import {
+  PatrolNetwork,
+  perceive,
+  observeEvents,
+  closeCall,
+  streetDispute,
+} from "../sim/police";
+import { StreetCrowdSim } from "../sim/streetCrowd";
+import { record } from "../core/EventLog";
+import type { StreetPerson } from "../sim/streetTypes";
+const graph = buildNavGraphIndex(map),
+  net = new PatrolNetwork(map, graph);
+function setup() {
+  const s = newGame("Test", "reservoir", 2026, { openCity: true });
+  const p = net.restore(s),
+    o = p.officers[0];
+  const e = {
+    source: "event-a",
+    zone: "reservoir" as const,
+    x: o.x - 7,
+    z: o.z,
+    severity: 2 as const,
+    description: "fight",
+    participants: ["a", "b"],
+  };
+  return { s, p, o, e };
+}
+describe("CCJ-02 city patrol", () => {
+  it("migrates old saves once with day and night coverage in every district", () => {
+    const { s, p } = setup();
+    delete s.police;
+    const migrated = net.restore(deserialize(serialize(s)));
+    expect(migrated).toEqual(p);
+    expect(new Set(p.officers.map((o) => o.id)).size).toBe(24);
+    expect(
+      p.officers.filter(
+        (o) => o.district === "downtown" && o.duty === "patrol",
+      ),
+    ).toHaveLength(4);
+    const first = p.officers[0].x;
+    net.advance(p, 5);
+    expect(p.officers[0].x).not.toBe(first);
+  });
+  it("stages a repeatable visible incident from G6 sidewalk walkers", () => {
+    const { p, s, o } = setup();
+    const player = { x: 6, z: 3.1 };
+    const crowd = new StreetCrowdSim({ seed: 2026 });
+    net.advance(p, 4);
+    const walkers = crowd.stageDispute(player, 6);
+    expect(walkers.length).toBe(2);
+    streetDispute(s, p, walkers, walkers, player, true);
+    const c = p.calls[0];
+    expect(c.via).toBe("officer");
+    net.advance(p, 5);
+    expect(o.duty).toBe("respond");
+    const pair = crowd.step(0.05, {
+      player,
+      seen: () => true,
+      targetCount: 2,
+      hourOfDay: 6,
+      fight: p.fight,
+    });
+    expect(pair.map((w) => w.strike).sort()).toEqual([0, 1]);
+    net.advance(p, 12);
+    expect(c.status).toBe("assessing");
+    expect(c.backup).toBeTruthy();
+    net.advance(p, 58);
+    expect(o.duty).toBe("patrol");
+  });
+  it("keeps heat, unseen behavior and peaceful proximity out of dispatch", () => {
+    const { p, e } = setup();
+    net.advance(p, 1, [{ id: "player", x: 0, z: 2 }]);
+    expect(p.calls).toEqual([]);
+    expect(perceive(p, { ...e, x: -500 }, [])).toBeUndefined();
+  });
+  it("distinguishes witness accounts, anonymous reports and officer observation", () => {
+    const { p, e, o } = setup();
+    expect(perceive(p, { ...e, x: o.x - 1 }, [])?.via).toBe("officer");
+    const far = { ...e, x: -500, source: "other" };
+    const c = perceive(p, { ...far, anonymous: true }, [])!;
+    expect(c.via).toBe("anonymous");
+    expect(c.suspects).toEqual([]);
+    expect(perceive(p, far, [{ id: "w", x: far.x, z: e.z }])).toBe(c);
+    expect(c.witnesses).toContain("w");
+    expect(p.calls).toHaveLength(2);
+  });
+  it("reserves one unit for the severe call, queues the other and releases on injury", () => {
+    const { p, e, o } = setup();
+    p.officers = [o];
+    const low = perceive(p, { ...e, anonymous: true }, [])!;
+    const high = perceive(
+      p,
+      { ...e, anonymous: true, severity: 3, source: "second" },
+      [],
+    )!;
+    net.advance(p, 1);
+    expect(high.primary).toBe(o.id);
+    expect(low.status).toBe("queued");
+    o.health = 0;
+    o.recoverAt = 4;
+    net.advance(p, 2);
+    expect(high.primary).toBeNull();
+    expect(o.duty).toBe("injured");
+    net.advance(p, 5);
+    expect(high.primary).toBe(o.id);
+    closeCall(p, high, "resolved");
+    net.advance(p, 6);
+    expect(low.primary).toBe(o.id);
+  });
+  it("walks there on G6, saves mid-response, finds a departed suspect, returns and changes shifts", () => {
+    const { s, p, e, o } = setup();
+    const c = perceive(p, { ...e, anonymous: true }, [])!;
+    net.advance(p, 1);
+    s.cycleElapsedMs = 1000;
+    expect(o.duty).toBe("respond");
+    expect(Math.abs(e.x - o.x)).toBeGreaterThan(2);
+    const loaded = deserialize(serialize(s));
+    const restored = net.restore(loaded);
+    net.advance(p, 45);
+    net.advance(restored, 45);
+    expect(restored).toEqual(p);
+    expect(c.result).toBe("departed");
+    expect(o.duty).toBe("patrol");
+    net.advance(p, 301);
+    expect(o.duty).toBe("off");
+    expect(p.officers[1].duty).toBe("patrol");
+  });
+  it("sends delayed backup after a witnessed NPC fight without booking the player", () => {
+    const { s, p, o } = setup();
+    const pair: StreetPerson[] = [1, 2].map((i) => ({
+      id: "w" + i,
+      x: o.x - i,
+      z: o.z,
+      kind: "worker",
+      look: i,
+      heading: 0,
+      speed: 1,
+      doing: "walk",
+    }));
+    streetDispute(s, p, pair, pair, o, true);
+    const c = p.calls[0];
+    net.advance(p, 1, pair);
+    expect(c.status).toBe("assessing");
+    expect(c.backup).toBeNull();
+    net.advance(p, 4, pair);
+    expect(c.backup).toBeTruthy();
+    expect(c.backup).not.toBe(c.primary);
+    net.advance(p, 18, pair);
+    expect(c.result).toBe("settled");
+    expect(s.characters[s.playerId].status).toBe("active");
+  });
+  it("closes legacy resolutions and does not replay an event after load", () => {
+    const { s, p, o } = setup();
+    const a = record(s, "risk", "crime", [s.playerId], [], {
+      world: { kind: "crime", zone: "reservoir" },
+    });
+    observeEvents(s, p, graph, o, []);
+    expect(p.calls[0].source).toBe(a.id);
+    record(s, "risk", "arrest", [], [], {
+      world: { kind: "arrest", sourceEventId: a.id },
+    });
+    observeEvents(s, p, graph, o, []);
+    expect(p.calls[0].result).toBe("resolved");
+    const loaded = deserialize(serialize(s));
+    observeEvents(loaded, loaded.police!, graph, o, []);
+    expect(loaded.police!.calls).toHaveLength(1);
+  });
+});

@@ -1,0 +1,630 @@
+import { record } from "../core/EventLog";
+// CCJ-02. Decisions live in the campaign checkpoint. Navigation and movement are G6's.
+import type { GameState, ZoneId } from "../core/GameState";
+import {
+  policeTime,
+  shiftAt,
+  type Officer,
+  type Police,
+  type Report,
+} from "../systems/PoliceState";
+import { DISTRICT_FRAMES, inBounds } from "../strip/cityGeography";
+import { edgeBlocked } from "../strip/navMap";
+import { findNavPath, type NavGraphIndex } from "./pathfinding";
+import { stepPedestrianLocomotion } from "./locomotion";
+import type { NavMap, NavNode } from "./types";
+import type { StreetBody, StreetPerson } from "./streetTypes";
+
+type Point = { x: number; z: number };
+export type Observer = Point & { id: string; heading?: number };
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
+const districts: ZoneId[] = ["reservoir", "downtown", "rio", "south", "nawf"];
+export const districtAt = (p: Point) =>
+  districts.find((d) => inBounds(DISTRICT_FRAMES[d].bounds, p.x, p.z)) ??
+  (inBounds(DISTRICT_FRAMES.southwest.bounds, p.x, p.z) ||
+  inBounds(DISTRICT_FRAMES.southeast.bounds, p.x, p.z)
+    ? "south"
+    : undefined);
+const available = (o: Officer) => o.duty === "patrol" || o.duty === "return";
+const sight = (a: Observer, b: Point, r: number) => {
+  const d = distance(a, b);
+  return (
+    d <= r &&
+    (d < 3 ||
+      a.heading === undefined ||
+      Math.sin(a.heading) * (b.x - a.x) + Math.cos(a.heading) * (b.z - a.z) >
+        d * 0.15) &&
+    !edgeBlocked(a.x, a.z, b.x, b.z, 0.04)
+  );
+};
+
+export interface IncidentObservation extends Point {
+  source: string;
+  zone: ZoneId;
+  severity: 1 | 2 | 3;
+  participants: string[];
+  description: string;
+  anonymous?: boolean;
+  identified?: string[];
+}
+export function perceive(
+  p: Police,
+  e: IncidentObservation,
+  people: readonly Observer[],
+) {
+  const officer = p.officers.find(
+    (o) => o.duty !== "off" && o.duty !== "injured" && sight(o, e, 22),
+  );
+  const witnesses = people
+    .filter((w) => !e.participants.includes(w.id) && sight(w, e, 13))
+    .map((w) => w.id);
+  if (officer) witnesses.push(officer.id);
+  if (!witnesses.length && !e.anonymous) return;
+  const existing = p.calls.find((c) => c.source === e.source);
+  const suspects = (e.identified ?? []).filter((id) =>
+    e.participants.includes(id),
+  );
+  if (existing) {
+    if (existing.closed === null) {
+      existing.witnesses = [...new Set([...existing.witnesses, ...witnesses])];
+      existing.suspects = [...new Set([...existing.suspects, ...suspects])];
+      existing.severity = Math.max(existing.severity, e.severity);
+    }
+    return existing;
+  }
+  const c: Report = {
+    source: e.source,
+    x: e.x,
+    z: e.z,
+    zone: e.zone,
+    severity: e.severity,
+    participants: e.participants,
+    description: e.description,
+    at: p.at,
+    witnesses,
+    suspects,
+    via: officer ? "officer" : e.anonymous ? "anonymous" : "witness",
+    status: "queued",
+    primary: null,
+    backup: null,
+    requested: null,
+    arrived: null,
+    closed: null,
+    result: null,
+  };
+  // Keep live calls and the most recent closed reports, including their deduplication keys.
+  if (p.calls.length >= 96) {
+    const old = p.calls.findIndex((r) => r.closed !== null);
+    if (old >= 0) p.calls.splice(old, 1);
+  }
+  p.calls.push(c);
+  if (officer) remember(officer, c.source);
+  return c;
+}
+function remember(o: Officer, source: string) {
+  if (!o.history.includes(source))
+    o.history = [...o.history.slice(-11), source];
+}
+function trace(p: Police, o: Officer, reason: string) {
+  p.log.push({ at: p.at, unit: o.unit, reason, source: o.assignment });
+  if (p.log.length > 64) p.log.shift();
+}
+function release(p: Police, o: Officer) {
+  trace(p, o, "released to beat");
+  o.assignment = null;
+  o.destination = null;
+  o.route = [];
+  o.duty = "return";
+  o.stalled = 0;
+}
+export function closeCall(p: Police, c: Report, result: Report["result"]) {
+  for (const o of p.officers) if (o.assignment === c.source) release(p, o);
+  if (p.fight?.source === c.source && result === "settled") p.fight = null;
+  c.status = "closed";
+  c.closed = p.at;
+  c.result = result;
+  c.primary = c.backup = null;
+}
+
+// Share immutable graph indexes across frames, never store a reference to a mutable campaign.
+export class PatrolNetwork {
+  private sidewalks: NavNode[];
+  constructor(
+    private map: NavMap,
+    private graph: NavGraphIndex,
+  ) {
+    const counts = new Map<number, number>();
+    for (const n of graph.componentByNodeId.values())
+      counts.set(n, (counts.get(n) ?? 0) + 1);
+    const main = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+    this.sidewalks = map.nodes.filter(
+      (n) =>
+        n.kind === "sidewalk" && graph.componentByNodeId.get(n.id) === main,
+    );
+  }
+  private nearest(at: Point, nodes = this.sidewalks) {
+    return nodes.reduce((a, b) => (distance(a, at) <= distance(b, at) ? a : b));
+  }
+  restore(s: GameState): Police {
+    if (s.police) return s.police;
+    const at = policeTime(s),
+      officers: Officer[] = [];
+    for (const district of districts) {
+      const nodes = this.sidewalks.filter((n) => districtAt(n) === district);
+      if (nodes.length < 2) continue;
+      const { x0, x1, z0, z1 } = DISTRICT_FRAMES[district].bounds;
+      const strength = s.zones[district].police >= 80 ? 4 : 2;
+      for (let i = 0; i < strength; i++) {
+        const x = x0 + ((x1 - x0) * (i + 0.5)) / strength,
+          z = (z0 + z1) / 2;
+        const anchors =
+          district === "reservoir" && i === 0
+            ? [
+                { x: 2, z: 2 },
+                { x: -36, z: 2 },
+                { x: -36, z: 14 },
+                { x: 6, z: 14 },
+              ]
+            : [
+                { x, z: z - 42 },
+                { x, z: z + 48 },
+                { x: x + 23, z: z + 24 },
+                { x: x - 18, z: z - 25 },
+              ];
+        const beat = [
+          ...new Set(anchors.map((a) => this.nearest(a, nodes).id)),
+        ];
+        const start = this.graph.nodeById.get(beat[0])!;
+        for (const shift of ["day", "night"] as const) {
+          const unit =
+            district.slice(0, 2).toUpperCase() +
+            "-" +
+            (i + 1) +
+            (shift === "day" ? "D" : "N");
+          officers.push({
+            id: "officer-" + unit,
+            unit,
+            shift,
+            district,
+            beat,
+            stop: 1,
+            role: i === strength - 1 ? "detective" : "patrol",
+            appearance: i % 2 ? "walker-woman" : "walker-zip",
+            health: 100,
+            recoverAt: null,
+            duty: shiftAt(at) === shift ? "patrol" : "off",
+            equipment: ["radio", "badge"],
+            experience: 2 + i,
+            temperament: i % 2 ? "steady" : "cautious",
+            history: [],
+            assignment: null,
+            destination: null,
+            x: start.x,
+            z: start.z,
+            from: { x: start.x, z: start.z },
+            heading: Math.atan2(anchors[1].x - start.x, anchors[1].z - start.z),
+            speed: 0,
+            currentLane: 0,
+            turnRate: 0,
+            route: [],
+            stalled: 0,
+            retryAt: 0,
+          });
+        }
+      }
+    }
+    return (s.police = {
+      at,
+      officers,
+      lastEvent: s.events.at(-1)?.id ?? null,
+      calls: [],
+      log: [],
+      fight: null,
+      nextFight: at + 45,
+    });
+  }
+  private route(o: Officer, goal: string, blocked?: string) {
+    // Return along the current edge before taking a new path. Never jump to a nearby parallel road.
+    const start = this.nearest(o);
+    if (edgeBlocked(o.x, o.z, start.x, start.z, 0.25)) return null;
+    const ids = findNavPath(
+      this.graph,
+      start.id,
+      goal,
+      blocked ? new Set([blocked]) : undefined,
+    );
+    if (!ids) return null;
+    if (ids.length > 1 && distance(start, o) < 1) ids.shift();
+    return ids;
+  }
+  private send(p: Police, c: Report, slot: "primary" | "backup") {
+    const goal = this.nearest(c);
+    let best: { o: Officer; path: string[]; cost: number } | undefined;
+    for (const o of p.officers) {
+      if (!available(o) || o.assignment) continue;
+      const path = this.route(o, goal.id);
+      if (!path) continue;
+      let meters = 0,
+        prev: Point = o;
+      for (const id of path) {
+        const n = this.graph.nodeById.get(id)!;
+        meters += distance(prev, n);
+        prev = n;
+      }
+      const cost =
+        meters / 3.6 +
+        (o.role === "detective" ? 6 : 0) +
+        (o.district !== c.zone ? 10 : 0);
+      if (!best || cost < best.cost) best = { o, path, cost };
+    }
+    if (!best) return;
+    const { o, path, cost } = best;
+    o.assignment = c.source;
+    o.destination = goal.id;
+    o.duty = "respond";
+    o.route = path;
+    o.from = { x: o.x, z: o.z };
+    o.stalled = 0;
+    c[slot] = o.id;
+    if (slot === "primary") c.status = "responding";
+    remember(o, c.source);
+    trace(
+      p,
+      o,
+      slot +
+        " lowest available travel score " +
+        cost.toFixed(1) +
+        " priority " +
+        c.severity,
+    );
+  }
+  private unavailable(
+    p: Police,
+    o: Officer,
+    duty: "injured" | "off" | "blocked",
+  ) {
+    if (o.duty === duty) return;
+    trace(p, o, duty);
+    const c = p.calls.find((c) => c.source === o.assignment);
+    if (c) {
+      if (c.primary === o.id) {
+        c.primary = c.backup;
+        c.backup = null;
+        c.arrived = null;
+        c.status = c.primary ? "responding" : "queued";
+        const promoted = p.officers.find((u) => u.id === c.primary);
+        if (promoted?.duty === "assess") {
+          c.arrived = p.at;
+          c.status = "assessing";
+        }
+      } else c.backup = null;
+    }
+    o.assignment = null;
+    o.duty = duty;
+    o.speed = 0;
+    o.route = [];
+    o.destination = null;
+    o.stalled = 0;
+  }
+  private assess(p: Police, o: Officer, c: Report) {
+    o.duty = "assess";
+    o.route = [];
+    o.speed = 0;
+    o.heading = Math.atan2(c.x - o.x, c.z - o.z);
+    if (c.primary === o.id) {
+      c.arrived = p.at;
+      c.status = "assessing";
+    }
+    trace(p, o, "on scene");
+  }
+
+  private walk(
+    p: Police,
+    o: Officer,
+    dt: number,
+    bodies: readonly StreetBody[],
+  ) {
+    if (
+      o.duty === "assess" ||
+      o.duty === "off" ||
+      o.duty === "injured" ||
+      o.duty === "blocked"
+    )
+      return;
+    // Leave room for the people involved. A wall still requires the rest of the path.
+    const call = o.assignment && p.calls.find(c=>c.source===o.assignment);
+    if (call && sight(o, call, 2.1)) {
+      this.assess(p, o, call);
+      return;
+    }
+    if (!o.route.length) {
+      o.destination = o.beat[o.stop];
+      o.route = this.route(o, o.destination) ?? [];
+      o.from = { x: o.x, z: o.z };
+    }
+    const n = this.graph.nodeById.get(o.route[0]);
+    if (n) {
+      const prev = distance(o, n);
+      const step = stepPedestrianLocomotion(
+        {
+          id: o.id,
+          x: o.x,
+          z: o.z,
+          heading: o.heading,
+          speed: o.speed,
+          turnRate: o.turnRate,
+          currentLane: o.currentLane,
+          desiredSpeed: o.assignment ? 3.6 : 1.38,
+          preferredLaneNorm: 0,
+        },
+        {
+          fromX: o.from.x,
+          fromZ: o.from.z,
+          toX: n.x,
+          toZ: n.z,
+          width: 1.8,
+          isApproach: true,
+        },
+        bodies,
+        this.map,
+        dt,
+      );
+      o.x = step.x;
+      o.z = step.z;
+      o.heading = step.heading;
+      o.speed = step.speed;
+      o.currentLane = step.currentLane;
+      o.turnRate = step.turnRate;
+      o.stalled = distance(o, n) < prev - dt * 0.05 ? 0 : o.stalled + dt;
+      if (step.reachedWaypoint) {
+        o.route.shift();
+        o.from = { x: n.x, z: n.z };
+        o.stalled = 0;
+        if (!o.route.length) {
+          if (call) {
+            this.assess(p, o, call);
+          } else {
+            o.stop = (o.stop + 1) % o.beat.length;
+            if (o.duty === "return") trace(p, o, "coverage restored");
+            o.duty = "patrol";
+            o.destination = null;
+          }
+        }
+      }
+      if (o.stalled < 3) return;
+      const detour = this.route(o, o.destination!, n.id);
+      if (detour) {
+        o.route = detour;
+        o.from = { x: o.x, z: o.z };
+        o.stalled = 0;
+        return;
+      }
+    }
+    this.unavailable(p, o, "blocked");
+    o.retryAt = p.at + 6;
+    o.stop = (o.stop + 1) % o.beat.length;
+  }
+  advance(
+    p: Police,
+    now: number,
+    people: readonly Observer[] = [],
+    bodies: readonly StreetBody[] = [],
+  ) {
+    // Advance on campaign seconds only. Limit substeps for steering even when a day was skipped.
+    while (p.at + 1e-7 < now) {
+      const dt = Math.min(0.1, now - p.at);
+      p.at += dt;
+      for (const o of p.officers) {
+        if (o.recoverAt !== null && p.at >= o.recoverAt) {
+          o.health = 100;
+          o.recoverAt = null;
+        }
+        if (o.health < 40) {
+          this.unavailable(p, o, "injured");
+          continue;
+        }
+        if (o.shift !== shiftAt(p.at)) {
+          this.unavailable(p, o, "off");
+          continue;
+        }
+        if (o.duty === "blocked" && p.at < o.retryAt) continue;
+        if (["off", "injured", "blocked"].includes(o.duty)) {
+          o.duty = "patrol";
+          trace(p, o, "on duty");
+        }
+      }
+      const active = p.calls
+        .filter((c) => c.closed === null)
+        .sort((a, b) => b.severity - a.severity || a.at - b.at);
+      for (const c of active) {
+        if (p.at - c.at > 180 && c.arrived === null) {
+          closeCall(p, c, "expired");
+          continue;
+        }
+        if (!c.primary) this.send(p, c, "primary");
+        const lead = p.officers.find((o) => o.id === c.primary);
+        if (!lead || c.arrived === null) continue;
+        const present =
+          p.fight?.source === c.source
+            ? p.fight.end > p.at && sight(lead, c, 15)
+            : people.some(
+                (w) =>
+                  c.participants.includes(w.id) &&
+                  distance(w, c) < 6 &&
+                  sight(lead, w, 15),
+              );
+        if (
+          present &&
+          c.requested === null &&
+          (c.severity === 3 ||
+            (c.severity === 2 && lead.temperament === "cautious"))
+        ) {
+          c.requested = p.at;
+          trace(p, lead, "backup requested");
+        }
+        if (p.at - c.arrived > (present ? 12 : 4))
+          closeCall(p, c, present ? "settled" : "departed");
+      }
+      for (const c of active)
+        if (
+          c.status === "assessing" &&
+          c.requested !== null &&
+          !c.backup &&
+          p.at - c.requested >= 2
+        )
+          this.send(p, c, "backup");
+      for (const o of p.officers) this.walk(p, o, dt, bodies);
+      if (p.fight && p.fight.end <= p.at) p.fight = null;
+    }
+  }
+}
+
+// World events and CCJ reports have different lifetimes. Keep only the event cursor in saves.
+export function observeEvents(
+  s: GameState,
+  p: Police,
+  graph: NavGraphIndex,
+  player: Point,
+  people: readonly Observer[],
+) {
+  const last = s.events.at(-1)?.id ?? null;
+  if (last === p.lastEvent) return;
+  const start = p.lastEvent
+    ? s.events.findIndex((e) => e.id === p.lastEvent) + 1
+    : 0;
+  p.lastEvent = last;
+  for (const event of s.events.slice(start)) {
+    const w = event.world;
+    if (!w) continue;
+    let source = w.sourceEventId ?? event.id;
+    // Combat injuries and custody records can cite a shot which itself cites the encounter.
+    for (let depth = 0; depth < 4 && source !== event.id; depth++) {
+      const parent = s.events.find((r) => r.id === source)?.world
+        ?.sourceEventId;
+      if (!parent || parent === source) break;
+      source = parent;
+    }
+    if (
+      w.kind === "arrest" ||
+      w.transition === "hospital-admission" ||
+      s.combat?.encounters.some((e) => e.outcome?.eventId === event.id)
+    ) {
+      const call = p.calls.find(
+        (c) => c.source === source && c.closed === null,
+      );
+      if (call) closeCall(p, call, "resolved");
+      continue;
+    }
+    if (
+      w.visibility === "private" ||
+      w.suppressLocalCommotion ||
+      !["crime", "violence", "death"].includes(w.kind)
+    )
+      continue;
+    const participants = [
+      ...new Set([
+        ...event.actors,
+        ...(w.actorIds ?? []),
+        ...(w.subjectId ? [w.subjectId] : []),
+      ]),
+    ];
+    const location =
+      (w.locationId && graph.nodeById.get("door:" + w.locationId)) ||
+      (participants.includes(s.playerId)
+        ? player
+        : people.find((n) => participants.includes(n.id)));
+    if (!location) continue;
+    const zone = districtAt(location);
+    if (!zone || (w.zone && zone !== w.zone)) continue;
+    perceive(
+      p,
+      {
+        source,
+        participants,
+        x: location.x,
+        z: location.z,
+        zone,
+        severity: w.kind === "crime" ? 1 : 3,
+        description:
+          w.kind === "crime"
+            ? "Reported street crime"
+            : "Violence on the street",
+      },
+      people,
+    );
+  }
+}
+
+export function streetDispute(
+  s: GameState,
+  p: Police,
+  walkers: readonly StreetPerson[],
+  people: readonly Observer[],
+  player: Point,
+  proof = false,
+) {
+  if (p.fight || (!proof && p.at < p.nextFight)) return;
+  const nearby = walkers
+    .filter(
+      (w) =>
+        w.kind !== "elder" &&
+        w.kind !== "youth" &&
+        w.doing === "walk" &&
+        distance(w, player) < 25,
+    )
+    .sort((a, b) => distance(a, player) - distance(b, player));
+  for (const a of nearby) {
+    const b = nearby.find(
+      (other) =>
+        other !== a &&
+        distance(a, other) > 0.55 &&
+        distance(a, other) < 1.45 &&
+        sight(a, other, 2),
+    );
+    if (!b) continue;
+    const x = (a.x + b.x) / 2,
+      z = (a.z + b.z) / 2,
+      zone = districtAt({ x, z });
+    if (!zone) continue;
+    // Unnamed walkers aren't campaign characters. Their transient IDs stay on the police record.
+    const e = record(
+      s,
+      "city",
+      "Two people broke into a fight on the sidewalk.",
+      [],
+      [],
+      {
+        world: {
+          kind: "violence",
+          zone,
+          visibility: "local_witnesses",
+          suppressLocalCommotion: true,
+        },
+      },
+    );
+    p.fight = {
+      source: e.id,
+      ids: [a.id, b.id],
+      x,
+      z,
+      start: p.at,
+      end: p.at + 22,
+    };
+    p.nextFight = p.at + 150;
+    perceive(
+      p,
+      {
+        source: e.id,
+        participants: p.fight.ids,
+        x,
+        z,
+        zone,
+        severity: 2,
+        description: "Two people trading blows",
+      },
+      people,
+    );
+    return;
+  }
+  if (!proof) p.nextFight = p.at + 5;
+}

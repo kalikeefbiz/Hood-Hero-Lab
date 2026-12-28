@@ -1,3 +1,4 @@
+import { policeSchema } from "../systems/PoliceState";
 import {
   campaignSimulationSnapshot,
   withSimulationSnapshot,
@@ -248,6 +249,7 @@ const schema = z.object({
   streetLife: streetLifeSchema,
   robberies: robberyStateSchema.optional(),
   activeRobbery: robberySessionSchema.optional(),
+  police: policeSchema.optional(),
   street: streetSchema,
   strategic: strategicSchema,
   day: integer.min(1),

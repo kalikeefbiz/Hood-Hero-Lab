@@ -1,3 +1,5 @@
+import { PatrolNetwork, observeEvents, streetDispute } from "./police";
+import { policeTime, type Police } from "../systems/PoliceState";
 import { MINUTES_PER_DAY, WORLD_CLOCK } from "../content/worldClock";
 import type { GameState, ZoneId } from "../core/GameState";
 import type { GangWorldView } from "../systems/gang";
@@ -3199,6 +3201,29 @@ export class LivingBlockSim {
     return this.streetCrowd;
   }
 
+  private patrol?: PatrolNetwork;
+  private police?: Police;
+  private proofStarted = false;
+  stepPatrol(state: GameState, player: {x:number; z:number}, proof: boolean) {
+    const network = this.patrol ??= new PatrolNetwork(this.navMap, this.navIndex);
+    const p = this.police = network.restore(state);
+    const now = policeTime(state);
+    if (p.at >= now && p.lastEvent === (state.events.at(-1)?.id ?? null)) return p;
+    const crowd = this.getStreetCrowd();
+    const walkers = crowd.getStreetPeople();
+    const people = [...walkers, ...this.npcs.filter(n=>!n.isIndoors).map(n=>({id:n.id,x:n.x,z:n.z,heading:n.facing}))];
+    const bodies = [...people,{...player,id:state.playerId}];
+    network.advance(p, now, bodies, [...bodies, ...p.officers.filter(o=>o.duty!=="off" && o.duty!=="injured")]);
+    observeEvents(state,p,this.navIndex,player,people);
+    const demonstrate = proof && !this.proofStarted && now>=4 && p.calls.length===0;
+    if (demonstrate || now>=p.nextFight) {
+      const pair = demonstrate ? crowd.stageDispute(player, 6) : walkers;
+      streetDispute(state,p,pair,people,player,demonstrate);
+      if (p.fight) this.proofStarted=true;
+    }
+    return p;
+  }
+
   /**
    * Advances unnamed street people around the player in the same physical world as named NPCs.
    * Returns the unnamed `StreetPerson[]` list so Claude's `crowd.ts` can render them directly.
@@ -3223,7 +3248,7 @@ export class LivingBlockSim {
         extras.push(ctx.extraBodies[i]!);
       }
     }
-    return crowd.step(dt, { ...ctx, extraBodies: extras });
+    return crowd.step(dt, { ...ctx, extraBodies: extras, fight: this.police?.fight });
   }
 
   /** Returns active unnamed street people only (never includes canonical named NPCs). */
@@ -3297,6 +3322,11 @@ export class LivingBlockSim {
       }
     }
 
+    for(const o of this.police?.officers ?? []) {
+      if(o.duty==="off" || o.duty==="injured")continue;
+      this.streetPeopleOut.push({id:o.id, kind:"police", look:o.experience, x:o.x, z:o.z, heading:o.heading, speed:o.speed,
+        doing:o.speed>2.2?"run":o.speed>.1?"walk":"wait", police:{role:o.role,duty:o.duty,equipment:o.equipment,destination:o.destination}});
+    }
     return this.streetPeopleOut;
   }
 }
