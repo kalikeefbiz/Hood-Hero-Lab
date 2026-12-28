@@ -22,30 +22,17 @@ import nawf
 import north_lots
 import north_textures
 import public_realm
+import storefronts
 import textures
 import walkups
 
 OUT = mesh.ROOT / "src/strip/generated/northDoors.json"
-MODULES = [architecture, downtown, elevated, green_lots, nawf, north_lots, public_realm, walkups]
+MODULES = [architecture, downtown, elevated, green_lots, nawf, north_lots, public_realm, storefronts, walkups]
 BODY = 0.45  # room a standing person needs
 
 # What each painted sign says the place is. A sign that isn't here stops the script.
 KINDS = {
     "NAWF BODEGA": "shop",
-    "RIVER DELI": "food",
-    "FRESH CUTS": "service",
-    "SOTO AUTO": "service",
-    "MARTÍNEZ": "shop",
-    "LAUNDRY": "service",
-    "B & G LIQUORS": "shop",
-    "NEW STAR": "food",
-    "SOUND SYSTEM": "shop",
-    "ROSA BEAUTY": "service",
-    "ACE HARDWARE": "shop",
-    "NORTHSIDE GYM": "gym",
-    "REPAIR": "service",
-    "BENDICIÓN": "church",
-    "FISH & CHIPS": "food",
     "DESIGNER DROP": "shop",
     "THE SPOT": "nightlife",
     "UNION TRUST": "office",
@@ -65,14 +52,12 @@ KINDS = {
     "GRAND CENTRAL": "office",
     "LEONARD": "shop",
 }
-# A real chain's name is painted on one front. Don't let it spread into the game's own data.
-LABELS = {"ACE HARDWARE": "Hardware store"}
 # Places the game already knows (src/board/locations.ts). The sign has the same name, except the
 # ones marked "likely", which match by trade and by where the location sits in its hood.
 PLACES = {
     "NAWF BODEGA": ("nawf.bodega", "sign"),
-    "RIVER DELI": ("nawf.deli", "likely"),
-    "FRESH CUTS": ("nawf.barbershop", "likely"),
+    "NAWF DELI & GROCERY": ("nawf.deli", "sign"),
+    "NAWF BARBERSHOP": ("nawf.barbershop", "sign"),
     "DESIGNER DROP": ("downtown.designer-drop", "sign"),
     "THE SPOT": ("downtown.the-spot", "sign"),
 }
@@ -135,12 +120,22 @@ def entrance(original):
         back = "turn" in b and abs(((facing(m) - b["turn"] + 3.1416) % 6.2832) - 3.1416) > 1
         if b.get("sign") and not back:
             sign = b["sign"]
-            add_door(m, x, z, KINDS[sign], LABELS.get(sign, sign.title()), *PLACES.get(sign, (None, None)), floors=b["floors"])
+            add_door(m, x, z, KINDS[sign], sign.title(), *PLACES.get(sign, (None, None)), floors=b["floors"])
         elif back:
             add_door(m, x, z, b["back"], b["name"] + ", back door", side="back", floors=b["floors"])
         else:
             add_door(m, x, z, b["kind"], b["name"], b.get("location"), b.get("match"), floors=b["floors"])
         return original(m, x, y, z, *args, **kw)
+
+    return run
+
+
+def doorway(original):
+    """A shop front from storefronts.py says its own name."""
+
+    def run(m, x, z, label, kind):
+        add_door(m, x, z, kind, label, *PLACES.get(label.upper(), (None, None)), floors=building[-1]["floors"])
+        return original(m, x, z, label, kind)
 
     return run
 
@@ -291,6 +286,7 @@ def arg(at, name, default=None):
 
 
 tap("entrance", entrance)
+tap("doorway", doorway)
 tap("retail", signed(textures.SIGNS, 1))
 tap("shop", signed(north_textures.SIGNS, 2))
 tap("walkup", inside(kind="home", name="Walk-up", back="home", turn=arg(4, "turn"), floors=arg(5, "floors")))

@@ -73,10 +73,10 @@ const BUILDINGS: Record<string, Doors> = {
   "southside-bando": vacant("Back Street bando", [0, 1.6, 4.2]),
   "southside-vacant-store": vacant("Boarded corner store", [0, 0, 1.2]),
   "lot-se-school": { kind: "school", label: "South-East school", at: [[-1.25, 5.9, 7], [1.25, 5.9, 7]] },
-  // Stalls on both sides of the aisle, facing in. The two behind the bins have no clear way up to them.
+  // Stalls on both sides of the aisle, facing in.
   "lot-se-market": {
     kind: "stall", label: "South-East market stall",
-    at: [[-9.15, -4.7, -3.6], [-3.05, -4.7, -3.6], [3.05, -4.7, -3.6], [9.15, -4.7, -3.6], [-3.05, 4.7, 3.6, Math.PI], [3.05, 4.7, 3.6, Math.PI]],
+    at: [[-9.15, -4.7, -3.6], [-3.05, -4.7, -3.6], [3.05, -4.7, -3.6], [9.15, -4.7, -3.6], [-3.05, 4.7, 3.6, Math.PI], [3.05, 4.7, 3.6, Math.PI], [-9.15, 4.7, 3.6, Math.PI], [9.15, 4.7, 3.6, Math.PI]],
   },
 };
 
@@ -93,7 +93,7 @@ const SPOTS: Record<string, Spot[]> = {
   ],
   "lot-se-park": [
     ["se-park-paths", "park", "No Love Lane park", 0, 0, 1.4, 5],
-    ["se-park-playground", "playground", "No Love Lane playground", 7, -5, 1.2, 5],
+    ["se-park-playground", "playground", "No Love Lane playground", 5.9, -5.2, 1.2, 5],
   ],
   "lot-se-school": [["se-school-front", "school", "Outside the school", -5, 8.6, 1.2, 5]],
   "lot-se-market": [["se-market-aisle", "market", "Mercy Street market", 0, 0, 1.8, 7]],

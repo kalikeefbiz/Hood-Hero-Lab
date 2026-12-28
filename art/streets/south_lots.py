@@ -31,7 +31,7 @@ def schoolyard(m):
 
 
 def market(m):
-    m.ground(0, 0.02, 0, 46, 18, "c4b6a0", "Paving")
+    m.ground(0, 0.02, 0, 46, 18, "d9c8b4", "Terracotta")
     with m.local(0, 0, pi / 2):
         tents(m, 0, 0)
     for s in [-1, 1]:

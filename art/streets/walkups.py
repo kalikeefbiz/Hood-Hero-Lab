@@ -7,6 +7,7 @@ from architecture import bays, canopy, entrance, staircase
 from mesh import WHITE
 from north_textures import SIGNS
 from public_realm import CREAM, IRON, bin_
+from storefronts import row
 from textures import sign, window
 
 RUST = "573e34"
@@ -217,7 +218,7 @@ def walkup(m, x, z, w, d, turn, floors, seed, store=None, hero=False, iron=True)
                 shop(m, -span * 0.5 + 13.41, 9.6, 0)
                 stoop(m, span * 0.5 - 4.37, 4)
             elif front and store != None:
-                shop(m, 0, span - 0.44, store)
+                row(m, span, store)
             elif front:
                 stoop(m, 0, 2 + seed % 3)
             elif rear:
@@ -260,7 +261,7 @@ def walkup(m, x, z, w, d, turn, floors, seed, store=None, hero=False, iron=True)
                     for k in range(floors):
                         m.box(a, 3.27 + k * 3.12, 0.13, 0.17, 0.09, 0.19, BLACK)
             if front and iron:
-                escape(m, -span / 2 + 14 if hero else 0, 4.4, min(floors, 5), True)
+                escape(m, -span / 2 + 14 if hero else 0, 4.4, min(floors, 5), store is None)
             if rear and seed % 2:
                 escape(m, 0, 4.35, min(3, floors), False)
         m.box(w * 0.21, H + 0.46, 0, 1.05, 2.32, 1.32, color, "Brick")
