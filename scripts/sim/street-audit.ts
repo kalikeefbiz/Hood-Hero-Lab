@@ -143,6 +143,8 @@ const PLACES = [
   { name: "Blocc Boy Blvd", x: -10, z: 47, turn: Math.PI / 2 },
   { name: "Back Street Blvd", x: 100, z: 248, turn: Math.PI / 2 },
   { name: "Cerveza Blvd, Rio Gabriel", x: 236, z: 8, turn: Math.PI / 2 },
+  { name: "West No Love Lane, South-West", x: -30, z: 204, turn: Math.PI / 2 },
+  { name: "East No Love Lane, South-East", x: 215, z: 204, turn: Math.PI / 2 },
   { name: "Nawf Avenue", x: 0, z: -300, turn: 0 },
   { name: "Downtown", x: 106, z: 0, turn: 0 },
 ];

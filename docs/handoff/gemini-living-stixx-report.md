@@ -265,7 +265,17 @@ The street numbers above reproduced exactly, and nobody appears or vanishes in v
 
 **For Stage 3**
 - You can start without Keith's Nawf territory layout. Vesper is designing it. Keep which block belongs to whom as data in one place, so it can be swapped in.
-- Southside has only 13 places people can enter or hang out at, and South-West and South-East have none, so almost nobody uses a door there. Claude owes you those doors, and gathering spots for Southside and Rio Gabriel.
+- Southside, South-West, South-East and Rio Gabriel now have doors and hangouts too: see the next section.
 - Check anything about named people with `storyPostObligations` set.
 
 **Checked:** unit tests, the build, and 13 phone-size browser tests covering the opening, moving, stock, cuts, cruise, store and character scenes. **Not checked:** a real iPhone.
+
+### Doors for the south side (Claude, 2026-12-28)
+
+`src/strip/southDoors.ts` lists what is drawn in Southside, South-West and South-East, worked out from where the buildings stand, so it moves with them. It is already joined to your files with small additions: `navMap.ts` (nodes `sdoor:*` and `sspot:*`, street people's map only) and `streetDoors.ts`. Change them as you like.
+
+- `SOUTH_NPC_DOORS`: `home`, `school`, `stall` and `vacant`. `vacant` is every boarded-up house, bando and store. The place catalog skips those, so nobody goes in yet. They are there for stage 3 if you want them.
+- `SOUTH_NPC_SPOTS`: 15 hangouts, including Rio Gabriel's market, pitch, plaza and garden, the corner outside Back Street Liquor and the burn barrel on The Lot. The names are plain descriptions, not canon.
+- Not the player's doors. Keep them out of `DOORS`.
+- `classifyDoorLocation()` took the Angels' mural and the boarded house for shops people could enter, and Rio's courtyard flats for a ball court. Fixed.
+- The street audit has two more places, one each in South-West and South-East.

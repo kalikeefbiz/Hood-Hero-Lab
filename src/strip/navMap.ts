@@ -14,6 +14,7 @@ import { WALLS, FENCES, WALK_BOUNDS, DOORS, HOUSES, STOREFRONTS, NPC_SPOTS, GATH
 import { EAST_GRID, EAST_AVENUES } from "./eastsideMap";
 import { DEV_CONNECTORS } from "./cityGeography";
 import { NORTH_BLOCKS, NORTH_CROSSINGS, NORTH_DOORS, NORTH_SPOTS, type NorthBlock } from "./northDoors";
+import { SOUTH_NPC_DOORS, SOUTH_NPC_SPOTS } from "./southDoors";
 import { localWalls } from "./wallIndex";
 
 import type { NavMap, NavNode, NavEdge } from "../sim/types";
@@ -274,6 +275,19 @@ export function buildReservoirNavMap(
     if (g.via) add(n); else dest(n);
   }
 
+  // Southside, South-West, South-East doors and hangouts, and Rio Gabriel's hangouts (southDoors.ts). Street people
+  // only, like Downtown's. Each joins the sidewalk straight in front of it, or of the gate it is behind.
+  const southPlaces: (NavNode & { via: [number, number] | null })[] = includeDowntownPlaces ? [
+    ...SOUTH_NPC_DOORS.map((d) => ({ id: `sdoor:${d.id}`, kind: "door" as const, x: d.x, z: d.z, street: d.street, facing: d.facing, radius: 1.2, via: d.via })),
+    ...SOUTH_NPC_SPOTS.map((s) => ({ id: `sspot:${s.id}`, kind: "spot" as const, x: s.x, z: s.z, street: s.street, radius: s.radius, capacity: s.capacity, via: s.via })),
+  ] : [];
+  const gateId = ([x, z]: [number, number]) => `gate:${x},${z}`;
+  for (const { via, ...n } of southPlaces) {
+    if (!via) { dest(n); continue; }
+    add(n);
+    if (!byId.has(gateId(via))) dest({ id: gateId(via), kind: "portal", x: via[0], z: via[1], street: n.street, radius: 0.5 });
+  }
+
   // Sidewalk lines: endpoints + each destination's foot point + crosswalk ends + perpendicular junctions + subdivisions.
   const lineNodes = new Map<string, NavNode[]>();
   for (const l of lines) {
@@ -336,6 +350,8 @@ export function buildReservoirNavMap(
     if (from) link(from, spot, "approach", 2.4);
     else missing.push(`No node ${g.via} to reach spot:${g.id}`);
   }
+
+  for (const { via, id } of southPlaces) if (via) link(byId.get(gateId(via))!, byId.get(id)!, "approach", 1.4);
 
   // Inside a shop: door, the way round to the counter, and the spot behind it. A dead end, so nobody cuts through.
   for (const s of NPC_SPOTS) {
