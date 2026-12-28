@@ -23,10 +23,12 @@ interface StorySlot {
   label: string;
   /** Their own spot there (cityMap NPC_SPOTS) instead of the door, so people don't stack up. */
   spot?: string;
+  /** Direct navMap node id for Nawf / Downtown NPC doors (`ndoor:` / `nspot:`). */
+  nodeId?: string;
   activity: ScheduleSlot["activity"];
   reason: string;
 }
-export interface StoryPlace { locationId: string; label: string; spot?: string }
+export interface StoryPlace { locationId: string; label: string; spot?: string; nodeId?: string }
 interface StoryRoutine {
   base: StoryPlace;
   slots: readonly StorySlot[];
@@ -40,9 +42,16 @@ const LABELS: Record<string, string> = {
   "south.food-mart": "Southside Food Mart",
   "south.liquor": "Back Street Liquor",
   "south.auto-repair": "Southside Auto Repair",
+  "rio.auto": "Rio Gabriel Auto Repair",
+  "rio.taqueria": "La Esquina Taqueria",
+  "rio.bodega": "Rio Gabriel Bodega",
+  "nawf.projects": "Nawf Projects",
+  "nawf.bodega": "Nawf Bodega",
+  "nawf.court": "The Court (Nawf)",
+  "nawf.deli": "River Deli",
 };
-export const storyPlaceAt = (locationId: string, spot?: string): StoryPlace =>
-  ({ locationId, label: LABELS[locationId], ...(spot ? { spot } : {}) });
+export const storyPlaceAt = (locationId: string, spot?: string, nodeId?: string): StoryPlace =>
+  ({ locationId, label: LABELS[locationId] ?? locationId, ...(spot ? { spot } : {}), ...(nodeId ? { nodeId } : {}) });
 /** Someone who is in one place all day, on their own spot. */
 const postedUp = (id: string, locationId: string, reason: string): StoryRoutine => {
   const place = storyPlaceAt(locationId, id);
@@ -67,14 +76,56 @@ export const STORY_CAST: Readonly<Record<string, StoryRoutine>> = Object.freeze(
   joker: postedUp("joker", TRIO_SPOT, "Out front of the courtyard apartments"),
   dizzy: postedUp("dizzy", TRIO_SPOT, "Out front of the courtyard apartments"),
   babycanon: postedUp("babycanon", TRIO_SPOT, "Out front of the courtyard apartments"),
+  // G6 Stage 2: engine-known BYSTANDERS promoted from static statues to live scheduled residents.
+  pablo: {
+    base: storyPlaceAt("rio.auto"),
+    slots: [
+      { id: "pablo-sleep", startMinute: 0, endMinute: 450, ...storyPlaceAt(TRIO_SPOT), activity: "home_rest", reason: "Resting at home in Rio Gabriel" },
+      { id: "pablo-shop-am", startMinute: 450, endMinute: 750, ...storyPlaceAt("rio.auto"), activity: "work_shift", reason: "Opening Rio Gabriel Auto Repair" },
+      { id: "pablo-lunch", startMinute: 750, endMinute: 840, ...storyPlaceAt("rio.taqueria"), activity: "shop_errand", reason: "Grabbing lunch at the taqueria" },
+      { id: "pablo-shop-pm", startMinute: 840, endMinute: 1230, ...storyPlaceAt("rio.auto"), activity: "post_up", reason: "Out front of Rio Gabriel Auto Repair" },
+      { id: "pablo-night", startMinute: 1230, endMinute: 1440, ...storyPlaceAt(TRIO_SPOT), activity: "home_rest", reason: "Heading home for the night" },
+    ],
+  },
+  "contact-angels": {
+    base: storyPlaceAt(TRIO_SPOT),
+    slots: [
+      { id: "marisol-sleep", startMinute: 0, endMinute: 480, ...storyPlaceAt(TRIO_SPOT), activity: "home_rest", reason: "Resting at Courtyard Apartments" },
+      { id: "marisol-am", startMinute: 480, endMinute: 690, ...storyPlaceAt(TRIO_SPOT), activity: "post_up", reason: "Keeping eyes on the courtyard" },
+      { id: "marisol-bodega", startMinute: 690, endMinute: 810, ...storyPlaceAt("rio.bodega"), activity: "shop_errand", reason: "Checking in at the bodega" },
+      { id: "marisol-pm", startMinute: 810, endMinute: 1170, ...storyPlaceAt(TRIO_SPOT), activity: "post_up", reason: "Out by Courtyard Apartments" },
+      { id: "marisol-dinner", startMinute: 1170, endMinute: 1290, ...storyPlaceAt("rio.taqueria"), activity: "shop_errand", reason: "Picking up dinner on Cerveza Blvd" },
+      { id: "marisol-night", startMinute: 1290, endMinute: 1440, ...storyPlaceAt(TRIO_SPOT), activity: "home_rest", reason: "In for the night" },
+    ],
+  },
+  "contact-blips": {
+    base: storyPlaceAt("nawf.projects", undefined, "ndoor:nawf-2-0-door-0"),
+    slots: [
+      { id: "zaire-sleep", startMinute: 0, endMinute: 480, ...storyPlaceAt("nawf.projects", undefined, "ndoor:nawf-2-0-door-0"), activity: "home_rest", reason: "Resting inside the Projects" },
+      { id: "zaire-am", startMinute: 480, endMinute: 780, ...storyPlaceAt("nawf.projects", undefined, "ndoor:nawf-2-0-door-0"), activity: "post_up", reason: "Posted out front of the Projects" },
+      { id: "zaire-bodega", startMinute: 780, endMinute: 900, ...storyPlaceAt("nawf.bodega", undefined, "ndoor:nawf-4-2-door-0"), activity: "shop_errand", reason: "Stopping by Nawf Bodega" },
+      { id: "zaire-pm", startMinute: 900, endMinute: 1290, ...storyPlaceAt("nawf.projects", undefined, "ndoor:nawf-2-0-door-0"), activity: "post_up", reason: "Watching the Projects block" },
+      { id: "zaire-night", startMinute: 1290, endMinute: 1440, ...storyPlaceAt("nawf.projects", undefined, "ndoor:nawf-2-0-door-0"), activity: "home_rest", reason: "Back inside the Projects" },
+    ],
+  },
+  "contact-muds": {
+    base: storyPlaceAt("nawf.court", undefined, "nspot:nawf-5-1-spot-0"),
+    slots: [
+      { id: "imani-sleep", startMinute: 0, endMinute: 480, ...storyPlaceAt("nawf.court", undefined, "ndoor:nawf-4-1-door-14"), activity: "home_rest", reason: "Resting off Freeman Blvd" },
+      { id: "imani-am", startMinute: 480, endMinute: 780, ...storyPlaceAt("nawf.court", undefined, "nspot:nawf-5-1-spot-0"), activity: "post_up", reason: "By the Court gate" },
+      { id: "imani-deli", startMinute: 780, endMinute: 900, ...storyPlaceAt("nawf.deli", undefined, "ndoor:nawf-5-5-door-0"), activity: "shop_errand", reason: "Grabbing food at River Deli" },
+      { id: "imani-pm", startMinute: 900, endMinute: 1290, ...storyPlaceAt("nawf.court", undefined, "nspot:nawf-5-1-spot-0"), activity: "post_up", reason: "Holding down the Court" },
+      { id: "imani-night", startMinute: 1290, endMinute: 1440, ...storyPlaceAt("nawf.court", undefined, "ndoor:nawf-4-1-door-14"), activity: "home_rest", reason: "Heading inside on Freeman Blvd" },
+    ],
+  },
   ...Object.fromEntries(SOUTHSIDE_RESIDENTS.map((r) => [r.id, postedUp(r.id, r.place, "Around the neighborhood")])),
 });
 
 export const isStoryCast = (id: string) => Object.hasOwn(STORY_CAST, id);
 
-/** The nav node for a story place: the person's own spot when they have one there, otherwise the door. */
-export const storyNodeId = (p: { locationId: string; spot?: string }) =>
-  p.spot ? npcSpotNodeId(p.spot) : doorNodeId(p.locationId);
+/** The nav node for a story place: explicit nodeId, the person's own spot, or the door. */
+export const storyNodeId = (p: { locationId: string; spot?: string; nodeId?: string }) =>
+  p.nodeId ?? (p.spot ? npcSpotNodeId(p.spot) : doorNodeId(p.locationId));
 
 export interface StoryPlacement {
   homeNodeId: string;
@@ -93,9 +144,9 @@ export function storyPlacement(id: string, navMap: NavMap): StoryPlacement | nul
     homeNodeId: storyNodeId(base),
     homeDestinationId: base.locationId,
     homeDestinationLabel: base.label,
-    schedule: slots.map(({ locationId, label, spot, ...slot }) => ({
+    schedule: slots.map(({ locationId, label, spot, nodeId, ...slot }) => ({
       ...slot,
-      targetNodeId: storyNodeId({ locationId, spot }),
+      targetNodeId: storyNodeId({ locationId, spot, nodeId }),
       destinationId: locationId,
       destinationLabel: label,
     })),

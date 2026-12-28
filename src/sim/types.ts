@@ -277,6 +277,10 @@ export interface SimNpcState {
   groupSessionId?: string | null;
   /** Last hangout anchor node id departed, used to prevent oscillation back to the same spot. */
   lastHangoutNodeId?: string | null;
+  /** True while this NPC has stepped indoors through a home, shop, or workplace door (G6 Stage 2). */
+  isIndoors?: boolean;
+  /** Door/porch node id the NPC entered when `isIndoors` is true, else null. */
+  indoorNodeId?: string | null;
 }
 
 export type HangoutAnchorKind =

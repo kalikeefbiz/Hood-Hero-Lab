@@ -445,6 +445,9 @@ export class GroupSessionManager {
     // Remove from any previous session first.
     this.removeParticipant(npc.id, log, "reassigned");
 
+    // Outdoor street hangout sessions do not form anew during deep night (23:00–06:00).
+    if (minuteOfDay >= 23 * 60 || minuteOfDay < 6 * 60) return null;
+
     const bestAnchor = this.selectBestAnchor({
       npc,
       profile,
@@ -717,9 +720,11 @@ export class GroupSessionManager {
         }
       }
 
+      const isDeepNight = minuteOfDay >= 23 * 60 || minuteOfDay < 6 * 60;
+
       // 3. Subgroup split: if 2–3 members are ready to move on from a larger gathering (>= 4),
       //    occasionally split them together to a different anchor while others stay posted.
-      if (expiredNpcs.length >= 2 && session.participants.length >= 4 && rng.next() < 0.35) {
+      if (!isDeepNight && expiredNpcs.length >= 2 && session.participants.length >= 4 && rng.next() < 0.35) {
         const splitGroup = expiredNpcs.slice(0, Math.min(3, expiredNpcs.length));
         const lead = splitGroup[0]!;
         const leadProfile = profiles.get(lead.id)!;
@@ -790,7 +795,7 @@ export class GroupSessionManager {
 
         const remMin = remainingSlotMinutes(npc, profile);
         const stressFactor = (profile.stress ?? 10) / 100;
-        const takePersonalBreak = remMin < 22 || rng.next() < 0.28 + stressFactor * 0.25;
+        const takePersonalBreak = isDeepNight || remMin < 22 || rng.next() < 0.28 + stressFactor * 0.25;
 
         if (takePersonalBreak) {
           log?.(

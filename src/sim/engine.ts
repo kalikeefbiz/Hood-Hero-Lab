@@ -548,7 +548,8 @@ export class LivingBlockSim {
     const agenda = result.agenda;
     let groupSessionId: string | null = null;
 
-    if (agenda.kind === "group_gathering") {
+    const isDeepNight = this.clock.minuteOfDay >= 23 * 60 || this.clock.minuteOfDay < 6 * 60;
+    if (agenda.kind === "group_gathering" && !isDeepNight) {
       const anchor = this.groupSessions.getAnchor(agenda.targetNodeId);
       if (anchor) {
         // Keep existing session membership if already at this exact anchor.
@@ -1812,6 +1813,7 @@ export class LivingBlockSim {
     }
     for (let i = 0; i < this.npcs.length; i++) {
       const n = this.npcs[i]!;
+      if (n.isIndoors) continue;
       this.streetBodiesScratch.push({
         id: n.id,
         x: n.x,
@@ -2292,9 +2294,11 @@ export class LivingBlockSim {
 
   private evaluatePairwiseInteractions(): void {
     for (let i = 0; i < this.npcs.length; i++) {
+      const a = this.npcs[i]!;
+      if (a.isIndoors) continue;
       for (let j = i + 1; j < this.npcs.length; j++) {
-        const a = this.npcs[i]!;
         const b = this.npcs[j]!;
+        if (b.isIndoors) continue;
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const dist = Math.hypot(dx, dz);
@@ -2383,6 +2387,20 @@ export class LivingBlockSim {
   private stepNpcMovement(npc: SimNpcState, dt: number): void {
     const profile = this.profiles.get(npc.id);
     if (!profile) return;
+
+    if (
+      npc.isIndoors &&
+      (npc.goal.activity === "combat_engage" ||
+        npc.goal.activity === "player_talk" ||
+        npc.goal.activity === "social_chat")
+    ) {
+      const exitNode = this.navIndex.nodeById.get(npc.indoorNodeId ?? npc.currentNodeId);
+      npc.isIndoors = false;
+      npc.indoorNodeId = null;
+      if (exitNode?.facing !== undefined) {
+        npc.facing = exitNode.facing;
+      }
+    }
 
     // Active combat hold: move tactically with full world + furniture collision and face opponent or escape path.
     if (npc.goal.activity === "combat_engage") {
@@ -2477,13 +2495,50 @@ export class LivingBlockSim {
       this.assignGoalWithRouting(npc, profile, npc.goal, "dynamic_block");
     }
 
-    // If at destination, settle into idle / interact / wait pose.
+    // Disturbance reaction or walking along a path always brings an NPC outside.
+    if (
+      npc.isIndoors &&
+      (npc.goal.activity === "react_disturbance" || npc.pathIndex < npc.path.length)
+    ) {
+      const exitNode = this.navIndex.nodeById.get(npc.indoorNodeId ?? npc.currentNodeId);
+      npc.isIndoors = false;
+      npc.indoorNodeId = null;
+      if (exitNode?.facing !== undefined) {
+        npc.facing = exitNode.facing;
+      }
+    }
+
+    // If at destination, settle into idle / interact / wait pose — or step indoors through the door.
     if (npc.pathIndex >= npc.path.length) {
       npc.speed = 0;
       const targetNode = this.navIndex.nodeById.get(npc.goal.targetNodeId);
       if (targetNode) {
         npc.currentNodeId = targetNode.id;
         npc.atDestinationId = targetNode.homeId ?? targetNode.locationId ?? npc.goal.destinationId;
+
+        const wantIndoors = this.shouldNpcBeIndoors(npc, profile, targetNode);
+        if (wantIndoors) {
+          if (!npc.isIndoors) {
+            // Turn toward the door before stepping inside (reverse of outward facing).
+            const intoDoor = (targetNode.facing ?? npc.facing) + Math.PI;
+            npc.facing = turnToward(npc.facing, intoDoor, 7.5 * dt);
+            const angleDiff = Math.abs(normalizeAngle(intoDoor - npc.facing));
+            if (angleDiff <= 0.35 || dt >= 0.4) {
+              npc.isIndoors = true;
+              npc.indoorNodeId = targetNode.id;
+            }
+          }
+          npc.locomotion = "idle";
+          return;
+        }
+        if (npc.isIndoors) {
+          npc.isIndoors = false;
+          npc.indoorNodeId = null;
+          if (targetNode.facing !== undefined) {
+            npc.facing = targetNode.facing;
+          }
+        }
+
         // People sharing a destination stand side by side, not on one point: step to this
         // NPC's own slot along the doorway (walking, collision-checked, never teleporting).
         const slot = this.settleSlot(npc, targetNode);
@@ -2976,11 +3031,71 @@ export class LivingBlockSim {
     return out;
   }
 
-  /** Returns all public-eligible NPCs within `radius` metres of world coordinate (x, z). */
+  /**
+   * Decides whether a settled named NPC should step indoors through their door/porch (G6 Stage 2):
+   * - At night (22:30–06:30), most residents and off-duty story cast sleep indoors (~14% night owls stay out).
+   * - Narrative obligations (e.g. Mega at Southside Towers for The Chains), combat, conversations,
+   *   active group hangouts, and Mr. Lewis's counter spot stay outdoors/visible.
+   * - Daytime shop errands and indoor work shifts step inside the building door while active.
+   */
+  private shouldNpcBeIndoors(
+    npc: SimNpcState,
+    profile: SimNpcProfile,
+    targetNode: { id: string; kind: NavMap["nodes"][number]["kind"] },
+  ): boolean {
+    if (npc.goal.priority >= BEHAVIOR_PRIORITY.narrativeObligation) return false;
+    if (npc.groupSessionId) return false;
+    // Mr. Lewis already walks physically through Lil Jay's open door to his authored counter spot.
+    if (npc.id === "mr-lewis" && targetNode.id === "spot:mr-lewis") return false;
+
+    const minute = this.clock.minuteOfDay;
+    const isDeepNight = minute >= 1350 || minute < 390; // 22:30 .. 06:30
+    const isLateNight = minute >= 1380 || minute < 360; // 23:00 .. 06:00
+    const isDusk = minute >= 1080 && minute < 1290;     // 18:00 .. 21:30
+
+    let h = (this.seed ^ (this.clock.engineDay * 2654435761)) >>> 0;
+    for (let i = 0; i < npc.id.length; i++) {
+      h = Math.imul(h ^ npc.id.charCodeAt(i), 16777619) >>> 0;
+    }
+    const roll = (h % 1000) / 1000;
+    // Street-active / low-caution characters have a small chance of staying out late.
+    const nightOwlChance = profile.traits.caution < 45 ? 0.16 : 0.06;
+    const isNightOwl = roll < nightOwlChance;
+
+    // 1. Resting at home (porch or residential/upstairs shop door).
+    if (npc.goal.activity === "home_rest") {
+      if (targetNode.kind !== "porch" && targetNode.kind !== "door") return false;
+      if (isDeepNight) return !isNightOwl;
+      // At dusk, ~45% sit out on the stoop/porch; otherwise rest indoors.
+      if (isDusk) return roll >= 0.45;
+      return true;
+    }
+
+    // 2. Late-night sleep for off-obligation story cast & residents who only have an all-day base post.
+    if (isLateNight && npc.goal.activity === "post_up" && !isNightOwl) {
+      if (targetNode.kind === "porch" || targetNode.kind === "door" || targetNode.kind === "spot") {
+        // Keep outdoor corner/court posts only for night owls; residents & off-duty cast turn in.
+        return true;
+      }
+    }
+
+    // 3. Daytime shop errands and indoor workplace shifts step through the door.
+    if (
+      (npc.goal.activity === "shop_errand" || npc.goal.activity === "work_shift") &&
+      targetNode.kind === "door"
+    ) {
+      return true;
+    }
+
+    return false;
+  }
+
+  /** Returns all public-eligible outdoor NPCs within `radius` metres of world coordinate (x, z). */
   peopleNear(x: number, z: number, radius: number): PeopleHereEntry[] {
     const rSq = radius * radius;
     const out: PeopleHereEntry[] = [];
     for (const npc of this.npcs) {
+      if (npc.isIndoors) continue;
       const rec = this.statusRecords.get(npc.id);
       if (rec && !rec.canRunPublicRoutine) continue;
       const dx = npc.x - x;
@@ -3072,7 +3187,7 @@ export class LivingBlockSim {
   }
 
   /**
-   * Lazily initialized unified simulation for unnamed street pedestrians (G6 Stage 1).
+   * Lazily initialized unified simulation for unnamed street pedestrians (G6 Stage 1–2).
    * Unnamed people never enter `peopleHere`, `peopleNear`, or saved checkpoints.
    */
   getStreetCrowd(): StreetCrowdSim {
@@ -3093,6 +3208,7 @@ export class LivingBlockSim {
     const extras: StreetBody[] = [];
     for (let i = 0; i < this.npcs.length; i++) {
       const n = this.npcs[i]!;
+      if (n.isIndoors) continue;
       extras.push({
         id: n.id,
         x: n.x,
@@ -3116,7 +3232,7 @@ export class LivingBlockSim {
   }
 
   /**
-   * Unified per-frame `StreetPerson` view combining named NPCs (interpolated by `alpha`)
+   * Unified per-frame `StreetPerson` view combining outdoor named NPCs (interpolated by `alpha`)
    * and active unnamed street walkers. Zero steady-state allocations.
    */
   getStreetPeople(alpha = 1): readonly StreetPerson[] {
@@ -3125,6 +3241,7 @@ export class LivingBlockSim {
 
     for (let i = 0; i < this.npcs.length; i++) {
       const npc = this.npcs[i]!;
+      if (npc.isIndoors) continue;
       let snap = this.namedStreetSnapshots.get(npc.id);
       if (!snap) {
         let lookHash = 0x811c9dc5;

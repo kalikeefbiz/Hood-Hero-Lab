@@ -88,7 +88,7 @@ describe("G6 Stage 1 — Nobody walks like an ant", () => {
 
   it("runs StreetCrowdSim deterministically with low ant-line rate, zero collisions, friend pairs, and provenance", () => {
     const runSim = () => {
-      const crowd = new StreetCrowdSim({ navMap: PASSERSBY_NAV_MAP, seed: 424242 });
+      const crowd = new StreetCrowdSim({ navMap: PASSERSBY_NAV_MAP, seed: 424242, excludeDowntown: true });
       const player = { x: -18, z: 8 };
       const seen = (x: number, z: number) => x < player.x;
       crowd.step(0, { player, seen, targetCount: 45, hourOfDay: 14, danger: null });

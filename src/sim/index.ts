@@ -3,6 +3,7 @@ export * from "./rng";
 export * from "./derivedNavMap";
 export * from "./pathfinding";
 export * from "./streetObstacles";
+export * from "./streetDoors";
 export * from "./streetTypes";
 export * from "./locomotion";
 export * from "./streetCrowd";
