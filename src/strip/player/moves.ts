@@ -180,7 +180,7 @@ export function jumpMove(): Move {
 export function leapMove(): Move {
   const load = 0.07, at = (f: number) => load + flight * f, y = (f: number) => rise(flight * f);
   const end = load + flight;
-  return move("leap", 0.07, 0.16, [
+  return move("leap", 0.12, 0.16, [
     { t: 0, hip: [0, HIP - 0.08, 0], turn: [0.16, 0.06, 0], back: [0.16, 0, 0], head: [-0.1, 0],
       handL: [0.28, 0.98, -0.12, 0], handR: [-0.26, 1.14, 0.3, 0], footL: [0.09, 0.42, -0.26, 0.9], footR: [-0.09, SOLE, 0.1, 0] },
     { t: load, hip: [0, HIP, 0], turn: [0.12, 0.1, 0], back: [0.08, -0.1, 0], head: [-0.12, 0],

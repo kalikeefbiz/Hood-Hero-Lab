@@ -1,12 +1,10 @@
 // The player's moves on Astra's rig, laid over her live motion the way pose.js lays weapon stances:
 // applied after the motion's tick and undone before the next one, so her gait and smoothing never see
-// it and src/astra stays an unchanged copy of BHLab.
+// it and src/astra stays an unchanged copy of BHLab. Walking and running are all hers (BHLab
+// docs/VESPER-MOTION.md): nothing here touches them.
 //
 //   act     - a jump, vault or climb from moves.ts, solved onto the rig hand by hand and foot by foot
 //   crouch  - folds the live squat into a low, ready crouch; in cover the near hand rests on it
-//   run     - the loose street run of Keith's reference clip (2026-12-21): the trailing arm opens out
-//             from the hip with its shoulder up, relaxed hands, feet close to one line;
-//             armed (second clip), the gun arm hangs still and low while the free arm swings
 //   carry   - a box held against the stomach, a flat hand on each side of it, the back a little arched
 import type { Quaternion, Vector3 } from "three";
 import { V, Q, rot, clamp, smooth, palm, type Rig } from "../../astra/rig.js";
@@ -33,8 +31,6 @@ export interface Ground {
   at: Vector3;
   yaw: number;
   speed: number;
-  /** The live stride, -1 to 1 (motion.d.ts gait.wave). */
-  stride: number;
   time: number;
   /** 0 standing to 1 crouched. */
   crouch: number;
@@ -58,8 +54,6 @@ export class MoveLayer {
   apply(rig: Rig, g: Ground, act: Act | null) {
     this.saved = rig.list.map((b) => b.local.clone());
     this.savedRoot.copy(rig.root);
-    const run = smooth(2.4, 4.2, g.speed) * (1 - g.crouch);
-    if (run > 0.01) this.run(rig, g, run);
     if (g.crouch > 0.01) this.crouch(rig, g);
     if (g.carry && g.carry.weight > 0.01) this.carry(rig, g, g.carry.box, g.carry.weight);
     if (act && act.weight > 0) this.act(rig, g, act);
@@ -95,31 +89,6 @@ export class MoveLayer {
   }
 
   private bend(rig: Rig, bone: string, q: Quaternion) { rig.b[bone].local.multiply(q); }
-
-  private run(rig: Rig, g: Ground, w: number) {
-    const face = rot(0, g.yaw), sway = g.stride * w;
-    const feet = SIDES.map(([, side]) => ({ p: rig.b["foot" + side].p.clone(), q: rig.b["foot" + side].q.clone() }));
-    // Lean in, and let the shoulders roll and turn with the arms while the head stays level.
-    this.bend(rig, "lumbar", rot(0.04 * w, 0.03 * sway, -0.03 * sway));
-    this.bend(rig, "spine", rot(0.05 * w, 0.06 * sway, -0.05 * sway));
-    this.bend(rig, "neck", rot(-0.05 * w, -0.05 * sway, 0.05 * sway));
-    this.bend(rig, "head", rot(0, -0.04 * sway, 0.03 * sway));
-    rig.fk();
-    SIDES.forEach(([s, side], i) => {
-      const { p, q } = feet[i];
-      const goal = p.clone().add(V(-0.035 * s * w, 0, 0).applyQuaternion(face));
-      const knee = V(0.1 * s, 0, 1).applyQuaternion(face);
-      rig.solve("thigh" + side, "shin" + side, "foot" + side, goal, knee, rig.b["thigh" + side].q.clone(), 2.55, 0);
-      rig.world("foot" + side, q);
-      if (!g.empty && s < 0) return; // a drawn pistol: the gun arm hangs quiet in the low carry (Pose), the free arm still swings
-      const back = smooth(-0.1, 1, -s * g.stride), front = smooth(-0.1, 1, s * g.stride);
-      const wrist = rig.b["hand" + side].p.clone()
-        .add(V(s * (0.17 * back - 0.03 * front), -0.05 * back + 0.05 * front, -0.02 * back).applyQuaternion(face));
-      this.arm(rig, s, wrist, null, face, w, 1, 0.75 * back);
-      fingers(rig, s, { curl: 0.2 + 0.2 * w, grip: 0, radius: 0.02, time: g.time, opposition: 0.3 * w });
-    });
-    rig.fk();
-  }
 
   private crouch(rig: Rig, g: Ground) {
     const w = g.crouch, cover = g.cover, f = w * this.fold;

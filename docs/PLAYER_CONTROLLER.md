@@ -81,6 +81,7 @@ Two buttons over the prompts on the right (Space and C on a keyboard). They say 
 - **Low solids** need a `top` in the map data to be vaulted or used as cover. Without one they count as full-height walls.
 - **Changing a move:** each row in `moves.ts` is one beat of the move. Reference clips are read beat by beat into those rows.
 - **Presentation only:** combat's hit rules are unchanged. A wall between two people stops a shot whether or not anyone is crouched, and a chain-link fence never does.
+- **Walking and running** are Astra's own (BHLab `docs/VESPER-MOTION.md`, copied by `scripts/sync-astra.mjs`). The moves are laid over them; the extra run styling Claude added on 2026-12-21 was retired on 2026-12-28.
 - **Astra's body only:** `?avatar=mc-canonical` and the other older bodies don't have these moves.
 - **Trying them:** `strip.html?sandbox&moves` starts by a yard fence, a tall fence and a parked car. The car is a review prop (`movesReview.ts`); there are no parked cars on the streets yet.
 
