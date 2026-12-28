@@ -25,6 +25,11 @@ TILES = {
     "Glass": ("civic_windows", None, "civic_lights", 1),
     "Lettering": ("civic_signs", None, None, 1),
     "Leaves": ("civic_leaves", None, None, 1),
+    "Fronts": ("vesper_fronts", None, "vesper_fronts_lit", 1),
+    "Places": ("vesper_places", None, "vesper_places_lit", 1),
+    "Grass": ("park_grass", None, None, 4),
+    "Pavers": ("park_pavers", None, None, 2.4),
+    "Terracotta": ("plaza_tiles", None, None, 2.4),
 }
 WHITE = "ffffff"
 
@@ -104,7 +109,7 @@ class Block:
         # Keep glazing and foliage continuous across the switch. At range, draw the rest
         # of the opaque silhouette in one batch. Drop sub-metre trim and fine ironwork.
         if (
-            mat not in ("Far", "Glass", "Leaves", "Wire", "Bulb", "Neon", "Mural", "North", "Lettering")
+            mat not in ("Far", "Glass", "Leaves", "Wire", "Bulb", "Neon", "Mural", "North", "Lettering", "Fronts", "Places")
             and length >= 0.72
         ):
             tint = {
@@ -113,6 +118,9 @@ class Block:
                 "Road": (0.12, 0.13, 0.14),
                 "Paving": (0.51, 0.48, 0.45),
                 "Lawn": (0.25, 0.28, 0.13),
+                "Grass": (0.2, 0.24, 0.08),
+                "Pavers": (0.2, 0.16, 0.14),
+                "Terracotta": (0.37, 0.14, 0.08),
                 "Shutter": (0.43, 0.41, 0.37),
             }.get(mat)
             distant = col

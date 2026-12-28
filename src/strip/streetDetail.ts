@@ -15,7 +15,7 @@ export function streetDetail() {
   const groups: { root: Object3D; shell: Mesh; near: Mesh[]; signs: Mesh[] }[] =
     [];
   return {
-    /** A building or street that isn't one of Downtown's or the Nawf's blocks. It must be in its place already. */
+    /** A building or street that has no far copy (see register). It must be in its place already. */
     registerBuilding(root: Object3D) {
       root.updateMatrixWorld(true);
       const trim: Mesh[] = [];
@@ -25,7 +25,8 @@ export function streetDetail() {
       });
       buildings.push({ root, ball: new Box3().setFromObject(root).getBoundingSphere(new Sphere()), trim });
     },
-    register(root: Object3D) {
+    /** A model with a far copy (SC_Far) in it: one or the other is drawn, never both. False if it has none. */
+    register(root: Object3D): boolean {
       let shell: Mesh | undefined;
       const near: Mesh[] = [],
         signs: Mesh[] = [];
@@ -34,13 +35,14 @@ export function streetDetail() {
         if (!mesh.isMesh || Array.isArray(mesh.material)) return;
         const name = mesh.material.name;
         if (name === "SC_Far") shell = mesh;
-        else if (/^SC_(North|Lettering|Mural|Bulb|Neon)$/.test(name))
+        else if (/^SC_(North|Lettering|Fronts|Places|Mural|Bulb|Neon)$/.test(name))
           signs.push(mesh);
         else if (!/^SC_(Glass|Leaves)$/.test(name)) near.push(mesh);
       });
-      if (!shell) return;
+      if (!shell) return false;
       shell.visible = false;
       groups.push({ root, shell, near, signs });
+      return true;
     },
     unregister(root: Object3D) {
       const i = groups.findIndex((g) => g.root === root);

@@ -382,9 +382,10 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         copies.set(a.file, (copies.get(a.file) ?? 0) + 1);
         obj.userData.file = a.file;
         applyPlacement(obj, a);
-        if (/^assets\/(downtown|nawf)\//.test(a.file)) detail.register(obj);
+        // Everything art/streets makes carries a plain copy of itself for far away, open lots in other hoods too.
+        const twoRanges = detail.register(obj);
         scene.add(obj);
-        if (!/^assets\/(downtown|nawf)\//.test(a.file)) detail.registerBuilding(obj);
+        if (!twoRanges) detail.registerBuilding(obj);
         return true;
       } catch (e) {
         if (!failed.includes(a.file)) failed.push(a.file);

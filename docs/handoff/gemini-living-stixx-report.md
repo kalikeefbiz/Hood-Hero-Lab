@@ -279,3 +279,7 @@ The street numbers above reproduced exactly, and nobody appears or vanishes in v
 - Not the player's doors. Keep them out of `DOORS`.
 - `classifyDoorLocation()` took the Angels' mural and the boarded house for shops people could enter, and Rio's courtyard flats for a ball court. Fixed.
 - The street audit has two more places, one each in South-West and South-East.
+
+### Nawf shops split up (Claude, 2026-12-28)
+
+Each Nawf shop building now has two to four shops and a street door to the flats, so `northDoors.json` went from 256 to 297 doors. Ids are still `nawf-<row>-<column>-door-<n>`. Every id used by name in `storyCast.ts` still points at the same place: `nawf-5-5-door-0` is the deli (now "Nawf Deli & Grocery"), `nawf-5-4-door-0` the barbershop, `nawf-4-2-door-0` the bodega. Other door numbers in shop blocks moved, so look doors up by `label` or `locationId` there. Union Street Park has a playground spot, and the South-East market has two more stalls.

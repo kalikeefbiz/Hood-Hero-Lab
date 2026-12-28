@@ -97,6 +97,14 @@ Shots: `shots/register/E01..E06`.
 - **Changed: distant buildings** past the fog are skipped, and past 118 m they go without doors, trim and other small parts (`streetDetail.ts`).
 - Sky views used to check this pass: 75 m up over each district, compared before and after.
 
+## Vesper's batch 2 art, 2026-12-28
+
+- **Changed: Nawf shops.** Each building had one shop stretched 85 to 120 ft wide. `art/streets/storefronts.py` hangs two to four real fronts of about 26 ft side by side, with the flats' own door between them. The board, windows, door, awning and fruit stands sit at real depths. Which shops stand where: `fixed` in `nawf.py`, the one a building is known for first, so it keeps the block's first door.
+- **Changed: markets, parks, playgrounds, gardens and the plaza** (`north_lots.py`, `green_lots.py`, `east_lots.py`) follow Vesper's pictures.
+- **Pictures:** full-size sources as JPEG in `art/streets/vesper/`; `python3 art/streets/vesper_textures.py` packs them into shared sheets (`vesper_fronts`, `vesper_places`, about 3 MB with their night light). It also repaints the word "Bronx" on five posters, and paints nine more boards on Vesper's blank one. Fonts there are SIL Open Font License.
+- **Fixed: flat ground in the open lots.** Models from `art/streets` outside Downtown and the Nawf drew their plain far copy on top of the near one. `streetDetail.ts` now switches between the two for any model that has both.
+- **After changing a builder:** `nawf.py`, then `doors.py` (NPC doors), `east_lots.py`, `south_lots.py`, `gen_flanks.py`, `gen_eastside_map.mjs`, `trace-fences.mjs`, `measure-fences.mjs`.
+
 ## Recommended order once the benchmark is approved
 
 1. R10/E01: generate fence collision from source for every street and building GLB (the L08 route).
