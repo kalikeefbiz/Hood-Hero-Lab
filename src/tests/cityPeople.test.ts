@@ -64,11 +64,11 @@ describe("passersby", () => {
 
   it("fill the streets without walking through a building, and never appear or vanish close by on camera", () => {
     const { scene, crowd } = start(CROWD_MAX);
-    crowd.update(0, player, [], ahead, 14, 1, null);
+    crowd.update(0, player, [], ahead, 14, null);
     let before = new Map(crowd.walkers.map((w) => [w, { x: w.x, z: w.z }])), inside = 0, most = 0;
     for (let t = 0; t < 60 * 60; t++) {
       // Half the people are sent home halfway through, as at nightfall.
-      crowd.update(1 / 60, player, [], ahead, 14, t < 1800 ? 1 : 0.5, null);
+      crowd.update(1 / 60, player, [], ahead, t < 1800 ? 14 : 3, null);
       const now = new Map(crowd.walkers.map((w) => [w, { x: w.x, z: w.z }]));
       for (const [w, at] of now) {
         const was = before.get(w);
@@ -113,8 +113,8 @@ describe("passersby", () => {
     let close = 0, running = 0;
     for (let street = 1; street <= 8; street++) {
       const { crowd } = start(30, street);
-      crowd.update(0, player, [], () => true, 14, 1, null);
-      for (let t = 0; t < 180; t++) crowd.update(1 / 60, player, [], () => true, 14, 1, player);
+      crowd.update(0, player, [], () => true, 14, null);
+      for (let t = 0; t < 180; t++) crowd.update(1 / 60, player, [], () => true, 14, player);
       const near = crowd.walkers.filter((w) => Math.hypot(w.x - player.x, w.z - player.z) < 26);
       close += near.length;
       running += near.filter((w) => w.speed > 1.8).length;
@@ -126,9 +126,9 @@ describe("passersby", () => {
 
   it("thin out on a phone that can't keep up, and never below the floor", () => {
     const { crowd } = start(null), begin = crowd.want;
-    for (let t = 0; t < 400; t++) crowd.update(1 / 20, player, [], () => false, 14, 1, null);
+    for (let t = 0; t < 400; t++) crowd.update(1 / 20, player, [], () => false, 14, null);
     expect(crowd.want).toBeLessThan(begin);
-    for (let t = 0; t < 4000; t++) crowd.update(1 / 20, player, [], () => false, 14, 1, null);
+    for (let t = 0; t < 4000; t++) crowd.update(1 / 20, player, [], () => false, 14, null);
     expect(crowd.want).toBe(8);
   });
 });

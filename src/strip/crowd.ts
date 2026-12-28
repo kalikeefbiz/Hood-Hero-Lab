@@ -83,11 +83,11 @@ export function startCrowd(
     /** Everyone with a body this frame. */
     walkers,
     get want() { return want; },
-    /** `people`: anyone on the street the simulation doesn't have. `busy`: 0..1, how full the hour makes the street. */
-    update(dt: number, player: Body, people: readonly Body[], seen: (x: number, z: number) => boolean, hourOfDay: number, busy: number, danger: Body | null) {
+    /** `people`: anyone on the street the simulation doesn't have. The simulation thins the street out by the hour. */
+    update(dt: number, player: Body, people: readonly Body[], seen: (x: number, z: number) => boolean, hourOfDay: number, danger: Body | null) {
       adapt(dt);
       out.clear(); walkers.length = 0;
-      for (const p of step(dt, { player, seen, targetCount: fixed ?? Math.round(want * busy), hourOfDay, danger, extraBodies: people })) {
+      for (const p of step(dt, { player, seen, targetCount: fixed ?? want, hourOfDay, danger, extraBodies: people })) {
         out.add(p.id);
         let w = drawn.get(p.id);
         if (w && w.look !== p.look) { leave(p.id); w = undefined; }

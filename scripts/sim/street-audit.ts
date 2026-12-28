@@ -21,6 +21,7 @@ import { districtAt } from "../../src/strip/districts";
 import { EAST_AVENUES } from "../../src/strip/eastsideMap";
 import { PASSERSBY_NAV_MAP, RESERVOIR_NAV_MAP } from "../../src/strip/navMap";
 import { NORTH_CROSSINGS } from "../../src/strip/northDoors";
+import { storyPostObligations } from "../../src/strip/storyPosts";
 
 interface Road { x0: number; x1: number; z0: number; z1: number }
 const ROAD = 9.4;
@@ -216,6 +217,8 @@ function namedPeople() {
   let state = newGame("Audit", "reservoir", 77, { openCity: true });
   const { sim } = reconcileSimFromCampaign(state, { navMap: RESERVOIR_NAV_MAP });
   sim.setCameraInArea(true);
+  // As the game does (strip/living.ts): the story cast are held to their posts.
+  sim.setNarrativeObligations(storyPostObligations(sim.profiles, state));
   const watch = new Watch(), step = 1 / 20;
   const homes = new Map<string, number>(), hood = new Map<string, Set<string>>();
   const activities = new Map<string, number>();

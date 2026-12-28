@@ -344,6 +344,7 @@ export function startLiving(host: LivingHost) {
       npc.x = npc.prevX = s.x; npc.z = npc.prevZ = s.z;
       npc.facing = npc.prevFacing = s.heading;
       npc.blockedTicks = 0;
+      npc.isIndoors = false; // a scene can call on someone who is home in bed
     }
   }
   const asStaged = (s: Staged) => {
@@ -514,7 +515,7 @@ export function startLiving(host: LivingHost) {
     }
     if (crowd) {
       const hour = worldTime(state).minuteOfDay / 60;
-      crowd.update(dt, player, poses.filter((p) => !sim.getNpc(p.id)), seen, hour, hour < 6 ? 0.35 : hour < 8 || hour > 22 ? 0.65 : 1, danger);
+      crowd.update(dt, player, poses.filter((p) => !sim.getNpc(p.id)), seen, hour, danger);
       for (const w of crowd.walkers) cast.push({ avatar: w.avatar, pose: crowd.view(w), d: Math.hypot(w.x - eye.x, w.z - eye.z), always: false });
     }
     drawCast(dt);
