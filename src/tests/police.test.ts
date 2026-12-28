@@ -11,6 +11,9 @@ import {
   streetDispute,
 } from "../sim/police";
 import { StreetCrowdSim } from "../sim/streetCrowd";
+import { arrest } from "../systems/Incarceration";
+import { advanceDay, advanceActiveTime } from "../core/TimeSystem";
+import { reconcileSimFromCampaign } from "../sim";
 import { record } from "../core/EventLog";
 import type { StreetPerson } from "../sim/streetTypes";
 const graph = buildNavGraphIndex(map),
@@ -161,13 +164,87 @@ describe("CCJ-02 city patrol", () => {
     });
     observeEvents(s, p, graph, o, []);
     expect(p.calls[0].source).toBe(a.id);
-    record(s, "risk", "arrest", [], [], {
-      world: { kind: "arrest", sourceEventId: a.id },
-    });
+    arrest(s, s.playerId, "witnessed robbery", 1, a.id);
     observeEvents(s, p, graph, o, []);
     expect(p.calls[0].result).toBe("resolved");
     const loaded = deserialize(serialize(s));
     observeEvents(loaded, loaded.police!, graph, o, []);
     expect(loaded.police!.calls).toHaveLength(1);
+    const bookings = loaded.street.custody.filter(
+      (r) => r.character === s.playerId,
+    );
+    expect(bookings).toHaveLength(1);
+    expect(loaded.characters[s.playerId].status).toBe("arrested");
+    let dawn = loaded;
+    while (dawn.day < bookings[0].releaseDay!) dawn = advanceDay(dawn);
+    expect(dawn.characters[s.playerId].status).toBe("active");
+    expect(
+      dawn.street.custody.filter((r) => r.character === s.playerId),
+    ).toHaveLength(1);
+  });
+  it("recovers from a missing waypoint without moving through the blockage", () => {
+    const { p, o } = setup();
+    o.route = ["removed-node"];
+    const start = o.x;
+    net.advance(p, 0.1);
+    expect(o.duty).toBe("blocked");
+    expect(o.x).toBe(start);
+    net.advance(p, 8);
+    expect(o.duty).toBe("patrol");
+    expect(p.log.some((l) => l.unit === o.unit && l.reason === "on duty")).toBe(
+      true,
+    );
+  });
+
+  it("does not infer identity or dispatch through a wall or outside the officer's field of view", () => {
+    const { p, o, e } = setup();
+    p.officers = [o];
+    o.heading = Math.PI / 2;
+    expect(perceive(p, e, [])).toBeUndefined();
+    o.heading = Math.PI;
+    expect(perceive(p, { ...e, x: 1, z: -4 }, [])).toBeUndefined();
+    expect(p.calls).toHaveLength(0);
+  });
+
+  it("keeps physical coverage through an offscreen save and streamer change", () => {
+    let { s } = setup();
+    const { sim } = reconcileSimFromCampaign(s, { navMap: map });
+    const player = { x: 6, z: 3.1 };
+    const ctx = {
+      player,
+      seen: (x: number) => x < 6,
+      targetCount: 20,
+      hourOfDay: 6,
+    };
+    sim.stepStreetCrowd(0, ctx);
+    for (let i = 0; i < 95; i++) {
+      s = advanceActiveTime(s, 50);
+      sim.stepPatrol(s, player, true);
+      sim.stepStreetCrowd(0.05, ctx);
+    }
+    const p = s.police!,
+      unit = p.officers[0];
+    expect(unit.duty).toBe("respond");
+    expect(p.calls).toHaveLength(1);
+    expect(p.calls[0].via).toBe("officer");
+    const restored = deserialize(serialize(s));
+    const { sim: away } = reconcileSimFromCampaign(restored, { navMap: map });
+    const later = advanceActiveTime(restored, 8000);
+    away.stepPatrol(later, { x: 106, z: 2 }, true);
+    const call = later.police!.calls[0];
+    expect(call.status).toBe("assessing");
+    expect(call.arrived! - call.at).toBeGreaterThan(1);
+    expect(call.backup).toBeTruthy();
+    const returned = advanceActiveTime(later, 50000);
+    away.stepPatrol(returned, player, true);
+    expect(returned.police!.calls).toHaveLength(1);
+    expect(returned.police!.officers[0].id).toBe(unit.id);
+    expect(returned.police!.officers[0].duty).toBe("patrol");
+    const ids = away
+      .getStreetPeople()
+      .filter((w) => w.kind === "police")
+      .map((w) => w.id);
+    expect(new Set(ids).size).toBe(12);
+    expect(ids).toHaveLength(12);
   });
 });
