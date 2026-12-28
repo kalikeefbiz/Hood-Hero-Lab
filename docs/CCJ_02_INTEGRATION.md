@@ -38,3 +38,9 @@ No arrest caller, exposure calculation, jail duration, dawn release, campaign ou
 - Run `npx vitest run src/tests/police.test.ts` and `npm test`.
 - Run `npm run build`. Serve the output and set `PLAYWRIGHT_PUBLIC_URL` to its root. Run `npm run test:e2e -- tests/strip-patrol.spec.ts --project=webkit-mobile`. The test advances the campaign clock between rendered checkpoints to avoid depending on the host GPU speed.
 - Run `npx vite-node scripts/sim/patrol-audit.ts` for the fixed 60-second Lil Bit Lane simulation route. Use the same script with `--baseline` on the reference revision. The audit reports simulation CPU time and wall-clock median and p95, excluding the renderer. These are not handset frame rates.
+
+## Review captures
+
+Playwright WebKit with an emulated iPhone 13 viewport on build `889e096`. The host used software rendering. The on-screen FPS display does not measure phone performance.
+
+[Normal beat](handoff/ccj-02/beat.png) · [NPC fight and response](handoff/ccj-02/response.png) · [On scene in landscape](handoff/ccj-02/scene.png)

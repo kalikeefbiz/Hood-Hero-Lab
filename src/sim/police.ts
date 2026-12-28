@@ -1,13 +1,7 @@
 import { record } from "../core/EventLog";
 // CCJ-02. Decisions live in the campaign checkpoint. Navigation and movement are G6's.
 import type { GameState, ZoneId } from "../core/GameState";
-import {
-  policeTime,
-  shiftAt,
-  type Officer,
-  type Police,
-  type Report,
-} from "../systems/PoliceState";
+import { policeTime, shiftAt, type Officer, type Police, type Report } from "../systems/PoliceState";
 import { DISTRICT_FRAMES, inBounds } from "../strip/cityGeography";
 import { edgeBlocked } from "../strip/navMap";
 import { findNavPath, type NavGraphIndex } from "./pathfinding";
@@ -16,7 +10,7 @@ import type { NavMap, NavNode } from "./types";
 import type { StreetBody, StreetPerson } from "./streetTypes";
 
 type Point = { x: number; z: number };
-export type Observer = Point & { id: string; heading?: number };
+export type Observer = Point & { id: string; heading?: number; known?: readonly string[] };
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 const districts: ZoneId[] = ["reservoir", "downtown", "rio", "south", "nawf"];
 export const districtAt = (p: Point) =>
@@ -32,8 +26,7 @@ const sight = (a: Observer, b: Point, r: number) => {
     d <= r &&
     (d < 3 ||
       a.heading === undefined ||
-      Math.sin(a.heading) * (b.x - a.x) + Math.cos(a.heading) * (b.z - a.z) >
-        d * 0.15) &&
+      Math.sin(a.heading) * (b.x - a.x) + Math.cos(a.heading) * (b.z - a.z) > d * 0.15) &&
     !edgeBlocked(a.x, a.z, b.x, b.z, 0.04)
   );
 };
@@ -45,27 +38,27 @@ export interface IncidentObservation extends Point {
   participants: string[];
   description: string;
   anonymous?: boolean;
-  identified?: string[];
+  /** Only set when the source contract explicitly identifies the initiating actor. */
+  initiator?: string;
 }
-export function perceive(
-  p: Police,
-  e: IncidentObservation,
-  people: readonly Observer[],
-) {
-  const officer = p.officers.find(
-    (o) => o.duty !== "off" && o.duty !== "injured" && sight(o, e, 22),
-  );
-  const witnesses = people
-    .filter((w) => !e.participants.includes(w.id) && sight(w, e, 13))
-    .map((w) => w.id);
+export function perceive(p: Police, e: IncidentObservation, people: readonly Observer[]) {
+  const officer = p.officers.find((o) => o.duty !== "off" && o.duty !== "injured" && sight(o, e, 22));
+  const witnesses = people.filter((w) => !e.participants.includes(w.id) && sight(w, e, 13)).map((w) => w.id);
   if (officer) witnesses.push(officer.id);
   if (!witnesses.length && !e.anonymous) return;
   const existing = p.calls.find((c) => c.source === e.source);
-  const suspects = (e.identified ?? []).filter((id) =>
-    e.participants.includes(id),
-  );
+  const actor = e.initiator;
+  const suspects =
+    actor &&
+    e.participants.includes(actor) &&
+    people.some((w) => witnesses.includes(w.id) && w.known?.includes(actor))
+      ? [actor]
+      : [];
+  const anonymous = e.anonymous || witnesses.every((id) => id.startsWith("street:"));
   if (existing) {
     if (existing.closed === null) {
+      existing.participants = [...new Set([...existing.participants, ...e.participants])];
+      if (e.severity > existing.severity) existing.description = e.description;
       existing.witnesses = [...new Set([...existing.witnesses, ...witnesses])];
       existing.suspects = [...new Set([...existing.suspects, ...suspects])];
       existing.severity = Math.max(existing.severity, e.severity);
@@ -83,7 +76,7 @@ export function perceive(
     at: p.at,
     witnesses,
     suspects,
-    via: officer ? "officer" : e.anonymous ? "anonymous" : "witness",
+    via: officer ? "officer" : anonymous ? "anonymous" : "witness",
     status: "queued",
     primary: null,
     backup: null,
@@ -102,8 +95,7 @@ export function perceive(
   return c;
 }
 function remember(o: Officer, source: string) {
-  if (!o.history.includes(source))
-    o.history = [...o.history.slice(-11), source];
+  if (!o.history.includes(source)) o.history = [...o.history.slice(-11), source];
 }
 function trace(p: Police, o: Officer, reason: string) {
   p.log.push({ at: p.at, unit: o.unit, reason, source: o.assignment });
@@ -134,16 +126,23 @@ export class PatrolNetwork {
     private graph: NavGraphIndex,
   ) {
     const counts = new Map<number, number>();
-    for (const n of graph.componentByNodeId.values())
-      counts.set(n, (counts.get(n) ?? 0) + 1);
+    for (const n of graph.componentByNodeId.values()) counts.set(n, (counts.get(n) ?? 0) + 1);
     const main = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
     this.sidewalks = map.nodes.filter(
-      (n) =>
-        n.kind === "sidewalk" && graph.componentByNodeId.get(n.id) === main,
+      (n) => n.kind === "sidewalk" && graph.componentByNodeId.get(n.id) === main,
     );
   }
   private nearest(at: Point, nodes = this.sidewalks) {
-    return nodes.reduce((a, b) => (distance(a, at) <= distance(b, at) ? a : b));
+    let best = nodes[0],
+      score = Infinity;
+    for (const n of nodes) {
+      const d = (n.x - at.x) ** 2 + (n.z - at.z) ** 2;
+      if (d < score) {
+        best = n;
+        score = d;
+      }
+    }
+    return best;
   }
   restore(s: GameState): Police {
     if (s.police) return s.police;
@@ -171,16 +170,10 @@ export class PatrolNetwork {
                 { x: x + 23, z: z + 24 },
                 { x: x - 18, z: z - 25 },
               ];
-        const beat = [
-          ...new Set(anchors.map((a) => this.nearest(a, nodes).id)),
-        ];
+        const beat = [...new Set(anchors.map((a) => this.nearest(a, nodes).id))];
         const start = this.graph.nodeById.get(beat[0])!;
         for (const shift of ["day", "night"] as const) {
-          const unit =
-            district.slice(0, 2).toUpperCase() +
-            "-" +
-            (i + 1) +
-            (shift === "day" ? "D" : "N");
+          const unit = district.slice(0, 2).toUpperCase() + "-" + (i + 1) + (shift === "day" ? "D" : "N");
           officers.push({
             id: "officer-" + unit,
             unit,
@@ -224,24 +217,23 @@ export class PatrolNetwork {
     });
   }
   private route(o: Officer, goal: string, blocked?: string) {
-    // Return along the current edge before taking a new path. Never jump to a nearby parallel road.
+    // Reach the first waypoint on foot. A nearby sidewalk behind a wall is not a valid start.
     const start = this.nearest(o);
     if (edgeBlocked(o.x, o.z, start.x, start.z, 0.25)) return null;
-    const ids = findNavPath(
-      this.graph,
-      start.id,
-      goal,
-      blocked ? new Set([blocked]) : undefined,
-    );
+    const ids = findNavPath(this.graph, start.id, goal, blocked ? new Set([blocked]) : undefined);
     if (!ids) return null;
     if (ids.length > 1 && distance(start, o) < 1) ids.shift();
     return ids;
   }
   private send(p: Police, c: Report, slot: "primary" | "backup") {
+    if (!p.officers.some(available)) return;
     const goal = this.nearest(c);
     let best: { o: Officer; path: string[]; cost: number } | undefined;
     for (const o of p.officers) {
       if (!available(o) || o.assignment) continue;
+      const penalty = (o.role === "detective" ? 6 : 0) + (o.district !== c.zone ? 10 : 0);
+      // Straight-line travel is a lower bound. Avoid running A* across town for a losing candidate.
+      if (best && distance(o, goal) / 3.6 + penalty >= best.cost) continue;
       const path = this.route(o, goal.id);
       if (!path) continue;
       let meters = 0,
@@ -251,10 +243,7 @@ export class PatrolNetwork {
         meters += distance(prev, n);
         prev = n;
       }
-      const cost =
-        meters / 3.6 +
-        (o.role === "detective" ? 6 : 0) +
-        (o.district !== c.zone ? 10 : 0);
+      const cost = meters / 3.6 + penalty;
       if (!best || cost < best.cost) best = { o, path, cost };
     }
     if (!best) return;
@@ -268,21 +257,9 @@ export class PatrolNetwork {
     c[slot] = o.id;
     if (slot === "primary") c.status = "responding";
     remember(o, c.source);
-    trace(
-      p,
-      o,
-      slot +
-        " lowest available travel score " +
-        cost.toFixed(1) +
-        " priority " +
-        c.severity,
-    );
+    trace(p, o, slot + " lowest available travel score " + cost.toFixed(1) + " priority " + c.severity);
   }
-  private unavailable(
-    p: Police,
-    o: Officer,
-    duty: "injured" | "off" | "blocked",
-  ) {
+  private unavailable(p: Police, o: Officer, duty: "injured" | "off" | "blocked") {
     if (o.duty === duty) return;
     trace(p, o, duty);
     const c = p.calls.find((c) => c.source === o.assignment);
@@ -318,21 +295,10 @@ export class PatrolNetwork {
     trace(p, o, "on scene");
   }
 
-  private walk(
-    p: Police,
-    o: Officer,
-    dt: number,
-    bodies: readonly StreetBody[],
-  ) {
-    if (
-      o.duty === "assess" ||
-      o.duty === "off" ||
-      o.duty === "injured" ||
-      o.duty === "blocked"
-    )
-      return;
+  private walk(p: Police, o: Officer, dt: number, bodies: readonly StreetBody[]) {
+    if (o.duty === "assess" || o.duty === "off" || o.duty === "injured" || o.duty === "blocked") return;
     // Leave room for the people involved. A wall still requires the rest of the path.
-    const call = o.assignment && p.calls.find(c=>c.source===o.assignment);
+    const call = o.assignment && p.calls.find((c) => c.source === o.assignment);
     if (call && sight(o, call, 2.1)) {
       this.assess(p, o, call);
       return;
@@ -404,12 +370,7 @@ export class PatrolNetwork {
     o.retryAt = p.at + 6;
     o.stop = (o.stop + 1) % o.beat.length;
   }
-  advance(
-    p: Police,
-    now: number,
-    people: readonly Observer[] = [],
-    bodies: readonly StreetBody[] = [],
-  ) {
+  advance(p: Police, now: number, people: readonly Observer[] = [], bodies: readonly StreetBody[] = []) {
     // Advance on campaign seconds only. Limit substeps for steering even when a day was skipped.
     while (p.at + 1e-7 < now) {
       const dt = Math.min(0.1, now - p.at);
@@ -447,31 +408,19 @@ export class PatrolNetwork {
         const present =
           p.fight?.source === c.source
             ? p.fight.end > p.at && sight(lead, c, 15)
-            : people.some(
-                (w) =>
-                  c.participants.includes(w.id) &&
-                  distance(w, c) < 6 &&
-                  sight(lead, w, 15),
-              );
+            : people.some((w) => c.participants.includes(w.id) && distance(w, c) < 6 && sight(lead, w, 15));
         if (
           present &&
           c.requested === null &&
-          (c.severity === 3 ||
-            (c.severity === 2 && lead.temperament === "cautious"))
+          (c.severity === 3 || (c.severity === 2 && lead.temperament === "cautious"))
         ) {
           c.requested = p.at;
           trace(p, lead, "backup requested");
         }
-        if (p.at - c.arrived > (present ? 12 : 4))
-          closeCall(p, c, present ? "settled" : "departed");
+        if (p.at - c.arrived > (present ? 12 : 4)) closeCall(p, c, present ? "settled" : "departed");
       }
       for (const c of active)
-        if (
-          c.status === "assessing" &&
-          c.requested !== null &&
-          !c.backup &&
-          p.at - c.requested >= 2
-        )
+        if (c.status === "assessing" && c.requested !== null && !c.backup && p.at - c.requested >= 2)
           this.send(p, c, "backup");
       for (const o of p.officers) this.walk(p, o, dt, bodies);
       if (p.fight && p.fight.end <= p.at) p.fight = null;
@@ -489,9 +438,7 @@ export function observeEvents(
 ) {
   const last = s.events.at(-1)?.id ?? null;
   if (last === p.lastEvent) return;
-  const start = p.lastEvent
-    ? s.events.findIndex((e) => e.id === p.lastEvent) + 1
-    : 0;
+  const start = p.lastEvent ? s.events.findIndex((e) => e.id === p.lastEvent) + 1 : 0;
   p.lastEvent = last;
   for (const event of s.events.slice(start)) {
     const w = event.world;
@@ -499,8 +446,7 @@ export function observeEvents(
     let source = w.sourceEventId ?? event.id;
     // Combat injuries and custody records can cite a shot which itself cites the encounter.
     for (let depth = 0; depth < 4 && source !== event.id; depth++) {
-      const parent = s.events.find((r) => r.id === source)?.world
-        ?.sourceEventId;
+      const parent = s.events.find((r) => r.id === source)?.world?.sourceEventId;
       if (!parent || parent === source) break;
       source = parent;
     }
@@ -509,30 +455,23 @@ export function observeEvents(
       w.transition === "hospital-admission" ||
       s.combat?.encounters.some((e) => e.outcome?.eventId === event.id)
     ) {
-      const call = p.calls.find(
-        (c) => c.source === source && c.closed === null,
-      );
+      const call = p.calls.find((c) => c.source === source && c.closed === null);
       if (call) closeCall(p, call, "resolved");
       continue;
     }
     if (
       w.visibility === "private" ||
+      w.visibility === "faction_internal" ||
       w.suppressLocalCommotion ||
       !["crime", "violence", "death"].includes(w.kind)
     )
       continue;
     const participants = [
-      ...new Set([
-        ...event.actors,
-        ...(w.actorIds ?? []),
-        ...(w.subjectId ? [w.subjectId] : []),
-      ]),
+      ...new Set([...event.actors, ...(w.actorIds ?? []), ...(w.subjectId ? [w.subjectId] : [])]),
     ];
     const location =
       (w.locationId && graph.nodeById.get("door:" + w.locationId)) ||
-      (participants.includes(s.playerId)
-        ? player
-        : people.find((n) => participants.includes(n.id)));
+      (participants.includes(s.playerId) ? player : people.find((n) => participants.includes(n.id)));
     if (!location) continue;
     const zone = districtAt(location);
     if (!zone || (w.zone && zone !== w.zone)) continue;
@@ -544,13 +483,12 @@ export function observeEvents(
         x: location.x,
         z: location.z,
         zone,
+        // Violence records lead with the attacker. A target or a crew member is not evidence of guilt.
+        initiator: w.kind === "violence" && event.actors[0] !== w.subjectId ? event.actors[0] : undefined,
         severity: w.kind === "crime" ? 1 : 3,
-        description:
-          w.kind === "crime"
-            ? "Reported street crime"
-            : "Violence on the street",
+        description: w.kind === "crime" ? "Reported street crime" : "Violence on the street",
       },
-      people,
+      people.map((w) => ({ ...w, known: s.characters[w.id]?.known })),
     );
   }
 }
@@ -565,21 +503,11 @@ export function streetDispute(
 ) {
   if (p.fight || (!proof && p.at < p.nextFight)) return;
   const nearby = walkers
-    .filter(
-      (w) =>
-        w.kind !== "elder" &&
-        w.kind !== "youth" &&
-        w.doing === "walk" &&
-        distance(w, player) < 25,
-    )
+    .filter((w) => w.kind !== "elder" && w.kind !== "youth" && w.doing === "walk" && distance(w, player) < 25)
     .sort((a, b) => distance(a, player) - distance(b, player));
   for (const a of nearby) {
     const b = nearby.find(
-      (other) =>
-        other !== a &&
-        distance(a, other) > 0.55 &&
-        distance(a, other) < 1.45 &&
-        sight(a, other, 2),
+      (other) => other !== a && distance(a, other) > 0.55 && distance(a, other) < 1.45 && sight(a, other, 2),
     );
     if (!b) continue;
     const x = (a.x + b.x) / 2,
@@ -587,21 +515,14 @@ export function streetDispute(
       zone = districtAt({ x, z });
     if (!zone) continue;
     // Unnamed walkers aren't campaign characters. Their transient IDs stay on the police record.
-    const e = record(
-      s,
-      "city",
-      "Two people broke into a fight on the sidewalk.",
-      [],
-      [],
-      {
-        world: {
-          kind: "violence",
-          zone,
-          visibility: "local_witnesses",
-          suppressLocalCommotion: true,
-        },
+    const e = record(s, "city", "Two people broke into a fight on the sidewalk.", [], [], {
+      world: {
+        kind: "violence",
+        zone,
+        visibility: "local_witnesses",
+        suppressLocalCommotion: true,
       },
-    );
+    });
     p.fight = {
       source: e.id,
       ids: [a.id, b.id],

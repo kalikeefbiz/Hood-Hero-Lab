@@ -3,13 +3,8 @@ import { newGame } from "../core/Simulation";
 import { serialize, deserialize } from "../persistence/SaveSystem";
 import { RESERVOIR_NAV_MAP as map } from "../strip/navMap";
 import { buildNavGraphIndex } from "../sim/pathfinding";
-import {
-  PatrolNetwork,
-  perceive,
-  observeEvents,
-  closeCall,
-  streetDispute,
-} from "../sim/police";
+import { PatrolNetwork, perceive, observeEvents, closeCall, streetDispute } from "../sim/police";
+import { policeSchema } from "../systems/PoliceState";
 import { StreetCrowdSim } from "../sim/streetCrowd";
 import { arrest } from "../systems/Incarceration";
 import { advanceDay, advanceActiveTime } from "../core/TimeSystem";
@@ -40,11 +35,7 @@ describe("CCJ-02 city patrol", () => {
     const migrated = net.restore(deserialize(serialize(s)));
     expect(migrated).toEqual(p);
     expect(new Set(p.officers.map((o) => o.id)).size).toBe(24);
-    expect(
-      p.officers.filter(
-        (o) => o.district === "downtown" && o.duty === "patrol",
-      ),
-    ).toHaveLength(4);
+    expect(p.officers.filter((o) => o.district === "downtown" && o.duty === "patrol")).toHaveLength(4);
     const first = p.officers[0].x;
     net.advance(p, 5);
     expect(p.officers[0].x).not.toBe(first);
@@ -92,15 +83,34 @@ describe("CCJ-02 city patrol", () => {
     expect(c.witnesses).toContain("w");
     expect(p.calls).toHaveLength(2);
   });
+  it("identifies only an initiator recognized by a witness who saw the event", () => {
+    const { p, e } = setup();
+    const event = { ...e, x: -500, initiator: "a" };
+    const unnamed = { id: "street:101", x: -500, z: e.z };
+    const known = { ...unnamed, id: "named", known: ["a", "b"] };
+    const c = perceive(p, event, [unnamed, { ...known, x: 200 }])!;
+    expect(c.via).toBe("anonymous");
+    expect(c.suspects).toEqual([]);
+    perceive(p, event, [known]);
+    expect(c.suspects).toEqual(["a"]);
+    expect(c.participants).toEqual(["a", "b"]);
+    expect(p.calls).toHaveLength(1);
+  });
+  it("rejects duplicate identities, ghost assignments and evidence unrelated to a report", () => {
+    const { p, o, e } = setup();
+    const report = perceive(p, { ...e, anonymous: true }, [])!;
+    net.advance(p, 0.2);
+    expect(policeSchema.safeParse(p).success).toBe(true);
+    expect(policeSchema.safeParse({ ...p, officers: [...p.officers, o] }).success).toBe(false);
+    expect(policeSchema.safeParse({ ...p, calls: [] }).success).toBe(false);
+    report.suspects.push("uninvolved-player");
+    expect(policeSchema.safeParse(p).success).toBe(false);
+  });
   it("reserves one unit for the severe call, queues the other and releases on injury", () => {
     const { p, e, o } = setup();
     p.officers = [o];
     const low = perceive(p, { ...e, anonymous: true }, [])!;
-    const high = perceive(
-      p,
-      { ...e, anonymous: true, severity: 3, source: "second" },
-      [],
-    )!;
+    const high = perceive(p, { ...e, anonymous: true, severity: 3, source: "second" }, [])!;
     net.advance(p, 1);
     expect(high.primary).toBe(o.id);
     expect(low.status).toBe("queued");
@@ -170,17 +180,13 @@ describe("CCJ-02 city patrol", () => {
     const loaded = deserialize(serialize(s));
     observeEvents(loaded, loaded.police!, graph, o, []);
     expect(loaded.police!.calls).toHaveLength(1);
-    const bookings = loaded.street.custody.filter(
-      (r) => r.character === s.playerId,
-    );
+    const bookings = loaded.street.custody.filter((r) => r.character === s.playerId);
     expect(bookings).toHaveLength(1);
     expect(loaded.characters[s.playerId].status).toBe("arrested");
     let dawn = loaded;
     while (dawn.day < bookings[0].releaseDay!) dawn = advanceDay(dawn);
     expect(dawn.characters[s.playerId].status).toBe("active");
-    expect(
-      dawn.street.custody.filter((r) => r.character === s.playerId),
-    ).toHaveLength(1);
+    expect(dawn.street.custody.filter((r) => r.character === s.playerId)).toHaveLength(1);
   });
   it("recovers from a missing waypoint without moving through the blockage", () => {
     const { p, o } = setup();
@@ -191,9 +197,7 @@ describe("CCJ-02 city patrol", () => {
     expect(o.x).toBe(start);
     net.advance(p, 8);
     expect(o.duty).toBe("patrol");
-    expect(p.log.some((l) => l.unit === o.unit && l.reason === "on duty")).toBe(
-      true,
-    );
+    expect(p.log.some((l) => l.unit === o.unit && l.reason === "on duty")).toBe(true);
   });
 
   it("does not infer identity or dispatch through a wall or outside the officer's field of view", () => {

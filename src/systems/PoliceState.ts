@@ -9,7 +9,7 @@ const point = z.object({ x: z.number(), z: z.number() });
 const officer = point.extend({
   id,
   role: z.enum(["patrol", "detective"]),
-  appearance: id,
+  appearance: z.enum(["walker-zip", "walker-woman"]),
   unit: id,
   shift: z.enum(["day", "night"]),
   district: zone,
@@ -17,15 +17,7 @@ const officer = point.extend({
   stop: z.int().nonnegative(),
   health: z.number().min(0).max(100),
   recoverAt: time.nullable(),
-  duty: z.enum([
-    "off",
-    "injured",
-    "patrol",
-    "respond",
-    "assess",
-    "return",
-    "blocked",
-  ]),
+  duty: z.enum(["off", "injured", "patrol", "respond", "assess", "return", "blocked"]),
   equipment: id.array(),
   experience: z.number(),
   temperament: z.enum(["cautious", "steady"]),
@@ -63,17 +55,11 @@ export const policeSchema = z
   .object({
     at: time,
     lastEvent: id.nullable(),
-    officers: officer.array(),
+    officers: officer.array().min(1),
     calls: report.array(),
     nextFight: time,
-    fight: point
-      .extend({ source: id, ids: z.tuple([id, id]), start: time, end: time })
-      .nullable(),
-    log: z
-      .array(
-        z.object({ at: time, unit: id, reason: id, source: id.nullable() }),
-      )
-      .max(64),
+    fight: point.extend({ source: id, ids: z.tuple([id, id]), start: time, end: time }).nullable(),
+    log: z.array(z.object({ at: time, unit: id, reason: id, source: id.nullable() })).max(64),
   })
   .superRefine((p, ctx) => {
     const ids = new Set(p.officers.map((o) => o.id));
@@ -82,21 +68,21 @@ export const policeSchema = z
       new Set(p.calls.map((c) => c.source)).size !== p.calls.length ||
       p.officers.some(
         (o) =>
+          o.id !== "officer-" + o.unit ||
           o.stop >= o.beat.length ||
+          (o.duty === "respond" || o.duty === "assess") !== (o.assignment !== null) ||
           (o.assignment &&
-            !p.calls.some(
-              (c) =>
-                c.source === o.assignment &&
-                [c.primary, c.backup].includes(o.id),
-            )),
+            !p.calls.some((c) => c.source === o.assignment && [c.primary, c.backup].includes(o.id))),
       ) ||
       p.calls.some(
         (c) =>
+          (c.status === "closed") !== (c.closed !== null && c.result !== null) ||
+          (c.status === "responding" || c.status === "assessing") !== (c.primary !== null) ||
+          c.suspects.some((id) => !c.participants.includes(id)) ||
+          (c.backup && !c.primary) ||
           (c.primary && c.primary === c.backup) ||
           [c.primary, c.backup].some(
-            (a) =>
-              a &&
-              !p.officers.some((o) => o.id === a && o.assignment === c.source),
+            (a) => a && !p.officers.some((o) => o.id === a && o.assignment === c.source),
           ),
       )
     )
@@ -108,7 +94,6 @@ export const policeSchema = z
 export type Police = z.infer<typeof policeSchema>;
 export type Officer = z.infer<typeof officer>;
 export type Report = z.infer<typeof report>;
-export const policeTime = (s: GameState) =>
-  ((s.day - 1) * CYCLE_MS + s.cycleElapsedMs) / 1000;
+export const policeTime = (s: GameState) => ((s.day - 1) * CYCLE_MS + s.cycleElapsedMs) / 1000;
 export const shiftAt = (at: number) =>
   at % (CYCLE_MS / 1000) < WORLD_CLOCK.daylightMs / 1000 ? "day" : "night";
