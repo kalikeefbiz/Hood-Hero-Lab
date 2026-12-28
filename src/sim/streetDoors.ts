@@ -17,6 +17,7 @@ import {
   NORTH_SPOTS,
   type NorthDoorKind,
 } from "../strip/northDoors";
+import { SOUTH_NPC_DOORS, SOUTH_NPC_SPOTS } from "../strip/southDoors";
 import { localWalls } from "../strip/wallIndex";
 
 export type CityPlaceRole =
@@ -105,10 +106,16 @@ function classifyDoorLocation(locationId: string, label: string): {
   closeHour: number;
 } {
   const lower = `${locationId} ${label}`.toLowerCase();
+  if (lower.includes("tower") && !lower.includes("water") || /courtyard|duplex|walk-up|apartments?\b|apt\b/.test(lower)) {
+    return { role: "home", canEnter: true, openHour: 0, closeHour: 24 };
+  }
+  if (lower.includes("mural") || lower.includes("boarded")) {
+    return { role: "hangout", canEnter: false, openHour: 6, closeHour: 23 };
+  }
   if (lower.includes("court") || lower.includes("lot") || lower.includes("water-tower") || lower.includes("park")) {
     return { role: "hangout", canEnter: false, openHour: 6, closeHour: 23 };
   }
-  if (lower.includes("tower") || lower.includes("courtyard") || lower.includes("home") || lower.includes("apartment")) {
+  if (lower.includes("home")) {
     return { role: "home", canEnter: true, openHour: 0, closeHour: 24 };
   }
   if (lower.includes("taqueria") || lower.includes("deli") || lower.includes("food") || lower.includes("market") || lower.includes("bodega") || lower.includes("lil-jays")) {
@@ -349,6 +356,48 @@ export function buildCityPlaceIndex(): CityPlaceIndex {
       facing: 0,
       openHour: s.kind === "platform" || s.kind === "bus" ? 0 : 7,
       closeHour: s.kind === "platform" || s.kind === "bus" ? 24 : 22,
+    });
+  }
+
+  // 7. Southside, South-West and South-East doors (src/strip/southDoors.ts). Boarded-up buildings stay empty here.
+  for (const d of SOUTH_NPC_DOORS) {
+    if (d.kind === "vacant") continue;
+    const canEnter = d.kind !== "stall";
+    const [doorX, doorZ] = canEnter ? safeDoorThreshold(d.x, d.z, d.door[0], d.door[1]) : [d.x, d.z];
+    const [openHour, closeHour] = d.kind === "home" ? [0, 24] : d.kind === "school" ? [7, 17] : [8, 19];
+    places.push({
+      id: `sdoor:${d.id}`,
+      navNodeId: `sdoor:${d.id}`,
+      hood: d.hood,
+      role: d.kind === "home" ? "home" : d.kind === "school" ? "civic" : "shop",
+      label: d.label,
+      canEnter,
+      x: d.x,
+      z: d.z,
+      doorX,
+      doorZ,
+      facing: d.facing,
+      openHour,
+      closeHour,
+    });
+  }
+
+  // 8. Southside, South-West, South-East and Rio Gabriel hangouts.
+  for (const s of SOUTH_NPC_SPOTS) {
+    places.push({
+      id: `sspot:${s.id}`,
+      navNodeId: `sspot:${s.id}`,
+      hood: s.hood,
+      role: "hangout",
+      label: s.label,
+      canEnter: false,
+      x: s.x,
+      z: s.z,
+      doorX: s.x,
+      doorZ: s.z,
+      facing: 0,
+      openHour: 7,
+      closeHour: 23,
     });
   }
 
