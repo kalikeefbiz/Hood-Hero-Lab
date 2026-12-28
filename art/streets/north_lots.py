@@ -7,6 +7,7 @@ from architecture import bays, entrance
 from mesh import WHITE
 from public_realm import CREAM, IRON, bench, bin_, tree
 from textures import window
+from vesper_textures import place_uv
 from walkups import ac, label
 
 
@@ -105,46 +106,74 @@ def court(m, x, z, sign=26):
             label(m, -6, 1.5, 9.1, 3.41, 0.79, sign)
 
 
+STALLS = ["fruta", "tamales", "ropa", "fiestas"]
+STRIPES = {"fruta": "a83a32", "tamales": "2f6e57", "ropa": "34598a", "fiestas": "6c3a86"}
+WOOD = "7b5638"
+
+
+def stall(m, kind):
+    """A market stall from Vesper's art: cloth on the counter, goods on it, awning, board. Faces +Z."""
+    w = 4.2
+    m.solid("stall", 0, 0.52, w, 3.0, 3.4)
+    # Counter with its cloth, and the goods standing at the back of it.
+    m.box(0, 0, 1.58, w, 0.96, 0.8, WOOD)
+    m.panel(0, 0.02, 2.0, w - 0.12, 0.92, WHITE, "Places", place_uv(kind, (8.4, 69.6, 91.4, 92.6)))
+    m.box(0, 0.94, 1.6, w + 0.16, 0.07, 0.92, "9a7048")
+    m.panel(0, 1.0, 1.2, w - 0.1, 1.42, WHITE, "Places", place_uv(kind, (9.6, 31, 91, 64.6)))
+    # Back and sides of the booth.
+    for s, turn in [(-1, -pi / 2), (1, pi / 2)]:
+        with m.local(s * w / 2, 0, turn):
+            m.panel(-0.1, 0, 0, 2.2, 2.45, WOOD, shade=(0.6, 0.6, 1, 1))
+        m.box(s * (w / 2 - 0.05), 0.9, 1.95, 0.1, 1.72, 0.1, WOOD)
+    with m.local(0, -1, pi):
+        m.panel(0, 0, 0, w, 2.6, WOOD, shade=(0.6, 0.6, 1, 1))
+    # Striped roof: the picture's awning on the front slope, plain stripes behind.
+    front = [(-w / 2 - 0.2, 2.42, 2.35), (w / 2 + 0.2, 2.42, 2.35), (w / 2 + 0.1, 2.95, 1.25), (-w / 2 - 0.1, 2.95, 1.25)]
+    m.face(front, WHITE, "Places", place_uv(kind, (4, 21, 97.4, 29.6)))
+    m.face(front[::-1], STRIPES[kind], shade=0.55)
+    for k in range(9):
+        a, b = (k / 9 - 0.5) * (w + 0.2), ((k + 1) / 9 - 0.5) * (w + 0.2)
+        m.face([(a, 2.95, 1.25), (b, 2.95, 1.25), (b, 2.5, -1.15), (a, 2.5, -1.15)], CREAM if k % 2 else STRIPES[kind])
+    m.box(0, 2.86, 1.3, 3.75, 0.72, 0.1, WOOD)
+    m.panel(0, 2.9, 1.356, 3.64, 0.64, WHITE, "Places", place_uv(kind, (11.4, 6.8, 88, 19.6)))
+    m.box(0, 2.36, 1.75, 0.3, 0.09, 0.3, "ffd48c", "Bulb")
+
+
+def bunting(m, a, b, sag=0.45, n=11, phase=0):
+    """Cut paper flags and a few bulbs on a line between two points (x, y, z)."""
+    flags = [(0.177, "yellow"), (0.342, "pink"), (0.505, "blue"), (0.667, "orange"), (0.822, "yellow")]
+
+    def pt(t):
+        return [p + (q - p) * t - (sag * 4 * t * (1 - t) if i == 1 else 0) for i, (p, q) in enumerate(zip(a, b))]
+
+    for i in range(n):
+        p, q = pt(i / n), pt((i + 1) / n)
+        m.beam(p, q, 0.012, "30292a", "Wire", 3)
+        u = flags[(i * 2 + phase) % 4][0] * 100
+        l, r = [p[k] + (q[k] - p[k]) * 0.14 for k in range(3)], [p[k] + (q[k] - p[k]) * 0.86 for k in range(3)]
+        uv = place_uv("fiestas", (u - 6.4, 72.6, u + 6.4, 84.6))
+        quad = [(l[0], l[1] - 0.42, l[2]), (r[0], r[1] - 0.42, r[2]), tuple(r), tuple(l)]
+        m.face(quad, WHITE, "Places", uv)
+        m.face([quad[1], quad[0], quad[3], quad[2]], WHITE, "Places", uv)
+        if i % 2:
+            m.box(p[0], p[1] - 0.12, p[2], 0.09, 0.11, 0.09, "ffd48c", "Bulb")
+
+
 def tents(m, x, z):
-    rng = Random(71)
+    """Eight stalls in two rows, paper flags over the aisle between them."""
     with m.local(x, z):
         for side in [-1, 1]:
             for j in range(4):
                 with m.local(side * 6.8, (j - 1.5) * 6.1, -side * pi / 2):
-                    col = ["b24a2c", "b78d41", "425d63", "5b3951"][(side + j) % 4]
-                    for k in range(4):
-                        with m.local(0, 0, k * pi / 2):
-                            m.face([(-2.55, 2.43, 2.55), (2.55, 2.43, 2.55), (0, 3.56, 0)], col)
-                            m.face([(2.55, 2.43, 2.55), (-2.55, 2.43, 2.55), (0, 3.56, 0)], col, shade=0.59)
-                            m.panel(0, 2.18, 2.55, 5.1, 0.25, col)
-                            m.box(-2.45, 0, 2.45, 0.083, 2.46, 0.083, IRON, solid="tent")
-                    label(m, 0, 2, 2.59, 3.38, 0.62, [6, 12, 7, 6][j])
-                    m.box(0, 0, 1.62, 3.95, 0.92, 0.84, "8c6444", solid="stall")
-                    for k in range(6):
-                        a = (k - 2.5) * 0.64
-                        m.box(a, 0.92, 1.62, 0.6, 0.17, 0.74, "bb9056")
-                        for h in range(4):
-                            m.box(
-                                a + rng.uniform(-0.15, 0.15),
-                                1.09 + h * 0.047,
-                                1.6,
-                                0.34,
-                                0.065,
-                                0.46,
-                                rng.choice(["ca694b", "88885c", "9b3540", "b78f5b"]),
-                            )
-                    m.box(0, 0.02, -1.36, 3.98, 1.69, 0.83, "604433", solid="stall")
-                    for k in range(8):
-                        m.panel(
-                            (k - 3.5) * 0.49,
-                            0.26,
-                            -0.931,
-                            0.4,
-                            1.19,
-                            rng.choice(["c15b48", "ceb28c", "505963", "273346"]),
-                        )
+                    stall(m, STALLS[(j + (side > 0) * 2) % 4])
+        for j in range(5):
+            y = 3.5
+            q = (j - 2) * 6.1
+            for s in [-1, 1]:
+                m.box(s * 4.95, 0, q, 0.09, y + 0.06, 0.09, "5a4636", solid="pole")
+            bunting(m, (-4.95, y, q), (4.95, y, q), phase=j)
         for i in [-1, 1]:
-            bin_(m, 0, i * 12.7)
+            bin_(m, -4.3, i * 12.7)
 
 
 def projects(m, x, z, w, d, floors, seed):

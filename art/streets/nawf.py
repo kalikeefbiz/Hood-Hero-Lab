@@ -6,7 +6,7 @@ from random import Random
 
 from downtown import depot
 from elevated import bend, station, track, train
-from green_lots import ball_court, garden, park, row_houses
+from green_lots import ball_court, blooms, garden, park, row_houses
 from mesh import ROOT, WHITE, Block
 from north_lots import community, court, fence, overhead, projects, tents
 from public_realm import (
@@ -32,7 +32,7 @@ ROWS = ["North End", "Nawf Avenue", "Union Street", "Mason Street", "Freeman Bou
 # Lots that break up the brick: parks, courts, a garden and row houses (Keith, 2026-12-25).
 GREEN = {
     (5, 3): lambda m, w, d, seed: park(m, w - 9, d - 9, seed),
-    (1, 2): lambda m, w, d, seed: park(m, w - 9, d - 9, seed, play=False),
+    (1, 2): lambda m, w, d, seed: park(m, w - 9, d - 9, seed, sign=True),
     (3, 4): lambda m, w, d, seed: ball_court(m, w - 5, d - 9, seed, 26),
     (4, 1): lambda m, w, d, seed: ball_court(m, w - 5, d - 9, seed, 26),
     (7, 3): lambda m, w, d, seed: garden(m, w - 11, d - 9, seed),
@@ -86,13 +86,13 @@ def lot(m, i, j, x, z, w, d):
     if k == (2, 4):
         # The memorial, yellow awning and fire escapes form a continuous corner frontage.
         walkup(m, 27.5, -186, 30, 16, -pi / 2, 4, 12, hero=True)
-        walkup(m, 46.83, -186, 26, 8, pi / 2, 3, 75, 9, iron=False)
+        walkup(m, 46.83, -186, 26, 8, pi / 2, 3, 75, ["laundry", "stairs", "shutter", "rosa"], iron=False)
         with m.local(17.05, -186.6, -pi / 2):
             overhead(m, 36)
         return
     if k == (3, 1):
         station(m)
-        walkup(m, x, -328.24, w - 10, 15, 0, 4, seed, 12)
+        walkup(m, x, -328.24, w - 10, 15, 0, 4, seed, ["sound", "crown-braids", "stairs", "freeman"])
         return
     if k == (0, 4):
         community(m, x, z - 2)
@@ -116,30 +116,30 @@ def lot(m, i, j, x, z, w, d):
         return
     if k in [(2, 3), (4, 2), (0, 5)]:
         # Fenced pocket greens, with four open approaches.
-        m.ground(x, 0.018, z, w - 10, d - 9, "b6b290", "Lawn")
-        m.ground(x, 0.031, z, w - 9, 3, "cebfa7", "Paving")
-        m.ground(x, 0.034, z, 3, d - 8, "cebfa7", "Paving")
+        m.ground(x, 0.018, z, w - 10, d - 9, "dcdbc6", "Grass")
+        m.ground(x, 0.031, z, w - 9, 3, "e8ddd0", "Pavers")
+        m.ground(x, 0.034, z, 3, d - 8, "e8ddd0", "Pavers")
         for s in [-1, 1]:
             for q in [-1, 1]:
                 tree(m, x + 9 * s, z + 8 * q, seed + q * s, 5.75)
                 bench(m, x + 6 * s, z + 2 * q, pi if q == 1 else 0)
                 fence(m, x + s * (w / 2 - 5), z + q * (d / 4 - 1.5), pi / 2, d / 2 - 7, 1.1)
                 m.box(x + 5 * s, 0, z + 6 * q, 3.2, 0.55, 2.08, "9c856c", "Stone", solid="planter")
-                m.box(x + 5 * s, 0.55, z + 6 * q, 2.94, 0.42, 1.85, "698447", "Lawn")
+                m.ground(x + 5 * s, 0.555, z + 6 * q, 2.94, 1.85, "5b4534", "Lawn")
+                blooms(m, x + 5 * s, 0.55, z + 6 * q, 2.9, 1.8, rng, 9)
         return
+    # Shops along each building, the one it is known for first (storefronts.SHOPS). "stairs" is the flats' own door.
     fixed = {
-        (4, 5): 3,
-        (5, 5): 2,
-        (2, 5): 11,
-        (1, 4): 13,
-        (2, 2): 27,
-        (6, 5): 10,
-        (1, 3): 6,
-        (3, 5): 30,
-        (1, 2): 29,
-        (3, 3): 28,
-        (6, 1): 14,
-        (4, 3): 5,
+        (4, 5): ["barber", "golden-bowl", "stairs", "coin-wash", "shutter"],
+        (5, 5): ["deli", "hardware", "stairs", "crown-braids", "liquors"],
+        (2, 5): ["star", "kirkwood-grocery", "stairs", "sound", "shutter"],
+        (2, 2): ["gym", "north-end", "stairs", "mason-deli"],
+        (6, 5): ["liquors", "fish", "stairs", "union-cuts", "star"],
+        (1, 3): ["martinez", "rosa", "stairs", "shutter"],
+        (3, 5): ["fish", "freeman", "stairs", "martinez"],
+        (3, 3): ["repair", "mason-deli", "stairs", "laundry"],
+        (6, 1): ["hardware", "north-end", "stairs", "golden-bowl", "rosa"],
+        (4, 3): ["soto", "union-cuts", "stairs", "coin-wash"],
     }
     shop = fixed.get(k)
     if j == 0 or k in [(0, 1), (7, 3), (1, 0), (5, 1), (3, 4)]:
