@@ -110,3 +110,7 @@ Each referral carries the original cause, severity and source. Pending referrals
 The player and officer board in a camera cut. A single cruiser follows the city roads on the campaign clock, slows for turns, avoids the fence at the west end of Lil Bit Lane and stops outside `downtown.precinct`. The ride restores from the saved pickup and departure time. Older saves at the old transport card start the trip when play resumes. The driver completes the trip across shift changes. Booking calls `arrest()` once and preserves confiscation, release, and mission rules. No new jail interior, traffic simulation or save version is required.
 
 Run `npm test -- src/tests/police*.test.ts` for patrols, stops, missions, shared referrals, stale calls, escape and route clearance. Against the production build, run `npm run test:e2e -- tests/strip-police-contact.spec.ts --project=webkit-mobile` to exercise both booking paths.
+
+[Robbery referral](handoff/ccj-02/robbery-stop.png) · [Ride to Central Precinct](handoff/ccj-02/transport.png)
+
+Captured on build `cf6b27f` with mobile WebKit in an emulated iPhone 13 viewport. The software renderer's FPS counter does not measure handset performance.
