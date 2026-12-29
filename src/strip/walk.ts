@@ -33,6 +33,8 @@ export interface WalkTask {
   prompt(): { text: string; act: () => void } | "nothing" | null;
   /** With both hands full, what the jump and crouch buttons do instead. */
   hands(): { jump: { text: string; act: () => void }; crouch: { text: string; act: () => void } } | null;
+  /** Only when nothing else you are in the middle of wants the button. */
+  last?: boolean;
 }
 
 export interface WalkHost {
@@ -168,7 +170,7 @@ export function startWalk(host: WalkHost) {
   let indoors = false;
   /** Jobs that have hold of the buttons, by name. The first with something to say has them. */
   const tasks = new Map<string, WalkTask>();
-  const firstOf = <T,>(ask: (t: WalkTask) => T | null) => { for (const t of tasks.values()) { const a = ask(t); if (a) return a; } return null; };
+  const firstOf = <T,>(ask: (t: WalkTask) => T | null) => { for (const last of [false, true]) for (const t of tasks.values()) { if (!!t.last !== last) continue; const a = ask(t); if (a) return a; } return null; };
   /** Solid things that are only here for now, by who put them there. */
   const obstacles = new Map<string, readonly Rect[]>();
   /** What the two buttons do with a box in the player's hands, when nothing else has hold of them. */
