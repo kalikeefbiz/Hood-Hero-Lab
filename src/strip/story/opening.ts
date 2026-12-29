@@ -15,6 +15,7 @@ import { WALLS } from "../cityMap";
 import { firstWallHit } from "../player/collision";
 import { uiRoot } from "../uiRoot";
 import { chainsEnding, chainsOpen, openingMessage, openingObjective, storyWord, type ChainsEnding, type Objective } from "./chains";
+import { mountNeighbors } from "./neighbors";
 import { mountMoving } from "./moving";
 import { mountStock } from "./stock";
 import { mountCruise } from "./cruise";
@@ -168,6 +169,7 @@ export function mountOpening(host: OpeningHost) {
   const stock = mountStock(host);
   const cuts = mountCuts(host);
   const cruise = mountCruise(host);
+  const neighbors = mountNeighbors(host);
   /** What neighbors ask for by hand: each says what is next, and whether you are in the middle of it. */
   const favors = [cruise, cuts, stock];
   const talking = () => favors.some((f) => f.talking);
@@ -347,6 +349,7 @@ export function mountOpening(host: OpeningHost) {
       const on = card || talking() ? 0 : dt;
       moving.update(on);
       for (const f of favors) f.update(on);
+      neighbors.update(on);
       cruise.live(dt); // the beat doesn't wait
     },
     /** Something of its own fills the screen, so the city needn't be drawn. */
@@ -357,6 +360,7 @@ export function mountOpening(host: OpeningHost) {
     dispose() {
       moving.dispose();
       for (const f of favors) f.dispose();
+      neighbors.dispose();
       closeCard();
       chip.remove();
       note?.remove();
