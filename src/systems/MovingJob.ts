@@ -5,6 +5,7 @@
 // and what it does to the pay, is decided here.
 import { record } from "../core/EventLog";
 import { player, type GameState } from "../core/GameState";
+import { CUZZO_PACK, onTheHunt } from "./Chains";
 import { earn } from "./Economy";
 import { awardSkill } from "./Skills";
 
@@ -101,15 +102,15 @@ export function finishMove(s: GameState) {
   s.progression.jobs++;
   awardSkill(s, s.playerId, "work", 100, e.id);
   life.exchanges.push({ id: e.id, quantity: 0, paid: 0, received: pay, provenance: "clean" });
-  if (life.workEvent) return;
   // It counts as the honest work Cuzzo wants to see before he teaches you anything.
-  life.workEvent = e.id;
+  life.workEvent ??= e.id;
+  if (life.lesson !== "waiting") return;
   record(
     s,
     "social",
-    "Cuzzo: “Heard you broke a sweat for Flacco’s Uncle Jaybo. Good. Come see me about a pack, then we’ll work the Lot.”",
+    `Cuzzo: “Heard you broke a sweat for Flacco’s Uncle Jaybo. Good. Come see me about a pack, then we’ll work the Lot${onTheHunt(s) ? " and get my chain back" : ""}.”`,
     ["mega", s.playerId],
     undefined,
-    { title: "Meet Cuzzo at the Lot", importance: "personal" },
+    { title: "Meet Cuzzo at the Lot", importance: "personal", presentationKey: CUZZO_PACK },
   );
 }

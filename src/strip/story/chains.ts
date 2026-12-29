@@ -4,7 +4,7 @@
 // src/content/encounters.ts. This only turns that state into an objective and a closing card.
 import { cash, type GameState } from "../../core/GameState";
 import { incidentDueDay, incidentPromise } from "../../systems/Commitments";
-import { CHAINS, EAST_SIDE_WORD, FLACCO_LINK, carryingChain, flaccoIsHere, knowsTrioSpot, money, onTheHunt } from "../../systems/Chains";
+import { CHAINS, CUZZO_PACK, EAST_SIDE_WORD, FLACCO_LINK, carryingChain, flaccoIsHere, knowsTrioSpot, money, onTheHunt } from "../../systems/Chains";
 import { BREAKAGE, MOVING_ITEMS, MOVING_PAY, brokenCount, loadedCount, movePaid, moveUnderway, movingPay, truckLoaded } from "../../systems/MovingJob";
 import { QUANNY_INTRO_DAY } from "../../systems/QuannyState";
 import { COURT, LOT, storyPlace, TOWERS, TRIO_SPOT } from "../../systems/StoryPlaces";
@@ -145,8 +145,8 @@ const spoken = (text: string) => {
   return open >= 0 && close > open ? text.slice(open + 1, close) : text;
 };
 
-/** What reaches the player's phone or ear on its own: Flacco's text, and where the three are from. */
-export interface StoryWord { id: string; kind: "text" | "notice"; text: string }
+/** What reaches the player's phone or ear on its own: texts from Flacco (unless `from` says otherwise), and where the three are from. */
+export interface StoryWord { id: string; kind: "text" | "notice"; text: string; from?: "mega" }
 export function storyWord(s: GameState): StoryWord[] {
   const offer: StoryWord[] = stockOffered(s) ? [{ id: "stock-offer", kind: "text", text: "Unc said Ms. Tonya at the beauty supply on Blocc Boy need somebody she can trust. It pay. I told her you." }] : [];
   if (cutsOffered(s)) offer.push({ id: "cuts-offer", kind: "text", text: "Unc Ray lights got cut off and his other barber ain’t show. He got the chair out on the sidewalk. Go help him, he pay." });
@@ -155,6 +155,7 @@ export function storyWord(s: GameState): StoryWord[] {
   if (night && s.day > night.day && s.day <= night.day + 2) offer.push({ id: "cruise-after", kind: "text", text: "Quanny asking what you was doing in Rio Gabriel. I told him hitting switches. He ain’t laugh." });
   return offer.concat(s.events.flatMap((e): StoryWord[] =>
     e.presentationKey === FLACCO_LINK ? [{ id: e.id, kind: "text" as const, text: spoken(e.text) }]
+      : e.presentationKey === CUZZO_PACK ? [{ id: e.id, kind: "text" as const, text: spoken(e.text), from: "mega" as const }]
       : e.presentationKey === EAST_SIDE_WORD ? [{ id: e.id, kind: "notice" as const, text: e.text }]
       : []));
 }

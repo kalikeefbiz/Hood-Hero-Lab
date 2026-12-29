@@ -1,5 +1,5 @@
 import type { GameEvent, GameState } from "../core/GameState";
-import { EAST_SIDE_WORD, FLACCO_LINK } from "../systems/Chains";
+import { CUZZO_PACK, EAST_SIDE_WORD, FLACCO_LINK } from "../systems/Chains";
 import { eventView } from "../presentation/PlayerInformation";
 
 export interface ConversationBoundary {
@@ -11,8 +11,8 @@ export function conversationMessage(phase: ConversationBoundary["phase"]) {
   return phase === "interrupted" ? "The conversation was interrupted." : "That conversation is over.";
 }
 
-/** News that comes another way: Flacco's text on the phone, the word about the three in passing, and what the objective says. */
-const ELSEWHERE: ReadonlySet<string | undefined> = new Set([FLACCO_LINK, EAST_SIDE_WORD, "guide:honest-work"]);
+/** News that comes another way: texts on the phone, the word about the three in passing, and what the objective says. */
+const ELSEWHERE: ReadonlySet<string | undefined> = new Set([FLACCO_LINK, CUZZO_PACK, EAST_SIDE_WORD, "guide:honest-work"]);
 
 export function interactionFeedback(before: GameState, after: GameState, omitEventId?: string) {
   return after.events

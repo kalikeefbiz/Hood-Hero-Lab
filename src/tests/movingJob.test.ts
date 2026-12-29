@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { openingObjective, storyWord } from "../strip/story/chains";
 import { newGame } from "../core/Simulation";
 import { cash, player, type GameState } from "../core/GameState";
 import { doTheMove } from "./chainsFixtures";
@@ -46,6 +47,17 @@ describe("Flacco's uncle's move", () => {
     finishMove(s); finishMove(s);
     expect(pay).toBeGreaterThanOrEqual(0);
     expect(cash(player(s))).toBe(before + pay);
+  });
+  it("leads back to Cuzzo once you are paid, whatever work you did before", () => {
+    for (const worked of [false, true]) {
+      const s = job();
+      if (worked) s.streetLife!.workEvent = "earlier-shift";
+      for (const { id } of MOVING_ITEMS) handleItem(s, id, "player", "placed");
+      finishMove(s);
+      expect(storyWord(s).filter((w) => w.from === "mega").map((w) => w.text)).toEqual([expect.stringContaining("Come see me about a pack")]);
+      expect(openingObjective(s)).toMatchObject({ characterId: "mega" });
+      if (worked) expect(s.streetLife!.workEvent).toBe("earlier-shift");
+    }
   });
   it("keeps a half-loaded truck across a save", () => {
     const s = job();

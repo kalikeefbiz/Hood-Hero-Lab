@@ -57,4 +57,8 @@ test("load Unc’s truck by hand: placing is safe, a miss costs you both, and he
   await expect(objective).toContainText("See Cuzzo about a pack");
   await ahead(40);
   await expect.poll(() => strip((s) => s.opening.moving.set)).toBeNull();
+  // Then Cuzzo texts, and the story picks up from there.
+  await expect(page.locator(".phone")).toContainText("Come see me about a pack");
+  await page.locator(".phone .go").click();
+  await expect(objective).toContainText("See Cuzzo about a pack");
 });

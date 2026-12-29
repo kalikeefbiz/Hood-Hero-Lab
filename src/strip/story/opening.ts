@@ -107,11 +107,12 @@ export function mountOpening(host: OpeningHost) {
   const heard = new Set(storyWord(session.state).map((w) => w.id));
   let note: HTMLElement | null = null;
   function passOnWord() {
-    const next = storyWord(session.state).filter((w) => !heard.has(w.id)).sort((a, b) => Number(b.kind === "text") - Number(a.kind === "text"))[0];
+    // Cuzzo waits until Unc has had his say and pulled off.
+    const next = storyWord(session.state).filter((w) => !heard.has(w.id) && !(w.from === "mega" && moving.set)).sort((a, b) => Number(b.kind === "text") - Number(a.kind === "text"))[0];
     if (!next) return;
     heard.add(next.id);
     if (next.kind === "text")
-      phoneCard({ name: "Flacco", art: characterArt(session.state, "flacco", "concerned"), text: next.text, reply: "Bet" });
+      phoneCard({ name: next.from ? "Cuzzo" : "Flacco", art: characterArt(session.state, next.from ?? "flacco", "concerned"), text: next.text, reply: "Bet" });
     else {
       note?.remove();
       const n = (note = el("div", "story-note", next.text));
