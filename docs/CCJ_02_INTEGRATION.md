@@ -86,3 +86,27 @@ Merged with main `4241f61` (Gemini's Stage 3, Vesper 03 and The wall). The unit 
 - **Missions.** `src/tests/policeMissions.test.ts` arrests the player in the middle of each one. The half-loaded truck, Ms. Tonya's thief, Unc Ray's chair, cruise night and the wall are all still there and can be finished after release. The Chains keeps its own deadline: days served count against it, and it ends properly if they run out. A chain being carried back to Mega isn't lost.
 - A stop waits while a conversation, a haircut, the switches or the wall is on screen, because the city's clock stands still then.
 - **Running.** Officers chased at 4.9 m/s and the player runs at 4.2, so a run down an open street ended in under two seconds. They now chase at 4: a clean run gets away, and stopping or hitting a wall doesn't. Vesper can tune it.
+
+## CCJ-02C · Arrest referrals and the trip to Central Precinct
+
+### Review in a throwaway campaign
+
+1. Open `strip.html?sandbox&scenario=robbery-stop`. This sends the same arrest referral as a witnessed failed job. Wait for the responding officer. Stay silent or answer, then choose **Go with the officer**. A referred arrest already has a cause. It does not depend on what the player says or what they are carrying.
+2. The view moves to a cruiser on the nearest pickup road. Follow the ride to Central Precinct. **Continue to booking** becomes available only at the destination. Check that one sentence appears, serve it and return to the street.
+3. Repeat and choose **Run**. Outrun the officer or break sight. An escaped call must not take goods or start a sentence. Surrender while visible to rejoin the arrest path. The chase speed remains 4 m/s.
+4. Use `strip.html?sandbox&scenario=player-stop` to compare a directly observed assault. This flow still includes the search. `player-warning` still ends with a warning if the player has nothing illegal.
+
+### What changed after #289
+
+| Trigger | When the city has a patrol roster |
+| --- | --- |
+| StreetSessions patrol and StreetEconomy intervention | The original roll refers the player, worker or named partner. A sale gives both people the same report key. |
+| Robbery and RobberyCareer | Report the failed job at its location. Preserve partner decisions and the original job event. |
+| Danger | Refer the actor identified by the violence outcome. Treating a victim at the hospital leaves the actor's report open. |
+| Reputation | A successful pressure roll can escalate an open, identified incident. Background heat without an incident supplies neither a suspect nor a location. |
+
+Each referral carries the original cause, severity and source. Pending referrals and live trips survive saves. A referral over 180 campaign seconds old expires. The patrol needs to reach the scene and see the person. A partner outside its sight cannot be booked just because the player was caught. NPC custody starts at officer contact. The visible ride is for the player. Games without a patrol roster keep immediate resolution, including standalone simulations. Explicit developer custody checks still call `arrest()` directly.
+
+The player and officer board in a camera cut. A single cruiser follows the city roads on the campaign clock, slows for turns, avoids the fence at the west end of Lil Bit Lane and stops outside `downtown.precinct`. The ride restores from the saved pickup and departure time. Older saves at the old transport card start the trip when play resumes. The driver completes the trip across shift changes. Booking calls `arrest()` once and preserves confiscation, release, and mission rules. No new jail interior, traffic simulation or save version is required.
+
+Run `npm test -- src/tests/police*.test.ts` for patrols, stops, missions, shared referrals, stale calls, escape and route clearance. Against the production build, run `npm run test:e2e -- tests/strip-police-contact.spec.ts --project=webkit-mobile` to exercise both booking paths.
