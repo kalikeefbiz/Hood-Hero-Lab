@@ -1,5 +1,6 @@
 // Stopping to talk to somebody on the street who isn't in the simulation yet (living.ts BYSTANDERS): they turn to
 // you and say something, a different thing each time. Presentation only; what they say is in neighborLines.ts.
+import { officerName } from "../../systems/PoliceState";
 import { BYSTANDERS } from "../living";
 import { NEIGHBOR_LINES, neighborNews } from "./neighborLines";
 import { away, dist, turned } from "./route";
@@ -29,15 +30,20 @@ export function mountNeighbors({ session, living, walk }: SceneHost) {
     last: true,
     prompt() {
       const p = me();
-      let who: (typeof BYSTANDERS)[number] | null = null, near = TALK;
+      let who: { name: string; talk: () => void } | null = null, near = TALK;
       for (const b of BYSTANDERS) {
         const d = dist(p, b);
-        if (d < near && NEIGHBOR_LINES[b.id] && outside(b.id)) { who = b; near = d; }
+        if (d < near && NEIGHBOR_LINES[b.id] && outside(b.id)) { who = { name: b.name, talk: () => talkTo(b) }; near = d; }
+      }
+      // An officer on the beat answers without breaking stride; one on a call doesn't answer.
+      for (const o of living.officers()) {
+        const d = dist(p, o);
+        if (d < near && NEIGHBOR_LINES[o.appearance]) { const name = officerName(o); who = { name, talk: () => say(name, next(o.appearance)) }; near = d; }
       }
       // Anyone the game has more for comes first, and so does a door you are closer to.
       if (!who || living.peopleNear(p.x, p.z, TALK).length || p.nearby.some((a) => a.kind !== "npc" && dist(p, a) < near)) return null;
       const b = who;
-      return { text: `Talk · ${b.name}`, act: () => talkTo(b) };
+      return { text: `Talk · ${b.name}`, act: b.talk };
     },
     hands: () => null,
   });
