@@ -8,6 +8,10 @@ copies. The `.d.ts` files are this repository's own, typing only what the city c
 `src/strip/player/astraAvatar.ts` draws a character on this runtime: Astra's 68-joint skeleton and
 live motion (dual-quaternion skinning, 13 corrective shapes), not the canonical city skeleton.
 
+**2026-12-28:** only `bodies/types.js` is newer, from BHLab eea568f (three rebuilt characters and the police). Astra's
+milestone 02 changes to the gait, aim and fit are not in yet: Keith wants to wait for Astra to finish. Mega's relaxed
+stand, which sits in the same BHLab file as the new aim, is `src/strip/player/relaxedStand.ts` until then.
+
 ## People
 
 Everyone but the player is **baked**: BHLab's own code dresses them, then `scripts/bake-cast.mjs` saves the

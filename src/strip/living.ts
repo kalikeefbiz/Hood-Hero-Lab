@@ -204,10 +204,23 @@ export const BYSTANDERS = [
   { id: "lex", name: "Lex", x: 243, z: 59.9, facing: Math.PI - 0.2 },
   { id: "rico", name: "Rico", x: 217.3, z: -94.5, facing: 0.2 },
   { id: "bianca", name: "Bianca", x: 246.6, z: -43, facing: -0.3 },
+  // Stixx City Police, in pairs: looks only until the police system is built. Two detectives at the Central Precinct, patrol
+  // outside Grand Central and City Pharmacy, narcotics by the bus shelter, and tactical at the Nawf's station. All ten
+  // are made from three heads, so no two on the same block share one.
+  { id: "police-detective", name: "Detective Santos", x: 131.3, z: 18.6, facing: Math.PI - 0.5 },
+  { id: "police-detective-2", name: "Detective Whitlock", x: 132.6, z: 18.1, facing: -Math.PI / 2 - 0.4 },
+  { id: "police-patrol", name: "Officer Carter", x: 72.6, z: -95.6, facing: 0.3 },
+  { id: "police-patrol-2", name: "Officer Reyes", x: 74.1, z: -95.2, facing: -0.4 },
+  { id: "police-patrol-3", name: "Officer Novak", x: 46.5, z: -0.2, facing: -0.5 },
+  { id: "police-patrol-4", name: "Officer Okafor", x: 45, z: -0.5, facing: 0.4 },
+  { id: "police-narcotics", name: "Officer Vega", x: 41.8, z: 106.5, facing: Math.PI + 0.6 },
+  { id: "police-narcotics-2", name: "Officer Tibbs", x: 40.3, z: 106.1, facing: Math.PI / 2 + 0.5 },
+  { id: "police-tactical", name: "Officer Bishop", x: 65.4, z: -313.4, facing: -Math.PI / 2 + 0.4 },
+  { id: "police-tactical-2", name: "Officer Kerr", x: 65.4, z: -314.9, facing: -Math.PI / 2 - 0.3 },
   // Not here: Loco and Panic, who are in prison when the game opens.
 ] as const;
 /** Someone out on the street who isn't the simulation's, by id or by name (`?meet=`). */
-export const bystander = (who: string) => BYSTANDERS.find((b) => b.id === who || b.name.toLowerCase() === who);
+export const bystander = (who: string) => BYSTANDERS.find((b) => b.id === who || b.name.toLowerCase() === who || b.name.toLowerCase().endsWith(` ${who}`));
 
 /** People are drawn within VISIBLE metres of the player and let go of (memory included) past FORGET. */
 const VISIBLE = 70, FORGET = 95;
