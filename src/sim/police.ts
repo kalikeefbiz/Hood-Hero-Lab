@@ -115,6 +115,7 @@ function release(p: Police, o: Officer) {
 export function closeCall(p: Police, c: Report, result: Report["result"]) {
   for (const o of p.officers) if (o.assignment === c.source) release(p, o);
   if (p.fight?.source === c.source && result === "settled") p.fight = null;
+  delete c.contact;
   c.status = "closed";
   c.closed = p.at;
   c.result = result;
@@ -268,6 +269,12 @@ export class PatrolNetwork {
     const c = p.calls.find((c) => c.source === o.assignment);
     if (c) {
       if (c.primary === o.id) {
+        // A replacement must find the player again. Never carry over a decision from a missing officer.
+        if (c.contact) {
+          c.contact.phase = "pending";
+          delete c.contact.trail;
+          delete c.contact.found;
+        }
         c.primary = c.backup;
         c.backup = null;
         c.arrived = null;
@@ -298,20 +305,63 @@ export class PatrolNetwork {
     trace(p, o, "on scene");
   }
 
+  private follow(p: Police, c: Report, lead: Officer, people: readonly Observer[]) {
+    const contact = c.contact!;
+    const trail = contact.trail!;
+    const player = people.find((w) => w.id === contact.target);
+    if (player && sight(lead, player, 20)) {
+      trail.x = player.x;
+      trail.z = player.z;
+      trail.seen = p.at;
+      if (p.at - trail.started > 1 && distance(lead, player) < 1.6) {
+        contact.phase = contact.grounds === "observed" ? "search" : "release";
+        delete contact.trail;
+        this.assess(p, lead, c);
+        lead.heading = Math.atan2(player.x - lead.x, player.z - lead.z);
+        return;
+      }
+    }
+    if (p.at - trail.seen > 5 || p.at - trail.started > 60) {
+      closeCall(p, c, "escaped");
+      return;
+    }
+    // Walk only to the last visible position. Take the street graph around obstacles.
+    if (distance(lead, trail) < 0.5) {
+      lead.duty = "assess";
+      lead.speed = 0;
+      return;
+    }
+    lead.duty = "respond";
+    if (!edgeBlocked(lead.x, lead.z, trail.x, trail.z, 0.35)) {
+      lead.route = [];
+      lead.destination = null;
+      lead.from = { x: lead.x, z: lead.z };
+    } else if (!lead.route.length) {
+      lead.destination = this.nearest(trail).id;
+      lead.route = this.route(lead, lead.destination) ?? [];
+      lead.from = { x: lead.x, z: lead.z };
+      if (!lead.route.length) {
+        lead.duty = "assess";
+        lead.speed = 0;
+      }
+    }
+  }
+
   private walk(p: Police, o: Officer, dt: number, bodies: readonly StreetBody[]) {
     if (o.duty === "assess" || o.duty === "off" || o.duty === "injured" || o.duty === "blocked") return;
     // Leave room for the people involved. A wall still requires the rest of the path.
     const call = o.assignment && p.calls.find((c) => c.source === o.assignment);
-    if (call && sight(o, call, 2.1)) {
+    const trail = call && call.primary === o.id ? call.contact?.trail : undefined;
+    if (!trail && call && sight(o, call, 2.1)) {
       this.assess(p, o, call);
       return;
     }
-    if (!o.route.length) {
+    if (!trail && !o.route.length) {
       o.destination = o.beat[o.stop];
       o.route = this.route(o, o.destination) ?? [];
       o.from = { x: o.x, z: o.z };
     }
-    const n = this.graph.nodeById.get(o.route[0]);
+    const n = this.graph.nodeById.get(o.route[0]) ?? trail;
     if (n) {
       const prev = distance(o, n);
       const step = stepPedestrianLocomotion(
@@ -323,7 +373,8 @@ export class PatrolNetwork {
           speed: o.speed,
           turnRate: o.turnRate,
           currentLane: o.currentLane,
-          desiredSpeed: o.assignment ? 3.6 : 1.38,
+          // A little slower than the player flat out (4.2, player/controller.ts): a clean run gets away, a wall or a stop doesn't.
+          desiredSpeed: trail ? 4 : o.assignment ? 3.6 : 1.38,
           preferredLaneNorm: 0,
         },
         {
@@ -350,6 +401,7 @@ export class PatrolNetwork {
         o.from = { x: n.x, z: n.z };
         o.stalled = 0;
         if (!o.route.length) {
+          if (trail) return;
           if (call) {
             this.assess(p, o, call);
           } else {
@@ -361,7 +413,7 @@ export class PatrolNetwork {
         }
       }
       if (o.stalled < 3) return;
-      const detour = this.route(o, o.destination!, n.id);
+      const detour = o.destination && this.route(o, o.destination, o.route[0]);
       if (detour) {
         o.route = detour;
         o.from = { x: o.x, z: o.z };
@@ -416,6 +468,26 @@ export class PatrolNetwork {
         if (!c.primary) this.send(p, c, "primary");
         const lead = p.officers.find((o) => o.id === c.primary);
         if (!lead || c.arrived === null) continue;
+        const contact = c.contact;
+        if (contact?.phase === "pursuit") {
+          this.follow(p, c, lead, people);
+          continue;
+        }
+        if (contact?.phase === "question") {
+          const target = people.find((w) => w.id === contact.target);
+          if (!target || !sight(lead, target, 6)) closeCall(p, c, "departed");
+          continue;
+        }
+        if (contact && contact.phase !== "pending") continue;
+        if (contact && !active.some((other) => other.contact && other.contact.phase !== "pending")) {
+          const target = people.find((w) => w.id === contact.target);
+          if (target && distance(target, c) <= 7 && sight(lead, target, 6)) {
+            lead.heading = Math.atan2(target.x - lead.x, target.z - lead.z);
+            contact.phase = "question";
+            trace(p, lead, "player identified on scene");
+            continue;
+          }
+        }
         const present =
           p.fight?.source === c.source
             ? p.fight.end > p.at && sight(lead, c, 15)
@@ -447,6 +519,9 @@ export function observeEvents(
   player: Point,
   people: readonly Observer[],
 ) {
+  if (s.end || s.characters[s.playerId].status !== "active") {
+    for (const call of p.calls) if (call.contact) closeCall(p, call, "resolved");
+  }
   const last = s.events.at(-1)?.id ?? null;
   if (last === p.lastEvent) return;
   const start = p.lastEvent ? s.events.findIndex((e) => e.id === p.lastEvent) + 1 : 0;
@@ -486,7 +561,14 @@ export function observeEvents(
     if (!location) continue;
     const zone = districtAt(location);
     if (!zone || (w.zone && zone !== w.zone)) continue;
-    perceive(
+    // The combat-opening record lists both sides. Only a subsequent action names its actor.
+    const actor = event.actors[0];
+    const initiator =
+      (w.kind === "violence" || (w.kind === "crime" && !s.combat?.encounters.some((e) => e.id === source))) &&
+      actor !== w.subjectId
+        ? actor
+        : undefined;
+    const report = perceive(
       p,
       {
         source,
@@ -494,13 +576,44 @@ export function observeEvents(
         x: location.x,
         z: location.z,
         zone,
-        // Violence records lead with the attacker. A target or a crew member is not evidence of guilt.
-        initiator: w.kind === "violence" && event.actors[0] !== w.subjectId ? event.actors[0] : undefined,
+        initiator,
         severity: w.kind === "crime" ? 1 : 3,
         description: w.kind === "crime" ? "Reported street crime" : "Violence on the street",
       },
       people.map((w) => ({ ...w, known: s.characters[w.id]?.known })),
     );
+    if (
+      !report ||
+      report.closed !== null ||
+      s.end ||
+      s.characters[s.playerId].status !== "active" ||
+      initiator !== s.playerId ||
+      distance(player, location) > 7
+    )
+      continue;
+    // Use the current observation, not a witness to a different action under the same source.
+    const observed = p.officers.some(
+      (o) => o.duty !== "off" && o.duty !== "injured" && sight(o, location, 22) && sight(o, player, 22),
+    );
+    const identified = people.some(
+      (w) =>
+        !participants.includes(w.id) &&
+        sight(w, location, 13) &&
+        sight(w, player, 13) &&
+        s.characters[w.id]?.known.includes(initiator),
+    );
+    if (!observed && !identified) continue;
+    if (!report.suspects.includes(initiator)) report.suspects.push(initiator);
+    report.contact ??= {
+      target: initiator,
+      grounds: observed ? "observed" : "identified",
+      phase: "pending",
+      witnessedViolence: false,
+    };
+    if (observed) {
+      report.contact.grounds = "observed";
+      if (w.kind === "violence") report.contact.witnessedViolence = true;
+    }
   }
 }
 

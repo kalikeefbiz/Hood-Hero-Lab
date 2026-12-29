@@ -551,3 +551,14 @@ body.fly-clean #fly, body.fly-clean .hud, body.fly-clean #fps, body.fly-clean .d
 .wall-view.alarm { box-shadow: inset 0 0 0 5px #d8453a; }
 .wall-view.alarm .ends button:not(.quiet) { background: #d8453a; color: #fff; }
 .wall-gauge .far { display: none; }
+/* Police contact. Keep the movement controls exposed during a pursuit. */
+.police-stop { position: fixed; inset: auto 0 calc(12px + env(safe-area-inset-bottom)); width: min(440px, 94vw);
+  max-height: 72dvh; margin: 0 auto; border: none; padding: 0; background: transparent; color: inherit; z-index: 7; }
+.police-stop .condition-card { box-sizing: border-box; }
+.police-stop[data-phase="question"] .actions { display: grid; grid-template-columns: 1fr 1fr; }
+.police-stop[data-phase="question"] .act:first-child { grid-column: 1 / -1; }
+.police-stop::backdrop { background: linear-gradient(transparent, #05060899); }
+.police-stop[data-phase="pursuit"] { inset: calc(92px + env(safe-area-inset-top)) 0 auto; width: max-content; max-width: 94vw; }
+.police-stop[data-phase="pursuit"] .condition-card { display: flex; align-items: center; gap: 12px; padding: 6px 10px; }
+.police-stop[data-phase="pursuit"] h2 { font-size: 18px; margin: 0; }
+.police-stop[data-phase="pursuit"] .told { display: none; }

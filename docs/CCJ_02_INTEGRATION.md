@@ -56,3 +56,33 @@ Open, for whoever owns it:
 - **Gemini:** fights start between any two walkers who happen to be side by side, including two friends out walking together, and nobody else on the sidewalk reacts. Brief: [gemini-police-and-crowd.md](handoff/gemini-police-and-crowd.md).
 - **Vesper:** 02C. An officer who answers a call about the player arrives, looks and leaves.
 - Not checked on a real iPhone.
+
+## CCJ-02C review follow-up · player calls
+
+An unresolved report now carries the evidence for a player stop. The report must name the player as the actor. An officer must see both the action and the player, or an independent witness who knows the player must see both. The responding officer needs sight of the player at the scene. An anonymous caller, an encounter's participant list, proximity and personal scrutiny alone cannot trigger a stop.
+
+- The player can answer, stay silent or run. Silence adds no evidence. A witness identification alone ends in release, including after a pursuit.
+- An officer's direct observation permits a carried-inventory search. A minor incident with no illegal goods ends in a warning. Observed player violence, carried merchandise or stolen goods leads to detention. Violence by another participant on the same report does not count against the player.
+- In pursuit the officer follows the last visible position using street locomotion. The player can surrender in sight. Five seconds out of sight or a minute in pursuit clears the call.
+- Transport is a decision card. Continuing to booking invokes the existing `arrest()` once with the report source. Confiscation, custody and dawn release use the existing rules. Stops and pursuits are optional data on a saved report.
+
+This change covers calls that still need a decision when the officer arrives. Existing immediate arrest, injury and combat resolutions keep their authority. Migrating the individual callers listed above and showing physical transport remain separate work. Gemini owns street-fight initiation and crowd reactions.
+
+### Review in the city
+
+1. Open `strip.html?sandbox&scenario=player-warning`. The sandbox places the player near Officer Carter and emits one incident. Wait for the officer, stay silent, comply with the search, then walk away.
+2. Open `strip.html?sandbox&scenario=player-stop` for the assault report. Give your account, comply, go with the officer and continue to booking. Verify one custody card and serve the sentence.
+3. Reload either sandbox, choose Run and use the stick to break sight, or surrender while visible. These scenarios use regular dispatch and leave campaign saves alone.
+
+Run `npx vitest run src/tests/police.test.ts src/tests/policeContact.test.ts` and `npm run test:e2e -- tests/strip-police-contact.spec.ts --project=webkit-mobile` against a production build.
+
+[Officer Carter questioning the player](handoff/ccj-02/player-stop.png) on build `5d94793`. Mobile WebKit emulation passed the portrait and landscape button checks and the single booking flow. Physical iPhone verification is outstanding.
+
+### Claude's review of the player stops (2026-12-29)
+
+Merged with main `4241f61` (Gemini's Stage 3, Vesper 03 and The wall). The unit suite passes, 1,105 of 1,105, with the seven employment, rivalry and robbery cases that timed out on the branch. Four of those (employment) take 12 to 13 seconds each here against a 15 second limit, so a slower machine times out on them.
+
+- **Selling at the Lot.** In a simulated day and night of one sale every 12 seconds, nobody was stopped by day and six of about 35 night sales led to a stop. The opening's first lesson at the Lot is a daytime one.
+- **Missions.** `src/tests/policeMissions.test.ts` arrests the player in the middle of each one. The half-loaded truck, Ms. Tonya's thief, Unc Ray's chair, cruise night and the wall are all still there and can be finished after release. The Chains keeps its own deadline: days served count against it, and it ends properly if they run out. A chain being carried back to Mega isn't lost.
+- A stop waits while a conversation, a haircut, the switches or the wall is on screen, because the city's clock stands still then.
+- **Running.** Officers chased at 4.9 m/s and the player runs at 4.2, so a run down an open street ended in under two seconds. They now chase at 4: a clean run gets away, and stopping or hitting a wall doesn't. Vesper can tune it.
