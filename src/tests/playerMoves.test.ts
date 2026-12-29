@@ -7,7 +7,9 @@ import fenceTops from "../strip/generated/fenceTops.json";
 import { PlayerController } from "../strip/player/controller";
 import { MAP_SOLIDS, blocked, type Solids } from "../strip/player/collision";
 import { climbMove, jumpMove, leapMove, sampleMove, vaultMove } from "../strip/player/moves";
-import { MoveLayer } from "../strip/player/moveLayer";
+import { BodyRig } from "../astra/bodies/fit.js";
+import { typeOf } from "../astra/bodies/types.js";
+import { MoveLayer, fitCrossing } from "../strip/player/moveLayer";
 import { findCrossing, landing } from "../strip/player/traverse";
 import { Motion } from "../astra/motion.js";
 import { smooth, V } from "../astra/rig.js";
@@ -165,6 +167,41 @@ describe("on the rig", () => {
   const cases = [["vault", vaultMove(1.2, 0.05, -0.74, 4.2), 1.2], ["standing vault", vaultMove(0.9, 0.5, -0.4, 0), 0.9], ["left-hand vault", vaultMove(1.2, 0.05, -0.74, 1, true), 1.2],
     ["climb", climbMove(1.8, 0.05, -0.5), 1.8], ["low climb", climbMove(1.5, 0.05, -0.5), 1.5],
     ["jump", jumpMove(), 0], ["leap", leapMove(), 0]] as const;
+  it.each([
+    ["female-heavy", climbMove(1.8, 0.05, -0.5), 1.8],
+    ["male-short", vaultMove(1.2, 0.05, -0.74, 1, true), 1.2],
+    ["male-heavy", vaultMove(1.2, 0.05, -0.74, 4.2), 1.2],
+    ["female-short", climbMove(1.5, 0.05, -0.5), 1.5],
+  ] as const)("%s: fit the rail to the body without ankle or wrist flips", (id, move, top) => {
+    const type = typeOf(id), rig = new BodyRig(type), m = new Motion(0, street);
+    const layer = new MoveLayer(type.stout ? 0.6 : 1), previous = new Map<string, Quaternion>();
+    let contacts = 0, worst = 0, low = Infinity, miss = 0;
+    for (let i = 0; i <= Math.floor(move.duration / DT); i++) {
+      const t = i * DT, pose = fitCrossing(sampleMove(move, t), top, type.scale);
+      const hips = V(0, 0, pose.hip[2]);
+      rig.follow(m.rig);
+      layer.apply(rig, { at: hips, yaw: 0, speed: 0, time: t, crouch: 0, cover: null, empty: true },
+        { pose, origin: V(), yaw: 0, hips, weight: 1, depth: 0.05 / type.scale });
+      for (const b of rig.list) {
+        worst = Math.max(worst, previous.get(b.name)?.angleTo(b.local) ?? 0);
+        previous.set(b.name, b.local.clone());
+      }
+      for (const [sd, hand] of [[".L", pose.handL], [".R", pose.handR]] as const) {
+        low = Math.min(low, rig.b["foot" + sd].p.y - 0.084, rig.b["toe" + sd].p.y - 0.028);
+        if (hand[3] <= 0.98) continue;
+        contacts++;
+        // The wrist rides up as the palm rolls over the edge.
+        const wrist = rig.b["hand" + sd].p;
+        miss = Math.max(miss, wrist.distanceTo(V(hand[0], top / type.scale + 0.045, hand[2])));
+      }
+      layer.restore(rig);
+    }
+    expect(contacts).toBeGreaterThan(0);
+    expect(miss).toBeLessThan(0.055);
+    expect(low).toBeGreaterThan(-0.001);
+    expect(worst).toBeLessThan(Math.PI / 4);
+  });
+
   it.each(cases)("%s: planted hands stay on the top and feet stay out of the ground", (_name, move, top) => {
     const m = new Motion(0, street), layer = new MoveLayer();
     let miss = 0, missAt = 0, low = 1, lowAt = 0;
