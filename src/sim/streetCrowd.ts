@@ -172,7 +172,8 @@ const doorTimeLimit = (p: CityPlace, walkSpeed: number) =>
 function isPoliceBody(b: StreetBody): boolean {
   if (b.kind === "police") return true;
   if (!b.id) return false;
-  return b.id.startsWith("police:") || b.id.startsWith("officer:") || b.id.startsWith("patrol:");
+  // Vesper's roster ids (PoliceState): "officer-<unit>".
+  return b.id.startsWith("officer-");
 }
 
 function nodeLabel(n: NavNode, placeIndex?: CityPlaceIndex): string {
@@ -1128,15 +1129,29 @@ export class StreetCrowdSim {
     return primaryKind;
   }
 
+  /** Open-city fixture. Start two ordinary adult walkers at a real sidewalk entrance. */
+  stageDispute(player: {x:number;z:number}, hour: number): readonly StreetPerson[] {
+    const candidates = this.navMap.nodes.filter(n=>n.kind==="sidewalk" && Math.abs(n.z-2.05)<0.2 && n.x < -6 && n.x > -20)
+      .sort((a,b)=>Math.abs(a.x+11)-Math.abs(b.x+11));
+    for (const n of candidates) {
+      if(this.spawnWalkerOrPair(n,player,hour,true,true)===2)
+        return this.walkers.slice(-2).map(w=>w.snapshot);
+    }
+    return [];
+  }
+
   private spawnWalkerOrPair(
     origin: NavNode,
     player: { x: number; z: number },
     hourOfDay: number,
     asPair: boolean,
+    dispute = false,
   ): number {
     const hood = districtAt(origin.x, origin.z).id;
     const originReading = this.dangerField.evaluateAt(origin.x, origin.z, hourOfDay);
-    const primaryKind = pickHoodStreetKind(this.rng, hourOfDay, hood, originReading.block, originReading.danger);
+    const primaryKind = dispute
+      ? "worker"
+      : pickHoodStreetKind(this.rng, hourOfDay, hood, originReading.block, originReading.danger);
     const effectivePair =
       asPair && primaryKind !== "unhoused" && (primaryKind !== "hustler" || this.rng.next() < 0.25);
     const anchors = this.pickPersonalAnchors(origin, primaryKind, hourOfDay);
@@ -1297,7 +1312,7 @@ export class StreetCrowdSim {
     };
 
     if (effectivePair) {
-      const kindB = this.pickCompanionKind(
+      const kindB = dispute ? "worker" : this.pickCompanionKind(
         primaryKind,
         hourOfDay,
         hood,
@@ -1305,8 +1320,8 @@ export class StreetCrowdSim {
         originReading.danger,
       );
       const sharedWalk = this.rng.range(1.14, 1.36);
-      const a = makeOne(primaryKind, -0.42, sharedWalk, -1);
-      const b = makeOne(kindB, 0.42, sharedWalk, 1);
+      const a = makeOne(primaryKind, dispute ? -0.74 : -0.42, sharedWalk, -1);
+      const b = makeOne(kindB, dispute ? 0.74 : 0.42, sharedWalk, 1);
       a.partnerId = b.id;
       b.partnerId = a.id;
       a.snapshot.withIds = [b.id];

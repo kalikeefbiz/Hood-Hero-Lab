@@ -564,7 +564,7 @@ export interface DisputePairCandidate {
  * in `src/sim/police.ts`).
  *
  * Hard rules:
- * - NEVER picks friends walking together (`withIds` mutual check).
+ * - NEVER picks friends walking together (`withIds` mutual check), nor two members of one crew.
  * - NEVER picks `elder`, `youth`, `police`, or `named` characters.
  * - Prefers: (1) rival gang members on the same block, (2) two hustlers on the same rough corner,
  *   (3) rough-block / late-night friction between adult strangers.
@@ -578,6 +578,7 @@ export function selectStreetDisputePair(
   player: { x: number; z: number },
   options?: {
     maxPlayerDist?: number;
+    minPairDist?: number;
     maxPairDist?: number;
     losCheck?: (ax: number, az: number, bx: number, bz: number) => boolean;
     /** When true (proof fixture), allows any non-friend adult pair even on a quiet daytime block. */
@@ -585,6 +586,7 @@ export function selectStreetDisputePair(
   },
 ): DisputePairCandidate | null {
   const maxPlayerDist = options?.maxPlayerDist ?? 25;
+  const minPairDist = options?.minPairDist ?? 0.45;
   const maxPairDist = options?.maxPairDist ?? 2.2;
   const night = nightRoughnessFactor(hourOfDay);
 
@@ -605,7 +607,7 @@ export function selectStreetDisputePair(
       if (a.withIds?.includes(b.id) || b.withIds?.includes(a.id)) continue;
 
       const d = Math.hypot(a.x - b.x, a.z - b.z);
-      if (d <= 0.45 || d >= maxPairDist) continue;
+      if (d <= minPairDist || d >= maxPairDist) continue;
       if (options?.losCheck && !options.losCheck(a.x, a.z, b.x, b.z)) continue;
 
       const mx = (a.x + b.x) * 0.5;
@@ -613,6 +615,9 @@ export function selectStreetDisputePair(
       const reading = dangerField.evaluateAt(mx, mz, hourOfDay);
       const fa = factionOfStreetKind(a.kind);
       const fb = factionOfStreetKind(b.kind);
+
+      // One crew doesn't fight itself.
+      if (fa && fa === fb) continue;
 
       let score = 0;
       let reason = "";

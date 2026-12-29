@@ -96,6 +96,7 @@ export function startCrowd(
           w = enter(p);
         }
         w.x = p.x; w.z = p.z; w.speed = p.speed;
+        w.avatar.strike = p.strike;
         w.heading += turnTo(w.heading, p.heading) * (dt > 0 ? 1 - Math.exp(-dt * 12) : 1);
         walkers.push(w);
       }

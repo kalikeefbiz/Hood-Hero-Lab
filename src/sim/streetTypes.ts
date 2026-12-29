@@ -42,6 +42,7 @@ export type StreetPersonActivity =
  * Unnamed people are excluded from Codex's `peopleHere` and campaign saves.
  */
 export interface StreetPerson {
+  police?: Pick<import("../systems/PoliceState").Officer, "role"|"duty"|"equipment"|"destination">;
   /** Stable identifier while this person exists in the active street pool. */
   id: string;
   /** Present only for canonical named characters (matches GameState.characters). */

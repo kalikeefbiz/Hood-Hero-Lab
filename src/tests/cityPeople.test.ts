@@ -45,7 +45,6 @@ describe("baked people", () => {
     for (const twins of [
       ["blips-keel", "tone", "lex", "otis", "rico", "junie"], ["catfish", "walt"], ["ga-tomas", "cliff"], ["tre-court", "corey"],
       ["dre-towers", "vince"], ["smoke", "lamont"], ["nique", "nadine"], ["contact-angels", "bianca"],
-      ["police-patrol", "police-tactical", "police-narcotics-2", "police-detective-2"], ["police-patrol-2", "police-patrol-4", "police-detective"], ["police-patrol-3", "police-tactical-2", "police-narcotics"],
     ]) for (const a of twins) for (const b of twins) if (a < b) expect(Math.hypot(at(a).x - at(b).x, at(a).z - at(b).z), `${a} and ${b}`).toBeGreaterThan(80);
     // Keisha moves about, but only in the Reservoir.
     expect(bystander("tasha")!.z).toBeGreaterThan(DISTRICT_FRAMES.reservoir.bounds.z1 + 80);
