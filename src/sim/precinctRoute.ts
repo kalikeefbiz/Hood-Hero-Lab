@@ -76,7 +76,7 @@ function plan(start: Point) {
   const spans = path.slice(1).map((b, i) => length(path[i], b));
   const maxSpeed = 13;
   const acceleration = 4;
-  const speeds = path.map((_, i) =>
+  const speeds: number[] = path.map((_, i) =>
     i === 0 || i === path.length - 1
       ? 0
       : // The short samples are the turning arcs. Brake before reaching them.
