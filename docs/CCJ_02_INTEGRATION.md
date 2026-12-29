@@ -77,3 +77,11 @@ This change covers calls that still need a decision when the officer arrives. Ex
 Run `npx vitest run src/tests/police.test.ts src/tests/policeContact.test.ts` and `npm run test:e2e -- tests/strip-police-contact.spec.ts --project=webkit-mobile` against a production build.
 
 [Officer Carter questioning the player](handoff/ccj-02/player-stop.png) on build `5d94793`. Mobile WebKit emulation passed the portrait and landscape button checks and the single booking flow. Physical iPhone verification is outstanding.
+
+### Claude's review of the player stops (2026-12-29)
+
+Merged with main `4241f61` (Gemini's Stage 3, Vesper 03 and The wall). The unit suite passes, 1,105 of 1,105, with the seven employment, rivalry and robbery cases that timed out on the branch. Four of those (employment) take 12 to 13 seconds each here against a 15 second limit, so a slower machine times out on them.
+
+- **Selling at the Lot.** In a simulated day and night of one sale every 12 seconds, nobody was stopped by day and six of about 35 night sales led to a stop. The opening's first lesson at the Lot is a daytime one.
+- **Missions.** `src/tests/policeMissions.test.ts` arrests the player in the middle of each one. The half-loaded truck, Ms. Tonya's thief, Unc Ray's chair, cruise night and the wall are all still there and can be finished after release. The Chains keeps its own deadline: days served count against it, and it ends properly if they run out. A chain being carried back to Mega isn't lost.
+- A stop waits while a conversation, a haircut, the switches or the wall is on screen, because the city's clock stands still then.
