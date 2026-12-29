@@ -1,4 +1,4 @@
-// Unified deterministic simulation for unnamed street people (G6 Stages 1 & 2).
+// Unified deterministic simulation for unnamed street people (G6 Stages 1–3).
 //
 // Stage 1: Real origin->destination A* trips, corridor-diverse routing, full sidewalk width,
 // smooth passing & overtaking (with eased turnRate — zero shivering), side-by-side walking
@@ -11,11 +11,28 @@
 // and populates all seven built districts (Reservoir, Southside, Rio Gabriel, The Nawf,
 // Downtown, South-West, South-East) including elevated stairs/stoops via streetHeight().
 //
+// Stage 3: Distinct hood & micro-street demographics, swappable block-level gang turf and
+// dynamic moving danger (BlockDangerField), unaffiliated civilian rough-block avoidance
+// (unless living, working, or visiting family there), live faction diplomacy for unnamed gang
+// members, grounded unhoused/hustler routines, plus PR #283 seams (fight watching/avoidance
+// and patrol corner-clearing; never spawns unnamed "police").
+//
 // Unnamed people NEVER enter Codex's `peopleHere` and are NOT persisted in campaign saves.
+import type { FactionId } from "../core/GameState";
 import { streetHeight } from "../strip/centralMap";
 import { DISTRICT_FRAMES, inBounds, type GeoDistrictId } from "../strip/cityGeography";
 import { districtAt } from "../strip/districts";
 import { edgeBlocked, PASSERSBY_NAV_MAP } from "../strip/navMap";
+import {
+  BlockDangerField,
+  type PersonSafetyContext,
+} from "./blockDanger";
+import {
+  factionOfStreetKind,
+  isOrdinaryCivilianKind,
+  pickHoodStreetKind,
+  type TurfBlock,
+} from "./hoodProfiles";
 import { SeededRng } from "./rng";
 import {
   buildNavGraphIndex,
@@ -46,6 +63,7 @@ import type { NavEdge, NavMap, NavNode } from "./types";
 import type {
   StreetBody,
   StreetCrowdContext,
+  StreetFight,
   StreetPerson,
   StreetPersonActivity,
   StreetPersonKind,
@@ -61,6 +79,15 @@ const GONE_DIST = 74;
 const UNWATCHED_DIST = 12;
 const SCARED_RADIUS = 26;
 const FLEE_DURATION_SEC = 6.0;
+const FIGHT_REACT_RADIUS = 16;
+const FIGHT_WATCH_MIN_DIST = 4.4;
+const FIGHT_WATCH_MAX_DIST = 9.5;
+const PATROL_CLEAR_RADIUS = 18;
+/** How long a crew member or hustler holds a corner. */
+const POST_UP_MIN_SEC = 25;
+const POST_UP_MAX_SEC = 70;
+/** Share of crew members and hustlers, on ground they can hold, who are already posted up when the player comes by. */
+const POSTED_SHARE = 0.4;
 const MAX_INDOOR_TRACKED = 36;
 
 /** Minimum straight-line trip distance (m) so walkers actually traverse blocks. */
@@ -68,6 +95,7 @@ const MIN_TRIP_DIST = 26;
 const MAX_TRIP_DIST = 132;
 
 type WalkerPhase = "walking" | "entering_door" | "indoors" | "exiting_door";
+type FightReaction = "none" | "watch" | "avoid";
 
 export interface IndoorWalkerInfo {
   id: string;
@@ -81,6 +109,7 @@ export interface IndoorWalkerInfo {
 interface StreetWalker {
   id: string;
   kind: StreetPersonKind;
+  affiliation: FactionId | null;
   look: number;
   walkSpeed: number;
   runSpeed: number;
@@ -88,11 +117,19 @@ interface StreetWalker {
   preferredLaneNorm: number;
   currentLane: number;
   turnRate: number;
-  /** 0..1 trait governing rare personal mid-block crossings. */
+  /** 0..1 trait governing rare personal mid-block crossings and fight watching. */
   boldness: number;
-  /** Persistent life anchors for this person while in the active neighborhood (Stage 2). */
+  /** Persistent life anchors & local ties for this person while in the active neighborhood (Stages 2–3). */
   homePlaceId: string | null;
   workPlaceId: string | null;
+  homeBlockId: string | null;
+  workBlockId: string | null;
+  visitTieBlockId: string | null;
+  currentBlockId: string;
+  hasLocalTie: boolean;
+  hurryingThroughDanger: boolean;
+  dangerSpeedMult: number;
+  safetyCheckCooldownSec: number;
   phase: WalkerPhase;
   activePlace: CityPlace | null;
   doorPhaseSec: number;
@@ -115,6 +152,11 @@ interface StreetWalker {
   partnerId?: string;
   companionSide?: number;
   pauseSec: number;
+  postUpSec: number;
+  patrolClearSec: number;
+  fightWatchSec: number;
+  fightReaction: FightReaction;
+  activeFightKey: string | null;
   fleeSec: number;
   unseenSec: number;
   midBlockCooldownSec: number;
@@ -131,6 +173,13 @@ const bodyCellKey = (cx: number, cz: number) => cx * 4096 + cz;
 /** Longest a walk between the doorway and the sidewalk may take: City Hall's steps are 6 m, a shop's sill half a metre. */
 const doorTimeLimit = (p: CityPlace, walkSpeed: number) =>
   2.4 + Math.hypot(p.doorX - p.x, p.doorZ - p.z) / (walkSpeed * 0.6);
+
+function isPoliceBody(b: StreetBody): boolean {
+  if (b.kind === "police") return true;
+  if (!b.id) return false;
+  // Vesper's roster ids (PoliceState): "officer-<unit>".
+  return b.id.startsWith("officer-");
+}
 
 function nodeLabel(n: NavNode, placeIndex?: CityPlaceIndex): string {
   const place = placeIndex?.byNavNodeId.get(n.id);
@@ -149,49 +198,30 @@ export function clockCrowdScale(hourOfDay: number, hood: GeoDistrictId): number 
     return 0.65 + ((h - 6) / 3) * 0.35;
   }
   if (h >= 18 && h < 22) {
-    // Dusk / evening wind-down (Downtown empties faster after office hours).
+    // Dusk / evening wind-down (Downtown empties faster after office hours; Rio stays lively on porches/plaza).
     const t = (h - 18) / 4;
-    const end = hood === "downtown" ? 0.32 : 0.55;
+    const end = hood === "downtown" ? 0.30 : hood === "rio" ? 0.64 : hood === "nawf" ? 0.48 : 0.54;
     return 0.92 - t * (0.92 - end);
   }
   // Deep night (22:00..06:00): thin, purposeful night crowd.
   if (hood === "downtown") return 0.18;
+  if (hood === "nawf") return 0.25;
   return 0.28;
-}
-
-function pickClockKind(rng: SeededRng, hourOfDay: number, hood: GeoDistrictId): StreetPersonKind {
-  const h = ((hourOfDay % 24) + 24) % 24;
-  const deepNight = h >= 22 || h < 5.5;
-  const morningRush = h >= 5.5 && h < 9.5;
-  const afternoon = h >= 14.5 && h < 19;
-
-  if (hood === "downtown") {
-    const pool: readonly StreetPersonKind[] = deepNight
-      ? ["worker", "worker", "commuter", "resident", "resident"]
-      : morningRush
-        ? ["commuter", "commuter", "worker", "worker", "shopper", "resident"]
-        : ["worker", "commuter", "shopper", "shopper", "resident", "resident"];
-    return pool[rng.int(0, pool.length - 1)]!;
-  }
-
-  if (deepNight) {
-    const pool: readonly StreetPersonKind[] = ["worker", "resident", "resident", "commuter", "youth"];
-    return pool[rng.int(0, pool.length - 1)]!;
-  }
-  if (morningRush) {
-    const pool: readonly StreetPersonKind[] = ["worker", "worker", "commuter", "resident", "shopper", "elder"];
-    return pool[rng.int(0, pool.length - 1)]!;
-  }
-  if (afternoon) {
-    const pool: readonly StreetPersonKind[] = ["resident", "resident", "youth", "youth", "shopper", "worker", "elder"];
-    return pool[rng.int(0, pool.length - 1)]!;
-  }
-  const pool: readonly StreetPersonKind[] = ["resident", "resident", "shopper", "shopper", "worker", "elder", "youth"];
-  return pool[rng.int(0, pool.length - 1)]!;
 }
 
 function preferredRolesForClock(hourOfDay: number, kind: StreetPersonKind): readonly CityPlaceRole[] {
   const h = ((hourOfDay % 24) + 24) % 24;
+  if (kind === "hustler") {
+    return h >= 20 || h < 5 ? ["hangout", "nightlife", "shop"] : ["hangout", "shop", "food"];
+  }
+  if (kind === "unhoused") {
+    return h >= 21 || h < 6 ? ["hangout", "transit"] : ["hangout", "food", "civic", "transit"];
+  }
+  if (factionOfStreetKind(kind) !== null) {
+    if (h >= 22 || h < 5.5) return ["hangout", "home", "nightlife", "food"];
+    if (h >= 14 && h < 22) return ["hangout", "food", "shop", "home"];
+    return ["food", "hangout", "shop", "home"];
+  }
   if (h >= 22 || h < 5.5) {
     if (kind === "worker") return ["work", "home", "transit"];
     return ["home", "home", "nightlife", "transit", "food"];
@@ -222,8 +252,32 @@ function tripReason(
   hourOfDay: number,
   kind: StreetPersonKind,
   asPair: boolean,
+  destBlockLabel?: string,
+  tieKind?: "home" | "work" | "visit" | null,
 ): string {
   const h = ((hourOfDay % 24) + 24) % 24;
+  if (kind === "unhoused") {
+    if (dest?.role === "food" || dest?.role === "civic") return `stopping by ${dest.label} for a warm meal`;
+    if (dest?.role === "hangout") return `resting near ${dest.label}`;
+    return h >= 20 || h < 6
+      ? `finding a quiet spot out of the night air${destBlockLabel ? ` near ${destBlockLabel}` : ""}`
+      : `walking along ${destBlockLabel ?? "the block"} looking for a quiet spot`;
+  }
+  if (kind === "hustler") {
+    if (dest) return `working the corner near ${dest.label}`;
+    return `moving between corners on ${destBlockLabel ?? "the block"}`;
+  }
+  const gang = factionOfStreetKind(kind);
+  if (gang) {
+    if (asPair) return `walking the block with a crew mate`;
+    if (dest?.role === "hangout") return `linking up at ${dest.label}`;
+    if (dest?.role === "home") return `heading back to ${dest.label}`;
+    if (dest?.role === "food" || dest?.role === "shop") return `grabbing something at ${dest.label}`;
+    return `checking on ${destBlockLabel ?? "the block"}`;
+  }
+  if (tieKind === "visit") {
+    return dest ? `visiting family near ${dest.label}` : `visiting family on ${destBlockLabel ?? "the block"}`;
+  }
   if (asPair) {
     if (dest) return `heading to ${dest.label} with a friend`;
     return "walking the block with a friend";
@@ -254,6 +308,8 @@ function tripReason(
         return `hanging out at ${dest.label}`;
     }
   }
+  if (tieKind === "home") return `heading home on ${destBlockLabel ?? "the block"}`;
+  if (tieKind === "work") return `walking to work on ${destBlockLabel ?? "the block"}`;
   if (kind === "commuter") return "commuting through the neighborhood";
   if (kind === "worker") return h >= 17 ? "heading home from a shift" : "walking to a shift";
   if (kind === "elder") return "taking a neighborhood walk";
@@ -268,6 +324,8 @@ export class StreetCrowdSim {
   readonly navIndex: NavGraphIndex;
   readonly obstacleIndex: StreetObstacleIndex;
   readonly placeIndex: CityPlaceIndex;
+  readonly dangerField: BlockDangerField;
+  private readonly ownsDangerField: boolean;
   private readonly excludeDowntown: boolean;
   private readonly rng: SeededRng;
   private readonly walkers: StreetWalker[] = [];
@@ -284,6 +342,7 @@ export class StreetCrowdSim {
   private readonly bodyGrid = new Map<number, StreetBody[]>();
   private readonly nearbyScratch: StreetBody[] = [];
   private readonly allBodiesScratch: StreetBody[] = [];
+  private readonly policeScratch: StreetBody[] = [];
   private readonly placeQueryScratch: CityPlace[] = [];
   private readonly snapshotOut: StreetPerson[] = [];
 
@@ -292,6 +351,8 @@ export class StreetCrowdSim {
     seed?: number;
     obstacleIndex?: StreetObstacleIndex;
     placeIndex?: CityPlaceIndex;
+    dangerField?: BlockDangerField;
+    turfBlocks?: readonly TurfBlock[];
     /** Stage 2 populates Downtown by default (pass true only for legacy Stage 1 comparison). */
     excludeDowntown?: boolean;
   }) {
@@ -299,6 +360,13 @@ export class StreetCrowdSim {
     this.navIndex = buildNavGraphIndex(this.navMap);
     this.obstacleIndex = options?.obstacleIndex ?? DEFAULT_STREET_OBSTACLE_INDEX;
     this.placeIndex = options?.placeIndex ?? DEFAULT_CITY_PLACE_INDEX;
+    if (options?.dangerField) {
+      this.dangerField = options.dangerField;
+      this.ownsDangerField = false;
+    } else {
+      this.dangerField = new BlockDangerField({ turfBlocks: options?.turfBlocks });
+      this.ownsDangerField = true;
+    }
     this.rng = new SeededRng(options?.seed ?? 20261226);
 
     this.excludeDowntown = options?.excludeDowntown ?? false;
@@ -398,6 +466,28 @@ export class StreetCrowdSim {
     const target = rawTarget === 0 ? 0 : Math.min(rawTarget, Math.max(4, Math.round(rawTarget * clockScale)));
     const opening = dt === 0;
     const danger = ctx.danger ?? null;
+    const fight = ctx.fight ?? null;
+
+    if (dt > 0 && this.ownsDangerField) {
+      this.dangerField.advanceClock(Math.min(dt, 0.1));
+    }
+
+    // Stamp live local incident heat so gunfire or street fights make the exact block hot for hours.
+    if (danger) {
+      this.dangerField.recordIncident(danger.x, danger.z, "high", "recent gunfire / combat");
+    }
+    if (fight) {
+      this.dangerField.recordIncident(fight.x, fight.z, "medium", "recent street fight");
+    }
+
+    // Collect live police patrol positions from extraBodies (zero allocations).
+    this.policeScratch.length = 0;
+    if (ctx.extraBodies) {
+      for (let i = 0; i < ctx.extraBodies.length; i++) {
+        const b = ctx.extraBodies[i]!;
+        if (isPoliceBody(b)) this.policeScratch.push(b);
+      }
+    }
 
     // 1. Rebuild spatial body grid (player + named NPCs/extras + current outdoor walkers).
     this.rebuildBodyGrid(ctx.player, ctx.extraBodies);
@@ -405,6 +495,7 @@ export class StreetCrowdSim {
     // 2. Despawn / recycle walkers who are far behind off-camera or beyond GONE_DIST.
     for (let i = this.walkers.length - 1; i >= 0; i--) {
       const w = this.walkers[i]!;
+      if (fight && (fight.ids[0] === w.id || fight.ids[1] === w.id)) continue;
       const d = Math.hypot(w.x - ctx.player.x, w.z - ctx.player.z);
       if (w.phase === "indoors") {
         // Keep tracked indoor people while player is within the neighborhood so they emerge from the same door!
@@ -447,6 +538,7 @@ export class StreetCrowdSim {
       for (let i = 0; i < this.walkers.length; i++) {
         const w = this.walkers[i]!;
         if (w.phase === "indoors") continue;
+        if (fight && (fight.ids[0] === w.id || fight.ids[1] === w.id)) continue;
         const d = Math.hypot(w.x - ctx.player.x, w.z - ctx.player.z);
         if (d > farthest && !ctx.seen(w.x, w.z)) {
           farthest = d;
@@ -482,22 +574,29 @@ export class StreetCrowdSim {
       this.rebuildBodyGrid(ctx.player, ctx.extraBodies);
     }
 
-    // 4. Advance every walker (outdoor locomotion + door entry/indoor dwell/same-door exit).
+    // 4. Advance every walker (outdoor locomotion + door entry/indoor dwell/same-door exit + fight/patrol reactions).
     if (dt > 0) {
       const clampedDt = Math.min(dt, 0.1);
       for (let i = 0; i < this.walkers.length; i++) {
         const w = this.walkers[i]!;
-        const side = ctx.fight?.ids.indexOf(w.id) ?? -1;
-        const opponent = side>=0 && ctx.fight ? this.findWalker(ctx.fight.ids[1-side]) : undefined;
-        if (opponent && ctx.fight && Math.hypot(w.x-ctx.fight.x,w.z-ctx.fight.z)<1 && Math.hypot(w.x-opponent.x,w.z-opponent.z)<1.8) {
-          w.speed=0;
-          w.heading=Math.atan2(opponent.x-w.x,opponent.z-w.z);
-          w.doing="post_up";
+        const side = fight ? fight.ids.indexOf(w.id) : -1;
+        const opponent = side >= 0 && fight ? this.findWalker(fight.ids[1 - side]!) : undefined;
+        if (
+          opponent &&
+          fight &&
+          w.phase !== "indoors" &&
+          Math.hypot(w.x - fight.x, w.z - fight.z) < 2.4 &&
+          Math.hypot(w.x - opponent.x, w.z - opponent.z) < 2.6
+        ) {
+          w.speed = 0;
+          w.heading = Math.atan2(opponent.x - w.x, opponent.z - w.z);
+          w.doing = "post_up";
+          w.reason = "fighting on the sidewalk";
           this.syncSnapshot(w);
-          w.snapshot.strike=side;
+          w.snapshot.strike = side;
         } else {
-          w.snapshot.strike=undefined;
-          this.stepWalker(w, clampedDt, ctx.hourOfDay, danger);
+          w.snapshot.strike = undefined;
+          this.stepWalker(w, clampedDt, ctx.hourOfDay, danger, fight);
         }
       }
     }
@@ -634,38 +733,155 @@ export class StreetCrowdSim {
     return null;
   }
 
-  private pickPersonalAnchors(origin: NavNode): {
+  private pickPersonalAnchors(
+    origin: NavNode,
+    kind: StreetPersonKind,
+    hourOfDay: number,
+  ): {
     homePlaceId: string | null;
     workPlaceId: string | null;
+    homeBlockId: string | null;
+    workBlockId: string | null;
+    visitTieBlockId: string | null;
   } {
+    const originReading = this.dangerField.evaluateAt(origin.x, origin.z, hourOfDay);
+    const originBlock = originReading.block;
+    const affiliation = factionOfStreetKind(kind);
+
+    if (kind === "unhoused") {
+      return {
+        homePlaceId: null,
+        workPlaceId: null,
+        homeBlockId: null,
+        workBlockId: null,
+        visitTieBlockId: originBlock.id,
+      };
+    }
+
     const nearby = this.placeIndex.queryRadius(origin.x, origin.z, 140, this.placeQueryScratch);
-    const homes: CityPlace[] = [];
-    const works: CityPlace[] = [];
+    const allHomes: CityPlace[] = [];
+    const blockHomes: CityPlace[] = [];
+    const turfHomes: CityPlace[] = [];
+    const allWorks: CityPlace[] = [];
+    const blockWorks: CityPlace[] = [];
+
     for (let i = 0; i < nearby.length; i++) {
       const p = nearby[i]!;
       if (!this.navIndex.nodeById.has(p.navNodeId)) continue;
-      if (p.role === "home" && p.canEnter) homes.push(p);
-      else if (p.role === "work" || p.role === "shop" || p.role === "service" || p.role === "food" || p.role === "civic") {
-        works.push(p);
+      const pBlock = this.dangerField.getBlockAt(p.x, p.z);
+      if (p.role === "home" && p.canEnter) {
+        allHomes.push(p);
+        if (pBlock.id === originBlock.id) blockHomes.push(p);
+        if (affiliation && (pBlock.controller === affiliation || pBlock.contestedWith === affiliation)) {
+          turfHomes.push(p);
+        }
+      } else if (
+        p.role === "work" ||
+        p.role === "shop" ||
+        p.role === "service" ||
+        p.role === "food" ||
+        p.role === "civic"
+      ) {
+        allWorks.push(p);
+        if (pBlock.id === originBlock.id) blockWorks.push(p);
       }
     }
-    const homePlaceId = homes.length > 0 ? homes[this.rng.int(0, homes.length - 1)]!.id : null;
-    const workPlaceId = works.length > 0 ? works[this.rng.int(0, works.length - 1)]!.id : null;
-    return { homePlaceId, workPlaceId };
+
+    let homePlace: CityPlace | null = null;
+    let workPlace: CityPlace | null = null;
+    let visitTieBlockId: string | null = null;
+
+    if (affiliation) {
+      const homePool = turfHomes.length > 0 ? turfHomes : allHomes;
+      homePlace = homePool.length > 0 ? homePool[this.rng.int(0, homePool.length - 1)]! : null;
+      workPlace = allWorks.length > 0 ? allWorks[this.rng.int(0, allWorks.length - 1)]! : null;
+    } else if (kind === "hustler") {
+      homePlace = allHomes.length > 0 ? allHomes[this.rng.int(0, allHomes.length - 1)]! : null;
+      visitTieBlockId = originBlock.id;
+    } else if (originReading.isDangerous) {
+      // Ordinary unaffiliated person on a dangerous block: MUST have a genuine reason
+      // (lives on this block, works on this block, or visiting family/friends on this block).
+      const tieRoll = this.rng.next();
+      if (blockHomes.length > 0 && tieRoll < 0.55) {
+        homePlace = blockHomes[this.rng.int(0, blockHomes.length - 1)]!;
+      } else if (blockWorks.length > 0 && tieRoll < 0.85) {
+        workPlace = blockWorks[this.rng.int(0, blockWorks.length - 1)]!;
+        homePlace = allHomes.length > 0 ? allHomes[this.rng.int(0, allHomes.length - 1)]! : null;
+      } else {
+        visitTieBlockId = originBlock.id;
+        homePlace = allHomes.length > 0 ? allHomes[this.rng.int(0, allHomes.length - 1)]! : null;
+        workPlace = allWorks.length > 0 ? allWorks[this.rng.int(0, allWorks.length - 1)]! : null;
+      }
+    } else {
+      // Calm origin block: prefer calm home/work anchors, and give ~18% of residents/youth a family tie nearby.
+      const calmHomes = allHomes.filter((p) => !this.dangerField.evaluateAt(p.x, p.z, hourOfDay).isDangerous);
+      const calmWorks = allWorks.filter((p) => !this.dangerField.evaluateAt(p.x, p.z, hourOfDay).isDangerous);
+      const homePool = calmHomes.length > 0 ? calmHomes : allHomes;
+      const workPool = calmWorks.length > 0 ? calmWorks : allWorks;
+      homePlace = homePool.length > 0 ? homePool[this.rng.int(0, homePool.length - 1)]! : null;
+      workPlace = workPool.length > 0 ? workPool[this.rng.int(0, workPool.length - 1)]! : null;
+      if ((kind === "resident" || kind === "youth") && this.rng.next() < 0.18 && allHomes.length > 0) {
+        const kin = allHomes[this.rng.int(0, allHomes.length - 1)]!;
+        visitTieBlockId = this.dangerField.getBlockAt(kin.x, kin.z).id;
+      }
+    }
+
+    const homeBlockId = homePlace
+      ? this.dangerField.getBlockAt(homePlace.x, homePlace.z).id
+      : originReading.isDangerous && isOrdinaryCivilianKind(kind) && !workPlace && !visitTieBlockId
+        ? originBlock.id
+        : null;
+    const workBlockId = workPlace ? this.dangerField.getBlockAt(workPlace.x, workPlace.z).id : null;
+
+    return {
+      homePlaceId: homePlace?.id ?? null,
+      workPlaceId: workPlace?.id ?? null,
+      homeBlockId,
+      workBlockId,
+      visitTieBlockId,
+    };
+  }
+
+  private buildSafetyRoutePredicate(
+    origin: NavNode,
+    safetyCtx: PersonSafetyContext,
+    hourOfDay: number,
+  ): (n: NavNode) => number {
+    const downtown = DISTRICT_FRAMES.downtown.bounds;
+    const originBlockId = this.dangerField.getBlockAt(origin.x, origin.z).id;
+    const costByBlock = new Map<string, number>();
+
+    return (n: NavNode) => {
+      if (this.excludeDowntown && inBounds(downtown, n.x, n.z)) return Infinity;
+      const b = this.dangerField.getBlockAt(n.x, n.z);
+      // Always allow stepping OUT of the block the walker currently stands in.
+      if (b.id === originBlockId) return 1;
+      const cached = costByBlock.get(b.id);
+      if (cached !== undefined) return cached;
+      const safety = this.dangerField.evaluatePersonSafety(safetyCtx, n.x, n.z, hourOfDay);
+      costByBlock.set(b.id, safety.routeCostMultiplier);
+      return safety.routeCostMultiplier;
+    };
   }
 
   private pickDestinationFor(
     origin: NavNode,
     hourOfDay: number,
-    kind: StreetPersonKind,
-    anchors?: { homePlaceId: string | null; workPlaceId: string | null; excludePlaceId?: string | null },
+    safetyCtx: PersonSafetyContext,
+    anchors?: {
+      homePlaceId: string | null;
+      workPlaceId: string | null;
+      excludePlaceId?: string | null;
+    },
     biasToward?: { x: number; z: number },
   ): { dest: NavNode; destPlace: CityPlace | null; path: string[] } | null {
     const startComp = this.navIndex.componentByNodeId.get(origin.id);
     if (startComp === undefined) return null;
 
+    const kind = safetyCtx.kind;
+    const routeGuard = this.buildSafetyRoutePredicate(origin, safetyCtx, hourOfDay);
     const downtown = DISTRICT_FRAMES.downtown.bounds;
-    const routeGuard = this.excludeDowntown
+    const relaxedGuard = this.excludeDowntown
       ? (n: NavNode) => (inBounds(downtown, n.x, n.z) ? Infinity : 1)
       : undefined;
 
@@ -685,6 +901,8 @@ export class StreetCrowdSim {
         if (this.navIndex.componentByNodeId.get(node.id) !== startComp) continue;
         const d = Math.hypot(node.x - origin.x, node.z - origin.z);
         if (d < MIN_TRIP_DIST || d > MAX_TRIP_DIST) continue;
+        const safety = this.dangerField.evaluatePersonSafety(safetyCtx, p.x, p.z, hourOfDay);
+        if (!safety.allowedForCasual) continue;
         validPlaces.push(p);
       }
 
@@ -698,7 +916,9 @@ export class StreetCrowdSim {
             if (hd >= 14 && hd <= MAX_TRIP_DIST + 40 && this.rng.next() < 0.55) {
               const tripSeed = this.rng.int(1, 0x7fffffff);
               const modifier = createPersonalRouteModifier(tripSeed, 0.30);
-              const path = findNavPath(this.navIndex, origin.id, homeNode.id, undefined, routeGuard, modifier);
+              const path =
+                findNavPath(this.navIndex, origin.id, homeNode.id, undefined, routeGuard, modifier) ??
+                findNavPath(this.navIndex, origin.id, homeNode.id, undefined, relaxedGuard, modifier);
               if (path && path.length >= 2) {
                 return { dest: homeNode, destPlace: home, path };
               }
@@ -710,13 +930,34 @@ export class StreetCrowdSim {
       if (validPlaces.length > 0) {
         let bestPlace: CityPlace | null = null;
         let bestScore = -Infinity;
-        const samples = Math.min(10, validPlaces.length);
+        const samples = Math.min(12, validPlaces.length);
         for (let s = 0; s < samples; s++) {
           const cand = validPlaces[this.rng.int(0, validPlaces.length - 1)]!;
+          const reading = this.dangerField.evaluateAt(cand.x, cand.z, hourOfDay);
           let score = this.rng.range(0, 12);
           if (preferredRoles.includes(cand.role)) score += 10;
           if (cand.id === anchors?.homePlaceId || cand.id === anchors?.workPlaceId) score += 6;
-          if (cand.canEnter) score += 3;
+          if (cand.canEnter && kind !== "hustler" && kind !== "unhoused") score += 3;
+          if (kind === "hustler") {
+            score += reading.roughness * 14;
+            if (cand.role === "hangout") score += 6;
+          } else if (kind === "unhoused") {
+            if (cand.role === "hangout" || cand.role === "food" || cand.role === "civic") score += 8;
+          } else if (safetyCtx.affiliation) {
+            if (reading.controller === safetyCtx.affiliation) {
+              score +=
+                reading.block.vibe === "linkup" ||
+                reading.block.vibe === "frontline" ||
+                reading.block.vibe === "projects" ||
+                reading.block.vibe === "plaza"
+                  ? 10
+                  : 2;
+            }
+            if (cand.role === "hangout" && reading.hood !== "downtown") score += 6;
+          } else {
+            // Ordinary civilians subtly prefer calmer blocks when shopping/strolling.
+            score -= reading.danger * 6;
+          }
           if (biasToward) {
             const vx = cand.x - origin.x;
             const vz = cand.z - origin.z;
@@ -735,7 +976,9 @@ export class StreetCrowdSim {
           const destNode = this.navIndex.nodeById.get(bestPlace.navNodeId)!;
           const tripSeed = this.rng.int(1, 0x7fffffff);
           const modifier = createPersonalRouteModifier(tripSeed, 0.30);
-          const path = findNavPath(this.navIndex, origin.id, destNode.id, undefined, routeGuard, modifier);
+          const path =
+            findNavPath(this.navIndex, origin.id, destNode.id, undefined, routeGuard, modifier) ??
+            findNavPath(this.navIndex, origin.id, destNode.id, undefined, relaxedGuard, modifier);
           if (path && path.length >= 2) {
             return { dest: destNode, destPlace: bestPlace, path };
           }
@@ -743,11 +986,12 @@ export class StreetCrowdSim {
       }
     }
 
-    // 2. Through-trip fallback (passing through between streets/districts, or areas without local doors yet).
+    // 2. Through-trip fallback (passing through between streets/districts, or areas without open doors).
     const cellSpan = Math.ceil(MAX_TRIP_DIST / BODY_CELL);
     const ocx = Math.floor(origin.x / BODY_CELL);
     const ocz = Math.floor(origin.z / BODY_CELL);
-    const pool: NavNode[] = [];
+    const safePool: NavNode[] = [];
+    const fallbackPool: NavNode[] = [];
     for (let dx = -cellSpan; dx <= cellSpan; dx++) {
       for (let dz = -cellSpan; dz <= cellSpan; dz++) {
         const list = this.spawnGrid.get(bodyCellKey(ocx + dx, ocz + dz));
@@ -757,20 +1001,30 @@ export class StreetCrowdSim {
           if (n.id === origin.id) continue;
           if (this.navIndex.componentByNodeId.get(n.id) !== startComp) continue;
           const d = Math.hypot(n.x - origin.x, n.z - origin.z);
-          if (d >= MIN_TRIP_DIST && d <= MAX_TRIP_DIST) {
-            pool.push(n);
-          }
+          if (d < MIN_TRIP_DIST || d > MAX_TRIP_DIST) continue;
+          const safety = this.dangerField.evaluatePersonSafety(safetyCtx, n.x, n.z, hourOfDay);
+          if (safety.allowedForCasual) safePool.push(n);
+          else fallbackPool.push(n);
         }
       }
     }
+    const pool = safePool.length > 0 ? safePool : fallbackPool;
     if (pool.length === 0) return null;
 
     let bestDest: NavNode | null = null;
     let bestScore = -Infinity;
-    const samples = Math.min(8, pool.length);
+    const samples = Math.min(10, pool.length);
     for (let s = 0; s < samples; s++) {
       const cand = pool[this.rng.int(0, pool.length - 1)]!;
+      const reading = this.dangerField.evaluateAt(cand.x, cand.z, hourOfDay);
       let score = this.rng.range(0, 14);
+      if (kind === "hustler") {
+        score += reading.roughness * 14;
+      } else if (kind === "unhoused") {
+        score += reading.roughness * 6 - reading.localHeat * 18;
+      } else if (isOrdinaryCivilianKind(kind)) {
+        score -= reading.danger * 10;
+      }
       if (biasToward) {
         const vx = cand.x - origin.x;
         const vz = cand.z - origin.z;
@@ -789,7 +1043,9 @@ export class StreetCrowdSim {
 
     const tripSeed = this.rng.int(1, 0x7fffffff);
     const modifier = createPersonalRouteModifier(tripSeed, 0.30);
-    const path = findNavPath(this.navIndex, origin.id, bestDest.id, undefined, routeGuard, modifier);
+    const path =
+      findNavPath(this.navIndex, origin.id, bestDest.id, undefined, routeGuard, modifier) ??
+      findNavPath(this.navIndex, origin.id, bestDest.id, undefined, relaxedGuard, modifier);
     if (!path || path.length < 2) return null;
     return { dest: bestDest, destPlace: null, path };
   }
@@ -805,7 +1061,7 @@ export class StreetCrowdSim {
     switch (kind) {
       case "elder":
         baseWalk = this.rng.range(0.96, 1.14);
-        boldness = this.rng.range(0.05, 0.35);
+        boldness = this.rng.range(0.05, 0.32);
         break;
       case "youth":
         baseWalk = this.rng.range(1.36, 1.58);
@@ -822,7 +1078,23 @@ export class StreetCrowdSim {
         break;
       case "shopper":
         baseWalk = this.rng.range(1.12, 1.32);
-        boldness = this.rng.range(0.15, 0.55);
+        boldness = this.rng.range(0.15, 0.52);
+        break;
+      case "hustler":
+        baseWalk = this.rng.range(1.18, 1.42);
+        boldness = this.rng.range(0.62, 0.95);
+        break;
+      case "unhoused":
+        baseWalk = this.rng.range(0.88, 1.12);
+        boldness = this.rng.range(0.35, 0.75);
+        break;
+      case "blocks":
+      case "backstreet":
+      case "angels":
+      case "blips":
+      case "muds":
+        baseWalk = this.rng.range(1.20, 1.46);
+        boldness = this.rng.range(0.55, 0.95);
         break;
       default:
         baseWalk = this.rng.range(1.18, 1.44);
@@ -836,6 +1108,30 @@ export class StreetCrowdSim {
       boldness,
       preferredLaneNorm,
     };
+  }
+
+  /** Picks a socially compatible companion kind so rivals never spawn as walking friends. */
+  private pickCompanionKind(
+    primaryKind: StreetPersonKind,
+    hourOfDay: number,
+    hood: GeoDistrictId,
+    block: TurfBlock,
+    dangerScore: number,
+  ): StreetPersonKind {
+    const primaryGang = factionOfStreetKind(primaryKind);
+    if (primaryGang) {
+      return this.rng.next() < 0.72 ? primaryKind : "youth";
+    }
+    if (primaryKind === "hustler" || primaryKind === "unhoused") {
+      return primaryKind;
+    }
+    for (let tries = 0; tries < 6; tries++) {
+      const cand = pickHoodStreetKind(this.rng, hourOfDay, hood, block, dangerScore);
+      if (cand === "hustler" || cand === "unhoused") continue;
+      if (factionOfStreetKind(cand) !== null) continue;
+      return cand;
+    }
+    return primaryKind;
   }
 
   /** Open-city fixture. Start two ordinary adult walkers at a real sidewalk entrance. */
@@ -857,9 +1153,23 @@ export class StreetCrowdSim {
     dispute = false,
   ): number {
     const hood = districtAt(origin.x, origin.z).id;
-    const primaryKind = dispute ? "worker" : pickClockKind(this.rng, hourOfDay, hood);
-    const anchors = this.pickPersonalAnchors(origin);
-    const trip = this.pickDestinationFor(origin, hourOfDay, primaryKind, anchors, player);
+    const originReading = this.dangerField.evaluateAt(origin.x, origin.z, hourOfDay);
+    const primaryKind = dispute
+      ? "worker"
+      : pickHoodStreetKind(this.rng, hourOfDay, hood, originReading.block, originReading.danger);
+    const effectivePair =
+      asPair && primaryKind !== "unhoused" && (primaryKind !== "hustler" || this.rng.next() < 0.25);
+    const anchors = this.pickPersonalAnchors(origin, primaryKind, hourOfDay);
+    const primaryAff = factionOfStreetKind(primaryKind);
+    const primarySafetyCtx: PersonSafetyContext = {
+      kind: primaryKind,
+      affiliation: primaryAff,
+      homeBlockId: anchors.homeBlockId,
+      workBlockId: anchors.workBlockId,
+      visitTieBlockId: anchors.visitTieBlockId,
+      boldness: 0.5,
+    };
+    const trip = this.pickDestinationFor(origin, hourOfDay, primarySafetyCtx, anchors, player);
     if (!trip) return 0;
 
     const nextNode = this.navIndex.nodeById.get(trip.path[1]!)!;
@@ -869,6 +1179,7 @@ export class StreetCrowdSim {
     const rightX = -segDz / segLen;
     const rightZ = segDx / segLen;
     const heading = Math.atan2(segDx, segDz);
+    const destBlock = this.dangerField.getBlockAt(trip.dest.x, trip.dest.z);
 
     const makeOne = (
       kind: StreetPersonKind,
@@ -891,8 +1202,39 @@ export class StreetCrowdSim {
         FURNITURE_BODY_RADIUS,
         this.obstacleIndex,
       );
+      const affiliation = factionOfStreetKind(kind);
       const originPlace = this.placeIndex.byNavNodeId.get(origin.id) ?? null;
-      const reason = tripReason(trip.destPlace, originPlace, hourOfDay, kind, asPair);
+      const curBlock = this.dangerField.getBlockAt(resolved.x, resolved.z);
+      const safety = this.dangerField.evaluatePersonSafety(
+        {
+          kind,
+          affiliation,
+          homeBlockId: anchors.homeBlockId,
+          workBlockId: anchors.workBlockId,
+          visitTieBlockId: anchors.visitTieBlockId,
+          boldness: params.boldness,
+        },
+        resolved.x,
+        resolved.z,
+        hourOfDay,
+      );
+      const tieKind: "home" | "work" | "visit" | null =
+        anchors.homeBlockId === curBlock.id
+          ? "home"
+          : anchors.workBlockId === curBlock.id
+            ? "work"
+            : anchors.visitTieBlockId === curBlock.id
+              ? "visit"
+              : null;
+      const reason = tripReason(
+        trip.destPlace,
+        originPlace,
+        hourOfDay,
+        kind,
+        effectivePair,
+        destBlock.label,
+        tieKind,
+      );
       const originLabel = nodeLabel(origin, this.placeIndex);
       const destinationLabel = trip.destPlace ? trip.destPlace.label : nodeLabel(trip.dest, this.placeIndex);
       const y = streetHeight(resolved.x, resolved.z);
@@ -913,12 +1255,15 @@ export class StreetCrowdSim {
           reason,
           originNodeId: origin.id,
           destinationNodeId: trip.dest.id,
+          hasLocalTie: safety.hasTie,
+          blockId: curBlock.id,
         },
       };
 
       return {
         id,
         kind,
+        affiliation,
         look,
         walkSpeed,
         runSpeed: params.runSpeed,
@@ -928,6 +1273,14 @@ export class StreetCrowdSim {
         boldness: params.boldness,
         homePlaceId: anchors.homePlaceId,
         workPlaceId: anchors.workPlaceId,
+        homeBlockId: anchors.homeBlockId,
+        workBlockId: anchors.workBlockId,
+        visitTieBlockId: anchors.visitTieBlockId,
+        currentBlockId: curBlock.id,
+        hasLocalTie: safety.hasTie,
+        hurryingThroughDanger: safety.hurry,
+        dangerSpeedMult: safety.speedMultiplier,
+        safetyCheckCooldownSec: this.rng.range(0.2, 0.6),
         phase: "walking",
         activePlace: trip.destPlace,
         doorPhaseSec: 0,
@@ -949,6 +1302,11 @@ export class StreetCrowdSim {
         tripSeq: 1,
         companionSide,
         pauseSec: 0,
+        postUpSec: 0,
+        patrolClearSec: 0,
+        fightWatchSec: 0,
+        fightReaction: "none",
+        activeFightKey: null,
         fleeSec: 0,
         unseenSec: 0,
         midBlockCooldownSec: 6,
@@ -958,8 +1316,14 @@ export class StreetCrowdSim {
       };
     };
 
-    if (asPair) {
-      const kindB = dispute ? "worker" : pickClockKind(this.rng, hourOfDay, hood);
+    if (effectivePair) {
+      const kindB = dispute ? "worker" : this.pickCompanionKind(
+        primaryKind,
+        hourOfDay,
+        hood,
+        originReading.block,
+        originReading.danger,
+      );
       const sharedWalk = this.rng.range(1.14, 1.36);
       const a = makeOne(primaryKind, dispute ? -0.74 : -0.42, sharedWalk, -1);
       const b = makeOne(kindB, dispute ? 0.74 : 0.42, sharedWalk, 1);
@@ -967,14 +1331,35 @@ export class StreetCrowdSim {
       b.partnerId = a.id;
       a.snapshot.withIds = [b.id];
       b.snapshot.withIds = [a.id];
+      if (!dispute) this.maybeStartPosted(origin, hourOfDay, a, b);
       this.walkers.push(a, b);
       return 2;
     }
 
     const laneNorm = this.rng.range(-0.88, 0.88);
     const w = makeOne(primaryKind, laneNorm);
+    this.maybeStartPosted(origin, hourOfDay, w);
     this.walkers.push(w);
     return 1;
+  }
+
+  /** Someone already standing on their corner. Alone they face the sidewalk; two of them half face each other. */
+  private maybeStartPosted(origin: NavNode, hourOfDay: number, w: StreetWalker, mate?: StreetWalker): void {
+    if (origin.kind !== "sidewalk" || (w.kind !== "hustler" && w.affiliation === null)) return;
+    if (this.rng.next() >= POSTED_SHARE) return;
+    if (!this.dangerField.evaluatePersonSafety(this.walkerSafetyContext(w), w.x, w.z, hourOfDay).canPostUp) return;
+    if (this.nearestPolice(w.x, w.z, PATROL_CLEAR_RADIUS)) return;
+    const holdSec = this.rng.range(POST_UP_MIN_SEC, POST_UP_MAX_SEC);
+    const ahead = 0.5;
+    const faceX = mate ? (w.x + mate.x) / 2 + Math.sin(w.heading) * ahead : origin.x;
+    const faceZ = mate ? (w.z + mate.z) / 2 + Math.cos(w.heading) * ahead : origin.z;
+    for (const p of mate ? [w, mate] : [w]) {
+      p.postUpSec = holdSec;
+      p.speed = 0;
+      p.doing = "post_up";
+      if (Math.hypot(faceX - p.x, faceZ - p.z) > 0.2) p.heading = Math.atan2(faceX - p.x, faceZ - p.z);
+      this.syncSnapshot(p);
+    }
   }
 
   private maybeStartPersonalMidBlockCut(
@@ -1034,25 +1419,31 @@ export class StreetCrowdSim {
     }
   }
 
-  private planFleeRoute(w: StreetWalker, danger: { x: number; z: number }): void {
+  private planAwayRoute(
+    w: StreetWalker,
+    threat: { x: number; z: number },
+    distanceAway: number,
+    minClearance: number,
+    reason: string,
+  ): void {
     const currentId = w.path[Math.min(w.pathIndex, w.path.length - 1)] ?? w.originNodeId;
     const startNode = this.navIndex.nodeById.get(currentId);
     if (!startNode) return;
     const startComp = this.navIndex.componentByNodeId.get(startNode.id);
     if (startComp === undefined) return;
 
-    const awayX = w.x - danger.x;
-    const awayZ = w.z - danger.z;
+    const awayX = w.x - threat.x;
+    const awayZ = w.z - threat.z;
     const awayLen = Math.hypot(awayX, awayZ) || 1;
-    const goalX = w.x + (awayX / awayLen) * 58;
-    const goalZ = w.z + (awayZ / awayLen) * 58;
+    const goalX = w.x + (awayX / awayLen) * distanceAway;
+    const goalZ = w.z + (awayZ / awayLen) * distanceAway;
 
     let best: NavNode | null = null;
     let bestDist = Infinity;
     for (let i = 0; i < this.spawnNodes.length; i++) {
       const n = this.spawnNodes[i]!;
       if (this.navIndex.componentByNodeId.get(n.id) !== startComp) continue;
-      if (Math.hypot(n.x - danger.x, n.z - danger.z) < SCARED_RADIUS + 15) continue;
+      if (Math.hypot(n.x - threat.x, n.z - threat.z) < minClearance) continue;
       const d = Math.hypot(n.x - goalX, n.z - goalZ);
       if (d < bestDist) {
         bestDist = d;
@@ -1072,26 +1463,58 @@ export class StreetCrowdSim {
       w.activePlace = null;
       w.destinationNodeId = best.id;
       w.destinationLabel = nodeLabel(best, this.placeIndex);
-      w.reason = "fleeing street violence";
+      w.reason = reason;
     }
+  }
+
+  private planFleeRoute(w: StreetWalker, danger: { x: number; z: number }): void {
+    this.planAwayRoute(w, danger, 58, SCARED_RADIUS + 15, "fleeing street violence");
+  }
+
+  private walkerSafetyContext(w: StreetWalker): PersonSafetyContext {
+    return {
+      kind: w.kind,
+      affiliation: w.affiliation,
+      homeBlockId: w.homeBlockId,
+      workBlockId: w.workBlockId,
+      visitTieBlockId: w.visitTieBlockId,
+      boldness: w.boldness,
+    };
   }
 
   private assignNextTrip(w: StreetWalker, hourOfDay: number, fromPlace: CityPlace | null = null): void {
     const curId = fromPlace?.navNodeId ?? w.path[Math.min(w.path.length - 1, w.pathIndex)] ?? w.destinationNodeId;
     const curNode = this.navIndex.nodeById.get(curId);
     if (!curNode) return;
-    const trip = this.pickDestinationFor(curNode, hourOfDay, w.kind, {
+    const trip = this.pickDestinationFor(curNode, hourOfDay, this.walkerSafetyContext(w), {
       homePlaceId: w.homePlaceId,
       workPlaceId: w.workPlaceId,
       excludePlaceId: fromPlace?.id ?? null,
     });
     if (!trip) return;
+    const destBlock = this.dangerField.getBlockAt(trip.dest.x, trip.dest.z);
+    const tieKind: "home" | "work" | "visit" | null =
+      w.homeBlockId === destBlock.id
+        ? "home"
+        : w.workBlockId === destBlock.id
+          ? "work"
+          : w.visitTieBlockId === destBlock.id
+            ? "visit"
+            : null;
     w.originNodeId = curNode.id;
     w.originLabel = fromPlace ? fromPlace.label : nodeLabel(curNode, this.placeIndex);
     w.destinationNodeId = trip.dest.id;
     w.destinationLabel = trip.destPlace ? trip.destPlace.label : nodeLabel(trip.dest, this.placeIndex);
     w.activePlace = trip.destPlace;
-    w.reason = tripReason(trip.destPlace, fromPlace, hourOfDay, w.kind, Boolean(w.partnerId));
+    w.reason = tripReason(
+      trip.destPlace,
+      fromPlace,
+      hourOfDay,
+      w.kind,
+      Boolean(w.partnerId),
+      destBlock.label,
+      tieKind,
+    );
     w.path = trip.path;
     w.pathIndex = 1;
     w.tripSeq++;
@@ -1108,9 +1531,24 @@ export class StreetCrowdSim {
         p.path = [...trip.path];
         p.pathIndex = 1;
         p.pauseSec = w.pauseSec;
+        p.postUpSec = w.postUpSec;
         p.jaywalkTarget = null;
       }
     }
+  }
+
+  private nearestPolice(x: number, z: number, radius: number): StreetBody | null {
+    let best: StreetBody | null = null;
+    let bestDist = radius;
+    for (let i = 0; i < this.policeScratch.length; i++) {
+      const o = this.policeScratch[i]!;
+      const d = Math.hypot(o.x - x, o.z - z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = o;
+      }
+    }
+    return best;
   }
 
   private stepWalker(
@@ -1118,10 +1556,12 @@ export class StreetCrowdSim {
     dt: number,
     hourOfDay: number,
     danger: { x: number; z: number } | null,
+    fight: StreetFight | null,
   ): void {
     w.prevX = w.x;
     w.prevZ = w.z;
     w.midBlockCooldownSec = Math.max(0, w.midBlockCooldownSec - dt);
+    w.patrolClearSec = Math.max(0, w.patrolClearSec - dt);
 
     // Phase: indoors — stay inside the exact building until dwell completes, then emerge from the same door.
     if (w.phase === "indoors") {
@@ -1148,6 +1588,8 @@ export class StreetCrowdSim {
       const wasFleeing = w.fleeSec > 0;
       w.fleeSec = FLEE_DURATION_SEC;
       w.pauseSec = 0;
+      w.postUpSec = 0;
+      w.fightReaction = "none";
       if (w.phase === "entering_door" || w.phase === "exiting_door") {
         w.phase = "walking";
       }
@@ -1179,7 +1621,6 @@ export class StreetCrowdSim {
       }
       const aligned = Math.abs(shortestAngleDelta(w.heading, intoHeading)) < 0.45;
       if ((dist <= 0.16 && aligned) || w.doorPhaseSec >= doorTimeLimit(place, w.walkSpeed)) {
-        // Step inside! Stay tracked in this exact building with the same id & look.
         w.phase = "indoors";
         w.speed = 0;
         w.doing = "wait";
@@ -1215,6 +1656,124 @@ export class StreetCrowdSim {
         w.activePlace = null;
         this.assignNextTrip(w, hourOfDay, exitedPlace);
       }
+      this.syncSnapshot(w);
+      return;
+    }
+
+    // Periodic local block safety check (~5 Hz, zero allocations) so boundary crossings update promptly.
+    w.safetyCheckCooldownSec -= dt;
+    if (w.safetyCheckCooldownSec <= 0) {
+      w.safetyCheckCooldownSec = 0.2;
+      const safety = this.dangerField.evaluatePersonSafety(this.walkerSafetyContext(w), w.x, w.z, hourOfDay);
+      w.currentBlockId = safety.reading.block.id;
+      w.hasLocalTie = safety.hasTie;
+      w.hurryingThroughDanger = safety.hurry;
+      w.dangerSpeedMult = safety.speedMultiplier;
+      if (safety.hurry && w.fleeSec <= 0 && w.fightReaction === "none") {
+        w.pauseSec = 0;
+        w.postUpSec = 0;
+        if (isOrdinaryCivilianKind(w.kind) && !safety.hasTie) {
+          w.reason = safety.reason;
+        }
+      }
+    }
+
+    // React to a live street fight nearby (PR #283 / docs/handoff/gemini-police-and-crowd.md #2).
+    if (fight && w.fleeSec <= 0) {
+      const fd = Math.hypot(w.x - fight.x, w.z - fight.z);
+      const fightKey = `${fight.ids[0]}|${fight.ids[1]}`;
+      if (fd < FIGHT_REACT_RADIUS) {
+        if (w.activeFightKey !== fightKey) {
+          w.activeFightKey = fightKey;
+          const willWatch =
+            w.kind !== "elder" &&
+            w.kind !== "shopper" &&
+            (w.affiliation !== null || w.kind === "hustler" || w.kind === "youth" || w.boldness >= 0.62);
+          w.fightReaction = willWatch ? "watch" : "avoid";
+          w.pauseSec = 0;
+          w.postUpSec = 0;
+          if (!willWatch) {
+            this.planAwayRoute(w, fight, 36, FIGHT_REACT_RADIUS + 8, "steering clear of a street fight");
+          } else {
+            w.reason = "watching a street fight";
+          }
+        }
+        if (w.fightReaction === "watch") {
+          const toFightHeading = Math.atan2(fight.x - w.x, fight.z - w.z);
+          w.heading = turnAngleToward(w.heading, toFightHeading, 5.5 * dt);
+          if (fd < FIGHT_WATCH_MIN_DIST) {
+            // Gently step back out of the fighters' swing radius using full wall/furniture collision.
+            const awayX = (w.x - fight.x) / (fd || 1);
+            const awayZ = (w.z - fight.z) / (fd || 1);
+            const step = Math.min(FIGHT_WATCH_MIN_DIST - fd, w.walkSpeed * 0.75 * dt);
+            const resolved = resolveFullCollision(
+              w.x,
+              w.z,
+              w.x + awayX * step,
+              w.z + awayZ * step,
+              this.navMap,
+              0.38,
+              FURNITURE_BODY_RADIUS,
+              this.obstacleIndex,
+            );
+            w.x = resolved.x;
+            w.z = resolved.z;
+            w.speed = dt > 0 ? Math.hypot(w.x - w.prevX, w.z - w.prevZ) / dt : 0;
+            w.doing = w.speed > 0.12 ? "walk" : "wait";
+          } else if (fd <= FIGHT_WATCH_MAX_DIST) {
+            w.speed = Math.max(0, w.speed - dt * 5);
+            w.doing = "wait";
+            this.syncSnapshot(w);
+            return;
+          }
+        }
+      }
+    } else if (w.activeFightKey) {
+      // Fight ended: watchers linger briefly to see it settle, then walk on normally.
+      w.activeFightKey = null;
+      if (w.fightReaction === "watch") {
+        w.fightWatchSec = this.rng.range(1.2, 3.4);
+      }
+      w.fightReaction = "none";
+    }
+
+    if (w.fightWatchSec > 0 && w.fleeSec <= 0) {
+      w.fightWatchSec = Math.max(0, w.fightWatchSec - dt);
+      w.speed = Math.max(0, w.speed - dt * 4);
+      w.doing = "wait";
+      if (w.fightWatchSec <= 0) {
+        this.assignNextTrip(w, hourOfDay);
+      }
+      this.syncSnapshot(w);
+      return;
+    }
+
+    // Patrol corner-clearing (docs/handoff/gemini-police-and-crowd.md #3):
+    // Hustlers and posted gang lookouts on rough corners calmly drift off when an officer passes.
+    if (this.policeScratch.length > 0 && w.fleeSec <= 0 && w.patrolClearSec <= 0) {
+      const isCornerWorker = w.kind === "hustler" || (w.affiliation !== null && w.postUpSec > 0);
+      if (isCornerWorker) {
+        const officer = this.nearestPolice(w.x, w.z, PATROL_CLEAR_RADIUS);
+        if (officer) {
+          w.postUpSec = 0;
+          w.pauseSec = 0;
+          w.patrolClearSec = this.rng.range(18, 28);
+          this.planAwayRoute(
+            w,
+            officer,
+            38,
+            PATROL_CLEAR_RADIUS + 10,
+            "drifting off the corner as police pass",
+          );
+        }
+      }
+    }
+
+    // Active corner post-up for gang members on home turf & hustlers on rough blocks.
+    if (w.postUpSec > 0 && w.fleeSec <= 0) {
+      w.postUpSec = Math.max(0, w.postUpSec - dt);
+      w.speed = Math.max(0, w.speed - dt * 4);
+      w.doing = w.speed > 0.15 ? "walk" : "post_up";
       this.syncSnapshot(w);
       return;
     }
@@ -1275,18 +1834,36 @@ export class StreetCrowdSim {
     }
 
     if (w.pathIndex >= w.path.length) {
-      // Arrived at trip destination! If it's a real enterable building door, walk in through the door.
-      if (w.fleeSec <= 0 && w.activePlace?.canEnter && !w.partnerId) {
+      // Arrived at trip destination! If it's a real enterable building door (and not hustling/unhoused), go indoors.
+      if (
+        w.fleeSec <= 0 &&
+        w.activePlace?.canEnter &&
+        !w.partnerId &&
+        w.kind !== "hustler" &&
+        w.kind !== "unhoused"
+      ) {
         w.phase = "entering_door";
         w.doorPhaseSec = 0;
         this.syncSnapshot(w);
         return;
       }
       const arrivedPlace = w.activePlace;
+      const safety = this.dangerField.evaluatePersonSafety(this.walkerSafetyContext(w), w.x, w.z, hourOfDay);
+      const policeNear = this.nearestPolice(w.x, w.z, PATROL_CLEAR_RADIUS) !== null;
+
+      if (w.fleeSec <= 0 && safety.canPostUp && w.patrolClearSec <= 0 && !policeNear && (w.kind === "hustler" || w.affiliation !== null)) {
+        w.postUpSec = this.rng.range(POST_UP_MIN_SEC, POST_UP_MAX_SEC);
+        w.speed = 0;
+        w.doing = "post_up";
+        this.assignNextTrip(w, hourOfDay, arrivedPlace);
+        this.syncSnapshot(w);
+        return;
+      }
+
       w.pauseSec =
-        w.fleeSec > 0
+        w.fleeSec > 0 || safety.hurry
           ? 0
-          : arrivedPlace?.role === "hangout" || arrivedPlace?.role === "transit"
+          : arrivedPlace?.role === "hangout" || arrivedPlace?.role === "transit" || w.kind === "unhoused"
             ? this.rng.range(6.0, 14.0)
             : this.rng.range(2.0, 6.0);
       this.assignNextTrip(w, hourOfDay, arrivedPlace);
@@ -1322,11 +1899,13 @@ export class StreetCrowdSim {
     const isCrosswalk =
       edge?.kind === "crosswalk" || fromNode.kind === "crosswalk" || toNode.kind === "crosswalk";
     const fleeing = w.fleeSec > 0;
+    const avoidingFight = w.fightReaction === "avoid" && Boolean(fight);
+    const speedBoost = avoidingFight ? 1.26 : w.hurryingThroughDanger ? w.dangerSpeedMult : 1.0;
     const desiredSpeed = fleeing
       ? w.runSpeed
       : isCrosswalk
-        ? w.walkSpeed * 1.08
-        : w.walkSpeed;
+        ? w.walkSpeed * 1.08 * speedBoost
+        : w.walkSpeed * speedBoost;
 
     const res = stepPedestrianLocomotion(
       {
@@ -1372,7 +1951,14 @@ export class StreetCrowdSim {
 
     if (res.reachedWaypoint) {
       w.pathIndex++;
-      if (!fleeing && !isCrosswalk && !isApproach && !w.partnerId && this.rng.next() < 0.015) {
+      if (
+        !fleeing &&
+        !w.hurryingThroughDanger &&
+        !isCrosswalk &&
+        !isApproach &&
+        !w.partnerId &&
+        this.rng.next() < 0.015
+      ) {
         w.pauseSec = this.rng.range(1.8, 4.5);
       } else if (w.pathIndex < w.path.length) {
         const nextFrom = this.navIndex.nodeById.get(w.path[w.pathIndex - 1]!);
@@ -1410,6 +1996,8 @@ export class StreetCrowdSim {
       s.provenance.reason = w.reason;
       s.provenance.originNodeId = w.originNodeId;
       s.provenance.destinationNodeId = w.destinationNodeId;
+      s.provenance.hasLocalTie = w.hasLocalTie;
+      s.provenance.blockId = w.currentBlockId;
     }
   }
 }
