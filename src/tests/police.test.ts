@@ -4,7 +4,8 @@ import { serialize, deserialize } from "../persistence/SaveSystem";
 import { RESERVOIR_NAV_MAP as map } from "../strip/navMap";
 import { buildNavGraphIndex } from "../sim/pathfinding";
 import { PatrolNetwork, perceive, observeEvents, closeCall, streetDispute } from "../sim/police";
-import { policeSchema } from "../systems/PoliceState";
+import { officerName, policeSchema } from "../systems/PoliceState";
+import { ASTRA_CAST } from "../strip/player/astraAvatar";
 import { StreetCrowdSim } from "../sim/streetCrowd";
 import { arrest } from "../systems/Incarceration";
 import { advanceDay, advanceActiveTime } from "../core/TimeSystem";
@@ -250,5 +251,34 @@ describe("CCJ-02 city patrol", () => {
       .map((w) => w.id);
     expect(new Set(ids).size).toBe(12);
     expect(ids).toHaveLength(12);
+  });
+
+  it("dresses every officer in an approved uniform, with the ten named ones out once each", () => {
+    const { p } = setup();
+    const heads = [["police-patrol", "police-tactical", "police-narcotics-2", "police-detective-2"], ["police-patrol-2", "police-patrol-4", "police-detective"], ["police-patrol-3", "police-tactical-2", "police-narcotics"]];
+    const head = (look: string) => heads.findIndex((h) => h.includes(look));
+    for (const o of p.officers) expect(ASTRA_CAST[o.appearance]?.model, o.unit).toContain(`/${o.appearance}.glb`);
+    const named = p.officers.filter((o) => !officerName(o).endsWith(o.unit));
+    expect(new Set(named.map((o) => o.appearance)).size).toBe(10);
+    expect(named).toHaveLength(10);
+    // Two people made from one head never share a beat (Downtown has four units and three heads: its two are the far ends).
+    for (const shift of ["day", "night"]) for (const d of ["reservoir", "rio", "south", "nawf"]) {
+      const on = p.officers.filter((o) => o.shift === shift && o.district === d);
+      expect(new Set(on.map((o) => head(o.appearance))).size, d + " " + shift).toBe(on.length);
+    }
+  });
+  it("gets through a week in jail without walking it, and lets old calls lapse", () => {
+    const { p, e } = setup();
+    const c = perceive(p, { ...e, anonymous: true }, [])!;
+    net.advance(p, 1);
+    const at = p.officers.map((o) => ({ x: o.x, z: o.z }));
+    const week = 7 * 720 + 5;
+    net.advance(p, week);
+    expect(p.at).toBeCloseTo(week);
+    expect(c.result).toBe("expired");
+    expect(policeSchema.safeParse(p).success).toBe(true);
+    expect(p.officers.filter((o) => o.shift === "day").every((o) => o.duty !== "off")).toBe(true);
+    // Only the last twenty seconds were walked.
+    p.officers.forEach((o, i) => expect(Math.hypot(o.x - at[i].x, o.z - at[i].z)).toBeLessThan(80));
   });
 });

@@ -1,7 +1,7 @@
 import { record } from "../core/EventLog";
 // CCJ-02. Decisions live in the campaign checkpoint. Navigation and movement are G6's.
 import type { GameState, ZoneId } from "../core/GameState";
-import { policeTime, shiftAt, type Officer, type Police, type Report } from "../systems/PoliceState";
+import { lookOf, policeTime, shiftAt, type Officer, type Police, type Report } from "../systems/PoliceState";
 import { DISTRICT_FRAMES, inBounds } from "../strip/cityGeography";
 import { edgeBlocked } from "../strip/navMap";
 import { findNavPath, type NavGraphIndex } from "./pathfinding";
@@ -11,6 +11,9 @@ import type { StreetBody, StreetPerson } from "./streetTypes";
 
 type Point = { x: number; z: number };
 export type Observer = Point & { id: string; heading?: number; known?: readonly string[] };
+/** A gap in the campaign clock longer than this (seconds) is a skip, and this much of it is still played out. */
+const SKIP = 330,
+  SETTLE = 20;
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 const districts: ZoneId[] = ["reservoir", "downtown", "rio", "south", "nawf"];
 export const districtAt = (p: Point) =>
@@ -182,7 +185,7 @@ export class PatrolNetwork {
             beat,
             stop: 1,
             role: i === strength - 1 ? "detective" : "patrol",
-            appearance: i % 2 ? "walker-woman" : "walker-zip",
+            appearance: lookOf(unit),
             health: 100,
             recoverAt: null,
             duty: shiftAt(at) === shift ? "patrol" : "off",
@@ -371,6 +374,14 @@ export class PatrolNetwork {
     o.stop = (o.stop + 1) % o.beat.length;
   }
   advance(p: Police, now: number, people: readonly Observer[] = [], bodies: readonly StreetBody[] = []) {
+    // Sleeping, jail and hospital skip whole days at once. Nobody saw that time pass, so it isn't walked through step by
+    // step (a week took a second or more on a desktop): old calls lapse and only the last stretch is played out.
+    if (now - p.at > SKIP) {
+      for (const c of p.calls) if (c.closed === null) closeCall(p, c, "expired");
+      p.fight = null;
+      p.at = now - SETTLE;
+      p.nextFight = Math.max(p.nextFight, now + 45);
+    }
     // Advance on campaign seconds only. Limit substeps for steering even when a day was skipped.
     while (p.at + 1e-7 < now) {
       const dt = Math.min(0.1, now - p.at);

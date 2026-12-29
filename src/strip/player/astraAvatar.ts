@@ -73,7 +73,7 @@ export const ASTRA_CAST: Record<string, AstraSpec> = {
   justice: castSpec("justice"),
   mookie: castSpec("mookie"),
   "lil-deuce": castSpec("lil-deuce"),
-  // Stixx City Police: looks only until the police system is built. living.ts BYSTANDERS.
+  // Stixx City Police. Which officer wears which is in src/systems/PoliceState.ts.
   ...Object.fromEntries(["police-patrol", "police-patrol-2", "police-patrol-3", "police-patrol-4", "police-tactical", "police-tactical-2", "police-narcotics", "police-narcotics-2", "police-detective", "police-detective-2"].map((id) => [id, castSpec(id)])),
   // The rest of the Southside's neighbors: stand-ins on BHLab's approved body types until somebody gives them faces.
   "miss-rochelle": castSpec("miss-rochelle", "female-older"),

@@ -18,7 +18,8 @@ import { LABEL_LAYER } from "./pins";
 import { Avatar, type AvatarSpec, type CombatPose } from "./player/avatar";
 import { onTheHunt } from "../systems/Chains";
 import { openingObjective } from "./story/chains";
-import { AstraAvatar, ASTRA_CAST, castSpec } from "./player/astraAvatar";
+import { AstraAvatar, ASTRA_CAST } from "./player/astraAvatar";
+import { officerName, type Officer } from "../systems/PoliceState";
 import { NpcMoves } from "./player/npcMoves";
 import type { PresenceSource } from "./previewSession";
 import type { CarriedBox, Motion, PlayerView } from "./player/controller";
@@ -206,19 +207,7 @@ export const BYSTANDERS = [
   { id: "lex", name: "Lex", x: 243, z: 59.9, facing: Math.PI - 0.2 },
   { id: "rico", name: "Rico", x: 217.3, z: -94.5, facing: 0.2 },
   { id: "bianca", name: "Bianca", x: 246.6, z: -43, facing: -0.3 },
-  // Stixx City Police, in pairs: looks only until the police system is built. Two detectives at the Central Precinct, patrol
-  // outside Grand Central and City Pharmacy, narcotics by the bus shelter, and tactical at the Nawf's station. All ten
-  // are made from three heads, so no two on the same block share one.
-  { id: "police-detective", name: "Detective Santos", x: 131.3, z: 18.6, facing: Math.PI - 0.5 },
-  { id: "police-detective-2", name: "Detective Whitlock", x: 132.6, z: 18.1, facing: -Math.PI / 2 - 0.4 },
-  { id: "police-patrol", name: "Officer Carter", x: 72.6, z: -95.6, facing: 0.3 },
-  { id: "police-patrol-2", name: "Officer Reyes", x: 74.1, z: -95.2, facing: -0.4 },
-  { id: "police-patrol-3", name: "Officer Novak", x: 46.5, z: -0.2, facing: -0.5 },
-  { id: "police-patrol-4", name: "Officer Okafor", x: 45, z: -0.5, facing: 0.4 },
-  { id: "police-narcotics", name: "Officer Vega", x: 41.8, z: 106.5, facing: Math.PI + 0.6 },
-  { id: "police-narcotics-2", name: "Officer Tibbs", x: 40.3, z: 106.1, facing: Math.PI / 2 + 0.5 },
-  { id: "police-tactical", name: "Officer Bishop", x: 65.4, z: -313.4, facing: -Math.PI / 2 + 0.4 },
-  { id: "police-tactical-2", name: "Officer Kerr", x: 65.4, z: -314.9, facing: -Math.PI / 2 - 0.3 },
+  // The police aren't here: they walk their beats (src/sim/police.ts, drawn below).
   // Not here: Loco and Panic, who are in prison when the game opens.
 ] as const;
 /** Someone out on the street who isn't the simulation's, by id or by name (`?meet=`). */
@@ -276,13 +265,30 @@ export function startLiving(host: LivingHost) {
   sim.setNarrativeObligations(posts);
   for (const id of new Set(posts.map((o) => o.characterId))) sim.evaluateNpcAgencyNow(id);
 
+  /** On-duty officers who are drawn now. Kept across a shift change until nobody is looking. */
+  const beat = new Map<string, Officer>();
+  const lookFor = (id: string): string => beat.get(id)?.appearance ?? id;
+  /** The officers to draw. One going on or off shift doesn't pop in or out in front of the player. */
+  function policePoses(officers: readonly Officer[], player: { x: number; z: number }, dt: number): AvatarPose[] {
+    for (const o of officers) {
+      const out = o.duty !== "off" && o.duty !== "injured";
+      const watched = dt > 0 && Math.hypot(o.x - player.x, o.z - player.z) < 45 && seen(o.x, o.z);
+      if (out ? beat.has(o.id) || !watched : beat.has(o.id) && watched) beat.set(o.id, o);
+      else beat.delete(o.id);
+    }
+    return [...beat.values()].map((o): AvatarPose => {
+      const clip = o.speed > 2.2 ? "run" : o.speed > 0.1 ? "walk" : "idle";
+      return { id: o.id, displayName: officerName(o), isCanonical: false, isTemporaryVisual: false, temporaryVisualLabel: null,
+        x: o.x, y: 0, z: o.z, facing: o.heading, speed: o.speed, locomotion: clip, clip, activity: "post_up",
+        destinationLabel: "", accentColor: "#94a3b8", inView: true, assets: { modelUrl: null, clips: {}, usesApprovedModel: true } };
+    });
+  }
+
   function figureFor(p: AvatarPose): Figure {
     let f = figures.get(p.id);
     if (f) return f;
     // Characters rebuilt on Astra's body (owner 2026-12-18) replace their canonical-skeleton models.
-    const officer = host.state().police?.officers.find(o=>o.id===p.id);
-    const astra = officer ? castSpec(officer.appearance, officer.appearance==="walker-zip"?"male-athletic":"female-average",
-      {tints:{top:"#1a3352",outer:"#142948",legs:"#12203a",feet:"#131619"}}) : ASTRA_CAST[p.id];
+    const astra = ASTRA_CAST[lookFor(p.id)];
     const spec = astra ? null : specFor(p.id, p.assets);
     const draw = astra ? new AstraAvatar(astra, host.loader, host.url)
       : spec ? new Avatar(spec, host.loader, host.url) : new PlaceholderPerson(p.accentColor);
@@ -480,13 +486,8 @@ export function startLiving(host: LivingHost) {
     }
     const police = host.crowd === undefined ? undefined : sim.stepPatrol(host.state(),player,!!host.patrolProof);
     const poses = stagedPoses([...adapter.sync(sim, alpha), ...bystanders.filter((b) => isOut(b.id))]);
-    for(const o of police?.officers ?? []){
-      if(o.duty==="off" || o.duty==="injured") continue;
-      const clip=o.speed>2.2?"run":o.speed>.1?"walk":"idle";
-      poses.push({...bystanders[0],id:o.id, displayName:(o.role==="patrol"?"Officer ":"Detective ")+o.unit,
-        x:o.x,z:o.z,facing:o.heading,speed:o.speed,clip,locomotion:clip,destinationLabel:o.destination??""});
-    }
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert()));
+    poses.push(...policePoses(police?.officers ?? [], player, dt));
     standApart(staged.size ? poses.filter((p) => !staged.has(p.id)) : poses);
     const eye = camera.position;
     let danger: Body | null = state.playerId && combatEngaged(state, state.playerId) ? { x: player.x, z: player.z } : null;
@@ -608,5 +609,11 @@ export function startLiving(host: LivingHost) {
     return withSimulationSnapshot(state, extractSimSnapshot(sim));
   }
 
-  return { sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, stage, wear, handsOf, goOver, reloading, figures, assets, withCheckpoint, sync };
+  /** The officers out near the player who aren't on a call, for a word in passing. */
+  const officers = () => [...beat.values()].filter((o) => o.duty === "patrol" || o.duty === "return");
+  /** An officer by name, look or unit (`?meet=carter`). */
+  const officer = (who: string) => [...beat.values()].map((o) => ({ x: o.x, z: o.z, facing: o.heading, look: o.appearance, unit: o.unit.toLowerCase(), name: officerName(o).toLowerCase() }))
+    .find((o) => o.look === who || o.unit === who || o.name === who || o.name.endsWith(` ${who}`));
+
+  return { officers, officer, sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, stage, wear, handsOf, goOver, reloading, figures, assets, withCheckpoint, sync };
 }

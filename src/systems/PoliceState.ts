@@ -6,10 +6,51 @@ const id = z.string().min(1);
 const time = z.number().nonnegative();
 const zone = z.enum(["reservoir", "downtown", "rio", "south", "nawf"]);
 const point = z.object({ x: z.number(), z: z.number() });
+/**
+ * The ten uniformed officers the owner approved (2026-12-28), as models: ASTRA_CAST ids. They come from three heads,
+ * so a unit on the same shift in the same district gets another head wherever there are enough to go round.
+ */
+export const OFFICER_LOOKS = [
+  "police-patrol", "police-patrol-2", "police-patrol-3", "police-patrol-4", "police-tactical", "police-tactical-2",
+  "police-narcotics", "police-narcotics-2", "police-detective", "police-detective-2",
+] as const;
+export type OfficerLook = (typeof OFFICER_LOOKS)[number];
+/** Who wears what, by unit. The first person with a look is the one it was named for; the rest go by their unit. */
+const POSTINGS: Record<string, { look: OfficerLook; name?: string }> = {
+  "RE-1D": { look: "police-patrol", name: "Officer Carter" },
+  "RE-2D": { look: "police-narcotics", name: "Officer Vega" },
+  "DO-1D": { look: "police-patrol-2", name: "Officer Reyes" },
+  "DO-2D": { look: "police-patrol-3", name: "Officer Novak" },
+  "DO-3D": { look: "police-tactical", name: "Officer Bishop" },
+  "DO-4D": { look: "police-detective", name: "Detective Santos" },
+  "RI-1D": { look: "police-patrol-4", name: "Officer Okafor" },
+  "RI-2D": { look: "police-narcotics-2", name: "Officer Tibbs" },
+  "SO-1D": { look: "police-patrol-3" },
+  "SO-2D": { look: "police-detective-2", name: "Detective Whitlock" },
+  "NA-1D": { look: "police-tactical-2", name: "Officer Kerr" },
+  "NA-2D": { look: "police-detective" },
+  "RE-1N": { look: "police-patrol-4" },
+  "RE-2N": { look: "police-detective-2" },
+  "DO-1N": { look: "police-patrol" },
+  "DO-2N": { look: "police-tactical-2" },
+  "DO-3N": { look: "police-patrol-2" },
+  "DO-4N": { look: "police-narcotics-2" },
+  "RI-1N": { look: "police-patrol-3" },
+  "RI-2N": { look: "police-detective" },
+  "SO-1N": { look: "police-patrol-2" },
+  "SO-2N": { look: "police-narcotics" },
+  "NA-1N": { look: "police-tactical" },
+  "NA-2N": { look: "police-detective" },
+};
+export const lookOf = (unit: string): OfficerLook => POSTINGS[unit]?.look ?? "police-patrol";
+/** What goes over an officer's head: their name, or their unit when nobody has named them. */
+export const officerName = (o: { unit: string; role: string }) =>
+  POSTINGS[o.unit]?.name ?? (o.role === "detective" ? "Detective " : "Officer ") + o.unit;
+
 const officer = point.extend({
   id,
   role: z.enum(["patrol", "detective"]),
-  appearance: z.enum(["walker-zip", "walker-woman"]),
+  appearance: z.enum(OFFICER_LOOKS),
   unit: id,
   shift: z.enum(["day", "night"]),
   district: zone,
