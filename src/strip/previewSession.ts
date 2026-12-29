@@ -70,6 +70,7 @@ import { currentEncounter, respondEncounter } from "../systems/Encounters";
 import { MOVING_ITEMS, finishMove, handleItem, movingPayError, type Handling, type Mover } from "../systems/MovingJob";
 import { askForStock, blowTail, findStock, settleStock, takeCut, takeStockJob, type Angle, type StockOutcome } from "../systems/MissingStock";
 import { drive, finishCruise, finishRound, takeSwitches, type RoundResult } from "../systems/CruiseNight";
+import { answerZaire, finishWall, keepMarks, takeWall, walkedBy } from "../systems/MemorialWall";
 import { handOverChain } from "../systems/Chains";
 import { resolveIncident } from "../systems/Incidents";
 import { chairTalk, finishCut, finishCuts, takeClippers, CUSTOMERS, type CustomerId } from "../systems/SidewalkCuts";
@@ -562,6 +563,25 @@ export class PreviewSession {
     if (chains?.status === "active") resolveIncident(s, chains, "buyback", s.playerId);
     handOverChain(s);
     const next = structuredClone(advanceWorldTime(advanceDay(s), 11 * 60));
+    for (const scene of next.danger.scenes) scene.status = "left";
+    for (const e of next.encounters) e.status = "closed";
+    this.commit(next, "dev");
+  }
+  // ------------------------------------------------------------ the wall (story/wall.ts)
+  wall(what: "take" | "finish" | { marks: readonly string[]; restored: number } | { passed: { saw: boolean; tag: readonly string[] } } | { zaire: boolean }) {
+    const next = structuredClone(this.state);
+    if (what === "take") takeWall(next);
+    else if (what === "finish") finishWall(next);
+    else if ("marks" in what) keepMarks(next, what.marks, what.restored);
+    else if ("passed" in what) walkedBy(next, what.passed.saw, what.passed.tag);
+    else answerZaire(next, what.zaire);
+    this.commit(next, "action");
+  }
+  /** ?sandbox&wall: the morning after the lowrider, across the street from the memorial. */
+  setupWall() {
+    if (this.mode !== "sandbox") return;
+    this.setupCruise();
+    const next = structuredClone(advanceWorldTime(advanceDay(this.state), 240));
     for (const scene of next.danger.scenes) scene.status = "left";
     for (const e of next.encounters) e.status = "closed";
     this.commit(next, "dev");

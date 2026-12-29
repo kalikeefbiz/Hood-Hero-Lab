@@ -8,6 +8,7 @@ import { movingItem } from "../systems/MovingJob";
 import { stockDamaged, stockSchema } from "../systems/MissingStock";
 import { cutsDamaged, cutsSchema } from "../systems/SidewalkCuts";
 import { cruiseDamaged, cruiseSchema } from "../systems/CruiseNight";
+import { wallDamaged, wallSchema } from "../systems/MemorialWall";
 import { politicsOf } from "../systems/FactionDiplomacy";
 import { informationOf } from "../systems/InformationChannels";
 import { BALANCE } from "../content/balance";
@@ -238,7 +239,7 @@ const schema = z.object({
   residences: record(residenceSchema),
   housing: housingSchema,
   workshop: workshopSchema.optional(),
-  neighbors: z.object({ stock: stockSchema.optional(), cuts: cutsSchema.optional(), cruise: cruiseSchema.optional() }).optional(),
+  neighbors: z.object({ stock: stockSchema.optional(), cuts: cutsSchema.optional(), cruise: cruiseSchema.optional(), wall: wallSchema.optional() }).optional(),
   presence: presenceSchema.optional(),
   quanny: quannySchema,
   combat: combatSchema.optional(),
@@ -613,6 +614,7 @@ export function deserialize(raw: string): GameState {
     throw new Error("Invalid street-life records.");
   if (s.neighbors?.stock && stockDamaged(s.neighbors.stock, eventIds)) throw new Error("Invalid records of Ms. Tonya’s stock.");
   if (s.neighbors?.cuts && cutsDamaged(s.neighbors.cuts, eventIds)) throw new Error("Invalid records of the sidewalk cuts.");
+  if (s.neighbors?.wall && wallDamaged(s.neighbors.wall, eventIds)) throw new Error("Invalid records of the memorial wall.");
   if (s.neighbors?.cruise && cruiseDamaged(s.neighbors.cruise, eventIds)) throw new Error("Invalid records of cruise night.");
   validateDangerReferences(s);
   validateCombatReferences(s);

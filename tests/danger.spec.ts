@@ -71,7 +71,7 @@ test("board street conversation: choices, persistent grievance, menus cannot rer
     .getByRole("button", { name: "Go here" })
     .click();
   const modal = page.getByRole("dialog", { name: "Character encounter" });
-  await expect(modal).toContainText("Mudgang contact", { timeout: 25000 });
+  await expect(modal).toContainText("Imani", { timeout: 25000 });
   await expect(modal).toContainText("Where are you from?");
   await expect(modal.getByRole("button", { name: /Acknowledge their concern/ })).toHaveCount(0);
   await expect(modal.getByRole("button", { name: /Tell them what brings you here/ })).toBeVisible();
@@ -226,7 +226,7 @@ test("a meaningful City purchase opens a contextual street conversation on the C
   const deli = await openPlace(page, "The Nawf", "Nawf Deli & Grocery");
   await deli.locator('[data-action="buy"]').first().getByRole("button").click();
   const modal = page.getByRole("dialog", { name: "Character encounter" });
-  await expect(modal).toContainText("Mudgang contact");
+  await expect(modal).toContainText("Imani");
   await tapUntil(
     page,
     modal.getByRole("button", { name: "Hear them out", exact: false }),
