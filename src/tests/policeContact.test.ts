@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { newGame } from "../core/Simulation";
+import { presenceOf } from "../board/presence";
+import { acquire } from "../systems/StreetEconomy";
+import { startStreetSession, advanceStreetSession } from "../systems/StreetSessions";
 import { record } from "../core/EventLog";
 import { advanceDay } from "../core/TimeSystem";
 import { serialize, deserialize } from "../persistence/SaveSystem";
@@ -40,6 +43,33 @@ function fixture(
 }
 
 describe("player calls", () => {
+  it("connects an actual street work witness beat at The Lot to its responding officer", () => {
+    const initial = newGame("Review", "south", 2026, { openCity: true });
+    acquire(initial, "mega", "consignment");
+    for (const event of initial.encounters) event.status = "closed";
+    const location = "south.the-lot";
+    initial.presence = { ...presenceOf(initial), location, zone: "south" };
+    const start = startStreetSession(initial, location);
+    expect(start.error).toBeNull();
+    const session = start.state.activeSession!;
+    session.beats[0] = { kind: "witness", seed: 1, duration: 7200 };
+    const p = net.restore(start.state);
+    const door = graph.nodeById.get("door:" + location)!;
+    const player = { id: initial.playerId, x: door.x, z: door.z - 1 };
+    const unit = p.officers.find((o) => o.unit === "SO-1D")!;
+    Object.assign(unit, { x: door.x, z: door.z - 2, heading: 0 });
+    const s = advanceStreetSession(start.state, session.id, 0);
+    const police = net.restore(s);
+    observeEvents(s, police, graph, player, []);
+    net.advance(police, police.at + 2, [player]);
+    const stop = currentStop(s)!;
+    expect(stop?.officer.unit).toBe(unit.unit);
+    expect(stop.contact.phase).toBe("question");
+    expect(s.events.find((e) => e.id === stop.call.source)?.world?.locationId).toBe(location);
+    expect(resolveStop(s, stop.call.source, unit.unit, "question", "answer")).toBe(true);
+    expect(resolveStop(s, stop.call.source, unit.unit, "search", "search")).toBe(true);
+    expect(stop.contact.phase).toBe("detained");
+  });
   it("requires arrival and a visible identified player before asking questions", () => {
     const { s, p, advance, choose, officer, e } = fixture();
     expect(currentStop(s)).toBeUndefined();

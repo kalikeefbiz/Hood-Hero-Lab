@@ -17,14 +17,31 @@ test("the responding officer hands a witnessed assault to custody once", async (
   }
   const dialog = page.locator("dialog.police-stop[open]");
   await expect(dialog).toHaveAttribute("data-phase", "question", { timeout: 120_000 });
+  const fits = () =>
+    dialog.evaluate((el) => {
+      const frame = el.getBoundingClientRect();
+      const buttons = Array.from(el.querySelectorAll("button"));
+      return (
+        buttons.length === 3 &&
+        buttons.every((b) => {
+          const r = b.getBoundingClientRect();
+          return (
+            r.left >= frame.left && r.right <= frame.right && r.top >= frame.top && r.bottom <= frame.bottom
+          );
+        })
+      );
+    });
+  expect(await fits()).toBe(true);
   await info.attach("question", {
     body: await page.screenshot({ timeout: 120_000 }),
     contentType: "image/png",
   });
+  await page.setViewportSize({ width: 844, height: 390 });
+  expect(await fits()).toBe(true);
   for (const action of ["answer", "search", "ride", "book"]) {
     await dialog.locator('[data-police="' + action + '"]').click({ timeout: 120_000 });
   }
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog).toHaveCount(0, { timeout: 120_000 });
   await expect(page.locator('.condition-card[data-kind="custody"]')).toBeVisible({ timeout: 120_000 });
   expect(
     await page.evaluate(() => {
