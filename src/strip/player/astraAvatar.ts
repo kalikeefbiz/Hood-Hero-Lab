@@ -11,6 +11,7 @@ import { adapt } from "../../astra/deform.js";
 import { Pose, STOUT, TRIM, type Stance } from "../../astra/pose.js";
 import { BodyRig } from "../../astra/bodies/fit.js";
 import { typeOf } from "../../astra/bodies/types.js";
+import { RelaxedStand } from "./relaxedStand";
 import { CastModel, type Tints } from "./castModel";
 import type { CarriedBox, PlayerView } from "./controller";
 import { MoveLayer, type Act } from "./moveLayer";
@@ -27,6 +28,8 @@ export interface AstraSpec {
   cast?: boolean;
   /** Uses the action moves by himself: goes over fences in his way in a fight, ducks into cover and to reload (npcMoves.ts). */
   hero?: boolean;
+  /** A relaxed stand when there is nothing in his hands (relaxedStand.ts). */
+  relaxed?: boolean;
   /** Colours for a passerby's clothes; the file has them pale. */
   tints?: Tints;
 }
@@ -42,7 +45,7 @@ export const castSpec = (id: string, body = id, more: Partial<AstraSpec> = {}): 
  */
 export const ASTRA_CAST: Record<string, AstraSpec> = {
   quanny: castSpec("quanny", "male-athletic"),
-  mega: castSpec("mega", "male-heavy", { hero: true }),
+  mega: castSpec("mega", "male-heavy", { hero: true, relaxed: true }),
   // Mega's girlfriend (Keith approved her look 2026-12-23). No gameplay character yet: living.ts BYSTANDERS.
   sy: castSpec("sy"),
   // The three Angels from The Chains.
@@ -66,6 +69,12 @@ export const ASTRA_CAST: Record<string, AstraSpec> = {
   // Eight men for the Nawf and thirteen neighbors on remixed heads (Keith approved them 2026-12-26). Also BYSTANDERS.
   ...Object.fromEntries(["blips-keel", "blips-dice", "blips-wood", "blips-vern", "muds-rell", "muds-flick", "muds-banks", "muds-sway"].map((id) => [id, castSpec(id)])),
   ...Object.fromEntries(["walt", "cliff", "corey", "vince", "lamont", "nadine", "bianca", "tasha", "tone", "lex", "otis", "rico", "junie"].map((id) => [id, castSpec(id)])),
+  // Rebuilt on the newer heads (Keith approved them 2026-12-28, with the police below).
+  justice: castSpec("justice"),
+  mookie: castSpec("mookie"),
+  "lil-deuce": castSpec("lil-deuce"),
+  // Stixx City Police: looks only until the police system is built. living.ts BYSTANDERS.
+  ...Object.fromEntries(["police-patrol", "police-patrol-2", "police-patrol-3", "police-patrol-4", "police-tactical", "police-tactical-2", "police-narcotics", "police-narcotics-2", "police-detective", "police-detective-2"].map((id) => [id, castSpec(id)])),
   // The rest of the Southside's neighbors: stand-ins on BHLab's approved body types until somebody gives them faces.
   "miss-rochelle": castSpec("miss-rochelle", "female-older"),
   "pops-leonard": castSpec("pops-leonard", "male-older"),
@@ -110,6 +119,7 @@ export class AstraAvatar {
   private placed = false;
   /** Jumps, vaults, climbs, crouch and cover (moveLayer.ts), under the weapon stance. */
   private moves: MoveLayer;
+  private relaxed: RelaxedStand | null;
   private crouch = 0;
   private cover: { side: 1 | -1; gap: number; top: number; weight: number } | null = null;
   /** What the character carries in both hands (PlayerView.carrying): put a mesh in here, its middle at the origin. */
@@ -146,6 +156,7 @@ export class AstraAvatar {
     if (type && spec.cast) this.size = type.scale;
     this.rig = this.fitted ?? this.m.rig;
     this.pose = new Pose(type?.stout ? STOUT : TRIM);
+    this.relaxed = spec.relaxed ? new RelaxedStand() : null;
     this.moves = new MoveLayer(type?.stout ? 0.6 : 1);
     this.ready = this.load(loader, url);
   }
@@ -305,6 +316,7 @@ export class AstraAvatar {
     m.low = Boolean(p.crouched) && !this.peek;
     this.debt += Math.min(dt, 0.2); // far people are posed every few frames
     this.pose.restore(this.rig);
+    this.relaxed?.restore(this.rig);
     this.moves.restore(this.rig);
     while (this.debt >= STEP) {
       this.time += STEP;
@@ -315,6 +327,7 @@ export class AstraAvatar {
     const rig = this.rig;
     this.fitted?.follow(m.rig);
     this.layMoves(dt, p);
+    this.relaxed?.apply(rig, this.pose, dt, this.time, !moving && !this.drawn && !p.action && !this.lifted && !this.cover && this.crouch < 0.05);
     this.pose.apply(rig, dt, this.time, !moving && this.crouch < 0.3);
     (this.palette.image as unknown as { data: Float32Array }).data = rig.skin();
     this.palette.needsUpdate = true;

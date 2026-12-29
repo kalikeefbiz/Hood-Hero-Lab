@@ -65,6 +65,7 @@ function sewn(p, want, slack, color) {
     of[v] = q; for (let c = 0; c < 3; c++) nor[3 * q + c] += normal[3 * v + c];
   }
   const P = Float32Array.from(pos), welded = Uint32Array.from(index, (v) => of[v]).filter((_, i, a) => { const t = i - (i % 3); return a[t] !== a[t + 1] && a[t + 1] !== a[t + 2] && a[t] !== a[t + 2]; });
+  want = Math.min(want, welded.length / 3); // a flat little piece can weld down to less than its share
   let small = MeshoptSimplifier.simplify(welded, P, 3, want * 3, slack, ["ErrorAbsolute", "Prune"])[0];
   if (small.length / 3 > want * 1.4) small = MeshoptSimplifier.simplifySloppy(welded, P, 3, null, want * 3, 1)[0];
   // each point left takes the average colour of the surface nearest to it

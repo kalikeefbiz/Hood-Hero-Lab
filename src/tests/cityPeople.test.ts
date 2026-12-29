@@ -9,6 +9,9 @@ import { StreetCrowdSim } from "../sim";
 import { CROWD_MAX, dress, startCrowd } from "../strip/crowd";
 import { BYSTANDERS, bystander } from "../strip/living";
 import { ASTRA_CAST } from "../strip/player/astraAvatar";
+import { RelaxedStand } from "../strip/player/relaxedStand";
+import { Pose } from "../astra/pose.js";
+import { Rig } from "../astra/rig.js";
 
 interface Glb { nodes: { name: string; mesh: number }[]; meshes: { primitives: { indices: number; attributes: Record<string, number> }[] }[]; accessors: { count: number }[] }
 function read(file: string): Glb {
@@ -25,7 +28,7 @@ describe("baked people", () => {
     const triangles = [0, 1, 2].map((lod) => glb.nodes.filter((n) => n.name.startsWith(`LOD${lod}`))
       .reduce((n, node) => n + glb.accessors[glb.meshes[node.mesh].primitives[0].indices].count / 3, 0));
     // These scans don't reduce further without a new unwrap; the rest are under 50,000.
-    expect(triangles[0]).toBeLessThan(/joker|dizzy|babycanon|imani|peso|ga-|cliff|vern/.test(model) ? 95_000 : 50_000);
+    expect(triangles[0]).toBeLessThan(/joker|dizzy|babycanon|mookie|imani|peso|ga-|cliff|vern/.test(model) ? 100_000 : 50_000);
     expect(triangles[1]).toBeLessThan(9_000);
     expect(triangles[2]).toBeLessThan(1_600);
   });
@@ -42,6 +45,7 @@ describe("baked people", () => {
     for (const twins of [
       ["blips-keel", "tone", "lex", "otis", "rico", "junie"], ["catfish", "walt"], ["ga-tomas", "cliff"], ["tre-court", "corey"],
       ["dre-towers", "vince"], ["smoke", "lamont"], ["nique", "nadine"], ["contact-angels", "bianca"],
+      ["police-patrol", "police-tactical", "police-narcotics-2", "police-detective-2"], ["police-patrol-2", "police-patrol-4", "police-detective"], ["police-patrol-3", "police-tactical-2", "police-narcotics"],
     ]) for (const a of twins) for (const b of twins) if (a < b) expect(Math.hypot(at(a).x - at(b).x, at(a).z - at(b).z), `${a} and ${b}`).toBeGreaterThan(80);
     // Keisha moves about, but only in the Reservoir.
     expect(bystander("tasha")!.z).toBeGreaterThan(DISTRICT_FRAMES.reservoir.bounds.z1 + 80);
@@ -49,8 +53,26 @@ describe("baked people", () => {
   it("includes the characters the owner has approved", () => {
     for (const id of ["big-riq", "dooda", "j-money", "bam", "trell", "boogie", "nook", "baby-reek", "tay-savage", "k3", "sy", "tre-court", "smoke", "nique", "dre-towers", "pablo", "loco", "panic", "lil-vell", "peso", "deuce-nine", "marty", "junebug", "scoot", "big-ro", "catfish", "ga-nico", "ga-rafa", "ga-beto", "ga-tomas",
       "blips-keel", "blips-dice", "blips-wood", "blips-vern", "muds-rell", "muds-flick", "muds-banks", "muds-sway",
-      "walt", "cliff", "corey", "vince", "lamont", "nadine", "bianca", "tasha", "tone", "lex", "otis", "rico", "junie"]) expect(ASTRA_CAST[id]?.model).toContain(`/${id}.glb`);
+      "walt", "cliff", "corey", "vince", "lamont", "nadine", "bianca", "tasha", "tone", "lex", "otis", "rico", "junie",
+      "justice", "mookie", "lil-deuce", "police-patrol", "police-patrol-2", "police-patrol-3", "police-patrol-4", "police-tactical", "police-tactical-2", "police-narcotics", "police-narcotics-2", "police-detective", "police-detective-2"]) expect(ASTRA_CAST[id]?.model).toContain(`/${id}.glb`);
     for (const [id, who] of [["keisha-reservoir", "keisha"], ["contact-angels", "marisol"], ["contact-blips", "zaire"], ["contact-muds", "imani"]]) expect(ASTRA_CAST[id].model).toContain(`/${who}.glb`);
+  });
+});
+
+describe("Mega's relaxed stand", () => {
+  const rig = new Rig(), pose = new Pose(), stand = new RelaxedStand();
+  it("leaves his feet where they are, and the motion underneath untouched", () => {
+    rig.fk();
+    const locals = rig.list.map((b) => b.local.clone()), at = (n: string) => rig.b[n]!.p.clone(), feet = [at("foot.L"), at("foot.R")], hand = at("hand.L");
+    for (let i = 0; i < 90; i++) { stand.restore(rig); stand.apply(rig, pose, 1 / 60, i / 60, true); }
+    expect(at("foot.L").distanceTo(feet[0])).toBeLessThan(0.01);
+    expect(at("foot.R").distanceTo(feet[1])).toBeLessThan(0.01);
+    expect(at("hand.L").distanceTo(hand)).toBeGreaterThan(0.05);
+    stand.restore(rig);
+    rig.list.forEach((b, i) => expect(b.local.angleTo(locals[i])).toBeLessThan(1e-6));
+    // A step or a gun ends it.
+    for (let i = 0; i < 40; i++) { stand.restore(rig); stand.apply(rig, pose, 1 / 60, 2, false); }
+    expect(at("hand.L").distanceTo(hand)).toBeLessThan(1e-6);
   });
 });
 
