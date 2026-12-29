@@ -468,6 +468,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // ------------------------------------------------------------ stage: simulation
     report({ stage: "simulation" });
     const living = (livingRef = startLiving({
+      patrolProof: openCity && params.get("scenario")==="patrol",
       scene, loader, url,
       state: () => session.state,
       revision: () => session.revision,
@@ -509,7 +510,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // ?sandbox&cruise: outside No Refund Auto (story/cruise.ts).
     const cruiseReview = session.mode === "sandbox" && params.has("cruise");
     if (cruiseReview) session.setupCruise();
-    const start = workshopReview ? APPROACH : storeReview ? { x: 1.2, z: 5.2, heading: Math.PI + 0.25 } : moveReview ? MOVE_START : stockReview ? STOCK_START : cutsReview ? CUTS_START : cruiseReview ? CRUISE_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
+    const start = openCity && params.get("scenario")==="patrol" ? {x:6,z:3.1,heading:-Math.PI/2} : workshopReview ? APPROACH : storeReview ? { x: 1.2, z: 5.2, heading: Math.PI + 0.25 } : moveReview ? MOVE_START : stockReview ? STOCK_START : cutsReview ? CUTS_START : cruiseReview ? CRUISE_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
       : districtStart && Object.hasOwn(arrivals, districtStart)
       ? arrivals[districtStart]
       : at && session.mode === "campaign"

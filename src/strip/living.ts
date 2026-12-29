@@ -18,7 +18,7 @@ import { LABEL_LAYER } from "./pins";
 import { Avatar, type AvatarSpec, type CombatPose } from "./player/avatar";
 import { onTheHunt } from "../systems/Chains";
 import { openingObjective } from "./story/chains";
-import { AstraAvatar, ASTRA_CAST } from "./player/astraAvatar";
+import { AstraAvatar, ASTRA_CAST, castSpec } from "./player/astraAvatar";
 import { NpcMoves } from "./player/npcMoves";
 import type { PresenceSource } from "./previewSession";
 import type { CarriedBox, Motion, PlayerView } from "./player/controller";
@@ -129,6 +129,7 @@ function nameTag(text: string, temporary: boolean) {
 }
 
 export interface LivingHost {
+  patrolProof?: boolean;
   scene: THREE.Scene;
   loader: GLTFLoader;
   url: (p: string) => string;
@@ -279,7 +280,9 @@ export function startLiving(host: LivingHost) {
     let f = figures.get(p.id);
     if (f) return f;
     // Characters rebuilt on Astra's body (owner 2026-12-18) replace their canonical-skeleton models.
-    const astra = ASTRA_CAST[p.id];
+    const officer = host.state().police?.officers.find(o=>o.id===p.id);
+    const astra = officer ? castSpec(officer.appearance, officer.appearance==="walker-zip"?"male-athletic":"female-average",
+      {tints:{top:"#1a3352",outer:"#142948",legs:"#12203a",feet:"#131619"}}) : ASTRA_CAST[p.id];
     const spec = astra ? null : specFor(p.id, p.assets);
     const draw = astra ? new AstraAvatar(astra, host.loader, host.url)
       : spec ? new Avatar(spec, host.loader, host.url) : new PlaceholderPerson(p.accentColor);
@@ -475,7 +478,14 @@ export function startLiving(host: LivingHost) {
       const proposals = sim.drainAutonomousProposals().slice(0, SETTLE_MAX);
       host.settle(proposals, sim.getInformationPropagation().serialize());
     }
+    const police = host.crowd === undefined ? undefined : sim.stepPatrol(host.state(),player,!!host.patrolProof);
     const poses = stagedPoses([...adapter.sync(sim, alpha), ...bystanders.filter((b) => isOut(b.id))]);
+    for(const o of police?.officers ?? []){
+      if(o.duty==="off" || o.duty==="injured") continue;
+      const clip=o.speed>2.2?"run":o.speed>.1?"walk":"idle";
+      poses.push({...bystanders[0],id:o.id, displayName:(o.role==="patrol"?"Officer ":"Detective ")+o.unit,
+        x:o.x,z:o.z,facing:o.heading,speed:o.speed,clip,locomotion:clip,destinationLabel:o.destination??""});
+    }
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert()));
     standApart(staged.size ? poses.filter((p) => !staged.has(p.id)) : poses);
     const eye = camera.position;
@@ -507,6 +517,10 @@ export function startLiving(host: LivingHost) {
         f.draw.setWeaponDrawn(drawn);
         f.draw.setCombatPose(drawn ? (engaged ? "aim" : "carry") : "none");
         if (f.draw instanceof AstraAvatar) {
+          if (p.id.startsWith("officer-")) {
+            const call = police?.calls.find(c=>c.primary===p.id);
+            f.draw.radio = !!call && call.requested!==null && police!.at-call.requested<2.5;
+          }
           for (const j of STORY_JEWELRY) if (j.owner === p.id) f.draw.setWorn(j.piece, state.properties[j.property]?.possession.id === j.owner);
         }
         if (!(f.draw instanceof PlaceholderPerson)) f.draw.sunk = staged.get(p.id)?.sunk ?? 0;

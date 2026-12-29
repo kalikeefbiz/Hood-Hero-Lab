@@ -248,6 +248,7 @@ export interface GameState {
   robberies?: import("../systems/Robbery").RobberyState;
   activeSession?: import("../systems/StreetSessions").StreetSession;
   strategic: import("../systems/StrategicTypes").StrategicState;
+  police?: import("../systems/PoliceState").Police;
   street: import("../systems/StreetTypes").StreetState;
   assignments: CrewAssignment[];
   crewOffers: CrewOffer[];

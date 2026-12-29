@@ -42,6 +42,8 @@ export type StreetPersonActivity =
  * Unnamed people are excluded from Codex's `peopleHere` and campaign saves.
  */
 export interface StreetPerson {
+  police?: Pick<import("../systems/PoliceState").Officer, "role"|"duty"|"equipment"|"destination">;
+  strike?: number;
   /** Stable identifier while this person exists in the active street pool. */
   id: string;
   /** Present only for canonical named characters (matches GameState.characters). */
@@ -88,6 +90,7 @@ export interface StreetBody {
 
 /** View & host frame context passed from the city host when stepping unnamed street people. */
 export interface StreetCrowdContext {
+  fight?: import("../systems/PoliceState").Police["fight"];
   /** Player world position in metres. */
   player: { x: number; z: number };
   /** Camera visibility test (true if (x, z) is inside the player's view frustum). */

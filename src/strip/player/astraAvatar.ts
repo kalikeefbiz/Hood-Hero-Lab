@@ -120,6 +120,8 @@ export class AstraAvatar {
   /** Jumps, vaults, climbs, crouch and cover (moveLayer.ts), under the weapon stance. */
   private moves: MoveLayer;
   private relaxed: RelaxedStand | null;
+  strike?: number;
+  radio = false;
   private crouch = 0;
   private cover: { side: 1 | -1; gap: number; top: number; weight: number } | null = null;
   /** What the character carries in both hands (PlayerView.carrying): put a mesh in here, its middle at the origin. */
@@ -366,7 +368,7 @@ export class AstraAvatar {
         yaw: over ? Math.atan2(over.nx, over.nz) : m.yaw,
       };
     }
-    this.moves.apply(this.rig, { at, yaw: m.yaw, speed: p.speed, time: this.time, crouch: this.crouch, cover: this.cover, empty: !this.drawn, carry: this.lifted }, act);
+    this.moves.apply(this.rig, { at, yaw: m.yaw, speed: p.speed, time: this.time, crouch: this.crouch, cover: this.cover, empty: !this.drawn, carry: this.lifted, strike: this.strike, radio: this.radio }, act);
     if (this.hat) {
       if (!this.hat.parent) this.model!.add(this.hat);
       const head = this.rig.b["head"]!;
