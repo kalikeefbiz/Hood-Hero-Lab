@@ -167,10 +167,10 @@ function pickClockKind(rng: SeededRng, hourOfDay: number, hood: GeoDistrictId): 
 
   if (hood === "downtown") {
     const pool: readonly StreetPersonKind[] = deepNight
-      ? ["worker", "worker", "commuter", "resident", "police"]
+      ? ["worker", "worker", "commuter", "resident", "resident"]
       : morningRush
-        ? ["commuter", "commuter", "worker", "worker", "shopper", "police"]
-        : ["worker", "commuter", "shopper", "shopper", "resident", "police"];
+        ? ["commuter", "commuter", "worker", "worker", "shopper", "resident"]
+        : ["worker", "commuter", "shopper", "shopper", "resident", "resident"];
     return pool[rng.int(0, pool.length - 1)]!;
   }
 
@@ -486,7 +486,19 @@ export class StreetCrowdSim {
     if (dt > 0) {
       const clampedDt = Math.min(dt, 0.1);
       for (let i = 0; i < this.walkers.length; i++) {
-        this.stepWalker(this.walkers[i]!, clampedDt, ctx.hourOfDay, danger);
+        const w = this.walkers[i]!;
+        const side = ctx.fight?.ids.indexOf(w.id) ?? -1;
+        const opponent = side>=0 && ctx.fight ? this.findWalker(ctx.fight.ids[1-side]) : undefined;
+        if (opponent && ctx.fight && Math.hypot(w.x-ctx.fight.x,w.z-ctx.fight.z)<1 && Math.hypot(w.x-opponent.x,w.z-opponent.z)<1.8) {
+          w.speed=0;
+          w.heading=Math.atan2(opponent.x-w.x,opponent.z-w.z);
+          w.doing="post_up";
+          this.syncSnapshot(w);
+          w.snapshot.strike=side;
+        } else {
+          w.snapshot.strike=undefined;
+          this.stepWalker(w, clampedDt, ctx.hourOfDay, danger);
+        }
       }
     }
 
@@ -826,14 +838,26 @@ export class StreetCrowdSim {
     };
   }
 
+  /** Open-city fixture. Start two ordinary adult walkers at a real sidewalk entrance. */
+  stageDispute(player: {x:number;z:number}, hour: number): readonly StreetPerson[] {
+    const candidates = this.navMap.nodes.filter(n=>n.kind==="sidewalk" && Math.abs(n.z-2.05)<0.2 && n.x < -6 && n.x > -20)
+      .sort((a,b)=>Math.abs(a.x+11)-Math.abs(b.x+11));
+    for (const n of candidates) {
+      if(this.spawnWalkerOrPair(n,player,hour,true,true)===2)
+        return this.walkers.slice(-2).map(w=>w.snapshot);
+    }
+    return [];
+  }
+
   private spawnWalkerOrPair(
     origin: NavNode,
     player: { x: number; z: number },
     hourOfDay: number,
     asPair: boolean,
+    dispute = false,
   ): number {
     const hood = districtAt(origin.x, origin.z).id;
-    const primaryKind = pickClockKind(this.rng, hourOfDay, hood);
+    const primaryKind = dispute ? "worker" : pickClockKind(this.rng, hourOfDay, hood);
     const anchors = this.pickPersonalAnchors(origin);
     const trip = this.pickDestinationFor(origin, hourOfDay, primaryKind, anchors, player);
     if (!trip) return 0;
@@ -935,10 +959,10 @@ export class StreetCrowdSim {
     };
 
     if (asPair) {
-      const kindB = pickClockKind(this.rng, hourOfDay, hood);
+      const kindB = dispute ? "worker" : pickClockKind(this.rng, hourOfDay, hood);
       const sharedWalk = this.rng.range(1.14, 1.36);
-      const a = makeOne(primaryKind, -0.42, sharedWalk, -1);
-      const b = makeOne(kindB, 0.42, sharedWalk, 1);
+      const a = makeOne(primaryKind, dispute ? -0.74 : -0.42, sharedWalk, -1);
+      const b = makeOne(kindB, dispute ? 0.74 : 0.42, sharedWalk, 1);
       a.partnerId = b.id;
       b.partnerId = a.id;
       a.snapshot.withIds = [b.id];

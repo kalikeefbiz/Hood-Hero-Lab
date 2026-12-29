@@ -469,6 +469,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // ------------------------------------------------------------ stage: simulation
     report({ stage: "simulation" });
     const living = (livingRef = startLiving({
+      patrolProof: openCity && params.get("scenario")==="patrol",
       scene, loader, url,
       state: () => session.state,
       revision: () => session.revision,
@@ -513,7 +514,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // ?sandbox&wall: by the memorial in the Nawf (story/wall.ts).
     const wallReview = session.mode === "sandbox" && params.has("wall");
     if (wallReview) session.setupWall();
-    const start = workshopReview ? APPROACH : storeReview ? { x: 1.2, z: 5.2, heading: Math.PI + 0.25 } : moveReview ? MOVE_START : stockReview ? STOCK_START : cutsReview ? CUTS_START : cruiseReview ? CRUISE_START : wallReview ? WALL_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
+    const start = openCity && params.get("scenario")==="patrol" ? {x:6,z:3.1,heading:-Math.PI/2} : workshopReview ? APPROACH : storeReview ? { x: 1.2, z: 5.2, heading: Math.PI + 0.25 } : moveReview ? MOVE_START : stockReview ? STOCK_START : cutsReview ? CUTS_START : cruiseReview ? CRUISE_START : wallReview ? WALL_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
       : districtStart && Object.hasOwn(arrivals, districtStart)
       ? arrivals[districtStart]
       : at && session.mode === "campaign"
@@ -985,7 +986,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       const line = params.get("lineup");
       if (line) lineup = startLineup(line, walk.api.player(), scene, loader, url);
       const meet = params.get("meet");
-      const npc = meet ? living.sim.getNpc(meet) ?? bystander(meet) : undefined;
+      const npc = meet ? living.sim.getNpc(meet) ?? bystander(meet) ?? living.officer(meet) : undefined;
       if (npc) { walk.api.standNear(npc.x, npc.z, 3, npc.facing); walk.api.face(npc.x, npc.z); }
       const cond = params.get("condition");
       if (cond === "custody") levers.arrest(session.state.playerId);

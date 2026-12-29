@@ -38,6 +38,8 @@ export interface Ground {
   cover: { side: 1 | -1; gap: number; top: number; weight: number } | null;
   /** Hands are free (no gun out). */
   empty: boolean;
+  strike?: number;
+  radio?: boolean;
   /** A box in both hands, and how much of the way up it is. */
   carry?: { box: CarriedBox; weight: number } | null;
 }
@@ -56,7 +58,34 @@ export class MoveLayer {
     this.savedRoot.copy(rig.root);
     if (g.crouch > 0.01) this.crouch(rig, g);
     if (g.carry && g.carry.weight > 0.01) this.carry(rig, g, g.carry.box, g.carry.weight);
+    if (g.radio) {
+      const face = rot(0, g.yaw);
+      const mic = V(0.12, 0.05, 0.18).applyQuaternion(face).add(rig.b["upperArm.R"].p);
+      this.arm(rig, -1, mic, null, face, 1);
+      fingers(rig, -1, {curl: 0.76, grip: 0, radius: 0.02, time: g.time});
+      rig.fk();
+    }
+    if (g.strike !== undefined) this.exchange(rig, g, g.strike);
     if (act && act.weight > 0) this.act(rig, g, act);
+  }
+
+  /** Alternating jabs and a raised guard on the same rig as the walk. */
+  private exchange(rig: Rig, g: Ground, side: number) {
+    const phase = g.time * 4.8 + side * Math.PI;
+    const jab = Math.max(0, Math.sin(phase)) ** 3;
+    const recoil = Math.max(0, -Math.sin(phase)) ** 4;
+    const face = rot(0, g.yaw);
+    this.bend(rig, "spine", rot(0.12 - recoil * 0.22, 0.38 * jab - 0.14));
+    this.bend(rig, "neck", rot(0.12 - recoil * 0.14, -0.2 * jab));
+    rig.fk();
+    for(const [s, suffix] of SIDES) {
+      const reach = s === -1 ? jab : 0;
+      const wrist = V(-s * (0.07 + reach * 0.08), 0.07, 0.25 + 0.4 * reach)
+        .applyQuaternion(face).add(rig.b["upperArm" + suffix].p);
+      this.arm(rig, s, wrist, null, face, 1);
+      fingers(rig, s, { curl: 1, grip: 0, radius: 0.02, time: g.time, opposition: 0.7 });
+    }
+    rig.fk();
   }
 
   /** Middle of the carried box, in the rig's space. */
