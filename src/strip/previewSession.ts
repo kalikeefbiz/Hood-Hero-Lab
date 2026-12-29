@@ -7,6 +7,7 @@
 //   existing SaveSystem keys with the NPC simulation checkpoint attached.
 // - "sandbox" (?sandbox, and the ?select developer selector): a throwaway campaign that lives only
 //   in this tab's memory. Nothing here reads or writes localStorage.
+import { resolveStop, type PoliceChoice, type PolicePhase } from "../systems/PoliceContact";
 import { newCampaign } from "../core/Simulation";
 import { advanceActiveTime, advanceDay, advanceWorldTime, recoverInHospital, serveSentence, worldTime } from "../core/TimeSystem";
 import type { GameState } from "../core/GameState";
@@ -157,6 +158,13 @@ export class PreviewSession {
     this.state = next;
     this.revision++;
     for (const fn of this.listeners) fn(dawn ? "dawn" : reason);
+  }
+
+  policeChoice(source: string, unit: string, phase: PolicePhase, choice: PoliceChoice) {
+    const next = structuredClone(this.state);
+    if (!resolveStop(next, source, unit, phase, choice)) return false;
+    this.commit(next, "police");
+    return true;
   }
 
   /** Foreground wall-clock time passing in the city (World Clock V3). */

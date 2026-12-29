@@ -1,0 +1,129 @@
+import type { GameState } from "../core/GameState";
+import { record } from "../core/EventLog";
+import { closeCall } from "../sim/police";
+import { arrest } from "./Incarceration";
+import { inventoryOf } from "./Inventory";
+import { officerName, type Report } from "./PoliceState";
+
+export type PolicePhase = NonNullable<Report["contact"]>["phase"];
+export type PoliceChoice = "answer" | "silent" | "run" | "surrender" | "search" | "ride" | "book" | "leave";
+
+export function currentStop(s: GameState) {
+  if (!s.police || s.end || s.characters[s.playerId].status !== "active") return;
+  const call = s.police.calls.find((c) => c.contact && c.contact.phase !== "pending");
+  const contact = call?.contact;
+  if (!call || !contact || contact.target !== s.playerId || call.status !== "assessing") return;
+  const officer = s.police.officers.find((o) => o.id === call.primary && o.assignment === call.source);
+  if (!officer || officer.health < 40 || !["assess", "respond"].includes(officer.duty)) return;
+  return { call, contact, officer };
+}
+
+export function stopView(stop: NonNullable<ReturnType<typeof currentStop>>) {
+  const { contact, officer } = stop;
+  const title = officerName(officer);
+  const card = (message: string, choices: [PoliceChoice, string][]) => ({ title, message, choices });
+  switch (contact.phase) {
+    case "question": {
+      const incident = contact.witnessedViolence ? "an assault" : "a report on this block";
+      return card(`Hold up. I need to ask you about ${incident}. What happened?`, [
+        ["answer", "Give your account"],
+        ["silent", "Stay silent"],
+        ["run", "Run"],
+      ]);
+    }
+    case "search":
+      return card("Stay here. I’m going to check what you’re carrying.", [["search", "Comply with search"]]);
+    case "warning":
+      return card("I’m letting you off with a warning. Keep it moving.", [["leave", "Walk away"]]);
+    case "release":
+      return card("I have no reason to hold you. You’re free to go.", [["leave", "Walk away"]]);
+    case "detained":
+      return card(
+        contact.found
+          ? "I found contraband. You’re under arrest."
+          : "You’re under arrest for witnessed violence.",
+        [["ride", "Go with the officer"]],
+      );
+    case "transport":
+      return card("You’re being taken to the station. Booking will start your sentence.", [
+        ["book", "Continue to booking"],
+      ]);
+    case "pursuit":
+      return card("Stop running!", [["surrender", "Surrender"]]);
+  }
+}
+
+/** Commands are tied to a particular officer, report and phase. No client-supplied evidence or sentence. */
+export function resolveStop(
+  s: GameState,
+  source: string,
+  unit: string,
+  phase: PolicePhase,
+  choice: PoliceChoice,
+): boolean {
+  const stop = currentStop(s);
+  if (
+    !stop ||
+    stop.call.source !== source ||
+    stop.officer.unit !== unit ||
+    stop.contact.phase !== phase ||
+    !stopView(stop)?.choices.some(([action]) => action === choice)
+  )
+    return false;
+  const { contact, call, officer } = stop;
+  const p = s.police!;
+  const witnessed = contact.grounds === "observed";
+  const violence = witnessed && contact.witnessedViolence;
+  switch (choice) {
+    case "answer":
+    case "silent":
+      // Declining to answer is not evidence. Only an observed offense supports a search.
+      contact.phase = witnessed ? "search" : "release";
+      break;
+    case "run":
+      contact.trail = { x: officer.x, z: officer.z, started: p.at, seen: p.at };
+      contact.phase = "pursuit";
+      break;
+    case "surrender":
+      if (contact.trail?.seen !== p.at) return false;
+      delete contact.trail;
+      contact.phase = witnessed ? "search" : "release";
+      officer.speed = 0;
+      officer.route = [];
+      officer.duty = "assess";
+      break;
+    case "search":
+      if (!witnessed) return false;
+      contact.found = inventoryOf(s).slots.some(
+        (item) => item.kind === "merchandise" || item.provenance.startsWith("stolen:"),
+      );
+      contact.phase = violence || contact.found ? "detained" : "warning";
+      break;
+    case "ride":
+      contact.phase = "transport";
+      break;
+    case "book":
+      if (!witnessed || (!violence && !contact.found)) return false;
+      arrest(
+        s,
+        s.playerId,
+        violence ? "witnessed violence" : "contraband found during a stop",
+        violence ? 2 : 1,
+        source,
+      );
+      closeCall(p, call, "booked");
+      break;
+    case "leave": {
+      const warning = phase === "warning";
+      record(
+        s,
+        "risk",
+        officerName(officer) + (warning ? " gave you a warning." : " let you go without charges."),
+        [s.playerId],
+      );
+      closeCall(p, call, warning ? "warned" : "released");
+      break;
+    }
+  }
+  return true;
+}
