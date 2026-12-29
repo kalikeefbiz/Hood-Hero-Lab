@@ -188,4 +188,26 @@ describe("player calls", () => {
     expect(p.calls[0].result).toBe("escaped");
     expect(s.characters[s.playerId].status).toBe("active");
   });
+
+  it("makes running worth trying: flat out gets away, stopping to look back doesn't", () => {
+    for (const [stops, end] of [[false, "escaped"], [true, "caught"]] as const) {
+      const { p, player, advance, choose } = fixture("violence");
+      for (let i = 0; i < 200 && p.calls[0].contact?.phase !== "question"; i++) advance(0.1);
+      choose("run");
+      const at = { ...player };
+      let result = "";
+      // West along Lil Bit Lane, then round the corner, at the player's own running speed.
+      for (let i = 0; i < 640 && !result; i++) {
+        if (!stops || i < 20) {
+          if (at.x > -38) at.x -= 0.42;
+          else at.z += 0.42;
+        }
+        advance(0.1, at);
+        const c = p.calls[0];
+        if (c.closed !== null) result = c.result!;
+        else if (c.contact?.phase !== "pursuit") result = "caught";
+      }
+      expect(result).toBe(end);
+    }
+  });
 });
