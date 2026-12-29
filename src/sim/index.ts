@@ -5,6 +5,8 @@ export * from "./pathfinding";
 export * from "./streetObstacles";
 export * from "./streetDoors";
 export * from "./streetTypes";
+export * from "./hoodProfiles";
+export * from "./blockDanger";
 export * from "./locomotion";
 export * from "./streetCrowd";
 export * from "./relationships";

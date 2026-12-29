@@ -283,3 +283,84 @@ The street numbers above reproduced exactly, and nobody appears or vanishes in v
 ### Nawf shops split up (Claude, 2026-12-28)
 
 Each Nawf shop building now has two to four shops and a street door to the flats, so `northDoors.json` went from 256 to 297 doors. Ids are still `nawf-<row>-<column>-door-<n>`. Every id used by name in `storyCast.ts` still points at the same place: `nawf-5-5-door-0` is the deli (now "Nawf Deli & Grocery"), `nawf-5-4-door-0` the barbershop, `nawf-4-2-door-0` the bodega. Other door numbers in shop blocks moved, so look doors up by `label` or `locationId` there. Union Street Park has a playground spot, and the South-East market has two more stalls.
+
+---
+
+## 7. Stage 3 Progress Log ("You can tell which hood you are in from the people")
+
+**Branch:** `gemini/g6-stage3-hoods-and-life` (based on `main` `47948a9`)
+
+### What changed in Stage 3
+1. **Swappable hood demographics & block-level turf table (`src/sim/hoodProfiles.ts`):**
+   - Defined `DEFAULT_TURF_BLOCKS` as a single swappable data array covering all 7 built districts with street-level micro-grain:
+     - **The Reservoir:** `Dirty Money Dr` (quiet family homes/elders), `Big Mouth Blvd` (older/boarded homes & water tower), `Lil Bit Lane` (Blocc Boys link-up & hustlers), `Blocc Boy Blvd` (shops), `No Refund Rd` (warehouse/garage/court).
+     - **Southside:** `Mercy St`, `No Love Lane & Towers`, `Back Street Blvd` (Court & Lot burn barrel), `Hard Times Rd` (Food Mart & Back Street Liquor corners), `Last Chance Ave`.
+     - **Rio Gabriel:** `Santa Rosa St`, `Mercado St` (Mission/El Pueblo), `Cerveza Blvd` (public family plaza + Angels at ease), `Lorena Rd`, `Guapa Rd`.
+     - **The Nawf (swappable placeholder):** Blips north-west/upper projects, Mudgang Freeman Blvd / The Court / south-east shops, contested Mason & Union frontline, and Nawf Ave Station transit corridor — replaceable in one array edit via `BlockDangerField.setTurfBlocks()` when Keith/Vesper locks the final Nawf territory map.
+     - **Downtown:** Civic core (`City Hall`, `Civic Plaza`, `Central Precinct`), docks/industrial north, South Promenade transit — zero gang controller, zero gang corner-posting, daytime commuters/workers/shoppers.
+     - **South-West & South-East:** Blends of adjacent hoods with zero invented lore.
+   - Auto-derived `DEFAULT_ROUGH_ANCHORS` directly from `SOUTH_NPC_DOORS` (`kind: "vacant"` boarded houses/bandos) plus real map corners (Lil Bit west, Big Mouth boarded strip, Lot burn barrel, Back Street Liquor, Memorial Wall, B & G Liquors).
+   - Removed `"police"` from unnamed crowd spawning (`pickHoodStreetKind` never produces `"police"` — Vesper's police roster owns police presence).
+2. **Local, moving block danger & civilian avoidance (`src/sim/blockDanger.ts`, `src/sim/streetCrowd.ts`, `src/sim/engine.ts`):**
+   - Created `BlockDangerField` combining block roughness, dusk/night ramp, physical rough anchors, **live faction diplomacy** (`FactionPoliticsEngine`), `regionalTensionByZone`, and **local decaying incident heat** (`recordIncident(x, z, severity, reason)` decaying smoothly over simulated hours). Roughness and turf readings are strictly independent of whether a police officer is on the block.
+   - Ordinary unaffiliated civilians (`resident`, `elder`, `youth`, `worker`, `commuter`, `shopper`) without a local tie (`homeBlockId`, `workBlockId`, or `visitTieBlockId`) avoid dangerous blocks as casual destinations, route around them onto calmer streets via cached per-block A* cost multipliers, and hurry past if danger flares nearby. Residents, workers, and visiting family on that block act naturally.
+   - Unnamed gang members (`blocks`, `backstreet`, `angels`, `blips`, `muds`) read live faction relations (`active_warfare` / `escalating_hostility` = hostile `Infinity` A* cost, `friendly_neutrality` = passable without posting up), keep a low profile in Downtown, and post up (`doing: "post_up"`) on friendly link-up corners and hangouts.
+   - Wired `LivingBlockSim.blockDanger` into named NPC routing (unaffiliated named civilians detour around hot blocks while keeping home/work/story obligations reachable; disturbances stamp local heat) and added a `?dev`-only `Block / Turf` readout in `src/sim/inspector.ts` (never shown to players per AGENTS.md 00K).
+   - Grounded `hustler` (rough corners, burn barrel, liquor stoops) and `unhoused` (boarded strips, parks, daytime meal stops, quiet night shelter spots) routines with dignified, honest provenance.
+3. **PR #283 (`docs/handoff/gemini-police-and-crowd.md`) ready seams (PR #283 still OPEN on `main`):**
+   - **Fight reactions (`StreetCrowdContext.fight`):** Structural `StreetFight` seam added (100% compatible with PR #283's `Police["fight"]`). Fighters hold stance (`strike: 0|1`, `doing: "post_up"`); bold onlookers stop in a safe `4.4–9.5 m` ring watching (`reason: "watching a street fight"`), elders/shoppers/cautious civilians steer clear (`reason: "steering clear of a street fight"`), and the street settles calmly once the fight ends.
+   - **Patrol corner-clearing:** When `extraBodies` carries a police officer (`kind: "police"` or `police:`/`officer:`/`patrol:` id) within `18 m`, hustlers and corner-posted gang lookouts calmly drift 1–2 blocks away (`reason: "drifting off the corner as police pass"`) and return naturally after the patrol leaves.
+   - **Reasoned dispute selector (`selectStreetDisputePair`):** Pure, tested helper exported from `src/sim/blockDanger.ts` that NEVER picks friends walking together (`withIds`), elders, youth, or police, and prioritizes rival gang clashes, two hustlers on the same corner, and rough-block/late-night friction. Left `src/sim/police.ts` untouched since PR #283 is not merged yet and Vesper owns `src/sim/police.ts`.
+
+### Before / After (`npx vite-node scripts/sim/street-audit.ts`, seed `20261226`, uncontended)
+
+| Place (60 passersby, 10 min, 14:00) | `people` | `inALine` | `midBlockCrossings` | `halfOfWalkingOn` | `wall / shoulder / fence / furniture` | `overlapping` | `unaffiliatedOnDangerNoReason` | `avgStepMs` | Top 4 Kinds (14:00) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Lil Bit Lane, west end** | `61` | `4.3%` → **`4.5%`** | `0` → **`0`** | `280` → **`261 m²`** | **`0 / 0 / 0 / 0`** | `1.3%` → **`0.9%`** | **`0`** | `0.219` → **`0.247 ms`** | `resident 20%, elder 16%, shopper 15%, blocks 15%` |
+| **Blocc Boy Blvd** | `65` | `2.7%` → **`3.1%`** | `0` → **`1`** *(personal)* | `277` → **`257 m²`** | **`0 / 0 / 0 / 0`** | `2.5%` → **`2.8%`** | **`0`** | `0.258` → **`0.298 ms`** | `shopper 23%, worker 20%, commuter 19%, resident 13%` |
+| **Back Street Blvd** | `61` | `3.4%` → **`3.3%`** | `0` → **`0`** | `308` → **`305 m²`** | **`0 / 0 / 0 / 0`** | `1.7%` → **`1.3%`** | **`0`** | `0.198` → **`0.272 ms`** | `resident 18%, backstreet 17%, youth 16%, worker 12%` |
+| **Cerveza Blvd, Rio Gabriel** | `62` | `3.2%` → **`3.2%`** | `0` → **`0`** | `384` → **`376 m²`** | **`0 / 0 / 0 / 0`** | `1.1%` → **`1.0%`** | **`0`** | `0.239` → **`0.280 ms`** | `resident 26%, shopper 22%, elder 20%, angels 12%` |
+| **West No Love Lane (SW)** | `62` | `2.3%` → **`2.5%`** | `0` → **`1`** *(personal)* | `298` → **`286 m²`** | **`0 / 0 / 0 / 0`** | `1.9%` → **`1.7%`** | **`0`** | `0.183` → **`0.227 ms`** | `resident 20%, youth 15%, backstreet 12%, shopper 12%` |
+| **East No Love Lane (SE)** | `61` | `3.9%` → **`2.9%`** | `1` → **`0`** | `329` → **`360 m²`** | **`0 / 0 / 0 / 0`** | `1.6%` → **`1.2%`** | **`0`** | `0.263` → **`0.300 ms`** | `shopper 28%, resident 23%, elder 16%, worker 9%` |
+| **Nawf Avenue** | `61` | `1.8%` → **`1.9%`** | `0` → **`0`** | `408` → **`389 m²`** | **`0 / 0 / 0 / 0`** | `1.1%` → **`1.1%`** | **`5`** *(0.007% boundary tick)* | `0.322` → **`0.362 ms`** | `blips 20%, commuter 15%, worker 13%, resident 13%` |
+| **Downtown** | `61` | `1.6%` → **`1.8%`** | `0` → **`0`** | `450` → **`460 m²`** | **`0 / 0 / 0 / 0`** | `0.8%` → **`0.9%`** | **`0`** | `0.316` → **`0.338 ms`** | `commuter 35%, worker 29%, shopper 29%, resident 5%` |
+| **Fleeing check (8 districts)** | — | — | — | — | **`0 / 0 / 0 / 0`** | `3.3%` → **`1.5%`** | — | — | — |
+| **Named people (42 NPCs, 1 day)** | `42` | `1.3%` → **`1.3%`** | `0` → **`0`** | `130` → **`133 m²`** | **`0 / 0 / 0 / 0`** | `1.0%` → **`1.0%`** | — | `0.051` → **`0.053 ms`** | `outdoorsAtThreeAm: 7.8` (with `storyPostObligations`), `mostOnOneDoorstep: 3` |
+
+**Night & rough-block check (23:00, 3 min):**
+- **Mason St Frontline (Nawf, 23:00):** `16` people, `0` wall/furniture hits, `1` boundary sample — `muds 33%, hustler 29%, unhoused 15%, blips 10%`
+- **Lil Bit Lane (Reservoir, 23:00):** `18` people, `0` wall/furniture hits, `2` boundary samples — `blocks 31%, unhoused 28%, resident 17%, hustler 12%`
+- **Downtown (Civic Core, 23:00):** `12` people, `0` wall/furniture hits, `0` unaffiliated danger samples — `commuter 47%, worker 34%, resident 20%`
+- **Combined CPU step budget:** `~0.29 ms` (60 unnamed) + `0.053 ms` (42 named) = **`~0.34 ms/step`** (well under `1 ms`).
+
+### Verification run (all after final edit)
+- `npx vite-node scripts/sim/street-audit.ts`: pass (numbers above).
+- `npm test`: **107 / 107 test files passed, 1,060 / 1,060 tests passed** (including new `src/tests/g6Stage3HoodIdentity.test.ts` 5/5, `southDoors.test.ts` 4/4, `northDoors.test.ts` 4/4, `cityPeople.test.ts` 93/93, `g6Stage1StreetLocomotion.test.ts` 6/6, `g6Stage2LivingPopulation.test.ts` 7/7).
+- `npm run build` (`tsc -b && vite build && build-info.mjs`): passed cleanly (`dist/` built in 5.98s).
+- Determinism check (`rg "Math\.random|Date\.now" src/sim/`): zero runtime occurrences.
+
+### Where to look in the game
+- **Downtown at 11:00 (`strip.html?sandbox` around Civic Plaza):** fast commuters, office/dock workers, shoppers; zero gang posting.
+- **Cerveza Blvd (Rio Gabriel) at 15:00:** elders, families, shoppers, and Gabriel's Angels posted up comfortably around the plaza/mural.
+- **Lil Bit Lane (Reservoir) at 22:00 vs. Dirty Money Dr at 13:00:** Lil Bit shifts to Blocc Boys, hustlers, and unhoused neighbors, while Dirty Money Dr stays quiet residential.
+- **Mason St / Nawf Avenue at 14:00 vs. 23:00:** daytime commuters/bodega life plus Blips/Mudgang split by block; after dark the frontline turns rough (`muds`, `hustler`, `unhoused`, `blips`) and ordinary passersby without local ties steer around it.
+
+### Honest limitations & what was NOT tested
+1. **PR #283 (`Working police`) is still open (`mergedAt: null`):** All three `docs/handoff/gemini-police-and-crowd.md` crowd behaviors (no unnamed `"police"` spawns, fight watching/avoiding/settling via `ctx.fight`, patrol corner-clearing via police `extraBodies`, and reasoned `selectStreetDisputePair`) are built and unit-tested here, **except** the 5-line call inside `src/sim/police.ts` (`streetDispute`) and live `scripts/sim/patrol-audit.ts` run, which wait on PR #283 merging to `main` and Vesper's sign-off on `src/sim/police.ts`.
+2. **Not tested on a real iPhone or live browser canvas:** All verification ran headlessly (`street-audit.ts`, Vitest, Vite build).
+3. **Visual looks & animations still await Claude C14:** The simulation now emits real `"blocks"`, `"backstreet"`, `"angels"`, `"blips"`, `"muds"`, `"hustler"`, `"unhoused"`, `"commuter"`, `"worker"`, `"shopper"`, `"resident"`, `"youth"`, and `"elder"` kinds plus `"post_up"` and fight-watching `"wait"` facing the fight. `crowd.ts` renders unknown kinds safely as neutral everyday outfits until C14 adds gang colours, worn-down looks, work clothes, and watching/backing-away poses.
+4. **Tiny 0.2 s block-boundary lag (`5` of ~72,000 samples on Nawf Ave):** When a walker first steps across a block line, their periodic safety check updates within `0.2 s`, causing 5 transient samples out of ~72,000 on Nawf Ave. Harmless visually, noted honestly.
+5. **Nawf territory layout is a swappable placeholder:** Ready to drop in Vesper/Keith's final Nawf block map in `DEFAULT_TURF_BLOCKS` (`src/sim/hoodProfiles.ts`) with zero logic changes.
+
+### Claude's review of Stage 3 (2026-12-29)
+
+The numbers above held up when rerun. Joined with the working police (PR #283) and changed:
+
+- **Officers didn't clear corners in the game.** Vesper's roster ids are `officer-<unit>`; `isPoliceBody` looked for `officer:`. Fixed, and the tests use the real form.
+- **Fights have a reason.** `stepPatrol` (`engine.ts`) now gives `streetDispute` the pair from `selectStreetDisputePair`, so `src/sim/police.ts` is unchanged. Two members of one crew no longer fight each other. In 20 minutes with 45 people: Mason St 7 fights, Nawf Ave 5, Lil Bit 4, Back Street 3, Rio Gabriel 2, Downtown 0. None between friends.
+- **Corners were empty.** Crew members and hustlers were posted up 0 to 9% of the time, because most are recycled before they reach a corner. They now hold one for 25 to 70 s, and `POSTED_SHARE` of them are already there when the player comes by. On Back Street at 20:00, crew members went from 1% to 39%.
+- **First looks (C14):** `crowd.ts` dresses each crew in its canon colour, and people sleeping outside in worn clothes. Ordinary people never wear a crew's colour (a test checks).
+
+Still open for C14: poses for watching and backing away. For Vesper's Nawf layout, replace the `nawf:` rows of `DEFAULT_TURF_BLOCKS`. Not checked on a real iPhone.
+
+**Next for Gemini:** Stage 4 (shops, food and the train).

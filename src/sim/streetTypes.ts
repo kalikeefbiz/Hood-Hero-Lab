@@ -43,7 +43,6 @@ export type StreetPersonActivity =
  */
 export interface StreetPerson {
   police?: Pick<import("../systems/PoliceState").Officer, "role"|"duty"|"equipment"|"destination">;
-  strike?: number;
   /** Stable identifier while this person exists in the active street pool. */
   id: string;
   /** Present only for canonical named characters (matches GameState.characters). */
@@ -64,6 +63,8 @@ export interface StreetPerson {
   doing: StreetPersonActivity;
   /** IDs of walking companions or conversation partners, when together. */
   withIds?: string[];
+  /** Present (0 or 1) while engaged in an active street fight (PR #283 / CCJ-02 seam). */
+  strike?: number;
   /**
    * Diagnostic / inspector provenance (never shown directly to players per AGENTS.md 00K):
    * where they came from, where they are headed, and why they are taking this street.
@@ -77,10 +78,15 @@ export interface StreetPersonProvenance {
   reason: string;
   originNodeId: string;
   destinationNodeId: string;
+  /** True when this person lives, works, or has a personal/family tie on their current block. */
+  hasLocalTie?: boolean;
+  /** Current TurfBlock id (for ?dev inspector and street-audit.ts only). */
+  blockId?: string;
 }
 
 export interface StreetBody {
   id?: string;
+  kind?: StreetPersonKind;
   x: number;
   z: number;
   vx?: number;
@@ -88,9 +94,15 @@ export interface StreetBody {
   radius?: number;
 }
 
+/** Structural fight contract shared with Vesper's police simulation (PR #283 / CCJ-02). */
+export interface StreetFight {
+  ids: readonly [string, string];
+  x: number;
+  z: number;
+}
+
 /** View & host frame context passed from the city host when stepping unnamed street people. */
 export interface StreetCrowdContext {
-  fight?: import("../systems/PoliceState").Police["fight"];
   /** Player world position in metres. */
   player: { x: number; z: number };
   /** Camera visibility test (true if (x, z) is inside the player's view frustum). */
@@ -101,6 +113,8 @@ export interface StreetCrowdContext {
   hourOfDay: number;
   /** Active combat / gunfire / threat position, if any. */
   danger?: { x: number; z: number } | null;
-  /** Additional physical bodies to steer around (e.g. player, bystanders). */
+  /** Active street fight (PR #283 / CCJ-02 seam); nearby crowd watches or steers clear. */
+  fight?: StreetFight | null;
+  /** Additional physical bodies to steer around (e.g. player, named NPCs, police officers). */
   extraBodies?: readonly StreetBody[];
 }

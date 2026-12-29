@@ -79,6 +79,12 @@ export function mountDevInspector(
         agency && agency.adjustments.length > 0
           ? agency.adjustments.map((a) => a.kind).join(", ")
           : "none";
+      const blockReading = sim.getBlockDangerAt(npc.x, npc.z);
+      const turfLabel = blockReading.controller
+        ? blockReading.contestedWith
+          ? `${blockReading.controller} vs ${blockReading.contestedWith}`
+          : blockReading.controller
+        : "neutral";
       detailEl.innerHTML = `
         <div class="inspector-row">
           <strong>${npc.displayName}</strong>
@@ -89,6 +95,7 @@ export function mountDevInspector(
           ${npc.affiliation ? `<span class="badge badge-faction">${npc.affiliation}</span>` : ""}
         </div>
         <div class="inspector-kv"><span>ID:</span><code>${npc.id}</code></div>
+        <div class="inspector-kv"><span>Block / Turf:</span><span>${blockReading.block.label} (<code>${turfLabel}</code> · danger ${(blockReading.danger * 100).toFixed(0)}%, heat ${(blockReading.localHeat * 100).toFixed(0)}%)</span></div>
         <div class="inspector-kv"><span>Agenda:</span><span>${agendaSummary}</span></div>
         <div class="inspector-kv"><span>Demeanor / Fatigue:</span><span>${agency?.demeanorCue ?? "relaxed"} · fatigue ${((agency?.socialFatigue ?? 0) * 100).toFixed(0)}%</span></div>
         <div class="inspector-kv"><span>Adjustments:</span><span>${adjustmentsSummary}</span></div>
