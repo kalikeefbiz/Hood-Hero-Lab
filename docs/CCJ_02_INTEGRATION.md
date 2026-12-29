@@ -56,3 +56,22 @@ Open, for whoever owns it:
 - **Gemini:** fights start between any two walkers who happen to be side by side, including two friends out walking together, and nobody else on the sidewalk reacts. Brief: [gemini-police-and-crowd.md](handoff/gemini-police-and-crowd.md).
 - **Vesper:** 02C. An officer who answers a call about the player arrives, looks and leaves.
 - Not checked on a real iPhone.
+
+## CCJ-02C review follow-up · player calls
+
+An unresolved report now carries the evidence for a player stop. The report must name the player as the actor. An officer must see both the action and the player, or an independent witness who knows the player must see both. The responding officer needs sight of the player at the scene. An anonymous caller, an encounter's participant list, proximity and personal scrutiny alone cannot trigger a stop.
+
+- The player can answer, stay silent or run. Silence adds no evidence. A witness identification alone ends in release, including after a pursuit.
+- An officer's direct observation permits a carried-inventory search. A minor incident with no illegal goods ends in a warning. Observed player violence, carried merchandise or stolen goods leads to detention. Violence by another participant on the same report does not count against the player.
+- In pursuit the officer follows the last visible position using street locomotion. The player can surrender in sight. Five seconds out of sight or a minute in pursuit clears the call.
+- Transport is a decision card. Continuing to booking invokes the existing `arrest()` once with the report source. Confiscation, custody and dawn release use the existing rules. Stops and pursuits are optional data on a saved report.
+
+This change covers calls that still need a decision when the officer arrives. Existing immediate arrest, injury and combat resolutions keep their authority. Migrating the individual callers listed above and showing physical transport remain separate work. Gemini owns street-fight initiation and crowd reactions.
+
+### Review in the city
+
+1. Open `strip.html?sandbox&scenario=player-warning`. The sandbox places the player near Officer Carter and emits one incident. Wait for the officer, stay silent, comply with the search, then walk away.
+2. Open `strip.html?sandbox&scenario=player-stop` for the assault report. Give your account, comply, go with the officer and continue to booking. Verify one custody card and serve the sentence.
+3. Reload either sandbox, choose Run and use the stick to break sight, or surrender while visible. These scenarios use regular dispatch and leave campaign saves alone.
+
+Run `npx vitest run src/tests/police.test.ts src/tests/policeContact.test.ts` and `npm run test:e2e -- tests/strip-police-contact.spec.ts --project=webkit-mobile` against a production build.

@@ -38,9 +38,20 @@ test("the responding officer hands a witnessed assault to custody once", async (
   });
   await page.setViewportSize({ width: 844, height: 390 });
   expect(await fits()).toBe(true);
-  for (const action of ["answer", "search", "ride", "book"]) {
-    await dialog.locator('[data-police="' + action + '"]').click({ timeout: 120_000 });
-  }
+  // Hit-test each newly rendered control in the page. The software GPU can spend
+  // several seconds per frame while the rest of the city streams in.
+  await page.evaluate(() => {
+    for (const action of ["answer", "search", "ride", "book"]) {
+      const button = document.querySelector<HTMLButtonElement>(
+        'dialog.police-stop[open] [data-police="' + action + '"]',
+      );
+      if (!button) throw new Error("Missing " + action);
+      const r = button.getBoundingClientRect();
+      if (document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) !== button)
+        throw new Error("Covered button " + action);
+      button.click();
+    }
+  });
   await expect(dialog).toHaveCount(0, { timeout: 120_000 });
   await expect(page.locator('.condition-card[data-kind="custody"]')).toBeVisible({ timeout: 120_000 });
   expect(
