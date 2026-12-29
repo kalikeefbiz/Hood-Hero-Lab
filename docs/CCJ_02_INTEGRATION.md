@@ -75,3 +75,5 @@ This change covers calls that still need a decision when the officer arrives. Ex
 3. Reload either sandbox, choose Run and use the stick to break sight, or surrender while visible. These scenarios use regular dispatch and leave campaign saves alone.
 
 Run `npx vitest run src/tests/police.test.ts src/tests/policeContact.test.ts` and `npm run test:e2e -- tests/strip-police-contact.spec.ts --project=webkit-mobile` against a production build.
+
+[Officer Carter questioning the player](handoff/ccj-02/player-stop.png) on build `5d94793`. Mobile WebKit emulation passed the portrait and landscape button checks and the single booking flow. Physical iPhone verification is outstanding.
