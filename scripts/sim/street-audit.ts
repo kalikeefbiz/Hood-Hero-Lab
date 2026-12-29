@@ -11,6 +11,7 @@ import { newGame } from "../../src/core/Simulation";
 import { advanceActiveTime, worldTime } from "../../src/core/TimeSystem";
 import { CYCLE_MS } from "../../src/content/worldClock";
 import {
+  isOrdinaryCivilianKind,
   reconcileSimFromCampaign,
   segmentsIntersect,
   StreetCrowdSim,
@@ -149,21 +150,41 @@ const PLACES = [
   { name: "Downtown", x: 106, z: 0, turn: 0 },
 ];
 
-function passersby(place: (typeof PLACES)[number], minutes: number, count: number) {
+function passersby(place: (typeof PLACES)[number], minutes: number, count: number, hourOfDay = 14) {
   const crowd = new StreetCrowdSim({ navMap: PASSERSBY_NAV_MAP, seed: 20261226 });
   const player = { x: place.x, z: place.z }, fx = Math.sin(place.turn), fz = Math.cos(place.turn);
   const seen = (x: number, z: number) => (x - player.x) * fx + (z - player.z) * fz > 0;
   const watch = new Watch();
-  crowd.step(0, { player, seen, targetCount: count, hourOfDay: 14, danger: null });
+  const kindCounts = new Map<string, number>();
+  let unaffiliatedOnDangerNoReason = 0;
+  let totalKindSamples = 0;
+  crowd.step(0, { player, seen, targetCount: count, hourOfDay, danger: null });
   let most = 0;
   let totalStepMs = 0;
   const totalSteps = minutes * 60 * 30;
   for (let t = 0; t < totalSteps; t++) {
     const t0 = performance.now();
-    const people = crowd.step(1 / 30, { player, seen, targetCount: count, hourOfDay: 14, danger: null });
+    const people = crowd.step(1 / 30, { player, seen, targetCount: count, hourOfDay, danger: null });
     totalStepMs += performance.now() - t0;
     most = Math.max(most, people.length);
     if (t % 15) continue;
+    for (const w of people) {
+      totalKindSamples++;
+      kindCounts.set(w.kind, (kindCounts.get(w.kind) ?? 0) + 1);
+      if (isOrdinaryCivilianKind(w.kind) && !w.provenance?.hasLocalTie) {
+        const reading = crowd.dangerField.evaluateAt(w.x, w.z, hourOfDay);
+        if (reading.isDangerous) {
+          const reason = w.provenance?.reason ?? "";
+          const hurrying =
+            w.doing === "flee" ||
+            reason.includes("avoid") ||
+            reason.includes("detour") ||
+            reason.includes("calmer") ||
+            reason.includes("steering clear");
+          if (!hurrying) unaffiliatedOnDangerNoReason++;
+        }
+      }
+    }
     watch.look(people.map((w) => ({
       id: w.id,
       x: w.x,
@@ -173,15 +194,42 @@ function passersby(place: (typeof PLACES)[number], minutes: number, count: numbe
       hasProvenance: Boolean(w.provenance?.originLabel && w.provenance?.destinationLabel && w.provenance?.reason),
     })));
   }
+  const topKinds = [...kindCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([k, n]) => `${k} ${Math.round((n / Math.max(1, totalKindSamples)) * 100)}%`)
+    .join(", ");
   return {
     place: place.name,
     people: most,
     avgStepMs: Math.round((totalStepMs / Math.max(1, totalSteps)) * 1000) / 1000,
     ...watch.result(),
+    unaffiliatedOnDangerNoReason,
+    topKinds,
   };
 }
 
-/** Fleeing stress check across all six audited districts (including The Nawf & Downtown). */
+/** Night hot-block check (23:00): compares rough ground (Mason frontline, Lil Bit) vs calm Downtown. */
+function nightHotBlocks() {
+  const spots = [
+    { name: "Mason St Frontline (Nawf, 23:00)", x: 74, z: -225, turn: 0 },
+    { name: "Lil Bit Lane (Reservoir, 23:00)", x: -18, z: 8, turn: -Math.PI / 2 },
+    { name: "Downtown (Civic Core, 23:00)", x: 106, z: 0, turn: 0 },
+  ];
+  return spots.map((s) => {
+    const r = passersby(s, 3, 60, 23);
+    return {
+      place: r.place,
+      people: r.people,
+      unaffiliatedOnDangerNoReason: r.unaffiliatedOnDangerNoReason,
+      insideWall: r.insideWall,
+      throughFurniture: r.throughFurniture,
+      topKinds: r.topKinds,
+    };
+  });
+}
+
+/** Fleeing stress check across all audited districts (including The Nawf, Downtown, SW & SE). */
 function fleeingCheck() {
   const watch = new Watch();
   for (const place of PLACES) {
@@ -274,14 +322,19 @@ function namedPeople() {
 
 const report = {
   passersby: PLACES.map((p) => passersby(p, 10, 60)),
+  nightHotBlocks: nightHotBlocks(),
   fleeing: fleeingCheck(),
   named: namedPeople(),
 };
 if (process.argv.includes("--json")) console.log(JSON.stringify(report, null, 2));
 else {
-  console.table(report.passersby.map(({ topSpots, ...r }) => r));
+  console.table(report.passersby.map(({ topSpots, topKinds, ...r }) => r));
+  console.log("\nHood demographic mix (14:00, top 4 kinds per street)");
+  for (const p of report.passersby) console.log(`  ${p.place}: ${p.topKinds}`);
   for (const p of report.passersby) if (p.topSpots.length) console.log(`${p.place}: busiest mid-block crossings (x,road): ${p.topSpots.join(" | ")}`);
-  console.log("\nFleeing stress check (all six districts)");
+  console.log("\nNight & rough-block check (23:00)");
+  console.table(report.nightHotBlocks);
+  console.log("\nFleeing stress check (all audited districts)");
   console.log(report.fleeing);
   console.log("\nNamed people, one campaign day");
   console.log(report.named);
