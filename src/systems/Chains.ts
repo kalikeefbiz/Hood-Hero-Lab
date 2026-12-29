@@ -30,7 +30,9 @@ export const megaWaiting = (s: GameState) => onTheHunt(s) || carryingChain(s);
 export function brushOff(s: GameState, id: string): string | null {
   if (!onTheHunt(s)) return null;
   return id === "mega"
-    ? "“Hit me when you hear something.”"
+    ? s.streetLife?.workEvent && s.streetLife.lesson === "waiting"
+      ? "“Meet me at the Lot.”" // on his way there with your pack; the talk about it is at the Lot
+      : "“Hit me when you hear something.”"
     : id === "dizzy"
       ? "“You looking at me? Talk to Joker.”"
       : id === "babycanon"

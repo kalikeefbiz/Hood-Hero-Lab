@@ -493,6 +493,7 @@ export function startWalk(host: WalkHost) {
   }
 
   let raisedFeet = 0, inAir = false;
+  let tip = document.querySelector(".hint.walk-only"), learned = 0;
   function update(dt: number) {
     if (conditionRev !== preview.session.revision) {
       conditionRev = preview.session.revision;
@@ -516,6 +517,8 @@ export function startWalk(host: WalkHost) {
       else if ((raisedFeet & ~raised) && player.speed > 0.15) host.sound.footstep(player.crouched ? 0.4 : player.speed > 3 ? 1.3 : 1);
     }
     raisedFeet = raised;
+    // Once you have clearly got the hang of the stick, the tip about it leaves the screen.
+    if (tip && (learned += player.speed * dt) > 80) { tip.remove(); tip = null; }
     inAir = !!player.action;
     avatar.root.position.y += streetHeight(player.x, player.z);
     cam.update(dt, player);

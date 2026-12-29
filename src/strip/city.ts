@@ -887,6 +887,9 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       followSun();
       if (camera.position.y < 0.4) camera.position.y = 0.4;
       const indoors = workshop?.scene;
+      // Before drawing, never after: a new sharpness resizes the canvas, which empties it, and the screen showed that
+      // empty canvas as one black frame.
+      if (!opening?.covering) sharpness?.frame(took);
       if (opening?.covering) { /* a close-up fills the screen */ }
       else if (indoors) {
         // The room has its own light, whatever the hour outside.
@@ -895,7 +898,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         r.render(indoors, camera);
         r.toneMappingExposure = exposure;
       } else r.render(scene, camera);
-      if (phoneTest) phoneTest.frame(took, (performance.now() - now) / 1000); else sharpness?.frame(took);
+      if (phoneTest) phoneTest.frame(took, (performance.now() - now) / 1000);
       frames++; acc += took;
       if (acc > 1) { fpsEl.textContent = `${Math.round(frames / acc)} fps`; frames = 0; acc = 0; }
     };

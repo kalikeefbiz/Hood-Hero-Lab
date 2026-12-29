@@ -17,6 +17,7 @@ import { edgeBlocked, RESERVOIR_NAV_MAP } from "./navMap";
 import { LABEL_LAYER } from "./pins";
 import { Avatar, type AvatarSpec, type CombatPose } from "./player/avatar";
 import { onTheHunt } from "../systems/Chains";
+import { openingObjective } from "./story/chains";
 import { AstraAvatar, ASTRA_CAST } from "./player/astraAvatar";
 import { NpcMoves } from "./player/npcMoves";
 import type { PresenceSource } from "./previewSession";
@@ -567,7 +568,9 @@ export function startLiving(host: LivingHost) {
   function peopleNear(x: number, z: number, radius = 1.9) {
     const chars = host.state().characters;
     // Joker speaks for the three of them, so standing in front of the group you're talking to him.
-    const spokesman = (id: string) => Number(id === "joker" && onTheHunt(host.state()));
+    // And whoever the story sent you to comes before a friend standing next to them.
+    const wanted = openingObjective(host.state())?.characterId;
+    const spokesman = (id: string) => Number(id === "joker" && onTheHunt(host.state())) * 2 + Number(id === wanted);
     return sim
       .peopleNear(x, z, radius)
       .filter((p) => p.isCanonical && Object.hasOwn(chars, p.characterId))
