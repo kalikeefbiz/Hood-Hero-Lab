@@ -14,7 +14,7 @@ import { presenceOf } from "../board/presence";
 import { awardBuyer, skillsOf, skillRank } from "./Skills";
 import { applyInfluence, rivalControl } from "./Territory";
 import { applyFactionConsequences } from "./gang/Consequences";
-import { arrest } from "./Incarceration";
+import { referArrest } from "./Incarceration";
 import {
   cash,
   clamp,
@@ -707,9 +707,9 @@ function resolveTransaction(
       (progress.milestones.supplyHistory ?? 0) + 1;
   }
   if (random(s) < policeChance)
-    arrest(s, actor, "police intervention during street work", 1, e.id);
+    referArrest(s, actor, "police intervention during street work", 1, e.id);
   if (partner && random(s) < transactionArrestChance(s, partner, zone))
-    arrest(s, partner, "participating in street work", 1, e.id);
+    referArrest(s, partner, "participating in street work", 1, e.id);
   return e;
 }
 /** Autonomous NPC activity keeps the existing economy; the player uses City sessions. */

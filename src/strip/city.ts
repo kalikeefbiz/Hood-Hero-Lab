@@ -35,6 +35,7 @@ import { bystander, startLiving } from "./living";
 import { startLineup, startReviewFixture, type ReviewFixture } from "./reviewFixture";
 import { SHOW_START, startMovesShow } from "./movesShow";
 import { mountNewsPanel } from "./newsPanel";
+import { createPrecinctRide } from "./precinctRide";
 import { mountPolicePanel } from "./policePanel";
 import { mountConditionPanel } from "./conditionPanel";
 import { LABEL_LAYER } from "./pins";
@@ -670,6 +671,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       onMenu: () => opts.onMenu(),
     }) : null;
     if (condition) cleanups.push(() => condition.dispose());
+    const ride = walk ? createPrecinctRide(scene, camera, loader, url, signal) : null;
     const policePanel = walk ? mountPolicePanel(session) : null;
     if (policePanel) cleanups.push(policePanel.dispose);
     // Season 1's opening (story/opening.ts): in the player's campaign, or ?sandbox&opening to look at it
@@ -853,7 +855,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         }
       }
       // Foreground play time moves the campaign clock (World Clock V3); the simulation follows it.
-      if (!opening?.paused() && !policePanel?.blocking()) session.advance(dt * 1000 * (session.mode === "sandbox" ? speed.value : 1));
+      if (!opening?.paused() && (!policePanel?.blocking() || policePanel.riding())) session.advance(dt * 1000 * (session.mode === "sandbox" ? speed.value : 1));
+      if (walk && ride) walk.api.passenger(ride(session.state, dt));
       // Lighting follows the clock at dawn and dusk (the Dusk / Night button still overrides between).
       const daytime = session.time.isDaytime;
       if (daytime !== wasDaytime) { wasDaytime = daytime; mode = daytime ? "dusk" : "night"; applyMode(); }

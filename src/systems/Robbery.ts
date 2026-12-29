@@ -27,7 +27,7 @@ import { random } from "../core/Random";
 import { record } from "../core/EventLog";
 import { earn, expense } from "./Economy";
 import { addExposure } from "./CriminalExposure";
-import { arrest } from "./Incarceration";
+import { referArrest } from "./Incarceration";
 import { hospitalStay, streetConversation, hospitalize } from "./Danger";
 import { currentEncounter } from "./EncounterLifecycle";
 import { TRIO, lessonError, personalBeef, robberyContactError } from "./StreetAccess";
@@ -600,8 +600,8 @@ export function robberyInput(
       ? " You earned Certified Combat."
       : "");
   if (!success && risk < d.risk) {
-    arrest(s, s.playerId, "witness report after robbery", 1, e.id);
-    a.text += " The police showed up.";
+    referArrest(s, s.playerId, "witness report after robbery", 1, e.id);
+    a.text += s.police ? " A witness called the police." : " The police showed up.";
   } else if (!success && risk < d.risk + 0.18) {
     hospitalize(s, "assault", e.id);
     a.text += " You got hurt.";

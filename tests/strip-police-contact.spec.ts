@@ -41,7 +41,7 @@ test("the responding officer hands a witnessed assault to custody once", async (
   // Hit-test each newly rendered control in the page. The software GPU can spend
   // several seconds per frame while the rest of the city streams in.
   await page.evaluate(() => {
-    for (const action of ["answer", "search", "ride", "book"]) {
+    for (const action of ["answer", "search", "ride"]) {
       const button = document.querySelector<HTMLButtonElement>(
         'dialog.police-stop[open] [data-police="' + action + '"]',
       );
@@ -52,6 +52,29 @@ test("the responding officer hands a witnessed assault to custody once", async (
       button.click();
     }
   });
+  await page.evaluate(async () => {
+    const { session } = (window as any).__strip;
+    session.advance(4000);
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+  });
+  await page.waitForFunction(
+    () => {
+      const car = (window as any).__strip.scene.getObjectByName("Central Precinct transport");
+      return car?.visible && car.children.length && car.position.x > 5 && car.position.x < 100;
+    },
+    null,
+    { timeout: 120_000 },
+  );
+  await expect(dialog.locator('[data-police="book"]')).toHaveCount(0);
+  await info.attach("transport", {
+    body: await page.screenshot({ timeout: 120_000 }),
+    contentType: "image/png",
+  });
+  await page.evaluate(() => (window as any).__strip.session.advance(20000));
+  const book = dialog.locator('[data-police="book"]');
+  await expect(book).toBeVisible({ timeout: 120_000 });
+  await book.evaluate((b: HTMLButtonElement) => b.click());
   await expect(dialog).toHaveCount(0, { timeout: 120_000 });
   await expect(page.locator('.condition-card[data-kind="custody"]')).toBeVisible({ timeout: 120_000 });
   expect(

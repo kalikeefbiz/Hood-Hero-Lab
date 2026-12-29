@@ -14,7 +14,8 @@ export function mountPolicePanel(session: PreviewSession) {
     const stop = busy ? undefined : currentStop(session.state);
     const phase = stop?.contact.phase;
     const hidden = phase === "pursuit" && stop?.contact.trail?.seen !== session.state.police?.at;
-    const next = stop && !hidden ? [stop.call.source, stop.officer.id, phase].join("/") : "";
+    const next =
+      stop && !hidden ? [stop.call.source, stop.officer.id, phase, stop.contact.trip?.arrived].join("/") : "";
     if (key === next) return;
     key = next;
     root.close();
@@ -46,12 +47,14 @@ export function mountPolicePanel(session: PreviewSession) {
     card.append(name, line, actions);
     root.replaceChildren(card);
     root.dataset.phase = phase;
+    root.dataset.riding = String(phase === "transport" && !stop.contact.trip?.arrived);
     if (phase === "pursuit") root.show();
     else root.showModal();
   }
   return {
     update,
     visible: () => root.open,
+    riding: () => root.open && root.dataset.riding === "true",
     blocking: () => root.open && root.dataset.phase !== "pursuit",
     dispose: () => root.remove(),
   };

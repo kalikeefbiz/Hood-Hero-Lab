@@ -1,4 +1,4 @@
-import { arrest } from "./Incarceration";
+import { referArrest } from "./Incarceration";
 import {
   decayExposure,
   exposureScore,
@@ -17,7 +17,7 @@ export function advancePressure(s: GameState) {
       ongoingArrestChance(s, c.id) > 0 &&
       random(s) < ongoingArrestChance(s, c.id)
     ) {
-      arrest(s, c.id, "accumulated criminal exposure", score > 80 ? 2 : 1);
+      referArrest(s, c.id, "accumulated criminal exposure", score > 80 ? 2 : 1);
     } else if (
       c.id !== s.playerId &&
       c.rivalThreat > 70 &&

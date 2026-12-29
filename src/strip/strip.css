@@ -562,3 +562,8 @@ body.fly-clean #fly, body.fly-clean .hud, body.fly-clean #fps, body.fly-clean .d
 .police-stop[data-phase="pursuit"] .condition-card { display: flex; align-items: center; gap: 12px; padding: 6px 10px; }
 .police-stop[data-phase="pursuit"] h2 { font-size: 18px; margin: 0; }
 .police-stop[data-phase="pursuit"] .told { display: none; }
+.police-stop[data-riding="true"] { width: max-content; max-width: 92vw; }
+.police-stop[data-riding="true"]::backdrop { background: transparent; }
+.police-stop[data-riding="true"] .condition-card { padding: 10px 18px; }
+.police-stop[data-riding="true"] h2 { font-size: 18px; margin: 0 0 2px; }
+.police-stop[data-riding="true"] .told { margin: 0; }
