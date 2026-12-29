@@ -14,7 +14,7 @@ import { typeOf } from "../../astra/bodies/types.js";
 import { RelaxedStand } from "./relaxedStand";
 import { CastModel, type Tints } from "./castModel";
 import type { CarriedBox, PlayerView } from "./controller";
-import { MoveLayer, type Act } from "./moveLayer";
+import { MoveLayer, fitCrossing, type Act } from "./moveLayer";
 import { sampleMove } from "./moves";
 import type { CombatPose } from "./avatar";
 import type { Outfit } from "./wardrobe";
@@ -361,10 +361,17 @@ export class AstraAvatar {
     if (p.action) {
       const { move, t, over } = p.action;
       const weight = smooth(0, move.blendIn, t) * smooth(move.duration, move.duration - move.blendOut, t);
+      const pose = sampleMove(move, t);
+      const hips = at.clone();
+      if (over) {
+        const travel = pose.hip[2] / this.size;
+        fitCrossing(pose, over.top, this.size);
+        hips.addScaledVector(V(over.nx, 0, over.nz), pose.hip[2] - travel);
+      }
       act = {
-        pose: sampleMove(move, t), weight, hips: at,
+        pose, weight, hips, depth: over ? over.depth / this.size : undefined,
         // The rig draws the player at m.pos, so city points sit at their offset from the player.
-        origin: over ? V(over.x - p.x, 0, over.z - p.z).add(at) : at,
+        origin: over ? V(over.x - p.x, 0, over.z - p.z).divideScalar(this.size).add(at) : at,
         yaw: over ? Math.atan2(over.nx, over.nz) : m.yaw,
       };
     }

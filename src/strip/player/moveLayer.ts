@@ -25,7 +25,7 @@ const WRIST = 1.45;
 const SIDES = [[1, ".L"], [-1, ".R"]] as const;
 
 /** A move's pose and where its frame sits, in the rig's own space. */
-export interface Act { pose: MovePose; origin: Vector3; yaw: number; hips: Vector3; weight: number }
+export interface Act { pose: MovePose; origin: Vector3; yaw: number; hips: Vector3; weight: number; depth?: number }
 export interface Ground {
   /** Under the hips, on the ground, in the rig's space. */
   at: Vector3;
@@ -42,6 +42,78 @@ export interface Ground {
   radio?: boolean;
   /** A box in both hands, and how much of the way up it is. */
   carry?: { box: CarriedBox; weight: number } | null;
+}
+
+// Support points of the MC 03 palm, millimetres from hand.L in
+// bind space. The other side mirrors X. Only evaluated during a hold.
+// Project the top and edge planes into wrist space once per solve.
+const PALM = new Int8Array([
+  55, -64, 29, 54, -61, 31, 49, -52, 31, 22, 7, -2, 22, 7, 2, 34, -25, -28,
+  57, -68, 1, 57, -68, 19, 52, -58, -29, 18, 15, 8, 54, -64, -20, 51, -57, -31,
+  56, -64, -14, 57, -66, 13, 34, -26, 30, 16, 15, 13, 54, -63, 35, 19, 10, -10,
+  15, 14, 17, 49, -56, -35, 16, 9, -17, 30, -22, -32, 26, -19, -34, 21, -44, 44,
+  -1, 2, 33, 45, -67, 43, 48, -66, 42, 46, -63, 42, 51, -65, 40, 40, -58, 43,
+  33, -51, 43, 35, -45, 41, 42, -69, 44, 23, -28, 40, 26, -27, 39, 24, -54, 44,
+  38, -71, 44, 26, -24, 38, 2, 3, 33, 4, 5, 32, 8, 8, 29, 12, 8, 26,
+  48, -58, 39, 28, -23, 36, 44, -48, 36, 30, -22, 33, 21, -59, 43, 34, -74, 42,
+  -27, -1, -1, -26, 0, -9, -24, 1, -16, -3, -42, -25, -1, -41, -31, -4, -35, -31,
+  1, -48, -27, -23, -8, 1, 5, -52, -30, 3, -51, -26, -2, -36, -33, 12, -61, -31,
+  16, -67, -29, -23, 2, -18, 5, -49, -33, -23, -8, 7, -27, -1, 8, 20, -70, -32,
+  21, -73, -28, 25, -79, -19, 4, -45, -35, 11, -57, -34, 28, -82, -6, 28, -83, 2,
+  13, -64, 30, 28, -84, 11, 26, -81, 28, 23, -76, 31, 15, -66, 32, 17, -61, -36,
+  -2, -31, -34, -25, 0, 15, 25, -76, 35, 18, -67, 36, -23, 1, 20, 29, -77, 38,
+  20, -67, 38, 18, -64, 38, 21, -65, 40, 30, -73, 41, 23, -68, -36, 11, -51, -37,
+  31, -68, -41, 9, -42, -39, 7, -36, -40, 4, -37, -38, 5, -33, -39, 34, -67, -42,
+  3, -39, -37, 1, -35, -36, 1, -39, -35, -1, -30, -35, 0, -26, -36, 2, -25, -37,
+  -7, -1, -29, -9, -2, -28, 11, -34, -41, 38, -56, -42, 21, -27, -40, 12, -27, -40,
+  37, -62, -43, 41, -61, -42, 20, -23, -39, 5, -24, -38, 23, -26, -39, 1, 5, -30,
+  -2, 3, -30, -4, 1, -30, 19, -16, -36, 44, -59, -41, 7, 6, -28, 27, -25, -37,
+  20, -15, -35, 9, 7, -26, 46, -58, -40, 28, -23, -35, 48, -57, -38,
+]);
+
+function wristHeight(q: Quaternion, s: number, along: Vector3, z: number, width: number) {
+  const inv = q.clone().invert();
+  const down = V(0, -1, 0).applyQuaternion(inv);
+  const axis = along.clone().applyQuaternion(inv);
+  let pad = 0;
+  for (let i = 0; i < PALM.length; i += 3) {
+    const x = s * PALM[i], y = PALM[i+1], a = PALM[i+2];
+    const d = z * 1000 + x * axis.x + y * axis.y + a * axis.z;
+    // A soft edge avoids discontinuities as a sample crosses a lip.
+    const outside = Math.max(0, -d, d - width * 1000);
+    pad = Math.max(pad, x * down.x + y * down.y + a * down.z - 2.5 * outside);
+  }
+  return clamp(pad * 0.001, 0.012, 0.1);
+}
+
+/** Fit a freshly sampled world-space obstacle to a scaled skeleton.
+ * The ground stays fixed. The working foot and rising pelvis take up the
+ * rail's change of height gradually. Free jumps have no external target.
+ * sampleMove creates fresh arrays, so authored keys remain identical. */
+export function fitCrossing(p: MovePose, top: number, scale: number) {
+  const resize = 1 / scale - 1;
+  // Work in the body's units. Move the upper body as a whole on the
+  // way up, preserving the forearms' paths relative to the shoulders.
+  const load = Math.max(p.handL[3], p.handR[3]);
+  const lift = top * resize * Math.max(smooth(0.96, 1.38, p.hip[1]), smooth(0.25, 0.97, load));
+  const lead = p.handL[3] >= p.handR[3] ? p.handL : p.handR;
+  const anchor = (lead[2] - p.hip[2]) * resize * smooth(0.25, 0.97, load);
+  // Keep the pose relative to the controller's moving origin. An
+  // anchored grip can pull the pelvis a few cm forward or back.
+  const dz = anchor + p.hip[2]*resize;
+  for (const hand of [p.handL, p.handR]) {
+    const grip = smooth(0.65, 0.98, hand[3]);
+    hand[1] += lift;
+    hand[1] += (top / scale + 0.045 - hand[1]) * grip;
+    hand[2] += dz;
+  }
+  for (const foot of [p.footL, p.footR]) {
+    foot[1] += lift * smooth(0.09, 0.71, foot[1]);
+    foot[2] += dz;
+  }
+  p.hip[1] += lift;
+  p.hip[2] += dz;
+  return p;
 }
 
 export class MoveLayer {
@@ -148,7 +220,7 @@ export class MoveLayer {
     rig.fk();
   }
 
-  private act(rig: Rig, g: Ground, { pose: p, origin, yaw, hips, weight }: Act) {
+  private act(rig: Rig, g: Ground, { pose: p, origin, yaw, hips, weight, depth: railDepth }: Act) {
     const from = rig.list.map((b) => b.local.clone()), root = rig.root.clone();
     const face = rot(0, yaw);
     const at = (v: readonly number[]) => V(v[0], 0, v[2]).applyQuaternion(face).add(origin).setY(origin.y + v[1]);
@@ -164,12 +236,29 @@ export class MoveLayer {
     rig.local("neck", rot(p.head[0] * 0.4, p.head[1] * 0.45));
     rig.local("head", rot(p.head[0] * 0.6, p.head[1] * 0.55));
     rig.fk();
+    // At full contact the authored landmark is the wrist, 45 mm above
+    // the top. Seat the pad of the sculpted palm. A hand rolling off a
+    // narrow rail needs more wrist height as its fingers tip down.
+    const axis = V(0, 0, 1).applyQuaternion(face);
+    const seatHeight = (q: Quaternion, s: number, z: number) =>
+      wristHeight(q, s, axis, z, railDepth ?? Math.max(0.05, 0.04 + 2 * z));
+    const wrists = SIDES.map(([s, sd]) => {
+      const hand = s > 0 ? p.handL : p.handR, goal = at(hand);
+      const held = smooth(0.46, 0.98, hand[3]);
+      if (held > 0) {
+        this.arm(rig, s, goal, palm(s, V(0, 0, 1).applyQuaternion(face), Y), body, 1, clamp(hand[3]));
+        const height = seatHeight(rig.b["hand" + sd].q, s, hand[2]);
+        goal.y += held * (height - 0.045);
+      }
+      return goal;
+    });
     // A planted hand carries the body: if the shoulder would drift out of its reach, the trunk follows it.
     for (let pass = 0; pass < 2; pass++) for (const [s, sd] of SIDES) {
       const hand = s > 0 ? p.handL : p.handR, hold = smooth(0.4, 0.95, hand[3]);
       if (!hold) continue;
-      const pull = at(hand).sub(rig.b["upperArm" + sd].p), over = pull.length() - ARM;
-      if (over <= 0) continue;
+      const pull = wrists[s > 0 ? 0 : 1].clone().sub(rig.b["upperArm" + sd].p);
+      const length = pull.length(), over = length - clamp(length, 0.198, ARM);
+      if (Math.abs(over) < 0.00001) continue;
       rig.root.addScaledVector(pull.normalize(), over * hold);
       rig.fk();
     }
@@ -178,17 +267,55 @@ export class MoveLayer {
       const foot = s > 0 ? p.footL : p.footR, hand = s > 0 ? p.handL : p.handR;
       const pole = V(0.22 * s, 0.05, 1).applyQuaternion(body);
       const ref = body.clone().multiply(rot(0, 0.12 * s));
-      rig.solve("thigh" + sd, "shin" + sd, "foot" + sd, at(foot), pole, ref, 2.5, 0);
+      // Ease into the leg's reach limit while the foot is in flight.
+      // A hard limit near full extension made a short shin turn nearly
+      // fifty degrees in one tick. Keep planted targets exact.
+      const target = at(foot), hip = rig.b["thigh" + sd].p;
+      const span = rig.b["shin" + sd].length + rig.b["foot" + sd].length;
+      const depth = 0.072 * smooth(0.084, 0.113, foot[1]);
+      const distance = hip.distanceTo(target);
+      if (depth > 0 && distance > span - depth) {
+        const reach = span - depth * Math.exp((span - depth - distance) / depth);
+        target.lerp(hip, 1 - reach / distance);
+      }
+      rig.solve("thigh" + sd, "shin" + sd, "foot" + sd, target, pole, ref, 2.5, 0);
       this.drag(rig, ["thigh" + sd, "shin" + sd], g.time, 1 - smooth(0.12, 0.35, foot[1]));
       const ankle = rig.world("foot" + sd, face.clone().multiply(rot(foot[3], 0.1 * s)));
       const strain = ankle.local.angleTo(Q());
       if (strain > 0.95) { ankle.local.rotateTowards(Q(), strain - 0.95); rig.update(ankle); }
+      // The local ankle limit has two solutions near half a turn.
+      // Transport the previous angle instead of flipping between them.
+      this.drag(rig, ["foot" + sd], g.time, 0);
+      const sole = Math.min(ankle.p.y - origin.y - 0.084, rig.b["toe" + sd].p.y - origin.y - 0.028);
+      if (sole < -0.0001) {
+        const seat = ankle.p.clone().addScaledVector(Y, -sole), attitude = ankle.q.clone();
+        rig.solve("thigh" + sd, "shin" + sd, "foot" + sd, seat, pole, ref, 2.5, 0);
+        rig.world("foot" + sd, attitude);
+      }
       // On the ball of the foot the toes stay down.
-      rig.local("toe" + sd, rot(-clamp(foot[3] - 0.35, 0, 0.6) * (1 - smooth(0.2, 0.4, foot[1]))));
+      const pitch = Math.asin(clamp(-V(0, 0, 1).applyQuaternion(ankle.q).y, -1, 1));
+      const breakover = clamp(pitch, 0, 0.9) * (1 - smooth(0.03, 0.13, rig.b["toe" + sd].p.y - origin.y));
+      rig.local("toe" + sd, rot(-Math.max(breakover, clamp(foot[3] - 0.35, 0, 0.6) * (1 - smooth(0.2, 0.4, foot[1])))));
       const hold = clamp(hand[3]);
       const flat = palm(s, V(0, 0, 1).applyQuaternion(face), Y);
-      this.arm(rig, s, at(hand), hold > 0 ? flat : null, body, 1, hold);
-      this.drag(rig, ["upperArm" + sd, "forearm" + sd, "twist" + sd, "hand" + sd], g.time, smooth(0.5, 0.95, hold));
+      this.arm(rig, s, wrists[s > 0 ? 0 : 1], hold > 0 ? flat : null, body, 1, hold);
+      this.drag(rig, ["upperArm" + sd, "forearm" + sd], g.time, smooth(0.5, 0.95, hold));
+      this.drag(rig, ["twist" + sd, "hand" + sd], g.time, 0.23 * hold);
+      // Seat the loaded palm after wrist rotation limits and angular
+      // damping. Keep the elbow plane and orientation of the solved hand.
+      const pressure = smooth(.64, .98, hold);
+      if (pressure > 0) {
+        const upper = rig.b["upperArm" + sd], elbow = rig.b["forearm" + sd];
+        const end = rig.b["hand" + sd], attitude = end.q.clone();
+        const desired = at(hand), rail = desired.y - 0.045;
+        const height = seatHeight(attitude, s, axis.dot(end.p.clone().sub(origin)));
+        const corrected = end.p.clone();
+        corrected.y += pressure * (rail + height - end.p.y);
+        const plane = elbow.p.clone().sub(upper.p);
+        rig.solve("upperArm" + sd, "forearm" + sd, "twist" + sd,
+          corrected, plane, upper.q.clone(), 2.5, 0);
+        rig.world("hand" + sd, attitude);
+      }
       fingers(rig, s, { curl: 0.45 - 0.15 * hold, grip: 0, radius: 0.02, time: g.time, flat: 0.35 * hold, opposition: 0.3 * (1 - hold) });
     }
     rig.fk();
