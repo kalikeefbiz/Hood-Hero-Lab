@@ -8,13 +8,15 @@ import { away, dist, turned, type Point } from "./route";
 export const CLOSE = 7, FAR = 32;
 const PACE = 1.42, TURN = 5;
 /** Slowing down is the warning; then they turn round. Seconds. */
-export const WARNING = 1.1, LOOK = 2.3;
-/** Seconds in full view, moving, before they are sure. Standing still like you live there takes far longer. */
-const SURE = 1.1, STILL = 4.5, CROWDING = 3.2, HEARD = 2.2, LETS_GO = 14, GONE = 8;
+export const WARNING = 2.2, LOOK = 2.3;
+/** Seconds into the look before moving counts: time to let go of the stick. */
+const REACT = 0.7;
+/** Seconds in full view, moving, before they are sure. Standing still like you live there makes them wonder, never sure. */
+const SURE = 1.2, STILL = 4.5, WONDERING = 0.5, CROWDING = 3.2, HEARD = 2.2, LETS_GO = 14, GONE = 8;
 const SIGHT = 48, CONE = 1.15;
 
 export interface Follower extends Point { speed: number; crouched?: boolean }
-export type TailEvent = "warning" | "looking" | "spotted" | "lost" | "arrived";
+export type TailEvent = "warning" | "looking" | "called" | "spotted" | "lost" | "arrived";
 
 const tall = (r: Rect) => r.top === undefined || r.top > 1.6;
 const low = (r: Rect) => r.top !== undefined && r.top >= 0.75 && r.top <= 1.6;
@@ -31,6 +33,8 @@ export class Tail {
   /** You are in plain view of them this moment. */
   seen = false;
   doing: "walking" | "slowing" | "looking" | "arrived" | "over" = "walking";
+  /** They have called you out once already. The next time they are sure, it is over. */
+  called = false;
   private t = 0;
   private walked = 0;
   private next = 0;
@@ -54,7 +58,7 @@ export class Tail {
       if (!this.way.length) { this.doing = "arrived"; this.speed = 0; this.seen = false; return "arrived"; }
       if (this.walked >= (this.looks[this.next] ?? Infinity)) { this.next++; this.t = 0; this.doing = "slowing"; event = "warning"; }
     } else if (this.doing === "slowing") {
-      this.speed = this.t < WARNING * 0.5 ? 0.7 : 0;
+      this.speed = this.t < WARNING * 0.4 ? 0.7 : 0;
       this.walk(this.speed * dt);
       if (this.t >= WARNING) { this.t = 0; this.doing = "looking"; event = "looking"; }
     } else {
@@ -65,13 +69,20 @@ export class Tail {
       if (this.t >= LOOK) { this.t = 0; this.doing = "walking"; }
     }
     const bearing = Math.atan2(Math.sin(away(this, you) - this.heading), Math.cos(away(this, you) - this.heading));
-    this.seen = this.doing === "looking" && this.t > 0.35 && d < SIGHT && Math.abs(bearing) < CONE && inSight(this, you, this.solids);
+    this.seen = this.doing === "looking" && this.t > REACT && d < SIGHT && Math.abs(bearing) < CONE && inSight(this, you, this.solids);
     let sure = -1 / LETS_GO;
-    if (this.seen) sure = (you.speed < 0.15 && d > CLOSE * 1.4 ? 1 / STILL : 1 / SURE) * (d < 12 ? 1.4 : 1);
+    if (this.seen && you.speed < 0.3 && d > CLOSE) sure = this.suspicion < WONDERING ? 1 / STILL : 0;
+    else if (this.seen) sure = 1 / SURE;
     else if (d < CLOSE) sure = 1 / CROWDING;
     else if (you.speed > 2.4 && d < CLOSE * 2) sure = 1 / HEARD;
     this.suspicion = Math.min(1, Math.max(0, this.suspicion + sure * dt));
     this.slipping = Math.min(1, Math.max(0, this.slipping + (d > FAR ? 1 / GONE : -1 / 3) * dt));
+    if (this.suspicion >= 1 && !this.called) {
+      // Benefit of the doubt, once: they say something, and go back to walking.
+      this.called = true; this.suspicion = WONDERING;
+      if (this.doing !== "walking") { this.doing = "walking"; this.t = 0; }
+      return "called";
+    }
     if (this.suspicion >= 1) { this.doing = "over"; this.speed = 0; return "spotted"; }
     if (this.slipping >= 1) { this.doing = "over"; return "lost"; }
     return event;

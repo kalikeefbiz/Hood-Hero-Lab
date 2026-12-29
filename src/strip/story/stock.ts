@@ -25,8 +25,8 @@ const MIDDLE: Point = { x: 0, z: -16 }, SCENE = 105, GONE = 150;
 /** Parked along Kirkwood St, each a few steps behind where he checks over his shoulder. */
 const CARS = [{ z: 39, paint: "c.bgr" }, { z: 19, paint: "c.rgb" }, { z: -12, paint: "vec3(max(c.r, max(c.g, c.b)))" }, { z: -47, paint: "c.grb * 0.35" }, { z: -63, paint: "c.bgr * vec3(0.5)" }];
 const CAR = { x: 8.75, length: 5.1, half: 0.92, top: 1.32 };
-/** How far along his way he looks back, in metres. Every time he has caught you, he checks more. */
-const LOOKS = [34, 62, 90, 122, 141, 158], WARY = [76, 106, 48];
+/** How far along his way he looks back, in metres. */
+const LOOKS = [34, 62, 90, 122, 141, 158];
 /** Seconds after it goes wrong before he tries the shop again. */
 const BREATHER = 8;
 const BAG: CarriedBox = { w: 0.34, h: 0.3, d: 0.2 };
@@ -36,6 +36,7 @@ const SAY = {
   shay: ["“You following me? Boy, go home.”"],
   keisha: ["“Why you walking behind me? I paid for this.”"],
   hears: ["“Who’s back there?”", "“...Hold on.”", "“I know I heard something.”"],
+  called: ["“You following me, bro? ...Nah. I’m tripping.”"],
   spotted: ["“Why you on my heels, bro? You lost?”", "“You again? Get off my back, bro.”"],
   yard: ["“Yeah, twenty-two inch, still in the plastic. Tell your cousin bring cash.”"],
   back: ["“Granny gon’ kill me. Aight. It’ll be there.”"],
@@ -77,9 +78,9 @@ export function mountStock({ session, scene, living, walk, loader, url }: SceneH
     gauge.hidden = !tail || tail.doing === "arrived" || tail.doing === "over";
     if (!tail || gauge.hidden) return;
     const p = me(), d = dist(p, tail);
-    const [text, tone] = tail.seen ? ["He sees you", "bad"]
+    const [text, tone] = tail.seen ? p.speed < 0.3 && d > CLOSE ? ["He’s looking. Don’t move", "warn"] : ["He sees you. Stop", "bad"]
       : tail.doing === "looking" ? ["He’s looking. Don’t move", "warn"]
-      : tail.doing === "slowing" ? ["He’s about to look back", "warn"]
+      : tail.doing === "slowing" ? ["Stop. He’s about to look back", "warn"]
       : d < CLOSE ? ["Too close", "bad"] : d > FAR ? ["You’re losing him", "bad"] : ["Good distance", "good"];
     if (word.textContent !== text) word.textContent = text;
     gauge.dataset.tone = tone;
@@ -159,7 +160,7 @@ export function mountStock({ session, scene, living, walk, loader, url }: SceneH
         if (t > 4) {
           const way = routeBetween(STEP, YARD);
           if (!way) return;
-          tail = new Tail([...way.points.slice(0, -1), YARD], [...LOOKS, ...WARY.slice(0, job()?.blown ?? 0)].sort((a, b) => a - b), near);
+          tail = new Tail([...way.points.slice(0, -1), YARD], LOOKS, near);
           phase = "tailing"; heard = 0;
           say("You", "out");
         }
@@ -169,6 +170,7 @@ export function mountStock({ session, scene, living, walk, loader, url }: SceneH
       const t = tail!, p = me(), event = t.update(dt, p);
       Object.assign(thief, { x: t.x, z: t.z, heading: t.heading, speed: t.speed });
       if (event === "warning" && t.suspicion > 0.25) say("J-Money", "hears");
+      else if (event === "called") say("J-Money", "called");
       else if (event === "spotted") {
         say("J-Money", "spotted");
         session.stock("blow");
@@ -317,7 +319,7 @@ export function mountStock({ session, scene, living, walk, loader, url }: SceneH
       const phase = set?.phase ?? "post";
       if (phase === "tailing") return set!.tail?.doing === "arrived"
         ? { key: "stock:peek", title: "See what he’s got", detail: "He’s in the yard. Get close enough to look." }
-        : { key: "stock:follow", title: "Follow him", detail: set!.tail && set!.tail.along > 14 ? "" : "Keep back. When he checks behind him, get behind something or stand still." };
+        : { key: "stock:follow", title: "Follow him", detail: set!.tail?.called ? "He’s on to you. One more and he runs." : set!.tail && set!.tail.along > 14 ? "" : "Keep back. When he slows down, stop. Standing still, you’re just somebody outside." };
       if (phase === "watching") return { key: "stock:watch", title: "Watch the door", detail: "Her customers leave with a bag. Follow whoever doesn’t." };
       if (!open()) return { key: "stock:closed", title: "The shop is closed", detail: `Ms. Tonya opens at ${OPEN} AM.`, rest: true };
       if (set?.why) return { key: `stock:again:${set.why}`, title: set.why === "spotted" ? "He saw you" : "You lost him", detail: "He’ll come back for more. Post up across from the shop again." };

@@ -88,6 +88,8 @@ export function metJoker(s: GameState) {
 
 // ---- the answer to Mega -----------------------------------------------------------------------
 export const FLACCO_LINK = "message:flacco-link";
+/** Cuzzo, once Unc has paid you: the way from the moving job back into the story. */
+export const CUZZO_PACK = "message:cuzzo-pack";
 export const EAST_SIDE_WORD = "notice:trio-east-side";
 
 /** Flacco hears about it the same day and wants to link tomorrow, whatever you told Mega. */
