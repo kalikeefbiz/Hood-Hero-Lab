@@ -35,6 +35,7 @@ import { bystander, startLiving } from "./living";
 import { startLineup, startReviewFixture, type ReviewFixture } from "./reviewFixture";
 import { SHOW_START, startMovesShow } from "./movesShow";
 import { mountNewsPanel } from "./newsPanel";
+import { mountPolicePanel } from "./policePanel";
 import { mountConditionPanel } from "./conditionPanel";
 import { LABEL_LAYER } from "./pins";
 import { mountOpening } from "./story/opening";
@@ -665,6 +666,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       onMenu: () => opts.onMenu(),
     }) : null;
     if (condition) cleanups.push(() => condition.dispose());
+    const policePanel = walk ? mountPolicePanel(session) : null;
+    if (policePanel) cleanups.push(policePanel.dispose);
     // Season 1's opening (story/opening.ts): in the player's campaign, or ?sandbox&opening to look at it
     // without touching a save. The arrival shot only plays for a new life.
     const opening = walk && (session.mode === "campaign" || params.has("opening") || moveReview || stockReview || cutsReview || cruiseReview) ? mountOpening({
@@ -825,7 +828,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       frameAt = now;
       if (notePaused) return;
       if (walk) {
-        walk.api.hold((opening?.paused() ?? false) || (workshop?.holding() ?? false) || (fly?.on ?? false));
+        walk.api.hold(!!policePanel?.blocking() || (opening?.paused() ?? false) || (workshop?.holding() ?? false) || (fly?.on ?? false));
         walk.update(dt);
         workshop?.frameCamera(dt);
         opening?.craneCamera();
@@ -846,7 +849,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         }
       }
       // Foreground play time moves the campaign clock (World Clock V3); the simulation follows it.
-      if (!opening?.paused()) session.advance(dt * 1000 * (session.mode === "sandbox" ? speed.value : 1));
+      if (!opening?.paused() && !policePanel?.blocking()) session.advance(dt * 1000 * (session.mode === "sandbox" ? speed.value : 1));
       // Lighting follows the clock at dawn and dusk (the Dusk / Night button still overrides between).
       const daytime = session.time.isDaytime;
       if (daytime !== wasDaytime) { wasDaytime = daytime; mode = daytime ? "dusk" : "night"; applyMode(); }
@@ -867,6 +870,10 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       lineup?.update(dt);
       walk?.updateCombat(dt);
       condition?.update();
+      if (policePanel && (policePanel.visible() || session.state.police?.calls.some(c => c.contact)))
+        policePanel.update(Boolean(opening?.paused() || workshop?.inside || fly?.on || walk?.combat.active ||
+        walk?.api.combat.outcomeOpen() || walk?.api.people.open || preview.api.panel.open || condition?.shown() ||
+        gear.open || root.querySelector(".story-say, .news:not([hidden]), .simsheet:not([hidden])")));
       opening?.update(dt);
       workshop?.update(dt);
       saveTimer += dt;
@@ -984,6 +991,19 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       const meet = params.get("meet");
       const npc = meet ? living.sim.getNpc(meet) ?? bystander(meet) ?? living.officer(meet) : undefined;
       if (npc) { walk.api.standNear(npc.x, npc.z, 3, npc.facing); walk.api.face(npc.x, npc.z); }
+      // Seed an event only. Visibility, dispatch and all subsequent decisions run normally.
+      if (scenarioParam === "player-stop" || scenarioParam === "player-warning") {
+        const lead = session.state.police?.officers.find(o => o.unit === "RE-1D");
+        if (lead) {
+          walk.api.standNear(lead.x, lead.z, 2.5, lead.heading);
+          walk.api.face(lead.x, lead.z);
+          session.devApply(s => {
+            record(s, "risk", "Sandbox street incident", [s.playerId], [s.playerId], {
+              world: { kind: scenarioParam === "player-stop" ? "violence" : "crime", zone: "reservoir" },
+            });
+          });
+        }
+      }
       const cond = params.get("condition");
       if (cond === "custody") levers.arrest(session.state.playerId);
       else if (cond === "hospital") levers.hospitalize("shooting");

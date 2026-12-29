@@ -11,8 +11,16 @@ const point = z.object({ x: z.number(), z: z.number() });
  * so a unit on the same shift in the same district gets another head wherever there are enough to go round.
  */
 export const OFFICER_LOOKS = [
-  "police-patrol", "police-patrol-2", "police-patrol-3", "police-patrol-4", "police-tactical", "police-tactical-2",
-  "police-narcotics", "police-narcotics-2", "police-detective", "police-detective-2",
+  "police-patrol",
+  "police-patrol-2",
+  "police-patrol-3",
+  "police-patrol-4",
+  "police-tactical",
+  "police-tactical-2",
+  "police-narcotics",
+  "police-narcotics-2",
+  "police-detective",
+  "police-detective-2",
 ] as const;
 export type OfficerLook = (typeof OFFICER_LOOKS)[number];
 /** Who wears what, by unit. The first person with a look is the one it was named for; the rest go by their unit. */
@@ -74,7 +82,17 @@ const officer = point.extend({
   stalled: time,
   retryAt: time,
 });
+// This is a lead about a particular player action, never a deduction from proximity or heat.
+const contact = z.object({
+  target: id,
+  grounds: z.enum(["observed", "identified"]),
+  phase: z.enum(["pending", "question", "search", "warning", "release", "detained", "transport", "pursuit"]),
+  witnessedViolence: z.boolean(),
+  found: z.boolean().optional(),
+  trail: point.extend({ seen: time, started: time }).optional(),
+});
 const report = point.extend({
+  contact: contact.optional(),
   source: id,
   at: time,
   zone,
@@ -90,7 +108,9 @@ const report = point.extend({
   requested: time.nullable(),
   arrived: time.nullable(),
   closed: time.nullable(),
-  result: z.enum(["departed", "settled", "resolved", "expired"]).nullable(),
+  result: z
+    .enum(["departed", "settled", "resolved", "expired", "warned", "released", "booked", "escaped"])
+    .nullable(),
 });
 export const policeSchema = z
   .object({
@@ -106,6 +126,7 @@ export const policeSchema = z
     const ids = new Set(p.officers.map((o) => o.id));
     if (
       ids.size !== p.officers.length ||
+      p.calls.filter((c) => c.contact && c.contact.phase !== "pending").length > 1 ||
       new Set(p.calls.map((c) => c.source)).size !== p.calls.length ||
       p.officers.some(
         (o) =>
@@ -119,6 +140,19 @@ export const policeSchema = z
         (c) =>
           (c.status === "closed") !== (c.closed !== null && c.result !== null) ||
           (c.status === "responding" || c.status === "assessing") !== (c.primary !== null) ||
+          (c.contact &&
+            (c.closed !== null ||
+              c.contact.target !== "player" ||
+              !c.suspects.includes(c.contact.target) ||
+              (c.contact.grounds === "identified" &&
+                (c.contact.witnessedViolence ||
+                  !!c.contact.found ||
+                  !["pending", "question", "pursuit", "release"].includes(c.contact.phase))) ||
+              (c.contact.witnessedViolence && c.severity !== 3) ||
+              (["detained", "transport"].includes(c.contact.phase) &&
+                !(c.contact.witnessedViolence || c.contact.found)) ||
+              (c.contact.phase !== "pending" && c.status !== "assessing") ||
+              (c.contact.phase === "pursuit") !== !!c.contact.trail)) ||
           c.suspects.some((id) => !c.participants.includes(id)) ||
           (c.backup && !c.primary) ||
           (c.primary && c.primary === c.backup) ||

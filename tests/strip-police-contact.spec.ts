@@ -1,0 +1,39 @@
+import { test, expect } from "@playwright/test";
+
+test("the responding officer hands a witnessed assault to custody once", async ({ page }, info) => {
+  test.setTimeout(1_200_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("strip.html?sandbox&scenario=player-stop&crowd=0&sharp=0.65");
+  await page.waitForFunction(() => (window as any).__app?.phase === "playing", null, { timeout: 480_000 });
+  // Allow dispatch time even on a slow software renderer.
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(async () => {
+      const { session } = (window as any).__strip;
+      session.advance(2500);
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+    });
+  }
+  const dialog = page.locator("dialog.police-stop[open]");
+  await expect(dialog).toHaveAttribute("data-phase", "question", { timeout: 120_000 });
+  await info.attach("question", {
+    body: await page.screenshot({ timeout: 120_000 }),
+    contentType: "image/png",
+  });
+  for (const action of ["answer", "search", "ride", "book"]) {
+    await dialog.locator('[data-police="' + action + '"]').click({ timeout: 120_000 });
+  }
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.condition-card[data-kind="custody"]')).toBeVisible({ timeout: 120_000 });
+  expect(
+    await page.evaluate(() => {
+      const s = (window as any).__strip.session.state;
+      return [
+        s.street.custody.filter((r: any) => r.character === s.playerId).length,
+        s.police.calls[0].result,
+      ];
+    }),
+  ).toEqual([1, "booked"]);
+  expect(errors).toEqual([]);
+});

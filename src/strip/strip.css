@@ -527,3 +527,12 @@ body.on-switches .story-say { z-index: 31; bottom: auto; top: calc(142px + env(s
 #fly kbd { display: inline-block; min-width: 12px; margin-right: 2px; padding: 0 5px; border-radius: 5px; background: #ffffff1f; font: 600 11px/1.6 system-ui; text-align: center; }
 body.flying #pad, body.flying #moves, body.flying .hint, body.flying #prompt, body.flying #prompt-door, body.flying #progress { display: none; }
 body.fly-clean #fly, body.fly-clean .hud, body.fly-clean #fps, body.fly-clean .devfb-fab { display: none; }
+
+/* Police contact. Keep the movement controls exposed during a pursuit. */
+.police-stop { position: fixed; inset: auto 0 calc(12px + env(safe-area-inset-bottom)); width: min(440px, 94vw);
+  max-height: 72dvh; margin: 0 auto; border: none; padding: 0; background: transparent; color: inherit; z-index: 7; }
+.police-stop::backdrop { background: linear-gradient(transparent, #05060899); }
+.police-stop[data-phase="pursuit"] { inset: calc(92px + env(safe-area-inset-top)) 0 auto; width: max-content; max-width: 94vw; }
+.police-stop[data-phase="pursuit"] .condition-card { display: flex; align-items: center; gap: 12px; padding: 6px 10px; }
+.police-stop[data-phase="pursuit"] h2 { font-size: 18px; margin: 0; }
+.police-stop[data-phase="pursuit"] .told { display: none; }
