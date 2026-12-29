@@ -83,6 +83,11 @@ const FIGHT_REACT_RADIUS = 16;
 const FIGHT_WATCH_MIN_DIST = 4.4;
 const FIGHT_WATCH_MAX_DIST = 9.5;
 const PATROL_CLEAR_RADIUS = 18;
+/** How long a crew member or hustler holds a corner. */
+const POST_UP_MIN_SEC = 25;
+const POST_UP_MAX_SEC = 70;
+/** Share of crew members and hustlers, on ground they can hold, who are already posted up when the player comes by. */
+const POSTED_SHARE = 0.4;
 const MAX_INDOOR_TRACKED = 36;
 
 /** Minimum straight-line trip distance (m) so walkers actually traverse blocks. */
@@ -1326,14 +1331,35 @@ export class StreetCrowdSim {
       b.partnerId = a.id;
       a.snapshot.withIds = [b.id];
       b.snapshot.withIds = [a.id];
+      if (!dispute) this.maybeStartPosted(origin, hourOfDay, a, b);
       this.walkers.push(a, b);
       return 2;
     }
 
     const laneNorm = this.rng.range(-0.88, 0.88);
     const w = makeOne(primaryKind, laneNorm);
+    this.maybeStartPosted(origin, hourOfDay, w);
     this.walkers.push(w);
     return 1;
+  }
+
+  /** Someone already standing on their corner. Alone they face the sidewalk; two of them half face each other. */
+  private maybeStartPosted(origin: NavNode, hourOfDay: number, w: StreetWalker, mate?: StreetWalker): void {
+    if (origin.kind !== "sidewalk" || (w.kind !== "hustler" && w.affiliation === null)) return;
+    if (this.rng.next() >= POSTED_SHARE) return;
+    if (!this.dangerField.evaluatePersonSafety(this.walkerSafetyContext(w), w.x, w.z, hourOfDay).canPostUp) return;
+    if (this.nearestPolice(w.x, w.z, PATROL_CLEAR_RADIUS)) return;
+    const holdSec = this.rng.range(POST_UP_MIN_SEC, POST_UP_MAX_SEC);
+    const ahead = 0.5;
+    const faceX = mate ? (w.x + mate.x) / 2 + Math.sin(w.heading) * ahead : origin.x;
+    const faceZ = mate ? (w.z + mate.z) / 2 + Math.cos(w.heading) * ahead : origin.z;
+    for (const p of mate ? [w, mate] : [w]) {
+      p.postUpSec = holdSec;
+      p.speed = 0;
+      p.doing = "post_up";
+      if (Math.hypot(faceX - p.x, faceZ - p.z) > 0.2) p.heading = Math.atan2(faceX - p.x, faceZ - p.z);
+      this.syncSnapshot(p);
+    }
   }
 
   private maybeStartPersonalMidBlockCut(
@@ -1826,7 +1852,7 @@ export class StreetCrowdSim {
       const policeNear = this.nearestPolice(w.x, w.z, PATROL_CLEAR_RADIUS) !== null;
 
       if (w.fleeSec <= 0 && safety.canPostUp && w.patrolClearSec <= 0 && !policeNear && (w.kind === "hustler" || w.affiliation !== null)) {
-        w.postUpSec = this.rng.range(10.0, 22.0);
+        w.postUpSec = this.rng.range(POST_UP_MIN_SEC, POST_UP_MAX_SEC);
         w.speed = 0;
         w.doing = "post_up";
         this.assignNextTrip(w, hourOfDay, arrivedPlace);

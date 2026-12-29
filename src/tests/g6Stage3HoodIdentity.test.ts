@@ -198,7 +198,7 @@ describe("G6 Stage 3 — You can tell which hood you are in from the people", ()
       seen: () => true,
       targetCount: 45,
       hourOfDay: 23,
-      extraBodies: [{ id: "officer:test-1", kind: "police", x: 74, z: -225 }],
+      extraBodies: [{ id: "officer-test-1", kind: "police", x: 74, z: -225 }],
     });
     const withOfficer = crowd.dangerField.evaluateAt(74, -225, 23);
     expect(withOfficer.danger).toBeCloseTo(beforeOfficer.danger, 5);
@@ -255,7 +255,7 @@ describe("G6 Stage 3 — You can tell which hood you are in from the people", ()
         seen,
         targetCount: 50,
         hourOfDay: 20,
-        extraBodies: [{ id: "police:patrol-1", kind: "police", x: hustler!.x + 2, z: hustler!.z }],
+        extraBodies: [{ id: "officer-1A", x: hustler!.x + 2, z: hustler!.z }],
       });
       if (people.some((p) => p.provenance?.reason === "drifting off the corner as police pass")) {
         sawDrift = true;
@@ -335,5 +335,24 @@ describe("G6 Stage 3 — You can tell which hood you are in from the people", ()
     const afterDist = sim.getBlockDangerAt(-18, -87, 12);
     expect(afterDist.localHeat).toBeGreaterThan(0.4);
     expect(afterDist.danger).toBeGreaterThan(beforeDist.danger);
+  });
+
+  it("lets crews hold their corners, and one crew never fights itself", () => {
+    const crowd = new StreetCrowdSim({ seed: 3 });
+    const at = { player: { x: 60, z: 248 }, seen: (x: number) => x > 60, targetCount: 60, hourOfDay: 20, danger: null };
+    crowd.step(0, at);
+    let crew = 0, posted = 0;
+    for (let t = 0; t < 30 * 120; t++) for (const p of crowd.step(1 / 30, at)) {
+      if (p.kind === "backstreet" || p.kind === "hustler") { crew++; if (p.doing === "post_up") posted++; }
+      else if (p.kind !== "youth") expect(p.doing).not.toBe("post_up");
+    }
+    expect(posted / crew).toBeGreaterThan(0.15);
+    expect(posted / crew).toBeLessThan(0.7);
+
+    const one = (id: string, kind: StreetPerson["kind"], x: number): StreetPerson => ({ id, kind, look: 1, x, z: -225, heading: 0, speed: 1, doing: "walk" });
+    const pick = (a: StreetPerson["kind"], b: StreetPerson["kind"]) =>
+      selectStreetDisputePair([one("a", a, 74), one("b", b, 75)], new BlockDangerField(), 23, { x: 74, z: -225 });
+    expect(pick("muds", "muds")).toBeNull();
+    expect(pick("muds", "blips")).not.toBeNull();
   });
 });

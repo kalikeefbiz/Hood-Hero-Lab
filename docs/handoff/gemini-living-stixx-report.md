@@ -352,3 +352,15 @@ Each Nawf shop building now has two to four shops and a street door to the flats
 4. **Tiny 0.2 s block-boundary lag (`5` of ~72,000 samples on Nawf Ave):** When a walker first steps across a block line, their periodic safety check updates within `0.2 s`, causing 5 transient samples out of ~72,000 on Nawf Ave. Harmless visually, noted honestly.
 5. **Nawf territory layout is a swappable placeholder:** Ready to drop in Vesper/Keith's final Nawf block map in `DEFAULT_TURF_BLOCKS` (`src/sim/hoodProfiles.ts`) with zero logic changes.
 
+### Claude's review of Stage 3 (2026-12-29)
+
+The numbers above held up when rerun. Joined with the working police (PR #283) and changed:
+
+- **Officers didn't clear corners in the game.** Vesper's roster ids are `officer-<unit>`; `isPoliceBody` looked for `officer:`. Fixed, and the tests use the real form.
+- **Fights have a reason.** `stepPatrol` (`engine.ts`) now gives `streetDispute` the pair from `selectStreetDisputePair`, so `src/sim/police.ts` is unchanged. Two members of one crew no longer fight each other. In 20 minutes with 45 people: Mason St 7 fights, Nawf Ave 5, Lil Bit 4, Back Street 3, Rio Gabriel 2, Downtown 0. None between friends.
+- **Corners were empty.** Crew members and hustlers were posted up 0 to 9% of the time, because most are recycled before they reach a corner. They now hold one for 25 to 70 s, and `POSTED_SHARE` of them are already there when the player comes by. On Back Street at 20:00, crew members went from 1% to 39%.
+- **First looks (C14):** `crowd.ts` dresses each crew in its canon colour, and people sleeping outside in worn clothes. Ordinary people never wear a crew's colour (a test checks).
+
+Still open for C14: poses for watching and backing away. For Vesper's Nawf layout, replace the `nawf:` rows of `DEFAULT_TURF_BLOCKS`. Not checked on a real iPhone.
+
+**Next for Gemini:** Stage 4 (shops, food and the train).

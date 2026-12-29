@@ -130,6 +130,19 @@ describe("passersby", () => {
     expect(new Set(looks.map((l) => l.tints.top)).size).toBe(9);
   });
 
+  it("show whose they are: a crew's colour on the crew, and never on anyone else", () => {
+    const wearing = (kind: Parameters<typeof dress>[0]) => new Set(Array.from({ length: 300 }, (_, i) => dress(kind, i * 7919 + 1)).flatMap((l) => Object.values(l.tints)));
+    const crews = (["blocks", "backstreet", "angels", "blips", "muds"] as const).map((k) => ({ k, colours: wearing(k) }));
+    const shared = crews.reduce((all, c) => new Set([...all].filter((x) => c.colours.has(x))), crews[0].colours);
+    const everyone = new Set((["resident", "worker", "shopper", "commuter", "elder", "youth", "unhoused", "hustler"] as const).flatMap((k) => [...wearing(k)]));
+    for (const { k, colours } of crews) {
+      const own = [...colours].filter((c) => !shared.has(c));
+      expect(own, k).toHaveLength(2);
+      expect(own.some((c) => everyone.has(c)), k).toBe(false);
+      for (const other of crews) if (other.k !== k) expect(own.some((c) => other.colours.has(c)), `${k} and ${other.k}`).toBe(false);
+    }
+  });
+
   it("run from a fight", () => {
     let close = 0, running = 0;
     for (let street = 1; street <= 8; street++) {
