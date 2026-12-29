@@ -67,9 +67,9 @@ export function createPrecinctRide(
     const delta = pose.heading - yaw;
     yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-5 * dt));
     camera.position.set(
-      pose.x - 6 * Math.sin(yaw) + 1.6 * Math.cos(yaw),
-      y + 3.65,
-      pose.z - 6 * Math.cos(yaw) - 1.6 * Math.sin(yaw),
+      pose.x - 7.5 * Math.sin(yaw) + 1.6 * Math.cos(yaw),
+      y + 4.1,
+      pose.z - 7.5 * Math.cos(yaw) - 1.6 * Math.sin(yaw),
     );
     camera.lookAt(pose.x + 1.5 * Math.sin(yaw), y + 1, pose.z + 1.5 * Math.cos(yaw));
     camera.updateMatrixWorld();

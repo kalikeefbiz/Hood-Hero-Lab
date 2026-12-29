@@ -83,7 +83,6 @@ const officer = point.extend({
   retryAt: time,
 });
 const charge = z.object({ target: id, source: id, cause: id, severity: z.int().min(1).max(3) });
-export type Charge = z.infer<typeof charge>;
 // This is a lead about a particular player action, never a deduction from proximity or heat.
 const contact = z.object({
   trip: z.object({ start: point, started: time, arrived: z.boolean() }).optional(),
@@ -122,7 +121,7 @@ export const policeSchema = z
     lastEvent: id.nullable(),
     officers: officer.array().min(1),
     calls: report.array(),
-    referrals: charge.array().optional(),
+    referrals: charge.extend({ at: time }).array().optional(),
     nextFight: time,
     fight: point.extend({ source: id, ids: z.tuple([id, id]), start: time, end: time }).nullable(),
     log: z.array(z.object({ at: time, unit: id, reason: id, source: id.nullable() })).max(64),

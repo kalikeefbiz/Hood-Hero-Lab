@@ -29,22 +29,35 @@ export function routeToPrecinct(start: Point) {
     : lower
       ? 10.3
       : nearest(start.x, [-59.1, 10.3, 60, 106, 152, ...EAST_AVENUES.map((a) => (a.x0 + a.x1) / 2)]);
-  const pickup = Math.abs(start.x - x) < Math.abs(start.z - z) ? { x, z: start.z } : { x: start.x, z };
+  const onAvenue = Math.abs(start.x - x) < Math.abs(start.z - z);
+  const pickup = onAvenue ? { x, z: start.z } : { x: Math.max(-59.1, Math.min(302, start.x)), z };
   const points = [pickup];
-  if (pickup.z !== boulevard) {
-    if (pickup.x !== x) points.push({ x, z });
-    points.push({ x, z: boulevard });
+  // The west end of Lil Bit Lane is fenced off from Baylor. Cross at the next open junction.
+  if (pickup.x <= -46 && (pickup.z === boulevard || onAvenue)) {
+    pickup.x = -59.1;
+    const bypass = nearest(
+      pickup.z,
+      crossStreets.filter((v) => v !== boulevard),
+    );
+    if (Math.abs(pickup.z - bypass) > 0.1) points.push({ x: pickup.x, z: bypass });
+    points.push({ x: 10.3, z: bypass }, { x: 10.3, z: boulevard });
+  } else if (pickup.z !== boulevard) {
+    const avenue = x === -59.1 ? 10.3 : x;
+    if (pickup.x !== avenue) points.push({ x: avenue, z });
+    points.push({ x: avenue, z: boulevard });
   }
-  const end = { x: precinct.x, z: boulevard + 2 };
   const last = points[points.length - 1];
-  if (Math.abs(last.x - end.x) > 8) points.push({ x: end.x + Math.sign(last.x - end.x) * 6, z: boulevard });
-  points.push(end);
+  const direction = last.x <= precinct.x ? 1 : -1;
+  // Stay in the direction of travel on the final approach. Pull to the south curb at the door.
+  last.z = boulevard + direction * 1.9;
+  if (Math.abs(last.x - precinct.x) > 10) points.push({ x: precinct.x - direction * 8, z: last.z });
+  points.push({ x: precinct.x, z: boulevard + 3 });
   const path = [pickup];
   for (let i = 1; i < points.length - 1; i++) {
     const a = points[i - 1],
       b = points[i],
       c = points[i + 1];
-    const r = Math.min(3, length(a, b) / 2, length(b, c) / 2);
+    const r = Math.min(3.3, length(a, b) / 2, length(b, c) / 2);
     if (!r) continue;
     const entry = lerp(b, a, r / length(a, b)),
       exit = lerp(b, c, r / length(b, c));
@@ -53,37 +66,64 @@ export function routeToPrecinct(start: Point) {
       path.push(lerp(lerp(entry, b, t), lerp(b, exit, t), t));
     }
   }
-  path.push(end);
+  path.push(points[points.length - 1]);
   return path;
 }
 
-/** Campaign seconds only. A short boarding pause, acceleration, cruise and braking.
- * Recomputing from the start avoids accumulating differences across saves or frame rates. */
+// Cache only road geometry and its speed profile. No campaign references or clocks.
+function plan(start: Point) {
+  const path = routeToPrecinct(start);
+  const spans = path.slice(1).map((b, i) => length(path[i], b));
+  const maxSpeed = 13;
+  const acceleration = 4;
+  const speeds = path.map((_, i) =>
+    i === 0 || i === path.length - 1
+      ? 0
+      : // The short samples are the turning arcs. Brake before reaching them.
+        Math.min(spans[i - 1], spans[i]) < 2
+        ? 3.5
+        : maxSpeed,
+  );
+  const reachable = (v: number, d: number) => Math.sqrt(v * v + 2 * acceleration * d);
+  for (let i = 1; i < path.length; i++)
+    speeds[i] = Math.min(speeds[i], reachable(speeds[i - 1], spans[i - 1]));
+  for (let i = path.length - 2; i >= 0; i--)
+    speeds[i] = Math.min(speeds[i], reachable(speeds[i + 1], spans[i]));
+  const legs = spans.map((distance, i) => {
+    const from = path[i],
+      to = path[i + 1];
+    const v0 = speeds[i],
+      v1 = speeds[i + 1];
+    const peak = Math.min(maxSpeed, Math.sqrt(acceleration * distance + (v0 * v0 + v1 * v1) / 2));
+    const up = (peak - v0) / acceleration,
+      down = (peak - v1) / acceleration;
+    const cruise = (distance - (up * (v0 + peak)) / 2 - (down * (v1 + peak)) / 2) / peak;
+    const duration = up + cruise + down;
+    const heading = Math.atan2(to.x - from.x, to.z - from.z);
+    function at(t: number) {
+      const left = duration - t;
+      const travel =
+        t < up
+          ? v0 * t + (acceleration * t * t) / 2
+          : left < down
+            ? distance - v1 * left - (acceleration * left * left) / 2
+            : (up * (v0 + peak)) / 2 + peak * (t - up);
+      return { ...lerp(from, to, travel / distance), heading, arrived: false };
+    }
+    return { duration, at, heading };
+  });
+  return { x: start.x, z: start.z, legs, end: path[path.length - 1] };
+}
+let cached: ReturnType<typeof plan> | undefined;
+
+/** Sample the route by elapsed campaign seconds, so restoring a trip does not repeat boarding. */
 export function transportPose(trip: { start: Point; started: number }, at: number) {
-  const path = routeToPrecinct(trip.start);
-  const distance = path.reduce((s, p, i) => (i ? s + length(path[i - 1], p) : 0), 0);
-  const speed = Math.min(13, Math.sqrt(distance * 5));
-  const ramp = speed / 5;
-  const duration = distance / speed + ramp;
-  const elapsed = Math.max(0, at - trip.started - 1);
-  const arrived = elapsed >= duration;
-  let remaining = arrived
-    ? distance
-    : elapsed < ramp
-      ? 2.5 * elapsed ** 2
-      : elapsed > duration - ramp
-        ? distance - 2.5 * (duration - elapsed) ** 2
-        : speed * (elapsed - ramp / 2);
-  for (let i = 1; ; i++) {
-    const a = path[i - 1],
-      b = path[i],
-      d = length(a, b);
-    if (remaining <= d || i === path.length - 1)
-      return {
-        ...lerp(a, b, arrived ? 1 : Math.min(1, remaining / d)),
-        heading: Math.atan2(b.x - a.x, b.z - a.z),
-        arrived,
-      };
-    remaining -= d;
+  const { start } = trip;
+  if (!cached || cached.x !== start.x || cached.z !== start.z) cached = plan(start);
+  let elapsed = Math.max(0, at - trip.started - 1);
+  for (const leg of cached.legs) {
+    if (elapsed < leg.duration) return leg.at(elapsed);
+    elapsed -= leg.duration;
   }
+  return { ...cached.end, heading: cached.legs.at(-1)!.heading, arrived: true };
 }

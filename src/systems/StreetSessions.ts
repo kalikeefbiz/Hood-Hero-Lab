@@ -262,7 +262,7 @@ export function advanceStreetSession(
       { world: { kind: "crime", ...eventPlace(session.location) } });
   } else if (beat.kind === "patrol") {
     session.lastText =
-      "A police patrol rolls up.";
+      s.police ? "Someone’s keeping an eye on the block." : "A police patrol rolls up.";
     const patrol = record(s, "risk", session.lastText, [s.playerId], undefined,
       { world: { kind: "disturbance", ...eventPlace(session.location) } });
     if (random(s) < transactionArrestChance(s, s.playerId, session.zone))

@@ -25,7 +25,7 @@ import { drawShadowShapes, mergeShadows } from "./streetShadows";
 import { createSharedTextures } from "./sharedTextures";
 import { WALLS, FENCES, DOORS, STOREFRONTS, HOUSES, PLAYER_START, GATHERING_SPOTS } from "./cityMap";
 import { anchorById } from "./anchors";
-import { arrest } from "../systems/Incarceration";
+import { arrest, referArrest } from "../systems/Incarceration";
 import { hospitalize } from "../systems/Danger";
 import { finalizeEnding } from "../systems/EndConditions";
 import { record } from "../core/EventLog";
@@ -998,16 +998,17 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       const meet = params.get("meet");
       const npc = meet ? living.sim.getNpc(meet) ?? bystander(meet) ?? living.officer(meet) : undefined;
       if (npc) { walk.api.standNear(npc.x, npc.z, 3, npc.facing); walk.api.face(npc.x, npc.z); }
-      // Seed an event only. Visibility, dispatch and all subsequent decisions run normally.
-      if (scenarioParam === "player-stop" || scenarioParam === "player-warning") {
+      // Seed the incident. The robbery also supplies the referral a failed job can produce.
+      if (scenarioParam === "player-stop" || scenarioParam === "player-warning" || scenarioParam === "robbery-stop") {
         const lead = session.state.police?.officers.find(o => o.unit === "RE-1D");
         if (lead) {
           walk.api.standNear(lead.x, lead.z, 2.5, lead.heading);
           walk.api.face(lead.x, lead.z);
           session.devApply(s => {
-            record(s, "risk", "Sandbox street incident", [s.playerId], [s.playerId], {
+            const event = record(s, "risk", "Sandbox street incident", [s.playerId], [s.playerId], {
               world: { kind: scenarioParam === "player-stop" ? "violence" : "crime", zone: "reservoir" },
             });
+            if (scenarioParam === "robbery-stop") referArrest(s, s.playerId, "witnessed robbery", 1, event.id);
           });
         }
       }

@@ -537,8 +537,10 @@ function dispatchReferrals(
   player: Point,
   people: readonly Observer[],
 ) {
-  for (const q of p.referrals ?? []) {
-    if (s.end || s.characters[q.target]?.status !== "active") continue;
+  if (s.end) return;
+  for (const { at, ...q } of p.referrals ?? []) {
+    if (p.at - at > 180) continue;
+    if (s.characters[q.target]?.status !== "active") continue;
     const e = s.events.find((e) => e.id === q.source);
     const prior = p.calls.find((c) => c.source === q.source);
     if ((!e && !prior) || (prior && prior.closed !== null)) continue;
@@ -626,12 +628,13 @@ export function observeEvents(
     ) {
       const call = p.calls.find((c) => c.source === source && c.closed === null);
       // A victim's admission or a partner's arrest cannot clear the other suspect.
-      if (
-        call &&
-        !call.charges?.some((q) => q.target !== w.subjectId && s.characters[q.target]?.status === "active") &&
-        !(call?.contact && w.subjectId && w.subjectId !== call.contact.target && call.charges?.length)
-      )
-        closeCall(p, call, "resolved");
+      if (!call) continue;
+      const outstanding = call.charges?.some(
+        (q) => q.target !== w.subjectId && s.characters[q.target]?.status === "active",
+      );
+      const otherPlayer =
+        call.charges?.length && call.contact && w.subjectId && w.subjectId !== call.contact.target;
+      if (!outstanding && !otherPlayer) closeCall(p, call, "resolved");
       continue;
     }
     if (

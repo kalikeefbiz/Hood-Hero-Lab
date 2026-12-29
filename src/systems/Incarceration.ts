@@ -1,3 +1,4 @@
+import { policeTime } from "./PoliceState";
 import { eventCause } from "../core/WorldEvents";
 import { confiscateCarried } from "./RobberyCareer";
 import { interruptSession } from "./SessionLifecycle";
@@ -76,5 +77,5 @@ export function referArrest(s: GameState, target: string, cause: string, severit
   if (call && (call.closed !== null || call.charges?.some(q => q.target === target))) return;
   const referrals = s.police.referrals ??= [];
   if (!referrals.some(q => q.source === source && q.target === target))
-    referrals.push({ source, target, cause, severity });
+    referrals.push({ source, target, cause, severity, at: policeTime(s) });
 }
