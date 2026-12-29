@@ -15,6 +15,7 @@ import { WALLS } from "../cityMap";
 import { firstWallHit } from "../player/collision";
 import { uiRoot } from "../uiRoot";
 import { chainsEnding, chainsOpen, openingMessage, openingObjective, storyWord, type ChainsEnding, type Objective } from "./chains";
+import { mountWall } from "./wall";
 import { mountNeighbors } from "./neighbors";
 import { mountMoving } from "./moving";
 import { mountStock } from "./stock";
@@ -169,9 +170,10 @@ export function mountOpening(host: OpeningHost) {
   const stock = mountStock(host);
   const cuts = mountCuts(host);
   const cruise = mountCruise(host);
+  const wall = mountWall(host);
   const neighbors = mountNeighbors(host);
   /** What neighbors ask for by hand: each says what is next, and whether you are in the middle of it. */
-  const favors = [cruise, cuts, stock];
+  const favors = [cruise, wall, cuts, stock];
   const talking = () => favors.some((f) => f.talking);
   /** What there is to do: the story, unless you are in the middle of something for a neighbor or have nothing else on. */
   const nextUp = () => favors.find((f) => f.first())?.objective() ?? openingObjective(session.state) ?? favors.map((f) => f.objective()).find(Boolean) ?? null;
@@ -195,7 +197,7 @@ export function mountOpening(host: OpeningHost) {
 
   /** Where the objective is: the person when they're at their place, otherwise the place itself. */
   function target(o: Objective) {
-    const scenes = { move: moving, stock, cuts, cruise }, own = Object.entries(scenes).find(([name]) => o.key.startsWith(name))?.[1];
+    const scenes = { move: moving, stock, cuts, cruise, wall }, own = Object.entries(scenes).find(([name]) => o.key.startsWith(name))?.[1];
     if (own) {
       const task = own.target();
       return task && { ...task, person: false };
@@ -353,10 +355,10 @@ export function mountOpening(host: OpeningHost) {
       cruise.live(dt); // the beat doesn't wait
     },
     /** Something of its own fills the screen, so the city needn't be drawn. */
-    get covering() { return cuts.covering; },
+    get covering() { return cuts.covering || wall.covering; },
     /** Where a scene wants the street lit after dark. */
     get lamps() { return cruise.lamps; },
-    moving, stock, cuts, cruise,
+    moving, stock, cuts, cruise, wall,
     dispose() {
       moving.dispose();
       for (const f of favors) f.dispose();

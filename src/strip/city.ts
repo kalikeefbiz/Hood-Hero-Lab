@@ -44,6 +44,7 @@ import { MOVE_START } from "./story/moving";
 import { STOCK_START } from "./story/stock";
 import { CUTS_START } from "./story/cuts";
 import { CRUISE_START } from "./story/cruise";
+import { WALL_START } from "./story/wall";
 import { mountSimControls } from "./simControls";
 import { mountWorkshop, WORKSHOP_DOOR, APPROACH } from "./workshop";
 import { mountInteriors } from "./interiors";
@@ -510,7 +511,10 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // ?sandbox&cruise: outside No Refund Auto (story/cruise.ts).
     const cruiseReview = session.mode === "sandbox" && params.has("cruise");
     if (cruiseReview) session.setupCruise();
-    const start = openCity && params.get("scenario")==="patrol" ? {x:6,z:3.1,heading:-Math.PI/2} : workshopReview ? APPROACH : storeReview ? { x: 1.2, z: 5.2, heading: Math.PI + 0.25 } : moveReview ? MOVE_START : stockReview ? STOCK_START : cutsReview ? CUTS_START : cruiseReview ? CRUISE_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
+    // ?sandbox&wall: by the memorial in the Nawf (story/wall.ts).
+    const wallReview = session.mode === "sandbox" && params.has("wall");
+    if (wallReview) session.setupWall();
+    const start = openCity && params.get("scenario")==="patrol" ? {x:6,z:3.1,heading:-Math.PI/2} : workshopReview ? APPROACH : storeReview ? { x: 1.2, z: 5.2, heading: Math.PI + 0.25 } : moveReview ? MOVE_START : stockReview ? STOCK_START : cutsReview ? CUTS_START : cruiseReview ? CRUISE_START : wallReview ? WALL_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
       : districtStart && Object.hasOwn(arrivals, districtStart)
       ? arrivals[districtStart]
       : at && session.mode === "campaign"
@@ -667,10 +671,10 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     if (condition) cleanups.push(() => condition.dispose());
     // Season 1's opening (story/opening.ts): in the player's campaign, or ?sandbox&opening to look at it
     // without touching a save. The arrival shot only plays for a new life.
-    const opening = walk && (session.mode === "campaign" || params.has("opening") || moveReview || stockReview || cutsReview || cruiseReview) ? mountOpening({
+    const opening = walk && (session.mode === "campaign" || params.has("opening") || moveReview || stockReview || cutsReview || cruiseReview || wallReview) ? mountOpening({
       session, scene, camera, living, walk, loader, url, sound: opts.sound,
       streetReady: (name) => [...loadedStreets].some((x) => x.name === name) && ![...waiting.keys()].some((x) => x.name === name),
-      intro: (session.mode === "sandbox" && !moveReview && !stockReview && !cutsReview && !cruiseReview) || session.origin === "fresh",
+      intro: (session.mode === "sandbox" && !moveReview && !stockReview && !cutsReview && !cruiseReview && !wallReview) || session.origin === "fresh",
     }) : null;
     if (opening) { sceneLamps = () => opening.lamps; cleanups.push(() => opening.dispose()); }
     const workshop = walk ? mountWorkshop({

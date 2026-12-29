@@ -217,7 +217,7 @@ export function residents(): Character[] {
         ].map((f) =>
           character(
             `contact-${f}`,
-            `${f === "angels" ? "Angels street" : f === "blips" ? "Blips" : "Mudgang"} contact`,
+            f === "angels" ? "Marisol" : f === "blips" ? "Zaire" : "Imani",
             zone,
             f,
             "A regular member. Could vouch for you if you want in.",

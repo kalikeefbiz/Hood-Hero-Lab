@@ -76,5 +76,11 @@ export function neighborNews(s: GameState, id: string): string | null {
     return "“He got his chain back and now I can’t get him out of the mirror. Thank you. I think.”";
   }
   if (id === "junebug" && movePaid(s)) return "“You loaded Jaybo’s truck? That man owe me a grill. Was there a grill?”";
+  const wall = s.neighbors?.wall;
+  if (wall?.status === "done") {
+    if (id === "muds-rell") return wall.name ? "“Whose name is that on our wall? I’m asking you. Whose name is that?”" : "“Wall’s right again. I don’t know who did it. Tell them I said thank you.”";
+    if (id === "muds-flick" && !wall.name) return "“Finally got my picture of the wall. Look at him. LOOK at him.”";
+    if (id === "blips-vern" && wall.name) return "“Reem used to steal my fries. Every day. ...That was a good thing you did.”";
+  }
   return null;
 }
