@@ -8,7 +8,10 @@ const playing = (page: Page) => page.waitForFunction(() => (window as any).__app
 const press = (page: Page, text: string) => page.locator(".place.person button:not([disabled])", { hasText: text }).first().click();
 async function talkTo(page: Page, id: string) {
   // They may still be walking over; stand by them again until the prompt is theirs.
+  // Cuzzo texts once Unc's truck pulls off, which can be on the way.
+  const text = page.locator(".story-message .go");
   await expect(async () => {
+    if (await text.isVisible()) await text.click();
     await page.evaluate((who) => { const s = (window as any).__strip, n = s.sim.getNpc(who); s.walk.standNear(n.x, n.z, 1.5); }, id);
     await expect(page.locator(`#prompt[data-person="${id}"]:not([disabled])`)).toBeVisible({ timeout: 3000 });
   }).toPass({ timeout: 120_000 });
