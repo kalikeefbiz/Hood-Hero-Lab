@@ -4,7 +4,7 @@ import { MINUTES_PER_DAY, WORLD_CLOCK } from "../content/worldClock";
 import type { GameState, ZoneId } from "../core/GameState";
 import type { GangWorldView } from "../systems/gang";
 import { isPointWalkable, NPC_COLLISION_RADIUS, resolveWorldCollision } from "./derivedNavMap";
-import { RESERVOIR_NAV_MAP } from "../strip/navMap";
+import { edgeBlocked, RESERVOIR_NAV_MAP } from "../strip/navMap";
 import {
   buildNavGraphIndex,
   createPersonalRouteModifier,
@@ -18,6 +18,7 @@ import {
   stepPedestrianLocomotion,
 } from "./locomotion";
 import { DEFAULT_STREET_OBSTACLE_INDEX } from "./streetObstacles";
+import { BlockDangerField, selectStreetDisputePair, type BlockDangerReading } from "./blockDanger";
 import { StreetCrowdSim } from "./streetCrowd";
 import type {
   StreetBody,
@@ -265,6 +266,7 @@ export class LivingBlockSim {
   };
   private readonly edgeLookup = new Map<string, NavEdge>();
   private readonly npcLaneState = new Map<string, { preferred: number; current: number; turnRate: number }>();
+  readonly blockDanger: BlockDangerField;
   private streetCrowd: StreetCrowdSim | null = null;
   private readonly streetBodiesScratch: StreetBody[] = [];
   private readonly namedStreetSnapshots = new Map<string, StreetPerson>();
@@ -313,6 +315,10 @@ export class LivingBlockSim {
         options.gangWorld.time.day,
       );
     }
+    this.blockDanger = new BlockDangerField({
+      stanceResolver: (a, b) => this.factionPolitics.getStance(a, b),
+      regionalTensionResolver: (zone) => this.regionalTensionByZone[zone] ?? 0,
+    });
     this.informationPropagation = new InformationPropagationEngine();
     this.lastPlayerRelevance = {
       playerHood: this.navMap.hood,
@@ -1676,6 +1682,12 @@ export class LivingBlockSim {
       label: event.label,
     };
     this.disturbances.push(created);
+    this.blockDanger.recordIncident(
+      created.x,
+      created.z,
+      created.kind === "commotion" ? "high" : "medium",
+      created.label,
+    );
     this.logDecision("world", "disturbance_started", `${created.label} (${created.kind})`);
     return created;
   }
@@ -1740,7 +1752,8 @@ export class LivingBlockSim {
       this.clock.dayWrapPending = false;
     }
 
-    // 2. Decay disturbances.
+    // 2. Decay disturbances & local block danger spikes.
+    this.blockDanger.advanceClock(dt);
     for (let i = this.disturbances.length - 1; i >= 0; i--) {
       this.disturbances[i]!.remainingSec -= dt;
       if (this.disturbances[i]!.remainingSec <= 0) {
@@ -2174,9 +2187,45 @@ export class LivingBlockSim {
         : goal.activity === "work_shift" || goal.activity === "home_rest"
           ? "personal_obligation"
           : "routine_movement");
-    const routePred = bp
+    const baseRoutePred = bp
       ? this.territorial.createRouteCostPredicate(bp, purpose, goal.authorizationRef)
       : undefined;
+    const hourOfDay = this.clock.minuteOfDay / 60;
+    const startNodeObj = this.navIndex.nodeById.get(startId);
+    const targetNodeObj = this.navIndex.nodeById.get(goal.targetNodeId);
+    const homeNodeObj = this.navIndex.nodeById.get(npc.homeNodeId);
+    const startBlockId = startNodeObj ? this.blockDanger.getBlockAt(startNodeObj.x, startNodeObj.z).id : null;
+    const targetBlockId = targetNodeObj ? this.blockDanger.getBlockAt(targetNodeObj.x, targetNodeObj.z).id : null;
+    const homeBlockId = homeNodeObj ? this.blockDanger.getBlockAt(homeNodeObj.x, homeNodeObj.z).id : null;
+    const blockCostCache = new Map<string, number>();
+    const routePred = (node: NavMap["nodes"][number]): number => {
+      const baseCost = baseRoutePred ? baseRoutePred(node) : 1;
+      if (!Number.isFinite(baseCost) || purpose === "forced_or_emergency") return baseCost;
+      const b = this.blockDanger.getBlockAt(node.x, node.z);
+      if (b.id === startBlockId || b.id === targetBlockId || b.id === homeBlockId) return baseCost;
+      let extra = blockCostCache.get(b.id);
+      if (extra === undefined) {
+        const safety = this.blockDanger.evaluatePersonSafety(
+          {
+            kind: npc.affiliation ?? "resident",
+            affiliation: npc.affiliation,
+            homeBlockId,
+            workBlockId: null,
+            visitTieBlockId: targetBlockId,
+          },
+          node.x,
+          node.z,
+          hourOfDay,
+        );
+        // Never turn a legally obligated destination unreachable solely from soft civilian caution.
+        extra =
+          purpose === "personal_obligation" && !Number.isFinite(safety.routeCostMultiplier)
+            ? 8.0
+            : safety.routeCostMultiplier;
+        blockCostCache.set(b.id, extra);
+      }
+      return baseCost * extra;
+    };
 
     this.navMetrics.routesPlanned += 1;
     let tripSeed = (this.seed ^ (this.clock.engineDay * 2654435761) ^ (this.navMetrics.routesPlanned * 2246822519)) >>> 0;
@@ -3188,14 +3237,21 @@ export class LivingBlockSim {
     };
   }
 
+  /** Reads live local block roughness, turf, and dynamic danger for ?dev inspector or tests. */
+  getBlockDangerAt(x: number, z: number, hourOfDay?: number): BlockDangerReading {
+    return this.blockDanger.evaluateAt(x, z, hourOfDay ?? this.clock.minuteOfDay / 60);
+  }
+
   /**
-   * Lazily initialized unified simulation for unnamed street pedestrians (G6 Stage 1–2).
-   * Unnamed people never enter `peopleHere`, `peopleNear`, or saved checkpoints.
+   * Lazily initialized unified simulation for unnamed street pedestrians (G6 Stages 1–3).
+   * Shares live `blockDanger` (faction diplomacy, regional tension, local incidents) with
+   * named NPCs. Unnamed people never enter `peopleHere`, `peopleNear`, or saved checkpoints.
    */
   getStreetCrowd(): StreetCrowdSim {
     if (!this.streetCrowd) {
       this.streetCrowd = new StreetCrowdSim({
         seed: (this.seed ^ 0x517cc1b7) >>> 0,
+        dangerField: this.blockDanger,
       });
     }
     return this.streetCrowd;
@@ -3217,7 +3273,11 @@ export class LivingBlockSim {
     observeEvents(state,p,this.navIndex,player,people);
     const demonstrate = proof && !this.proofStarted && now>=4 && p.calls.length===0;
     if (demonstrate || now>=p.nextFight) {
-      const pair = demonstrate ? crowd.stageDispute(player, 6) : walkers;
+      // Two strangers with a reason (rivals, one corner, a rough block late), never friends out together. The distances and
+      // `doing` are what streetDispute accepts.
+      const cause = demonstrate ? null : selectStreetDisputePair(walkers.filter(w=>w.doing==="walk"), this.blockDanger, this.clock.minuteOfDay/60, player,
+        { minPairDist: 0.55, maxPairDist: 1.45, losCheck: (ax,az,bx,bz)=>!edgeBlocked(ax,az,bx,bz,0.04) });
+      const pair = demonstrate ? crowd.stageDispute(player, 6) : cause ? [cause.a,cause.b] : [];
       streetDispute(state,p,pair,people,player,demonstrate);
       if (p.fight) this.proofStarted=true;
     }
@@ -3236,6 +3296,7 @@ export class LivingBlockSim {
       if (n.isIndoors) continue;
       extras.push({
         id: n.id,
+        kind: n.affiliation ?? "named",
         x: n.x,
         z: n.z,
         vx: Math.sin(n.facing) * n.speed,
