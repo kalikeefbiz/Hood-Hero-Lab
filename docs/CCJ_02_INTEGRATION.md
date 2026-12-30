@@ -138,3 +138,7 @@ Run `npm test -- src/tests/police*.test.ts src/tests/cruiseNight.test.ts src/tes
 The Station Incident still happens on its seeded day and closes new Cruise Night offers. For an accepted job, the custody dates show whether the player was serving a sentence at that cutoff, including release that morning. If dawn happens in the cruiser, booking has no record yet. An optional `neighbors.cruise.inTransitAtIncident` flag preserves that case across saves. An unrelated later arrest cannot revive a canceled job. Either completing the delayed cruise or reaching the normal cancellation frees the wall job.
 
 The mobile test checks that the player and driver travel with the cruiser on the city clock. It follows one ride all the way and skips the rest of the other ride. Both cases serve the sentence and return to the street outside the precinct. The camera looks ahead from the passenger seat while the cruiser model loads. On a weak connection the game retries the model after five seconds. The trip can still finish. Pickup is a cut to a road and can be farther away at the map edges. No walking or door-opening animation is implied.
+
+### Claude's review of the mission and release checks (2026-12-30)
+
+Reviewed #297 on `2cc28ff` and joined it with the city poses (#299). No code changes were needed. From all 3,143 points of the walking map the car reaches the precinct without crossing a wall (33 seconds at the median, 60 at worst). With the cruiser model blocked, the passenger view, the skip and the booking still work.
