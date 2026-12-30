@@ -1,73 +1,27 @@
 // Passersby: draws the unnamed people of Gemini's street simulation (src/sim/streetCrowd.ts, G6). The simulation says who
-// is out, where they are and what they are doing; this file picks a body and clothes for each of them and how many there
-// can be, which follows what the phone manages. They have no name and are never in a save or a location's presence.
+// is out, where they are and what they are doing; crowdLooks.ts picks a body and clothes for each; this file
+// draws them and decides how many there can be, which follows what the phone manages. They have no name and are never in a save or a location's presence.
 // Everyone with a name is drawn by living.ts.
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import type { StreetCrowdContext, StreetPerson, StreetPersonKind } from "../sim/streetTypes";
+import type { StreetCrowdContext, StreetPerson } from "../sim/streetTypes";
 import { SEAT_FRONT, SEAT_HEIGHT, seatsNear, type Seat } from "./benches";
+import { dress, hoodAt } from "./crowdLooks";
 import { AstraAvatar, castSpec } from "./player/astraAvatar";
-import type { Tints } from "./player/castModel";
 import type { Motion } from "./player/controller";
 import type { StreetAct } from "./player/streetPose";
-
-/** Everyday colours. None is a gang's: an ordinary passerby must not read as somebody's. */
-const TOPS = ["#e8e4da", "#8d9094", "#3b3d42", "#a39a86", "#6f7466", "#c9b79c", "#59616b", "#d9dcdf", "#7a5a48"];
-const LEGS = ["#8b98a8", "#4a5058", "#2f3136", "#a59a82", "#6b7480", "#5a5348"];
-const SHOES = ["#f1efe9", "#3a3a3c", "#a8a59d", "#6a4f3c"];
-/**
- * Crew colours as cloth: the canon hood colours (docs/design/GOAL_002_IMPLEMENTATION_SPEC.md), darkened because the
- * originals glow on fabric. Two shades each, so a crew doesn't look like a team in uniform.
- */
-const CREW: Partial<Record<StreetPersonKind, readonly string[]>> = {
-  blocks: ["#2f5aa3", "#274b8f"], angels: ["#d6ab35", "#ece2c4"], blips: ["#70409f", "#5b3685"],
-  muds: ["#b5652b", "#80513c"], backstreet: ["#a8333b", "#8a2a31"],
-};
-/** What goes with a crew colour, and what someone sleeping outside or working a corner has on. */
-const DARK = ["#2f3136", "#3b3d42", "#4a5058", "#e8e4da"], WORN = ["#5a5348", "#6f6a5c", "#4b4d49", "#6b5a49", "#59564f"];
-/** Baked bodies (scripts/bake-cast/people.mjs): file and body type. */
-const BODIES = {
-  tee: ["walker-tee", "male-average"], woman: ["walker-woman", "female-average"], hoodie: ["walker-hoodie", "male-lean"],
-  lady: ["walker-lady", "female-heavy"], zip: ["walker-zip", "male-athletic"], girl: ["walker-girl", "female-young"],
-  older: ["walker-older", "male-older"], big: ["walker-big", "male-heavy"],
-} as const;
-type Build = keyof typeof BODIES;
-const ANYONE: readonly Build[] = ["tee", "woman", "hoodie", "lady", "zip", "girl", "big"];
-/** Who can be what. A kind that isn't here is drawn as anyone. */
-const BUILDS: Partial<Record<StreetPersonKind, readonly Build[]>> = {
-  elder: ["older", "older", "lady"], youth: ["girl", "hoodie", "tee"], worker: ["zip", "big", "tee", "woman"],
-  hustler: ["hoodie", "zip", "tee"], unhoused: ["older", "hoodie", "big", "zip"],
-  blocks: ["hoodie", "zip", "tee", "big"], angels: ["hoodie", "zip", "tee", "big"], blips: ["hoodie", "zip", "tee", "big"],
-  muds: ["hoodie", "zip", "tee", "big"], backstreet: ["hoodie", "zip", "tee", "big"],
-};
 
 export const CROWD_MIN = 8, CROWD_START = 20, CROWD_MAX = 60;
 /** People off camera are only given a body this near, in metres: close enough to throw a shadow into the picture. */
 const BESIDE = 14;
+/** Two people drawn from the same file are kept this far apart when there is somebody else to use. */
+const TWINS = 45;
 
 /** How far somebody backs up to a bench before they sit, in metres, and how long it takes them. */
 const STEP_BACK = 0.43, STEP_BACK_SEC = 0.7;
 
-/** The same person always gets the same body and clothes. */
-export function dress(kind: StreetPersonKind, look: number): { build: Build; tints: Tints } {
-  let n = look >>> 0;
-  const pick = <T>(list: readonly T[]): T => {
-    n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d) >>> 0; n = (n ^ (n >>> 13)) >>> 0;
-    return list[n % list.length];
-  };
-  const crew = CREW[kind];
-  if (crew) {
-    // The colour is on the piece you see most: the open hoodie on "zip", the top on the others. A few keep it to the shoes.
-    const build = pick(BUILDS[kind]!), colour = pick(crew), quiet = pick([0, 0, 0, 0, 1]) === 1, plain = pick(DARK);
-    const over = build === "zip";
-    return { build, tints: { top: over || quiet ? plain : colour, outer: over && !quiet ? colour : plain, legs: pick(DARK.slice(0, 3)), feet: quiet ? colour : pick(SHOES) } };
-  }
-  if (kind === "unhoused") return { build: pick(BUILDS[kind]!), tints: { top: pick(WORN), outer: pick(WORN), legs: pick(WORN), feet: pick(WORN) } };
-  return { build: pick(BUILDS[kind] ?? ANYONE), tints: { top: pick(TOPS), outer: pick(TOPS), legs: pick(LEGS), feet: pick(SHOES) } };
-}
-
 export interface Body { x: number; z: number }
-interface Walker { avatar: AstraAvatar; look: number; x: number; z: number; heading: number; speed: number; act: StreetAct | null; seat: Seat | null; /** Backed up to the bench, 0 to 1. */ near: number; stepping: number; fresh: boolean }
+interface Walker { avatar: AstraAvatar; file: string; look: number; x: number; z: number; heading: number; speed: number; act: StreetAct | null; seat: Seat | null; /** Backed up to the bench, 0 to 1. */ near: number; stepping: number; fresh: boolean }
 const turnTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 /** `step`: the street simulation (LivingBlockSim.stepStreetCrowd). `fixed`: a set number of people, or null to follow the phone. */
@@ -80,13 +34,15 @@ export function startCrowd(
   let want = fixed ?? CROWD_START, frame = 1 / 60, judge = 4;
 
   function enter(p: StreetPerson): Walker {
-    const { build, tints } = dress(p.kind, p.look), [id, body] = BODIES[build];
-    const avatar = new AstraAvatar(castSpec(id, body, { tints }), loader, url);
+    const taken = new Set<string>();
+    for (const w of drawn.values()) if (Math.hypot(w.x - p.x, w.z - p.z) < TWINS) taken.add(w.file);
+    const { file, body, tints } = dress(p.kind, p.look, hoodAt(p.x, p.z), taken);
+    const avatar = new AstraAvatar(castSpec(file, body, { tints }), loader, url);
     avatar.root.name = "passerby";
     avatar.ready.catch(() => {});
     scene.add(avatar.root);
     avatar.place();
-    const w = { avatar, look: p.look, x: p.x, z: p.z, heading: p.heading, speed: p.speed, act: null, seat: null, near: 0, stepping: 0, fresh: true };
+    const w = { avatar, file, look: p.look, x: p.x, z: p.z, heading: p.heading, speed: p.speed, act: null, seat: null, near: 0, stepping: 0, fresh: true };
     drawn.set(p.id, w);
     return w;
   }
