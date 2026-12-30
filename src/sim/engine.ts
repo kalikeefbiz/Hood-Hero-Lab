@@ -2748,12 +2748,13 @@ export class LivingBlockSim {
         const nearest = findNearestNavNode(this.navMap, npc.x, npc.z, this.blockedNodes);
         if (nearest) {
           const distToNearest = Math.hypot(nearest.x - npc.x, nearest.z - npc.z);
-          if (distToNearest <= 2.5) {
+          if (distToNearest > 1e-3 && distToNearest <= 2.5) {
+            const nudge = Math.min(0.10, distToNearest);
             const safe = resolveFullCollision(
               npc.x,
               npc.z,
-              nearest.x,
-              nearest.z,
+              npc.x + ((nearest.x - npc.x) / distToNearest) * nudge,
+              npc.z + ((nearest.z - npc.z) / distToNearest) * nudge,
               this.navMap,
               NPC_COLLISION_RADIUS,
               FURNITURE_BODY_RADIUS,

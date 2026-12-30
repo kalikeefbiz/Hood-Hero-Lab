@@ -1181,6 +1181,9 @@ export class StreetCrowdSim {
     const heading = Math.atan2(segDx, segDz);
     const destBlock = this.dangerField.getBlockAt(trip.dest.x, trip.dest.z);
 
+    const firstEdge = this.edgeLookup.get(`${origin.id}|${nextNode.id}`);
+    const spawnHalf = Math.min(0.75, Math.max(0.18, (firstEdge?.width ?? 2.2) * 0.5 - 0.36));
+
     const makeOne = (
       kind: StreetPersonKind,
       laneNorm: number,
@@ -1191,7 +1194,7 @@ export class StreetCrowdSim {
       const look = this.rng.int(1, 0x7fffffff);
       const params = this.createWalkerParams(kind);
       const walkSpeed = sharedWalk ?? params.walkSpeed;
-      const laneOffset = laneNorm * 0.75;
+      const laneOffset = laneNorm * spawnHalf;
       const resolved = resolveFullCollision(
         origin.x,
         origin.z,
@@ -1336,7 +1339,34 @@ export class StreetCrowdSim {
       return 2;
     }
 
-    const laneNorm = this.rng.range(-0.88, 0.88);
+    // Spread solo walkers across distinct left/right sidewalk lanes and avoid spawning
+    // directly in-line behind another same-direction walker.
+    const firstStepNode = this.navIndex.nodeById.get(trip.path[1]!);
+    const travelHeading = firstStepNode
+      ? Math.atan2(firstStepNode.x - origin.x, firstStepNode.z - origin.z)
+      : 0;
+    const rawSign = this.rng.next() < 0.5 ? -1 : 1;
+    let laneNorm = rawSign * this.rng.range(0.24, 0.94);
+    if (firstStepNode) {
+      const segDx = firstStepNode.x - origin.x;
+      const segDz = firstStepNode.z - origin.z;
+      const segLen = Math.hypot(segDx, segDz) || 1;
+      const dirX = segDx / segLen;
+      const dirZ = segDz / segLen;
+      const rightX = -dirZ;
+      const rightZ = dirX;
+      for (let i = 0; i < this.walkers.length; i++) {
+        const other = this.walkers[i]!;
+        if (other.phase === "indoors") continue;
+        const dx = other.x - origin.x;
+        const dz = other.z - origin.z;
+        if (dx * dx + dz * dz > 36) continue;
+        if (Math.cos(other.heading - travelHeading) < 0.85) continue;
+        const otherLat = dx * rightX + dz * rightZ;
+        laneNorm = otherLat >= 0 ? -this.rng.range(0.45, 0.94) : this.rng.range(0.45, 0.94);
+        break;
+      }
+    }
     const w = makeOne(primaryKind, laneNorm);
     this.maybeStartPosted(origin, hourOfDay, w);
     this.walkers.push(w);
@@ -1860,15 +1890,24 @@ export class StreetCrowdSim {
         return;
       }
 
-      w.pauseSec =
-        w.fleeSec > 0 || safety.hurry
-          ? 0
-          : arrivedPlace?.role === "hangout" || arrivedPlace?.role === "transit" || w.kind === "unhoused"
-            ? this.rng.range(6.0, 14.0)
-            : this.rng.range(2.0, 6.0);
+      const hasRealOutdoorStop =
+        arrivedPlace !== null &&
+        (arrivedPlace.role === "hangout" ||
+          arrivedPlace.role === "transit" ||
+          w.kind === "unhoused");
+      if (w.fleeSec <= 0 && !safety.hurry && hasRealOutdoorStop) {
+        w.pauseSec = this.rng.range(5.5, 13.0);
+        this.assignNextTrip(w, hourOfDay, arrivedPlace);
+        w.speed = 0;
+        w.doing = "wait";
+        this.syncSnapshot(w);
+        return;
+      }
+
+      // Through-trip or non-pausing arrival: keep moving straight into the next leg instead of
+      // standing dead on an empty sidewalk with no reason.
+      w.pauseSec = 0;
       this.assignNextTrip(w, hourOfDay, arrivedPlace);
-      w.speed = 0;
-      w.doing = "wait";
       this.syncSnapshot(w);
       return;
     }
@@ -1951,22 +1990,6 @@ export class StreetCrowdSim {
 
     if (res.reachedWaypoint) {
       w.pathIndex++;
-      if (
-        !fleeing &&
-        !w.hurryingThroughDanger &&
-        !isCrosswalk &&
-        !isApproach &&
-        !w.partnerId &&
-        this.rng.next() < 0.015
-      ) {
-        w.pauseSec = this.rng.range(1.8, 4.5);
-      } else if (w.pathIndex < w.path.length) {
-        const nextFrom = this.navIndex.nodeById.get(w.path[w.pathIndex - 1]!);
-        const nextTo = this.navIndex.nodeById.get(w.path[w.pathIndex]!);
-        if (nextFrom && nextTo) {
-          this.maybeStartPersonalMidBlockCut(w, nextFrom, nextTo, hourOfDay);
-        }
-      }
       w.stallSec = 0;
     } else if (moved < 0.015 * dt * 20) {
       w.stallSec += dt;

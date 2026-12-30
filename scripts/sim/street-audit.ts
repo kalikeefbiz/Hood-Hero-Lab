@@ -1,16 +1,20 @@
 // Watches the people on the streets the way a player does and puts numbers on what looks wrong: following in a line,
-// crossing the road in odd places, walking into walls/fences/street furniture, everybody standing outdoors all night.
+// crossing the road in odd places, standing around with no reason, walking into walls/fences/street furniture,
+// 60 fps movement jitter, and everybody standing outdoors all night.
 //
-//   npx vite-node scripts/sim/street-audit.ts                 unified G6 simulation + named people
+//   npx vite-node scripts/sim/street-audit.ts                 full multi-hour every-hood audit + 60 fps + named people
+//   npx vite-node scripts/sim/street-audit.ts --midday-only   only the 14:00 pass + fleeing + named
 //   npx vite-node scripts/sim/street-audit.ts --json          the same, as JSON to keep beside a PR
 //
 // Drives the real code with no browser: the unified unnamed street simulation (src/sim/streetCrowd.ts) around a player
-// standing in one place, a fleeing stress check, and the named people (src/sim) through one campaign day. Same seed,
-// same numbers. What each number means and what to aim for: docs/handoff/gemini-living-stixx.md.
+// standing in every built hood across morning (08:00), midday (14:00), evening (19:30), and 3 AM (03:00), a 60 fps
+// movement smoothness check, a fleeing stress check, and the named people (src/sim) through one campaign day. Same
+// seed, same numbers. What each number means and what to aim for: docs/handoff/gemini-living-stixx.md.
 import { newGame } from "../../src/core/Simulation";
 import { advanceActiveTime, worldTime } from "../../src/core/TimeSystem";
 import { CYCLE_MS } from "../../src/content/worldClock";
 import {
+  DEFAULT_CITY_PLACE_INDEX,
   isOrdinaryCivilianKind,
   reconcileSimFromCampaign,
   segmentsIntersect,
@@ -21,8 +25,9 @@ import { FENCES, WALLS } from "../../src/strip/cityMap";
 import { districtAt } from "../../src/strip/districts";
 import { EAST_AVENUES } from "../../src/strip/eastsideMap";
 import { PASSERSBY_NAV_MAP, RESERVOIR_NAV_MAP } from "../../src/strip/navMap";
-import { NORTH_CROSSINGS } from "../../src/strip/northDoors";
+import { NORTH_BENCHES, NORTH_CROSSINGS } from "../../src/strip/northDoors";
 import { storyPostObligations } from "../../src/strip/storyPosts";
+import { localWalls } from "../../src/strip/wallIndex";
 
 interface Road { x0: number; x1: number; z0: number; z1: number }
 const ROAD = 9.4;
@@ -61,9 +66,12 @@ const midBlock = (x: number, z: number) =>
   !onPaintedCrossing(x, z) &&
   !NS.some((n) => x > n.x0 - CORNER && x < n.x1 + CORNER && EW.some((e) => z > e.z0 - CORNER && z < e.z1 + CORNER));
 
+/** Exact gap to nearest wall within 2 m (fast spatial-grid lookup, identical to full scan for gap < SHOULDER). */
 const wallGap = (x: number, z: number) => {
   let best = Infinity;
-  for (const w of WALLS) {
+  const near = localWalls(WALLS, x, z, 2.0);
+  for (let i = 0; i < near.length; i++) {
+    const w = near[i]!;
     if (x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1) return -1;
     const d = Math.hypot(x - Math.max(w.x0, Math.min(x, w.x1)), z - Math.max(w.z0, Math.min(z, w.z1)));
     if (d < best) best = d;
@@ -71,7 +79,27 @@ const wallGap = (x: number, z: number) => {
   return best;
 };
 
-interface Person { id: string; x: number; z: number; heading: number; speed: number; hasProvenance?: boolean }
+const placeScratch: ReturnType<typeof DEFAULT_CITY_PLACE_INDEX.queryRadius> = [];
+function isNearRealPlaceOrBench(x: number, z: number): boolean {
+  const places = DEFAULT_CITY_PLACE_INDEX.queryRadius(x, z, 2.8, placeScratch);
+  if (places.length > 0) return true;
+  for (let i = 0; i < NORTH_BENCHES.length; i++) {
+    const b = NORTH_BENCHES[i]!;
+    if (Math.hypot(b.x - x, b.z - z) < 2.2) return true;
+  }
+  return false;
+}
+
+interface Person {
+  id: string;
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  hasProvenance?: boolean;
+  /** True if standing still here has an observable reason (post-up, at a door/spot/bench, chatting, fighting, etc.). */
+  standingHasReason?: boolean;
+}
 /** Half a body's width: closer than this to a wall, a shoulder is in it. */
 const SHOULDER = 0.22;
 
@@ -79,7 +107,7 @@ class Watch {
   private last = new Map<string, Person & { road: boolean }>();
   private walking = 0; private following = 0; private roadTime = 0; private midRoad = 0;
   private overlap = 0; private seen = 0; private clipped = 0; private inside = 0; private fence = 0;
-  private furniture = 0; private withProv = 0;
+  private furniture = 0; private withProv = 0; private standing = 0; private standingIdleNoReason = 0;
   private crossings = new Map<string, number>();
   private tiles = new Map<string, number>();
   look(people: readonly Person[]) {
@@ -100,6 +128,10 @@ class Watch {
       }
       this.last.set(p.id, { ...p, road });
       if (road) this.roadTime++;
+      if (p.speed < 0.15) {
+        this.standing++;
+        if (!p.standingHasReason) this.standingIdleNoReason++;
+      }
       if (p.speed < 0.3) continue;
       this.walking++;
       const tile = `${Math.round(p.x)},${Math.round(p.z)}`;
@@ -128,6 +160,7 @@ class Watch {
       topSpots: spots.slice(0, 3).map(([at, n]) => `${at}: ${n}`),
       /** Square metres of pavement that carry half of all the walking. */
       halfOfWalkingOn: half,
+      standingNoReason: pct(this.standingIdleNoReason, this.seen),
       insideWall: pct(this.inside, this.seen),
       shoulderInWall: pct(this.clipped, this.seen),
       throughFence: this.fence,
@@ -149,6 +182,47 @@ const PLACES = [
   { name: "Nawf Avenue", x: 0, z: -300, turn: 0 },
   { name: "Downtown", x: 106, z: 0, turn: 0 },
 ];
+
+const TIME_WINDOWS = [
+  { label: "morning", hour: 8, minutes: 5 },
+  { label: "midday", hour: 14, minutes: 10 },
+  { label: "evening", hour: 19.5, minutes: 5 },
+  { label: "3am", hour: 3, minutes: 5 },
+] as const;
+
+function unnamedStandingHasReason(w: {
+  x: number;
+  z: number;
+  doing: string;
+  strike?: number;
+  withIds?: string[];
+  provenance?: { reason?: string };
+}): boolean {
+  if (w.strike !== undefined) return true;
+  if (
+    w.doing === "post_up" ||
+    w.doing === "sit" ||
+    w.doing === "browse" ||
+    w.doing === "eat" ||
+    w.doing === "board" ||
+    w.doing === "talk" ||
+    w.doing === "work"
+  ) {
+    return true;
+  }
+  if (w.withIds && w.withIds.length > 0 && w.doing === "wait") return true;
+  const reason = w.provenance?.reason ?? "";
+  if (
+    reason.includes("watching a street fight") ||
+    reason.includes("waiting their turn") ||
+    reason.includes("entering") ||
+    reason.includes("leaving")
+  ) {
+    return true;
+  }
+  if (w.doing === "wait" && isNearRealPlaceOrBench(w.x, w.z)) return true;
+  return false;
+}
 
 function passersby(place: (typeof PLACES)[number], minutes: number, count: number, hourOfDay = 14) {
   const crowd = new StreetCrowdSim({ navMap: PASSERSBY_NAV_MAP, seed: 20261226 });
@@ -192,6 +266,7 @@ function passersby(place: (typeof PLACES)[number], minutes: number, count: numbe
       heading: w.heading,
       speed: w.speed,
       hasProvenance: Boolean(w.provenance?.originLabel && w.provenance?.destinationLabel && w.provenance?.reason),
+      standingHasReason: unnamedStandingHasReason(w),
     })));
   }
   const topKinds = [...kindCounts.entries()]
@@ -201,12 +276,165 @@ function passersby(place: (typeof PLACES)[number], minutes: number, count: numbe
     .join(", ");
   return {
     place: place.name,
+    hour: hourOfDay,
     people: most,
     avgStepMs: Math.round((totalStepMs / Math.max(1, totalSteps)) * 1000) / 1000,
     ...watch.result(),
     unaffiliatedOnDangerNoReason,
     topKinds,
   };
+}
+
+// ------------------------------------------------------------------ 60 fps jitter check
+interface Track60 {
+  lastFrame: number;
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  wayHard: number;
+  waySoft: number;
+  softFlipFrames: number[];
+  wasMoving: boolean;
+  lastMotionFlipFrame: number;
+}
+
+class JitterWatch60 {
+  private tracks = new Map<string, Track60>();
+  private frames = 0;
+  private walkingFrames = 0;
+  private hardFlips = 0;
+  private microWobbles = 0;
+  private speedChatter = 0;
+  private snapJumps = 0;
+  private maxTurnRad = 0;
+
+  sample(frameIdx: number, people: readonly { id: string; x: number; z: number; heading: number; speed: number }[]) {
+    for (let i = 0; i < people.length; i++) {
+      const p = people[i]!;
+      this.frames++;
+      const moving = p.speed > 0.1;
+      const prev = this.tracks.get(p.id);
+      if (!prev || frameIdx - prev.lastFrame !== 1) {
+        this.tracks.set(p.id, {
+          lastFrame: frameIdx,
+          x: p.x,
+          z: p.z,
+          heading: p.heading,
+          speed: p.speed,
+          wayHard: 0,
+          waySoft: 0,
+          softFlipFrames: [],
+          wasMoving: moving,
+          lastMotionFlipFrame: -999,
+        });
+        continue;
+      }
+
+      const dist = Math.hypot(p.x - prev.x, p.z - prev.z);
+      if (dist > 0.18 && dist < 8) {
+        // Sudden 1-frame snap (> 10.8 m/s equivalent at 60 fps, well above any sprint).
+        this.snapJumps++;
+      }
+
+      if (moving !== prev.wasMoving) {
+        if (frameIdx - prev.lastMotionFlipFrame <= 18) {
+          // Walk <-> idle animation threshold chatter within 0.30 s.
+          this.speedChatter++;
+        }
+        prev.lastMotionFlipFrame = frameIdx;
+        prev.wasMoving = moving;
+      }
+
+      const turn = Math.atan2(Math.sin(p.heading - prev.heading), Math.cos(p.heading - prev.heading));
+      const absTurn = Math.abs(turn);
+      if (p.speed > 0.2) {
+        this.walkingFrames++;
+        if (absTurn > this.maxTurnRad) this.maxTurnRad = absTurn;
+      }
+
+      // Hard 1-frame heading reversal (> 0.05 rad, same criterion as cityPeople.test.ts shiver check).
+      const wayHard = absTurn > 0.05 ? Math.sign(turn) : 0;
+      if (wayHard !== 0 && prev.wayHard === -wayHard) {
+        this.hardFlips++;
+      }
+      prev.wayHard = wayHard;
+
+      // Subtler 60 fps side-to-side wobble: >= 2 reversals of > 0.015 rad within 0.25 s (15 frames) while walking.
+      const waySoft = p.speed > 0.2 && absTurn > 0.015 ? Math.sign(turn) : 0;
+      if (waySoft !== 0) {
+        if (prev.waySoft === -waySoft) {
+          prev.softFlipFrames.push(frameIdx);
+          while (prev.softFlipFrames.length > 0 && frameIdx - prev.softFlipFrames[0]! > 15) {
+            prev.softFlipFrames.shift();
+          }
+          if (prev.softFlipFrames.length >= 2) {
+            this.microWobbles++;
+          }
+        }
+        prev.waySoft = waySoft;
+      }
+
+      prev.lastFrame = frameIdx;
+      prev.x = p.x;
+      prev.z = p.z;
+      prev.heading = p.heading;
+      prev.speed = p.speed;
+    }
+  }
+
+  result(label: string) {
+    const pct = (n: number, of: number) => (of ? Math.round((n / of) * 10000) / 100 : 0);
+    return {
+      scope: label,
+      frames: this.frames,
+      headingFlipPct: pct(this.hardFlips, this.frames),
+      microWobblePct: pct(this.microWobbles, this.walkingFrames),
+      speedChatterPct: pct(this.speedChatter, this.frames),
+      snapJumps: this.snapJumps,
+      maxTurnDeg: Math.round(((this.maxTurnRad * 180) / Math.PI) * 10) / 10,
+    };
+  }
+}
+
+function sixtyFpsCheck() {
+  const results = [];
+  for (const place of PLACES) {
+    const crowd = new StreetCrowdSim({ navMap: PASSERSBY_NAV_MAP, seed: 20261226 });
+    const player = { x: place.x, z: place.z };
+    const seen = () => true;
+    const watch = new JitterWatch60();
+    crowd.step(0, { player, seen, targetCount: 60, hourOfDay: 14, danger: null });
+    for (let f = 0; f < 60 * 60; f++) {
+      const people = crowd.step(1 / 60, { player, seen, targetCount: 60, hourOfDay: 14, danger: null });
+      watch.sample(f, people);
+    }
+    results.push(watch.result(place.name));
+  }
+
+  // Also check 42 named NPCs at 60 fps for 60 seconds during active daytime movement (12:00).
+  let state = newGame("Audit60", "reservoir", 77, { openCity: true });
+  // Advance to 12:00 noon so named NPCs are actively moving around the city.
+  while (worldTime(state).minuteOfDay < 12 * 60) {
+    state = advanceActiveTime(state, 5000);
+  }
+  const { sim } = reconcileSimFromCampaign(state, { navMap: RESERVOIR_NAV_MAP });
+  sim.setCameraInArea(true);
+  sim.setNarrativeObligations(storyPostObligations(sim.profiles, state));
+  const namedWatch = new JitterWatch60();
+  for (let f = 0; f < 60 * 60; f++) {
+    state = advanceActiveTime(state, (1 / 60) * 1000);
+    sim.updateWithClock(1 / 60, worldTime(state));
+    namedWatch.sample(
+      f,
+      sim
+        .getNpcs()
+        .filter((n) => !n.isIndoors)
+        .map((n) => ({ id: n.id, x: n.x, z: n.z, heading: n.facing, speed: n.speed })),
+    );
+  }
+  results.push(namedWatch.result("Named NPCs (42, 12:00)"));
+  return results;
 }
 
 /** Night hot-block check (23:00): compares rough ground (Mason frontline, Lil Bit) vs calm Downtown. */
@@ -221,6 +449,9 @@ function nightHotBlocks() {
     return {
       place: r.place,
       people: r.people,
+      inALine: r.inALine,
+      midBlockCrossings: r.midBlockCrossings,
+      standingNoReason: r.standingNoReason,
       unaffiliatedOnDangerNoReason: r.unaffiliatedOnDangerNoReason,
       insideWall: r.insideWall,
       throughFurniture: r.throughFurniture,
@@ -248,6 +479,7 @@ function fleeingCheck() {
           heading: w.heading,
           speed: w.speed,
           hasProvenance: Boolean(w.provenance?.reason),
+          standingHasReason: unnamedStandingHasReason(w),
         })));
       }
     }
@@ -288,6 +520,12 @@ function namedPeople() {
           heading: n.facing,
           speed: n.speed,
           hasProvenance: Boolean(n.homeDestinationId && n.goal.destinationLabel && n.goal.reason),
+          standingHasReason:
+            Boolean(n.atDestinationId) ||
+            n.goal.activity === "work_shift" ||
+            n.goal.activity === "post_up" ||
+            n.goal.activity === "social_chat" ||
+            n.goal.activity === "home_rest",
         })),
     );
     for (const n of npcs) {
@@ -320,18 +558,49 @@ function namedPeople() {
   };
 }
 
+const middayOnly = process.argv.includes("--midday-only");
+const multiHour = middayOnly
+  ? {}
+  : Object.fromEntries(
+      TIME_WINDOWS.map((w) => [
+        w.label,
+        PLACES.map((p) => passersby(p, w.minutes, 60, w.hour)),
+      ]),
+    );
+const middayPassersby = middayOnly
+  ? PLACES.map((p) => passersby(p, 10, 60, 14))
+  : multiHour.midday!;
+
 const report = {
-  passersby: PLACES.map((p) => passersby(p, 10, 60)),
+  passersby: middayPassersby,
+  multiHour,
+  sixtyFps: middayOnly ? [] : sixtyFpsCheck(),
   nightHotBlocks: nightHotBlocks(),
   fleeing: fleeingCheck(),
   named: namedPeople(),
 };
+
 if (process.argv.includes("--json")) console.log(JSON.stringify(report, null, 2));
 else {
-  console.table(report.passersby.map(({ topSpots, topKinds, ...r }) => r));
+  if (!middayOnly) {
+    for (const w of TIME_WINDOWS) {
+      console.log(`\n=== ${w.label.toUpperCase()} (${w.hour}:00) ===`);
+      console.table(
+        multiHour[w.label]!.map(({ topSpots, topKinds, hour, ...r }) => r),
+      );
+      for (const p of multiHour[w.label]!) {
+        if (p.topSpots.length) {
+          console.log(`  ${p.place} (${w.label}) mid-block spots: ${p.topSpots.join(" | ")}`);
+        }
+      }
+    }
+    console.log("\n=== 60 FPS MOVEMENT SMOOTHNESS (60s @ dt = 1/60) ===");
+    console.table(report.sixtyFps);
+  } else {
+    console.table(report.passersby.map(({ topSpots, topKinds, hour, ...r }) => r));
+  }
   console.log("\nHood demographic mix (14:00, top 4 kinds per street)");
   for (const p of report.passersby) console.log(`  ${p.place}: ${p.topKinds}`);
-  for (const p of report.passersby) if (p.topSpots.length) console.log(`${p.place}: busiest mid-block crossings (x,road): ${p.topSpots.join(" | ")}`);
   console.log("\nNight & rough-block check (23:00)");
   console.table(report.nightHotBlocks);
   console.log("\nFleeing stress check (all audited districts)");

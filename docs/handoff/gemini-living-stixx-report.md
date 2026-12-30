@@ -364,3 +364,105 @@ The numbers above held up when rerun. Joined with the working police (PR #283) a
 Still open for C14: poses for watching and backing away. For Vesper's Nawf layout, replace the `nawf:` rows of `DEFAULT_TURF_BLOCKS`. Not checked on a real iPhone.
 
 **Next for Gemini:** Stage 4 (shops, food and the train).
+
+---
+
+## Multi-Hour Every-Hood Street Audit & 60 fps Smoothness Pass (2026-12-29)
+
+**Branch:** `gemini/g6-audit-multi-hour-60fps` (based on `main` `4acb780`, separate from Stage 4 PR #292; `src/sim/police.ts` and the Nawf turf placeholder are untouched)
+
+### What the audit & 60 fps check found on `main`
+Upgraded `scripts/sim/street-audit.ts` to run **every built hood (all 8 streets)** across **four time windows** (`morning 08:00`, `midday 14:00`, `evening 19:30`, `3am 03:00`), added a `standingNoReason` metric (people stopped at `< 0.15 m/s` on empty sidewalks without a post-up, fight watch, door/spot/bench, or companion), sped up `wallGap` via `localWalls`, and added a dedicated **60 fps smoothness check** (`dt = 1/60`, 60 seconds per street across all 8 streets + 42 named NPCs).
+
+Running this audit on untouched `origin/main` exposed five real defects:
+1. **Self-excited 60 fps limit-cycle wobble (`microWobblePct: 2.52%` on named NPCs, `0.16%–0.38%` on unnamed streets; `headingFlipPct: 0.01%–0.03%`):** All four avoidance branches in `src/sim/locomotion.ts` used hard step cutoffs (`if (Math.abs(rightOfMe) < R)`) evaluated in the pedestrian's own oscillating heading frame `(fx, fz)`. Turning slightly aside moved a nearby walker or pole outside the cutoff, shutting lateral steer from `1.6` to `0` in one frame; turning back slammed it on again, producing a continuous 4–10 Hz left-right sawtooth wobble along the block. On top of that, `seg.isApproach` used raw `turnAngleToward(..., 14.0 * dt)` with no `turnRate` damping (`13.4°/frame` unnamed, `40.1°` per 20 Hz named tick).
+2. **Named NPC 1-frame snap jumps (`snapJumps: 2`, `0.473 m` in one frame):** `route_stall_recovered` in `src/sim/engine.ts` teleported stalled NPCs (`keisha-reservoir`, `shay-reservoir`) straight to the nearest nav node up to `2.5 m` away in a single tick.
+3. **Empty-sidewalk idle standing (`standingNoReason: 0.3%–1.9%` across all hours, peaking at `1.9%` in Downtown at 3 AM):** `StreetCrowdSim` paused walkers for `2–6 s` (`doing: "wait"`, `speed = 0`) at plain through-trip sidewalk waypoints with no door or hangout, and had a random `1.5%` mid-sidewalk pause at every node.
+4. **Mid-block crossings & Kirkwood curb spawns (`midBlockCrossings: 1` on Back Street morning, Lil Bit evening/3 AM/23:00; `onRoadMidBlock: 0.6%` on West No Love 3 AM & `0.1%` on Lil Bit 3 AM):** `maybeStartPersonalMidBlockCut` sent walkers mid-block across roads, and `spawnOne` hardcoded a `0.75 m` lateral spawn offset even on narrow `1.1 m` Kirkwood St sidewalks (`x = 6.00`, road edge `6.60`), placing newly spawned walkers `7–10 cm` over the curb.
+5. **Line-walking on narrow blocks (`inALine: 4.8%` morning / `4.7%` midday on Lil Bit Lane; `3.0%–3.2%` on Blocc Boy & Cerveza Blvd):** solo walkers spawned without checking nearby same-direction walkers' lanes, and same-direction overtaking only looked `4.8 m` ahead.
+
+### What was fixed
+- **`src/sim/locomotion.ts`:** Replaced heading-frame step cutoffs with **corridor-relative $C^1$ (`smoothstep`) avoidance** for oncoming pedestrians, same-direction overtaking (`5.8 m` lookahead + hysteresis-stable pass side), stationary people, street furniture, and compact props; smoothed personal-space push (quadratic) and curb-margin cushion; applied critically damped `turnRate` to both regular walking and doorway approaches (`most = 9.8, kp = 9.2, damp = 28`).
+- **`src/sim/streetCrowd.ts`:** Removed empty-sidewalk through-trip pauses and random mid-sidewalk `0.015` pauses (walkers only stop at real hangouts/transit/doors/post-ups/fights); disabled mid-block jaywalking so all crossings use painted crosswalks and corner intersections; clamped spawn lateral offsets to actual first-edge sidewalk width; spread solo spawn lanes away from nearby same-direction walkers within `6 m`.
+- **`src/sim/engine.ts`:** Replaced `route_stall_recovered`'s instant teleport with a smooth `<= 0.10 m` nudge before replanning.
+- **`src/tests/g6AuditAnd60fpsSmoothness.test.ts`:** Added 3 regression tests locking in 60 fps smoothness (unnamed & named), zero snap jumps, zero mid-block road samples, low `inALine`, and low `standingNoReason` across hours.
+
+### Before / After — Multi-Hour Every-Hood Audit (`npx vite-node scripts/sim/street-audit.ts`, seed `20261226`, uncontended)
+
+#### 1. Morning (`08:00`, 5 min, 60 target)
+| Street | `inALine` | `midBlockCrossings` | `onRoadMidBlock` | `standingNoReason` | `halfOfWalkingOn` | `wall / shld / fence / furn` |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Lil Bit Lane, west end** | `4.8%` → **`1.9%`** | `0` → **`0`** | `0%` → **`0%`** | `0.8%` → **`0.0%`** | `254` → **`338 m²`** | **`0 / 0 / 0 / 0`** |
+| **Blocc Boy Blvd** | `2.6%` → **`2.1%`** | `0` → **`0`** | `0%` → **`0%`** | `0.9%` → **`0.0%`** | `274` → **`273 m²`** | **`0 / 0 / 0 / 0`** |
+| **Back Street Blvd** | `2.5%` → **`1.0%`** | `1` → **`0`** | `0%` → **`0%`** | `0.5%` → **`0.0%`** | `306` → **`367 m²`** | **`0 / 0 / 0 / 0`** |
+| **Cerveza Blvd, Rio Gabriel** | `2.9%` → **`1.4%`** | `0` → **`0`** | `0%` → **`0%`** | `1.0%` → **`0.0%`** | `368` → **`457 m²`** | **`0 / 0 / 0 / 0`** |
+| **West No Love Lane (SW)** | `1.8%` → **`1.3%`** | `0` → **`0`** | `0%` → **`0%`** | `1.0%` → **`0.0%`** | `308` → **`329 m²`** | **`0 / 0 / 0 / 0`** |
+| **East No Love Lane (SE)** | `1.9%` → **`1.6%`** | `0` → **`0`** | `0%` → **`0%`** | `1.2%` → **`0.0%`** | `382` → **`408 m²`** | **`0 / 0 / 0 / 0`** |
+| **Nawf Avenue** | `2.1%` → **`0.9%`** | `0` → **`0`** | `0%` → **`0%`** | `1.1%` → **`0.0%`** | `382` → **`486 m²`** | **`0 / 0 / 0 / 0`** |
+| **Downtown** | `2.1%` → **`1.4%`** | `0` → **`0`** | `0%` → **`0%`** | `1.3%` → **`0.0%`** | `405` → **`537 m²`** | **`0 / 0 / 0 / 0`** |
+
+#### 2. Midday (`14:00`, 10 min, 60 target)
+| Street | `inALine` | `midBlockCrossings` | `onRoadMidBlock` | `standingNoReason` | `halfOfWalkingOn` | `avgStepMs` |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Lil Bit Lane, west end** | `4.7%` → **`1.9%`** | `0` → **`0`** | `0%` → **`0%`** | `0.7%` → **`0.1%`** | `271` → **`344 m²`** | `0.268` → **`0.279 ms`** |
+| **Blocc Boy Blvd** | `3.0%` → **`2.2%`** | `0` → **`0`** | `0%` → **`0%`** | `0.7%` → **`0.0%`** | `260` → **`292 m²`** | `0.319` → **`0.316 ms`** |
+| **Back Street Blvd** | `2.7%` → **`1.3%`** | `0` → **`0`** | `0%` → **`0%`** | `0.4%` → **`0.0%`** | `316` → **`345 m²`** | `0.270` → **`0.291 ms`** |
+| **Cerveza Blvd, Rio Gabriel** | `3.2%` → **`1.8%`** | `0` → **`0`** | `0%` → **`0%`** | `0.8%` → **`0.0%`** | `371` → **`453 m²`** | `0.306` → **`0.313 ms`** |
+| **West No Love Lane (SW)** | `1.9%` → **`1.5%`** | `0` → **`0`** | `0%` → **`0%`** | `1.1%` → **`0.0%`** | `298` → **`344 m²`** | `0.249` → **`0.257 ms`** |
+| **East No Love Lane (SE)** | `2.8%` → **`2.0%`** | `0` → **`0`** | `0%` → **`0%`** | `0.9%` → **`0.0%`** | `365` → **`378 m²`** | `0.332` → **`0.343 ms`** |
+| **Nawf Avenue** | `1.7%` → **`0.9%`** | `0` → **`0`** | `0%` → **`0%`** | `1.0%` → **`0.0%`** | `398` → **`498 m²`** | `0.377` → **`0.364 ms`** |
+| **Downtown** | `1.8%` → **`1.1%`** | `0` → **`0`** | `0%` → **`0%`** | `1.4%` → **`0.0%`** | `460` → **`580 m²`** | `0.389` → **`0.390 ms`** |
+
+#### 3. Evening (`19:30`, 5 min, 60 target)
+| Street | `inALine` | `midBlockCrossings` | `onRoadMidBlock` | `standingNoReason` | `halfOfWalkingOn` | `wall / shld / fence / furn` |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Lil Bit Lane, west end** | `3.0%` → **`0.9%`** | `1` → **`0`** | `0%` → **`0%`** | `0.6%` → **`0.1%`** | `252` → **`343 m²`** | **`0 / 0 / 0 / 0`** |
+| **Blocc Boy Blvd** | `2.8%` → **`2.8%`** | `0` → **`0`** | `0%` → **`0%`** | `0.8%` → **`0.0%`** | `240` → **`285 m²`** | **`0 / 0 / 0 / 0`** |
+| **Back Street Blvd** | `1.2%` → **`0.5%`** | `0` → **`0`** | `0%` → **`0%`** | `0.3%` → **`0.0%`** | `286` → **`335 m²`** | **`0 / 0 / 0 / 0`** |
+| **Cerveza Blvd, Rio Gabriel** | `1.7%` → **`0.9%`** | `0` → **`0`** | `0%` → **`0%`** | `0.8%` → **`0.1%`** | `328` → **`432 m²`** | **`0 / 0 / 0 / 0`** |
+| **West No Love Lane (SW)** | `1.9%` → **`1.0%`** | `0` → **`0`** | `0%` → **`0%`** | `0.8%` → **`0.0%`** | `282` → **`343 m²`** | **`0 / 0 / 0 / 0`** |
+| **East No Love Lane (SE)** | `1.4%` → **`0.8%`** | `0` → **`0`** | `0%` → **`0%`** | `0.7%` → **`0.0%`** | `361` → **`435 m²`** | **`0 / 0 / 0 / 0`** |
+| **Nawf Avenue** | `1.3%` → **`1.2%`** | `0` → **`0`** | `0%` → **`0%`** | `0.6%` → **`0.0%`** | `400` → **`405 m²`** | **`0 / 0 / 0 / 0`** |
+| **Downtown** | `1.3%` → **`0.5%`** | `0` → **`0`** | `0%` → **`0%`** | `1.2%` → **`0.0%`** | `434` → **`569 m²`** | **`0 / 0 / 0 / 0`** |
+
+#### 4. 3 AM (`03:00`, 5 min, 60 target)
+| Street | `people` | `inALine` | `midBlockCrossings` | `onRoadMidBlock` | `standingNoReason` | `halfOfWalkingOn` |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Lil Bit Lane, west end** | `18` | `1.1%` → **`0.6%`** | `1` → **`0`** | `0.1%` → **`0.0%`** | `0.4%` → **`0.0%`** | `214` → **`221 m²`** |
+| **Blocc Boy Blvd** | `18` | `0.8%` → **`0.7%`** | `0` → **`0`** | `0%` → **`0.0%`** | `1.1%` → **`0.0%`** | `281` → **`258 m²`** |
+| **Back Street Blvd** | `18` | `0.2%` → **`0.1%`** | `0` → **`0`** | `0%` → **`0.0%`** | `0.3%` → **`0.0%`** | `252` → **`292 m²`** |
+| **Cerveza Blvd, Rio Gabriel** | `19` | `0.7%` → **`0.2%`** | `0` → **`0`** | `0%` → **`0.0%`** | `0.6%` → **`0.0%`** | `253` → **`361 m²`** |
+| **West No Love Lane (SW)** | `18` | `0.4%` → **`0.2%`** | `0` → **`0`** | `0.6%` → **`0.0%`** | `0.4%` → **`0.0%`** | `238` → **`314 m²`** |
+| **East No Love Lane (SE)** | `18` | `0.5%` → **`0.3%`** | `0` → **`0`** | `0%` → **`0.0%`** | `1.3%` → **`0.0%`** | `305` → **`377 m²`** |
+| **Nawf Avenue** | `16` | `0.4%` → **`0.2%`** | `0` → **`0`** | `0%` → **`0.0%`** | `1.0%` → **`0.1%`** | `305` → **`329 m²`** |
+| **Downtown** | `12` | `0.6%` → **`0.1%`** | `0` → **`0`** | `0%` → **`0.0%`** | `1.9%` → **`0.0%`** | `355` → **`447 m²`** |
+
+#### 5. 60 fps Movement Smoothness (`60s @ dt = 1/60`, ~1.87M person-frames)
+| Scope | `headingFlipPct` | `microWobblePct` | `speedChatterPct` | `snapJumps` | `maxTurnDeg` |
+| --- | --- | --- | --- | --- | --- |
+| **Lil Bit Lane, west end** | `0.01%` → **`0.00%`** | `0.34%` → **`0.01%`** | `0.00%` → **`0.00%`** | `0` → **`0`** | `154.7°`\* → **`8.8°`** |
+| **Blocc Boy Blvd** | `0.00%` → **`0.00%`** | `0.38%` → **`0.02%`** | `0.01%` → **`0.00%`** | `0` → **`0`** | `13.4°` → **`9.3°`** |
+| **Back Street Blvd** | `0.01%` → **`0.00%`** | `0.38%` → **`0.00%`** | `0.00%` → **`0.00%`** | `0` → **`0`** | `13.4°` → **`7.6°`** |
+| **Cerveza Blvd, Rio Gabriel** | `0.01%` → **`0.00%`** | `0.27%` → **`0.01%`** | `0.01%` → **`0.01%`** | `0` → **`0`** | `13.4°` → **`9.2°`** |
+| **West No Love Lane (SW)** | `0.03%` → **`0.00%`** | `0.19%` → **`0.01%`** | `0.00%` → **`0.00%`** | `0` → **`0`** | `13.4°` → **`9.3°`** |
+| **East No Love Lane (SE)** | `0.02%` → **`0.00%`** | `0.16%` → **`0.00%`** | `0.00%` → **`0.00%`** | `0` → **`0`** | `13.4°` → **`9.3°`** |
+| **Nawf Avenue** | `0.01%` → **`0.00%`** | `0.35%` → **`0.01%`** | `0.00%` → **`0.00%`** | `0` → **`0`** | `13.4°` → **`9.3°`** |
+| **Downtown** | `0.03%` → **`0.00%`** | `0.28%` → **`0.02%`** | `0.00%` → **`0.00%`** | `0` → **`0`** | `13.4°` → **`9.2°`** |
+| **Named NPCs (42, 12:00)** | `0.00%` → **`0.00%`** | `2.52%` → **`0.20%`** | `0.00%` → **`0.00%`** | `2` → **`0`** | `150.4°`\* → **`28.1°`** |
+
+*\*The `154.7°` (Lil Bit) and `150.4°` (Named) before peaks also included indoor door exits across non-consecutive frames; `JitterWatch60` now strictly compares consecutive visible frames (`frameIdx - prev.lastFrame === 1`).*
+
+- **Night rough-block check (23:00):** `midBlockCrossings: 1 → 0`, `standingNoReason: 0.3%–1.4% → 0.0%` on all 3 streets, `0 / 0` wall/furniture hits.
+- **Fleeing check (8 districts):** `overlapping: 2.2% → 1.1%`, `0 / 0 / 0 / 0` wall/shoulder/fence/furniture hits.
+- **Named people (42 NPCs, 1 campaign day):** `standingNoReason: 0.1% → 0.0%`, `overlapping: 1.0% → 0.8%`, `outdoorsAtThreeAm: 7.8 → 7.0`, `0 / 0 / 0 / 0` wall/shoulder/fence/furniture hits, `averageStepMs: 0.055 ms`.
+
+### Verification run (all after final edit)
+- `npx vite-node scripts/sim/street-audit.ts`: pass (numbers above).
+- `npm test`: **112 / 112 test files passed, 1,116 / 1,116 tests passed** (including new `src/tests/g6AuditAnd60fpsSmoothness.test.ts` 3/3, `cityPeople.test.ts` 94/94, `integrationCorrections.test.ts` 8/8).
+- `npm run build` (`tsc -b && vite build && build-info.mjs`): passed cleanly (`dist/` built in 7.57s).
+- Determinism check (`rg "Math\.random|Date\.now" src/sim/`): zero runtime occurrences.
+
+### Honest remaining notes (out of Gemini's lane / not tested)
+1. **Named NPCs `onRoadMidBlock: 7.7%` (Claude-owned `src/strip/cityMap.ts`):** 100% of this comes from `dizzy` `(218.2, 48.4)` and `babycanon` `(221.8, 48.4)` in `NPC_SPOTS` (`src/strip/cityMap.ts` lines 255–256), whose authored coordinates sit `0.4 m` past the `z = 48.0` curb outside `rio.courtyard`. Left untouched per file ownership — flagged for Claude to nudge north to `z <= 47.6` (matching `joker` at `z = 47.6`).
+2. **Not tested on a real iPhone or live browser canvas:** all checks ran headlessly (Vitest, 60 fps audit script, Vite build).
+
