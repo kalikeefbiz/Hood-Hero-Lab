@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import { DISTRICT_FRAMES } from "../strip/cityGeography";
 import { NPC_SPOTS, WALLS } from "../strip/cityMap";
 import { StreetCrowdSim } from "../sim";
-import { CROWD_MAX, dress, startCrowd } from "../strip/crowd";
+import { CROWD_MAX, startCrowd } from "../strip/crowd";
+import { dress, hoodAt } from "../strip/crowdLooks";
 import { BYSTANDERS, bystander } from "../strip/living";
 import { ASTRA_CAST } from "../strip/player/astraAvatar";
 import { RelaxedStand } from "../strip/player/relaxedStand";
@@ -122,11 +123,19 @@ describe("passersby", () => {
     expect(flips / steps).toBeLessThan(0.005);
   });
 
+  it("are not drawn from the same file as somebody beside them", () => {
+    const taken = new Set<string>();
+    for (let i = 0; i < 7; i++) taken.add(dress("resident", i * 7919 + 1, "reservoir", taken).file);
+    expect(taken.size).toBe(7);
+    expect(hoodAt(0, 0)).toBe("reservoir");
+    expect(hoodAt(130, 14)).toBe("downtown");
+  });
+
   it("keep the same body and clothes, fitting who they are", () => {
     expect(dress("youth", 1234)).toEqual(dress("youth", 1234));
     const looks = Array.from({ length: 400 }, (_, i) => dress("resident", i * 7919 + 1));
-    expect(new Set(looks.map((l) => l.build)).size).toBe(7);
-    expect(looks.some((l) => l.build === "older")).toBe(false);
+    expect(new Set(looks.map((l) => l.file)).size).toBe(7);
+    expect(looks.some((l) => l.file === "walker-older")).toBe(false);
     expect(new Set(looks.map((l) => l.tints.top)).size).toBe(9);
   });
 
