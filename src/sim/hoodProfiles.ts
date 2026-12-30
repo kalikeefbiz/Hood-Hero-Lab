@@ -12,6 +12,7 @@
 import type { FactionId } from "../core/GameState";
 import { inBounds, type Bounds, type GeoDistrictId } from "../strip/cityGeography";
 import { SOUTH_NPC_DOORS } from "../strip/southDoors";
+import { NAWF_TURF } from "./nawfTurf";
 import type { SeededRng } from "./rng";
 import type { StreetPersonKind } from "./streetTypes";
 
@@ -67,10 +68,7 @@ export interface RoughAnchor {
 /**
  * Swappable block-level territory & street-grain table covering all seven built districts.
  *
- * NOTE ON THE NAWF: Keith/Vesper's final block-by-block Blips/Mudgang map is in design.
- * This default layout reflects current canon & storyCast anchors (Blips NW projects + upper
- * Nawf Ave, Mudgang Freeman Blvd / The Court / SE shops, contested Mason & Union frontline)
- * and is kept as pure data so it can be replaced in one edit.
+ * The Nawf's 48 blocks follow Vesper's territory map and have their own file, nawfTurf.ts.
  */
 export const DEFAULT_TURF_BLOCKS: readonly TurfBlock[] = [
   // ------------------------------------------------------------------ The Reservoir (Blocc Boys)
@@ -327,75 +325,8 @@ export const DEFAULT_TURF_BLOCKS: readonly TurfBlock[] = [
     kindBias: { resident: 1.3, youth: 1.4, worker: 1.2, backstreet: 1.0, angels: 0.6, unhoused: 0.9 },
   },
 
-  // ------------------------------------------------------------------ The Nawf (Blips vs. Mudgang — SWAPPABLE)
-  {
-    id: "nawf:station-corridor",
-    hood: "nawf",
-    label: "Nawf Ave Station Corridor",
-    bounds: { x0: 56, x1: 154, z0: -378, z1: -292 },
-    controller: "blips",
-    contestedWith: "muds",
-    baseRoughness: 0.34,
-    nightRoughnessBoost: 0.34,
-    vibe: "transit",
-    kindBias: { commuter: 2.2, worker: 1.7, shopper: 1.2, blips: 1.3, muds: 0.6, hustler: 1.1 },
-  },
-  {
-    id: "nawf:blips-west",
-    hood: "nawf",
-    label: "Nawf Projects West (Blips)",
-    bounds: { x0: -82, x1: 56, z0: -378, z1: -250 },
-    controller: "blips",
-    baseRoughness: 0.44,
-    nightRoughnessBoost: 0.30,
-    vibe: "projects",
-    kindBias: { blips: 2.2, muds: 0.0, resident: 1.2, youth: 1.3, hustler: 1.6, unhoused: 1.2 },
-  },
-  {
-    id: "nawf:blips-east",
-    hood: "nawf",
-    label: "Upper Nawf East (Blips)",
-    bounds: { x0: 154, x1: 310, z0: -378, z1: -250 },
-    controller: "blips",
-    baseRoughness: 0.40,
-    nightRoughnessBoost: 0.28,
-    vibe: "projects",
-    kindBias: { blips: 1.9, muds: 0.0, resident: 1.2, worker: 1.2, commuter: 1.1, hustler: 1.3 },
-  },
-  {
-    id: "nawf:frontline-mason",
-    hood: "nawf",
-    label: "Mason & Union Frontline",
-    bounds: { x0: -82, x1: 310, z0: -250, z1: -205 },
-    controller: "blips",
-    contestedWith: "muds",
-    baseRoughness: 0.54,
-    nightRoughnessBoost: 0.34,
-    vibe: "frontline",
-    kindBias: { blips: 1.8, muds: 1.8, hustler: 2.2, unhoused: 1.5, elder: 0.3, shopper: 0.4 },
-  },
-  {
-    id: "nawf:muds-west",
-    hood: "nawf",
-    label: "Freeman Blvd & The Court (Mudgang)",
-    bounds: { x0: -82, x1: 154, z0: -205, z1: -118 },
-    controller: "muds",
-    baseRoughness: 0.46,
-    nightRoughnessBoost: 0.30,
-    vibe: "linkup",
-    kindBias: { muds: 2.2, blips: 0.0, resident: 1.1, youth: 1.35, hustler: 1.7, unhoused: 1.2 },
-  },
-  {
-    id: "nawf:muds-east",
-    hood: "nawf",
-    label: "Nawf Deli, Liquors & Market (Mudgang)",
-    bounds: { x0: 154, x1: 310, z0: -205, z1: -118 },
-    controller: "muds",
-    baseRoughness: 0.38,
-    nightRoughnessBoost: 0.30,
-    vibe: "commercial",
-    kindBias: { muds: 1.8, blips: 0.0, shopper: 1.5, worker: 1.3, resident: 1.2, hustler: 1.4 },
-  },
+  // The Nawf, block by block: nawfTurf.ts
+  ...NAWF_TURF,
 ];
 
 /**
