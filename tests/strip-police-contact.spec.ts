@@ -101,17 +101,17 @@ for (const scenario of ["player-stop", "robbery-stop"]) {
     const book = dialog.locator('[data-police="book"]');
     await expect(book).toBeVisible({ timeout: 120_000 });
     await page.evaluate(() => (window as any).__strip.setSpeed(1));
-    expect(
-      await page.evaluate(
-        ({ x, z }) => {
-          const { scene, walk } = (window as any).__strip;
-          const car = scene.getObjectByName("Central Precinct transport");
-          const p = walk.player();
-          return car.visible && Math.hypot(p.x - x, p.z - z) < 10;
-        },
-        { x: precinct.x, z: precinct.z },
-      ),
-    ).toBe(true);
+    // The skip action updates the stop before the next city frame moves the camera.
+    await page.waitForFunction(
+      ({ x, z }) => {
+        const { scene, walk } = (window as any).__strip;
+        const car = scene.getObjectByName("Central Precinct transport");
+        const p = walk.player();
+        return car.visible && Math.hypot(p.x - x, p.z - z) < 10;
+      },
+      { x: precinct.x, z: precinct.z },
+      { timeout: 120_000 },
+    );
     await book.evaluate((b: HTMLButtonElement) => b.click());
     await expect(dialog).toHaveCount(0, { timeout: 120_000 });
     await expect(page.locator('.condition-card[data-kind="custody"]')).toBeVisible({ timeout: 120_000 });
