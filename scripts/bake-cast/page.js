@@ -222,6 +222,19 @@ window.bake = async (who, { size = 2048, bump = 1024 } = {}) => {
   const him = await dress(who), outer = him.closet.inSlot('outer')
   const rows = outer ? opening(him.closet.worn.get(outer), ITEMS[outer].crop) : null
   const keep = visible(him, who.apart)
+  // Raised arms pull a jacket open further than any stand above: the shirt goes on a hand's width behind its edge,
+  // and no skin is left inside the sleeves to look at.
+  const sleeved = outer && !ITEMS[outer].vest
+  him.meshes.forEach((mesh, i) => {
+    const { position: P, skinIndex: J, skinWeight: W } = mesh.geometry.attributes, all = mesh.geometry.index, top = rows && mesh.userData.uniforms?.under?.value === 1, skin = sleeved && !mesh.userData.piece && partOf(mesh) === 'ink'
+    if (!top && !skin) return
+    const arm = v => { let w = 0; for (let k = 0; k < 4; k++) if (/^(upperArm|chest|clavicle|spine)/.test(names[J.getComponent(v, k)])) w += W.getComponent(v, k); return w > 0.6 }
+    for (let t = 0; t < keep[i].length; t++) {
+      const v = [0, 1, 2].map(k => all ? all.getX(3 * t + k) : 3 * t + k)
+      if (skin) { if (v.every(arm) && v.every(n => P.getY(n) < 1.42)) keep[i][t] = 0; continue }
+      if (v.every(n => { const x = P.getX(n), y = P.getY(n), edge = rows[Math.min(31, Math.max(0, Math.floor((y - 0.86) / 0.64 * 32))) + (x > 0 ? 0 : 32)]; return P.getZ(n) > 0 && y < 1.5 && edge < 8 && Math.abs(x) < edge + 0.08 })) keep[i][t] = 1
+    }
+  })
   const parts = him.meshes.map((mesh, i) => {
     const all = mesh.geometry.index, n = keep[i].length, index = []
     for (let t = 0; t < n; t++) if (keep[i][t]) for (let k = 0; k < 3; k++) index.push(all ? all.getX(3 * t + k) : 3 * t + k)
