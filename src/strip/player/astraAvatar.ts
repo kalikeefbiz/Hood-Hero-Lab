@@ -76,26 +76,25 @@ export const ASTRA_CAST: Record<string, AstraSpec> = {
   "lil-deuce": castSpec("lil-deuce"),
   // Stixx City Police. Which officer wears which is in src/systems/PoliceState.ts.
   ...Object.fromEntries(["police-patrol", "police-patrol-2", "police-patrol-3", "police-patrol-4", "police-tactical", "police-tactical-2", "police-narcotics", "police-narcotics-2", "police-detective", "police-detective-2"].map((id) => [id, castSpec(id)])),
-  // The rest of the Southside's neighbors: stand-ins on BHLab's approved body types until somebody gives them faces.
-  "miss-rochelle": castSpec("miss-rochelle", "female-older"),
-  "pops-leonard": castSpec("pops-leonard", "male-older"),
+  // Neighbors on the heads Gemini made for them, put together here (scripts/bake-cast/crowd/people.mjs).
+  "miss-rochelle": castSpec("miss-rochelle", "nadine"),
   "miss-viv": castSpec("miss-viv", "female-heavy"),
+  "miss-denise": castSpec("miss-denise", "police-patrol-4"),
+  "miss-pat": castSpec("miss-pat", "nadine"),
+  "ms-tonya": castSpec("ms-tonya", "bianca"),
+  "shay-reservoir": castSpec("shay-reservoir", "tasha"),
+  "pops-leonard": castSpec("pops-leonard", "walt"),
+  "mr-harris": castSpec("mr-harris", "otis"),
+  "unc-ray": castSpec("unc-ray", "vince"),
+  "nell-price": castSpec("nell-price", "loco"),
   "hector-auto": castSpec("hector-auto", "male-average"),
-  // The Reservoir's residents without a body of their own yet: a passerby's, in fixed colours, until each one's is approved.
-  "ty-ty": castSpec("walker-zip", "male-athletic", { tints: { top: "#e8e4da", outer: "#3b3d42", legs: "#4a5058", feet: "#f1efe9" } }),
-  "nell-price": castSpec("walker-tee", "male-average", { tints: { top: "#8a6a3c", legs: "#4a5058", feet: "#3a3a3c" } }),
-  "reggie-auto": castSpec("walker-tee", "male-average", { tints: { top: "#59616b", legs: "#2f3136", feet: "#6a4f3c" } }),
-  "resident-reservoir": castSpec("walker-hoodie", "male-lean", { tints: { top: "#5f7466", legs: "#8b98a8", feet: "#f1efe9" } }),
-  "mr-harris": castSpec("walker-older", "male-older", { tints: { top: "#a08a60", legs: "#5a5348", feet: "#3a3a3c" } }),
-  "unc-ray": castSpec("walker-older", "male-older", { tints: { top: "#6d7078", legs: "#4a5058", feet: "#a8a59d" } }),
+  "reggie-auto": castSpec("reggie-auto", "lamont"),
+  "ty-ty": castSpec("ty-ty", "lil-vell"),
+  "resident-reservoir": castSpec("resident-reservoir", "police-narcotics"),
   // Flacco's Uncle Jaybo, in the week 1 move (story/moving.ts). No gameplay character.
-  "flacco-unc": castSpec("walker-older", "male-older", { tints: { top: "#7a3b34", legs: "#4b5a70", feet: "#d8d2c4" } }),
+  "flacco-unc": castSpec("flacco-unc", "mrlewis"),
   // Rio Gabriel's mechanic, on cruise night (story/cruise.ts). No gameplay character.
-  ramirez: castSpec("walker-big", "male-heavy", { tints: { top: "#3b3d42", legs: "#8b7a58", feet: "#f1efe9" } }),
-  "miss-denise": castSpec("walker-lady", "female-heavy", { tints: { top: "#e8e4da", outer: "#6b5a78", legs: "#4a5058", feet: "#f1efe9" } }),
-  "miss-pat": castSpec("walker-lady", "female-heavy", { tints: { top: "#d9dcdf", outer: "#5f7a68", legs: "#5a5348", feet: "#3a3a3c" } }),
-  "ms-tonya": castSpec("walker-woman", "female-average", { tints: { top: "#8d6f9a", legs: "#2f3136", feet: "#3a3a3c" } }),
-  "shay-reservoir": castSpec("walker-woman", "female-average", { tints: { top: "#c9b79c", legs: "#6b7480", feet: "#f1efe9" } }),
+  ramirez: castSpec("ramirez", "male-heavy"),
 };
 
 /** The city is flat where people walk: one level floor with no edge. */

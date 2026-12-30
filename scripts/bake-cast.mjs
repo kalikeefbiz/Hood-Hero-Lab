@@ -2,7 +2,8 @@
 //
 //   node scripts/bake-cast.mjs <path to BHLab> <id> [<id> …]
 //
-// An id is somebody in BHLab's wardrobe/gangs.js, or in bake-cast/people.mjs (Mega, the Angels, stand-ins, passersby).
+// An id is somebody in BHLab's wardrobe/gangs.js, in bake-cast/people.mjs (Mega, the Angels), or in
+// bake-cast/crowd/people.mjs (neighbours and passersby made here: run build-crowd.mjs first).
 //
 // BHLab stays the source of truth: when a face, body or outfit changes there, run this again for that id
 // and commit the new file. What it does (bake-cast/page.js has the browser half):
@@ -16,13 +17,17 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encodeToKTX2 } from "ktx2-encoder";
 import { MeshoptSimplifier } from "meshoptimizer";
-import { OWN, STAND_INS } from "./bake-cast/people.mjs";
+import { OWN } from "./bake-cast/people.mjs";
+import { CROWD } from "./bake-cast/crowd/people.mjs";
 import { openBakery } from "./bake-cast/browser.mjs";
+import { rewrap } from "./bake-cast/rewrap.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), out = join(here, "../public/assets/models/characters/cast");
 const [bhlab, ...rest] = process.argv.slice(2);
 if (!bhlab || !rest.length) throw new Error("Usage: node scripts/bake-cast.mjs <path to BHLab> <id …>");
-const jobs = rest.map((id) => ({ id, ...(OWN[id] ?? STAND_INS[id]), extra: id in STAND_INS }));
+/** People made here (build-crowd.mjs): the model comes from its cache, and the wardrobe dresses it. */
+const made = (id) => ({ type: CROWD[id].type, look: CROWD[id].look, model: `/@fs${join(here, "../node_modules/.cache/crowd", `${id}.glb`)}`, own: false, civilian: true });
+const jobs = rest.map((id) => ({ id, ...(CROWD[id] ? made(id) : OWN[id]), extra: id in CROWD, thin: id in CROWD ? 6000 : Number(process.env.HEAD) || 0 }));
 
 /** Triangles for each part, close / middle / far. Faces keep the most; what a phone can't resolve goes first. */
 const BUDGET = {
@@ -30,7 +35,7 @@ const BUDGET = {
   top: [3400, 1100, 240], outer: [4600, 1500, 300], waist: [600, 200, 40], neck: [1800, 240, 0], wrist: [900, 100, 0], face: [600, 100, 20],
   apart: [9000, 700, 60],
 };
-const EXTRA = 0.6; // stand-ins have no likeness to keep
+const EXTRA = 0.6; // for the people made here: there are many of them, and few are met face to face
 /** How far a surface may move, in metres, before a part keeps more triangles than its budget. */
 const SLACK = [0.004, 0.014, 0.05];
 /** Tighter for a face up close: a scan's picture is in small islands, and a cut that moves shows its neighbour
@@ -101,7 +106,7 @@ function level(baked, lod, share, color, piece = null) {
     const position = as(Float32Array, p.position), want = Math.round(BUDGET[slot(p)][lod] * share * (index.length / 3) / total[slot(p)]);
     if (!want) continue;
     if (lod) { sew = sewn(p, want, SLACK[lod], color); index = sew.index; }
-    else if (index.length / 3 > want) index = MeshoptSimplifier.simplify(index, position, 3, want * 3, p.part === "head" ? HEAD_SLACK : SLACK[lod], ["ErrorAbsolute"])[0];
+    else if (index.length / 3 > want && !p.wrapped) index = MeshoptSimplifier.simplify(index, position, 3, want * 3, p.part === "head" ? HEAD_SLACK : SLACK[lod], ["ErrorAbsolute"])[0];
     const normal = as(Float32Array, p.normal), uv = as(Float32Array, p.uv);
     const joints = as(Uint8Array, p.joints), weights = as(Float32Array, p.weights), lift = as(Float32Array, p.lift);
     const correct = p.correct.map((c) => c && as(Int16Array, c)), at = new Map();
@@ -169,9 +174,11 @@ const picture = (rgba, size, color) => quiet(() => encodeToKTX2(rgba, {
 mkdirSync(out, { recursive: true });
 const bakery = await openBakery(resolve(bhlab));
 try {
-  for (const { id, extra, ...who } of jobs) {
+  for (const { id, extra, thin, ...who } of jobs) {
     const t = Date.now();
     const baked = await bakery.page.evaluate(([w, o]) => window.bake(w, o), [{ id, ...who }, extra ? { size: 1024, bump: 512 } : {}]);
+    if (thin) await rewrap(baked, extra ? await bakery.page.evaluate(([w]) => window.bake(w, {}), [{ id, ...who }]) : structuredClone(baked), thin);
+    if (process.env.PARTS) console.log(JSON.stringify(baked.map));
     const color = sampler(baked), levels = [null, ...(who.apart ?? [])].flatMap((piece) => [0, 1, 2].map((lod) => ({ ...level(baked, lod, extra ? EXTRA : 1, color, piece), name: `LOD${lod}${piece ? `:${piece}` : ""}` })));
     const pictures = [new Uint8Array(await picture(bytes(baked.pictures.color), baked.size, true)), new Uint8Array(await picture(bytes(baked.pictures.bump), baked.bump, false))];
     const file = join(out, `${id}.glb`), plain = `${file}.plain`;

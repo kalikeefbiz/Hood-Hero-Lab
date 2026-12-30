@@ -27,6 +27,13 @@ A face, body, outfit or tattoo changed in BHLab reaches the city like this, and 
 A new person: somebody in BHLab's `wardrobe/gangs.js` needs only their id. Others get a line in
 `scripts/bake-cast/people.mjs`. Then add them to `ASTRA_CAST` in `astraAvatar.ts`, once the owner has approved the look.
 
+**Passersby, and neighbors whose heads are put on here**, are recipes in `scripts/bake-cast/crowd/people.mjs`: a scanned
+head from `art/incoming` (`scans.mjs` says how it sits), what is changed about it, a body type and clothes.
+`node scripts/build-crowd.mjs ../BHLab <id>` makes the model (30 seconds; needs BHLab's `tools/mc-likeness` set up), then bake
+it as above. Their heads are sewn up, thinned to 6,000 triangles and given a fresh picture (`rewrap.mjs`), so each file is
+about half a megabyte. Who can be out in which hood, and what is dyed, is `PASSERSBY` in `src/strip/crowdLooks.ts`.
+See them all with `strip.html?sandbox&lineup=people`.
+
 The player's model is the exception: `astra/mc.glb`, packed with `scripts/compress-astra.mjs`. From BHLab's `hero/MC-scan.glb`:
 `compress-astra.mjs <in> <tmp> --drop Base/tee`, then `pack-pictures.mjs <tmp> <out> --bumps 1024`. The dropped part is the
 bare arms and shoulders under his hoodie, which showed through at the wrist. Keep them once he can take the hoodie off.
@@ -34,5 +41,5 @@ bare arms and shoulders under his hoodie, which showed through at the wrist. Kee
 ## Passersby
 
 `src/strip/crowd.ts` draws the unnamed people of the street simulation (`src/sim/streetCrowd.ts`): no names, never in a
-save. They share eight baked bodies and get their own colours. `?crowd=<n>` fixes how many there
+save. Three dozen baked people (`crowdLooks.ts`), a dozen or so to a hood, and their clothes get their own colours. `?crowd=<n>` fixes how many there
 are (0 for none); otherwise the number follows the phone's frame rate.

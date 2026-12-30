@@ -12,7 +12,7 @@ import { Closet } from '/wardrobe/wear.js'
 import { opening } from '/wardrobe/cloth.js'
 import { ITEMS, OUTFITS } from '/wardrobe/items.js'
 import { fitTo, fromA01, ownShape } from '/wardrobe/fit.js'
-import { pieces } from '/wardrobe/rack.js'
+import { pieces, RACK } from '/wardrobe/rack.js'
 import { lookOf } from '/wardrobe/gangs.js'
 
 const renderer = new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true })
@@ -21,52 +21,24 @@ const STEP = 1 / 60
 /** How much sharper than plain cloth each part of the picture is painted. */
 const SHARP = { head: 2.4, hands: 1.1, feet: 1.35, neck: 1.2, wrist: 1.2 }
 
-/** Simple hair for a plain head: its own scalp, grown outwards; `bun` and `long` add what hangs behind. */
-function growHair(head, kind) {
-  const src = head.geometry, P = src.attributes.position, N = src.attributes.normal, n = P.count, tall = { crop: 0.005, grey: 0.005, curls: 0.024, bun: 0.012, long: 0.016 }[kind]
-  const ramp = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
-  const line = z => 1.625 + 0.128 * ramp(-0.02, 0.08, z), index = [], position = new Float32Array(3 * n)
-  for (let i = 0; i < n; i++) {
-    const at = V().fromBufferAttribute(P, i), over = ramp(line(at.z) - 0.004, line(at.z) + 0.03, at.y)
-    const lump = kind === 'curls' ? 0.7 + 0.3 * Math.sin(at.x * 190) * Math.sin(at.y * 170) * Math.sin(at.z * 180) : 1
-    at.addScaledVector(V().fromBufferAttribute(N, i), 0.001 + tall * over * lump).toArray(position, 3 * i)
-  }
-  for (let t = 0; t < src.index.count; t += 3) { const f = [0, 1, 2].map(k => src.index.getX(t + k)); if (f.every(i => P.getY(i) > line(P.getZ(i)) - 0.004)) index.push(...f) }
-  const normal = [...Array(3 * n)].map((_, i) => N.getComponent(i / 3 | 0, i % 3)), pos = [...position]
-  const J = names.indexOf('head')
-  const blob = (cx, cy, cz, rx, ry, rz) => {
-    const g = new T.SphereGeometry(1, 14, 10), at = pos.length / 3
-    for (let i = 0; i < g.attributes.position.count; i++) { const a = g.attributes.position; pos.push(cx + rx * a.getX(i), cy + ry * a.getY(i), cz + rz * a.getZ(i)); const q = V(a.getX(i) / rx, a.getY(i) / ry, a.getZ(i) / rz).normalize(); normal.push(q.x, q.y, q.z) }
-    index.push(...[...g.index.array].map(i => i + at))
-  }
-  if (kind === 'bun') blob(0, 1.8, -0.1, 0.042, 0.04, 0.042)
-  if (kind === 'long') blob(0, 1.62, -0.078, 0.088, 0.135, 0.042)
-  const count = pos.length / 3, g = new T.BufferGeometry(), ji = new Uint16Array(4 * count), wi = new Float32Array(4 * count)
-  for (let i = 0; i < count; i++) { ji[4 * i] = J; wi[4 * i] = 1 }
-  g.setAttribute('position', new T.BufferAttribute(Float32Array.from(pos), 3)); g.setAttribute('normal', new T.BufferAttribute(Float32Array.from(normal), 3))
-  g.setAttribute('skinIndex', new T.BufferAttribute(ji, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(wi, 4)); g.setIndex(index)
-  const m = new T.MeshStandardMaterial({ color: kind === 'grey' ? '#6e6a66' : '#17120f', roughness: 0.95 }); m.name = 'Crop'
-  const mesh = new T.SkinnedMesh(g, m); mesh.name = 'Head_Crop'
-  return mesh
+/** A look's pieces. Besides the rack's own colours, a piece can be any '#rrggbb'. */
+function clothes(look) {
+  const free = new Map(), plain = Object.fromEntries(Object.entries(look).map(([slot, ref]) => { const [id, colour] = (ref || '').split(':'); if (colour?.[0] !== '#') return [slot, ref]; free.set(id, colour); return [slot, id] }))
+  return pieces(plain).map(p => free.has(p.id) ? { ...p, dye: { ...RACK[p.id].dye, colour: free.get(p.id) } } : p)
 }
 
-/** id alone: somebody from gangs.js. outfit: a character with a model and clothes of their own. skin, hair: a stand-in on the plain body. */
-async function dress({ id, model: file, type: typeId, look, outfit, skin, hair, own: whole = !!file && !skin }) {
-  const type = typeOf(typeId || id), model = (await new GLTFLoader().loadAsync(file || (skin ? "/bodies/base.glb" : `/gang/people/${id}.glb`))).scene
+/** id alone: somebody from gangs.js. outfit: a character with a model and clothes of their own. */
+async function dress({ id, model: file, type: typeId, look, outfit, own: whole = !!file }) {
+  const type = typeOf(typeId || id), model = (await new GLTFLoader().loadAsync(file || `/gang/people/${id}.glb`)).scene
   const rig = new BodyRig(type), pose = new Pose(type.stout ? STOUT : TRIM), still = new T.Vector2()
   const palette = new T.DataTexture(rig.palette, 2 * names.length, 1, T.RGBAFormat, T.FloatType), skins = []
   model.traverse(o => { if (o.isSkinnedMesh) skins.push(o) })
-  if (skin) {
-    const head = skins.find(s => /^Head/.test(s.name) && s.material.name === 'Skin')
-    head.material.color.set(skin)
-    const crop = growHair(head, hair); head.parent.add(crop); skins.push(crop)
-  }
   skins.forEach(whole ? ownShape(type) : fromA01(type))
   const draw = skin => adapt(skin, rig, palette, still)
   const own = skins.map(skin => { const mesh = draw(skin); mesh.name = skin.name; skin.parent.add(mesh); skin.removeFromParent(); return mesh })
   const closet = new Closet(model, draw, { fit: fitTo(type), swap: !whole })
   if (whole) await closet.outfit(OUTFITS[outfit])
-  else if (!await closet.change(pieces(look || lookOf(id)))) throw Error('the clothes did not go on')
+  else if (!await closet.change(clothes(look || lookOf(id)))) throw Error('the clothes did not go on')
   const root = new T.Group(); root.add(model); scene.add(root)
   return { type, model, root, rig, pose, palette, closet, meshes: [...own, ...closet.meshes].filter(m => m.visible) }
 }
@@ -220,6 +192,30 @@ function paint(parts, size, kind) {
   return px
 }
 
+/** The detective's leather coat on somebody who isn't one: the lettering on the chest is painted over with the leather round it. */
+function unbadge(parts, size, bump, color, relief) {
+  const coat = parts.find(p => p.mesh.userData.piece === 'detective-coat'); if (!coat?.place.s) return
+  const { position: P, uv } = coat.mesh.geometry.attributes, inside = new Map()
+  for (let t = 0; t < coat.index.length; t += 3) {
+    const v = [...coat.index.subarray(t, t + 3)], at = v.map(i => [P.getX(i), P.getY(i), P.getZ(i)])
+    if (!at.some(([x, y, z]) => x > 0.1 && x < 0.195 && y > 1.25 && y < 1.35 && z > 0)) continue
+    const a = v.map(i => [(coat.place.x + uv.getX(i) * coat.place.s) * size, (coat.place.y + uv.getY(i) * coat.place.s) * size])
+    const area = (a[1][0] - a[0][0]) * (a[2][1] - a[0][1]) - (a[2][0] - a[0][0]) * (a[1][1] - a[0][1]); if (!area) continue
+    for (let y = Math.floor(Math.min(...a.map(q => q[1]))); y <= Math.max(...a.map(q => q[1])); y++) for (let x = Math.floor(Math.min(...a.map(q => q[0]))); x <= Math.max(...a.map(q => q[0])); x++) {
+      const w1 = ((x + 0.5 - a[0][0]) * (a[2][1] - a[0][1]) - (a[2][0] - a[0][0]) * (y + 0.5 - a[0][1])) / area, w2 = ((a[1][0] - a[0][0]) * (y + 0.5 - a[0][1]) - (x + 0.5 - a[0][0]) * (a[1][1] - a[0][1])) / area
+      if (Math.min(w1, w2, 1 - w1 - w2) > -0.1) inside.set(y * size + x, 1)
+    }
+  }
+  const cells = [...inside.keys()], mid = [0, 1, 2].map(k => cells.map(c => color[4 * c + k]).sort((a, b) => a - b)[cells.length >> 1]), odd = new Set()
+  for (const c of cells) if (Math.hypot(...mid.map((m, k) => color[4 * c + k] - m)) > 45) for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) if (inside.has(c + y * size + x)) odd.add(c + y * size + x)
+  // from its edge inwards, each texel takes the average of the leather beside it
+  while (odd.size) {
+    const ring = [...odd].map(c => [c, [c - 1, c + 1, c - size, c + size].filter(n => inside.has(n) && !odd.has(n))]).filter(([, n]) => n.length); if (!ring.length) break
+    for (const [c, near] of ring) for (let k = 0; k < 3; k++) color[4 * c + k] = near.reduce((s, n) => s + color[4 * n + k], 0) / near.length + (((c * 7919) >> 3) % 7) - 3
+    for (const [c] of ring) { odd.delete(c); const x = Math.floor((c % size) * bump / size), y = Math.floor(Math.floor(c / size) * bump / size); relief.set([128, 128, 255, 255], 4 * (y * bump + x)) }
+  }
+}
+
 const text = array => { const b = new Uint8Array(array.buffer, array.byteOffset, array.byteLength); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s) }
 
 window.bake = async (who, { size = 2048, bump = 1024 } = {}) => {
@@ -256,7 +252,9 @@ window.bake = async (who, { size = 2048, bump = 1024 } = {}) => {
   for (const p of parts) p.mesh.userData.under?.(null)
   const map = layout(parts, size)
   parts.forEach((p, i) => { const uv = p.mesh.geometry.attributes.uv, n = out[i].count, to = new Float32Array(2 * n); for (let k = 0; k < n; k++) { to[2 * k] = p.place.x + (uv && p.place.s ? uv.getX(k) * p.place.s : 0); to[2 * k + 1] = p.place.y + (uv && p.place.s ? uv.getY(k) * p.place.s : 0) } out[i].uv = text(to) })
-  const pictures = { color: text(paint(parts, size, 'color')), bump: text(paint(parts, bump, 'bump')) }
+  const color = paint(parts, size, 'color'), relief = paint(parts, bump, 'bump')
+  if (who.civilian) unbadge(parts, size, bump, color, relief)
+  const pictures = { color: text(color), bump: text(relief) }
   scene.remove(him.root)
   return { type: him.type, raise: him.closet.raised, parts: out, map, size, bump, pictures }
 }
