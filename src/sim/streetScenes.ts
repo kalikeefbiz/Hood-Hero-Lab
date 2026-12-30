@@ -117,6 +117,8 @@ export function buildStreetScenes(index: CityPlaceIndex): StreetScene[] {
       const back = { x: x + fx * 0.2, z: z + fz * 0.2 }, front = { x: x + fx * 0.55, z: z + fz * 0.55 };
       // Not in front of the next door along.
       if (index.places.some((o) => o !== p && o.canEnter && Math.hypot(o.doorX - back.x, o.doorZ - back.z) < 1.2)) return null;
+      // Shop fronts in the Nawf and Downtown have a deep sill at knee height: stand clear of it instead of leaning.
+      if (p.hood === "nawf" || p.hood === "downtown") return { x: x + fx * 0.85, z: z + fz * 0.85, facing: p.facing, acts: ["phone", "smoke", "listen"] };
       return { ...front, facing: p.facing, acts: ["lean", "lean", "phone", "smoke"], seat: { ...back, facing: p.facing, height: 0, foot: 0 } };
     }
     return null;
@@ -208,13 +210,14 @@ export function buildStreetScenes(index: CityPlaceIndex): StreetScene[] {
     add("kick", "rio-pitch", pitch, c, ring(c, 5, 4.4, 0.4, ["kick"]), { size: [4, 5], who: ["youth", "angels", "resident", "youth", "worker"], reason: "kicking a ball about", court: { ...c, dir: 1 } });
   }
 
-  // Market stalls: whoever is selling stands behind the counter, looking at the aisle.
+  // Market stalls: whoever is selling stands at the end of the counter, looking at the aisle. The goods hide anyone behind it.
   const stalls = WALLS.filter((w) => /-stall-\d+$/.test(w.id)).map((w) => ({ id: w.id, x: (w.x0 + w.x1) / 2, z: (w.z0 + w.z1) / 2, wide: w.x1 - w.x0 > w.z1 - w.z0, lot: w.id.replace(/-stall-\d+$/, "") }));
   for (const s of stalls) {
     const row = stalls.filter((o) => o.lot === s.lot), mid = row.reduce((t, o) => ({ x: t.x + o.x / row.length, z: t.z + o.z / row.length }), { x: 0, z: 0 });
     const facing = s.wide ? (mid.z > s.z ? 0 : Math.PI) : mid.x > s.x ? Math.PI / 2 : -Math.PI / 2;
     const p = nearest(s.x, s.z, 16);
-    const q = { x: s.x + Math.sin(facing) * 0.12, z: s.z + Math.cos(facing) * 0.12 };
+    const ahead = 1.03, left = 2.62, fx = Math.sin(facing), fz = Math.cos(facing);
+    const q = { x: s.x + fx * ahead + fz * left, z: s.z + fz * ahead - fx * left };
     if (p) add("stall", s.id, p, q, [{ ...q, facing, acts: ["vend"] }], { size: [1, 1], who: ["worker", "resident", "elder"], reason: "minding a stall", staff: true });
   }
 

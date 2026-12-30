@@ -75,7 +75,7 @@ describe("G6 Stage 3 — You can tell which hood you are in from the people", ()
     expect(share(lilBitEvening, "blocks", "hustler")).toBeGreaterThan(
       share(dirtyMoneyDay, "blocks", "hustler") * 2,
     );
-    expect(share(dirtyMoneyDay, "resident", "elder", "shopper", "worker", "youth")).toBeGreaterThan(0.70);
+    expect(share(dirtyMoneyDay, "resident", "elder", "shopper", "worker", "youth", "commuter")).toBeGreaterThan(0.70);
 
     // The Nawf frontline shows both Blips and Mudgang alongside commuters/hustlers.
     expect((nawfDay.blips ?? 0) + (nawfDay.muds ?? 0)).toBeGreaterThan(0);

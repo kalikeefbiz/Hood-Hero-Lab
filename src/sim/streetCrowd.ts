@@ -171,6 +171,8 @@ interface StreetWalker {
   sceneStep: "coming" | "there" | "leaving";
   sceneSec: number;
   sceneFrom: { x: number; z: number };
+  /** Getting up off a step, a stool or a wall before they walk. */
+  sceneRise: number;
   /** Points still to pass on the way out. */
   sceneWay: { x: number; z: number }[];
   /** They stopped on the way somewhere: the trip goes on afterwards. */
@@ -261,6 +263,8 @@ interface StreetWalker {
 }
 
 const WATCHING: StreetAct = { kind: "watch" };
+/** As long as crowd.ts takes to get somebody up and a step away. */
+const RISE_SEC = 2.3;
 const DUCKING: StreetAct = { kind: "duck" };
 
 const BODY_CELL = 16;
@@ -1178,6 +1182,8 @@ export class StreetCrowdSim {
           }
 
           if (cand.canEnter && kind !== "hustler" && kind !== "unhoused") score += 2.5;
+          // With so many staying put (streetScenes.ts), whoever is walking is more often on an errand: shops stay busy.
+          if (this.scenes.length && (cand.role === "shop" || cand.role === "food" || cand.role === "service")) score += 4.5;
           if (kind === "hustler") {
             score += reading.roughness * 14;
             if (cand.role === "hangout") score += 6;
@@ -1510,6 +1516,7 @@ export class StreetCrowdSim {
         sceneSec: 0,
         sceneFrom: { x: resolved.x, z: resolved.z },
         sceneWay: [],
+        sceneRise: 0,
         sceneOnWay: false,
         sceneSeen: null,
         sceneLookSec: 0.5,
@@ -1711,6 +1718,7 @@ export class StreetCrowdSim {
       sceneSec: 0,
       sceneFrom: { x: 0, z: 0 },
       sceneWay: [],
+      sceneRise: 0,
       sceneOnWay: false,
       sceneSeen: null,
       sceneLookSec: 0.5,
@@ -2972,6 +2980,7 @@ export class StreetCrowdSim {
     const post = scene.posts[mine]!;
     w.snapshot.act = undefined;
     if (w.sceneStep === "leaving") {
+      if (w.sceneRise > 0) { w.sceneRise -= dt; this.syncSnapshot(w); return; }
       if (this.stepToStand(w, dt)) { this.syncSnapshot(w); return; }
       if (w.sceneWay.length) { w.stand = w.sceneWay.shift()!; this.syncSnapshot(w); return; }
       this.leaveScene(w);
@@ -2994,6 +3003,7 @@ export class StreetCrowdSim {
     if (wary && this.policeScratch.length && this.nearestPolice(w.x, w.z, PATROL_CLEAR_RADIUS)) w.sceneSec = Math.min(w.sceneSec, 0.6 + mine * 0.7);
     if (w.sceneSec <= 0) {
       w.sceneStep = "leaving";
+      w.sceneRise = w.act.seat ? RISE_SEC : 0;
       w.sceneWay = [...(w.sceneOnWay ? [] : [...(scene.via ?? [])].reverse()), { ...w.sceneFrom }];
       w.stand = w.sceneWay.shift()!;
       w.speed = 0;

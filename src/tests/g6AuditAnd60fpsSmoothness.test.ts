@@ -194,7 +194,9 @@ describe("G6 Multi-Hour Audit & 60 fps Locomotion Smoothness", () => {
           if (touchesStreetObstacle(p.x, p.z, 0.22)) furnHits++;
           if (isMidBlockRoad(p.x, p.z)) midBlockHits++;
           if (p.speed < 0.15) {
+            // In conversation, on the phone, at the ball court (streetScenes.ts): that is a reason.
             const hasReason =
+              p.act !== undefined ||
               p.doing === "post_up" ||
               p.doing === "sit" ||
               p.doing === "browse" ||
