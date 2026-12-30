@@ -378,7 +378,7 @@ export class PatrolNetwork {
           speed: o.speed,
           turnRate: o.turnRate,
           currentLane: o.currentLane,
-          // A little slower than the player flat out (4.2, player/controller.ts): a clean run gets away, a wall or a stop doesn't.
+          // A little slower than the player flat out (4.41, player/controller.ts): a clean run gets away, a wall or a stop doesn't.
           desiredSpeed: trail ? 4 : o.assignment ? 3.6 : 1.38,
           preferredLaneNorm: 0,
         },

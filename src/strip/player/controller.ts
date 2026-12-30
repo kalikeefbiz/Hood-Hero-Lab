@@ -115,7 +115,7 @@ export class PlayerController implements PlayerView {
   constructor(o: ControllerOptions) {
     this.radius = o.radius ?? 0.3;
     this.walkSpeed = o.walkSpeed ?? 1.6;
-    this.runSpeed = o.runSpeed ?? 4.2;
+    this.runSpeed = o.runSpeed ?? 4.41;
     this.solids = o.solids ?? MAP_SOLIDS;
     this.kinds = o.arrivalKinds ?? ["place", "home", "storefront", "npc"];
     const p = resolveCircle(o.x, o.z, this.radius, this.solids);

@@ -93,7 +93,7 @@ An `ASTRA_CAST` entry with `hero: true` (Mega) goes over fences, takes cover and
 
 ## Speeds and feel
 
-- Walking tops out at 1.6 m/s. Running is 4.2 m/s, past 82% stick tilt; the knob turns orange. Slowing from a run eases over about 0.4 s (0.2 s from a walk), which the MC's `Stop` plays over.
+- Walking tops out at 1.6 m/s. Running is 4.41 m/s, past 82% stick tilt; the knob turns orange. Slowing from a run eases over about 0.4 s (0.2 s from a walk), which the MC's `Stop` plays over.
 - The player radius is 0.3 m.
 - The camera sits 5.2 m back at 0.34 rad pitch, and pinch zooms it between 2.2 and 11 m.
 - The view lifts above the place card when the card is open.
