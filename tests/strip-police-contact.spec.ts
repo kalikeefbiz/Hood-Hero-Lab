@@ -1,4 +1,7 @@
 import { test, expect } from "@playwright/test";
+import { doors } from "../src/strip/generated/northDoors.json";
+
+const precinct = doors.find((d) => d.locationId === "downtown.precinct")!;
 
 for (const scenario of ["player-stop", "robbery-stop"]) {
   test("the responding officer hands " + scenario + " to custody once", async ({ page }, info) => {
@@ -56,20 +59,35 @@ for (const scenario of ["player-stop", "robbery-stop"]) {
       },
       scenario === "player-stop" ? ["answer", "search", "ride"] : ["silent", "ride"],
     );
-    await page.evaluate(async () => {
-      const { session } = (window as any).__strip;
-      session.advance(4000);
-      await new Promise(requestAnimationFrame);
-      await new Promise(requestAnimationFrame);
-    });
+    // Exercise the actual game loop. Only the sandbox speed changes. Pause at
+    // the first stretch of road for a stable shot even on a software renderer.
+    await page.evaluate(() => (window as any).__strip.setSpeed(20));
     await page.waitForFunction(
       () => {
-        const car = (window as any).__strip.scene.getObjectByName("Central Precinct transport");
-        return car?.visible && car.children.length && car.position.x > 5 && car.position.x < 100;
+        const game = (window as any).__strip;
+        const car = game.scene.getObjectByName("Central Precinct transport");
+        if (!car?.visible || car.position.x <= 12) return false;
+        game.setSpeed(0);
+        return car.children.length > 0;
       },
       null,
       { timeout: 120_000 },
     );
+    expect(
+      await page.evaluate(() => {
+        const { scene, walk, session } = (window as any).__strip;
+        const car = scene.getObjectByName("Central Precinct transport");
+        const p = walk.player(),
+          patrol = session.state.police;
+        const driver = patrol.officers.find((o: any) => o.id === patrol.calls[0].primary);
+        return (
+          car.position.x < 100 &&
+          Math.hypot(p.x - car.position.x, p.z - car.position.z) < 0.5 &&
+          Math.hypot(driver.x - p.x, driver.z - p.z) < 0.5 &&
+          session.player.status === "active"
+        );
+      }),
+    ).toBe(true);
     await expect(dialog.locator('[data-police="book"]')).toHaveCount(0);
     await info.attach("transport", {
       body: await page.screenshot({ timeout: 120_000 }),
@@ -79,9 +97,21 @@ for (const scenario of ["player-stop", "robbery-stop"]) {
     const skip = dialog.locator('[data-police="skip"]');
     await expect(skip).toBeVisible();
     if (scenario === "robbery-stop") await skip.evaluate((b: HTMLButtonElement) => b.click());
-    else await page.evaluate(() => (window as any).__strip.session.advance(20000));
+    else await page.evaluate(() => (window as any).__strip.setSpeed(40));
     const book = dialog.locator('[data-police="book"]');
     await expect(book).toBeVisible({ timeout: 120_000 });
+    await page.evaluate(() => (window as any).__strip.setSpeed(1));
+    expect(
+      await page.evaluate(
+        ({ x, z }) => {
+          const { scene, walk } = (window as any).__strip;
+          const car = scene.getObjectByName("Central Precinct transport");
+          const p = walk.player();
+          return car.visible && Math.hypot(p.x - x, p.z - z) < 10;
+        },
+        { x: precinct.x, z: precinct.z },
+      ),
+    ).toBe(true);
     await book.evaluate((b: HTMLButtonElement) => b.click());
     await expect(dialog).toHaveCount(0, { timeout: 120_000 });
     await expect(page.locator('.condition-card[data-kind="custody"]')).toBeVisible({ timeout: 120_000 });
@@ -95,6 +125,26 @@ for (const scenario of ["player-stop", "robbery-stop"]) {
         ];
       }),
     ).toEqual([1, "booked", scenario === "player-stop" ? "witnessed violence" : "witnessed robbery"]);
+    const condition = page.locator(".condition:not([hidden])");
+    await condition.locator('[data-condition="serve"]').evaluate((b: HTMLButtonElement) => b.click());
+    await expect(condition.locator('[data-kind="released"]')).toBeVisible({ timeout: 120_000 });
+    await condition.locator('[data-condition="street"]').evaluate((b: HTMLButtonElement) => b.click());
+    await expect(condition).toHaveCount(0);
+    const back = await page.evaluate(() => {
+      const { scene, session, walk } = (window as any).__strip;
+      const { x, z } = walk.player();
+      return {
+        x,
+        z,
+        status: session.player.status,
+        driving: scene.getObjectByName("Central Precinct transport").visible,
+        held: session.state.street.custody.some(
+          (c: any) => c.character === session.player.id && c.status === "held",
+        ),
+      };
+    });
+    expect(back).toMatchObject({ driving: false, status: "active", held: false });
+    expect(Math.hypot(back.x - precinct.x, back.z - precinct.z)).toBeLessThan(2);
     expect(errors).toEqual([]);
   });
 }

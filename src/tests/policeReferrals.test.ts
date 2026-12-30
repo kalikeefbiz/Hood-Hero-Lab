@@ -5,6 +5,10 @@ import * as RNG from "../core/Random";
 import { presenceOf } from "../board/presence";
 import { referArrest } from "../systems/Incarceration";
 import { acquire } from "../systems/StreetEconomy";
+import { initiateConflict, violence } from "../systems/Danger";
+import { offerTarget } from "../systems/RobberyCareer";
+import { startRobbery } from "../systems/Robbery";
+import { at, base, finish, input, ok, shop } from "./robberyFixtures";
 import { startStreetSession, advanceStreetSession } from "../systems/StreetSessions";
 import { addExposure } from "../systems/CriminalExposure";
 import { advancePressure } from "../systems/Reputation";
@@ -26,44 +30,116 @@ const start = () => {
   return { s, p, o, player, partner };
 };
 describe("officer-led arrests", () => {
-  it("keeps a patrol beat pending across reload and interrupts street work at booking", () => {
-    const initial = newGame("Referral", "south", 2026, { openCity: true });
-    acquire(initial, "mega", "consignment");
-    for (const e of initial.encounters) e.status = "closed";
-    const location = "south.the-lot";
-    initial.presence = { ...presenceOf(initial), location, zone: "south" };
-    const state = startStreetSession(initial, location).state;
-    const session = state.activeSession!;
-    session.beats[0] = { kind: "patrol", seed: 1, duration: 7200 };
-    const o = net.restore(state).officers.find((o) => o.unit === "SO-1D")!;
-    const door = graph.nodeById.get("door:" + location)!;
-    const player = { id: state.playerId, x: door.x, z: door.z - 1 };
-    Object.assign(o, { x: door.x, z: door.z - 2, heading: 0 });
+  it.each(["patrol", "buyer"] as const)(
+    "keeps a %s beat pending across reload and interrupts street work at booking",
+    (kind) => {
+      const initial = newGame("Referral", "south", 2026, { openCity: true });
+      acquire(initial, "mega", "consignment");
+      for (const e of initial.encounters) e.status = "closed";
+      const location = "south.the-lot";
+      initial.presence = { ...presenceOf(initial), location, zone: "south" };
+      const state = startStreetSession(initial, location).state;
+      const session = state.activeSession!;
+      session.beats[0] = { kind, seed: 1, duration: 7200 };
+      const o = net.restore(state).officers.find((o) => o.unit === "SO-1D")!;
+      const door = graph.nodeById.get("door:" + location)!;
+      const player = { id: state.playerId, x: door.x, z: door.z - 1 };
+      Object.assign(o, { x: door.x, z: door.z - 2, heading: 0 });
+      const roll = vi.spyOn(RNG, "random").mockReturnValue(0);
+      let s;
+      try {
+        s = advanceStreetSession(state, session.id, 0);
+      } finally {
+        roll.mockRestore();
+      }
+      expect(s.characters.player.status).toBe("active");
+      expect(s.police!.referrals).toHaveLength(1);
+      s = deserialize(serialize(s));
+      const p = s.police!;
+      observeEvents(s, p, graph, player, []);
+      net.advance(p, p.at + 2, [player]);
+      const stop = currentStop(s)!;
+      expect(stop.contact.grounds).toBe("referral");
+      const source = stop.call.source;
+      expect(resolveStop(s, source, o.unit, "question", "silent")).toBe(true);
+      expect(resolveStop(s, source, o.unit, "detained", "ride")).toBe(true);
+      expect(resolveStop(s, source, o.unit, "transport", "book")).toBe(false);
+      net.advance(p, p.at + 60, [player]);
+      expect(resolveStop(s, source, o.unit, "transport", "book")).toBe(true);
+      expect(s.activeSession!.status).toBe("ended");
+      expect(p.officers.find((driver) => driver.unit === o.unit)).toMatchObject({
+        x: precinct.x,
+        z: precinct.z,
+        duty: "return",
+        assignment: null,
+      });
+      expect(s.street.custody.find((c) => c.character === s.playerId)?.cause).toBe(
+        kind === "patrol" ? "police patrol during street work" : "police intervention during street work",
+      );
+    },
+  );
+  it.each(["legacy", "career"])("dispatches the failed %s job at its actual door", (mode) => {
+    let s = shop(base(8));
+    at(s, "rio.courtyard");
+    s = ok(offerTarget(s, "street.rio"));
+    const job = s.robberies!.jobs[0];
+    if (mode === "legacy") delete job.targetId;
+    s = startRobbery(s, job.id).state;
+    net.restore(s);
+    if (mode === "career") {
+      Object.assign(s.activeRobbery!.career!, { roll: 0.999, riskRoll: 0 });
+      s = finish(s);
+    } else {
+      s = input(input(s, "rush"), "0,0,0");
+      const roll = vi.spyOn(RNG, "random").mockReturnValueOnce(0.999).mockReturnValueOnce(0);
+      try {
+        s = input(s, "push");
+      } finally {
+        roll.mockRestore();
+      }
+    }
+    const history = s.robberies!.history[0];
+    expect(history.outcome).toBe("failed");
+    expect(s.characters.player.status).toBe("active");
+    const p = s.police!;
+    const door = graph.nodeById.get("door:" + job.location)!;
+    // A late observation shouldn't move the scene to where the player has gone.
+    observeEvents(s, p, graph, { x: 0, z: 0 }, []);
+    expect(p.calls).toHaveLength(1);
+    expect(p.calls[0]).toMatchObject({
+      x: door.x,
+      z: door.z,
+      source: history.eventId,
+      contact: { grounds: "referral" },
+      charges: [
+        {
+          target: s.playerId,
+          cause: mode === "legacy" ? "witness report after robbery" : "witnessed robbery",
+        },
+      ],
+    });
+    net.advance(p, p.at + 90, [{ x: 0, z: 0, id: s.playerId }]);
+    expect(currentStop(s)).toBeUndefined();
+    expect(s.characters.player.status).toBe("active");
+  });
+  it.each(["player", "joker"])("refers %s for violence without arresting the victim", (actor) => {
+    const { s, p, player, partner } = start();
+    at(s, "rio.courtyard");
     const roll = vi.spyOn(RNG, "random").mockReturnValue(0);
-    let s;
     try {
-      s = advanceStreetSession(state, session.id, 0);
+      if (actor === "joker") violence(s, s.characters.joker, undefined, false);
+      else initiateConflict(s, partner.id, "fight");
     } finally {
       roll.mockRestore();
     }
-    expect(s.characters.player.status).toBe("active");
-    expect(s.police!.referrals).toHaveLength(1);
-    s = deserialize(serialize(s));
-    const p = s.police!;
-    observeEvents(s, p, graph, player, []);
-    net.advance(p, p.at + 2, [player]);
-    const stop = currentStop(s)!;
-    expect(stop.contact.grounds).toBe("referral");
-    const source = stop.call.source;
-    expect(resolveStop(s, source, o.unit, "question", "silent")).toBe(true);
-    expect(resolveStop(s, source, o.unit, "detained", "ride")).toBe(true);
-    expect(resolveStop(s, source, o.unit, "transport", "book")).toBe(false);
-    net.advance(p, p.at + 60, [player]);
-    expect(resolveStop(s, source, o.unit, "transport", "book")).toBe(true);
-    expect(s.activeSession!.status).toBe("ended");
-    expect(s.street.custody.find((c) => c.character === s.playerId)?.cause).toBe(
-      "police patrol during street work",
-    );
+    expect(p.referrals).toMatchObject([{ target: actor }]);
+    expect(s.characters[actor].status).toBe("active");
+    const door = graph.nodeById.get("door:rio.courtyard")!;
+    observeEvents(s, p, graph, door, [{ ...partner, x: door.x, z: door.z }]);
+    const call = p.calls.find((c) => c.charges);
+    expect(call?.suspects).toEqual([actor]);
+    expect(call?.status).toBe("queued");
+    expect(call?.contact?.target).toBe(actor === "player" ? player.id : undefined);
   });
   it("keeps player and partner on one report and books each only within reach", () => {
     const { s, p, o, player, partner } = start();
@@ -155,6 +231,16 @@ describe("officer-led arrests", () => {
     expect(p.calls.some((c) => c.source === late.id)).toBe(false);
   });
   it.each([
+    [-37, -269],
+    [206, -325],
+    [262, -133],
+    [296, 223],
+    [-55, 217],
+  ])("uses a nearby local avenue for pickup at %i,%i", (x, z) => {
+    const [pickup] = routeToPrecinct({ x, z });
+    expect(Math.hypot(pickup.x - x, pickup.z - z)).toBeLessThan(5);
+  });
+  it.each([
     [1, 2],
     [-33, 46],
     [-60, 7],
@@ -162,6 +248,11 @@ describe("officer-led arrests", () => {
     [98, 257],
     [228, 56],
     [105, -192],
+    [-37, -269],
+    [206, -325],
+    [262, -133],
+    [296, 223],
+    [-55, 217],
     [163, 89],
   ])("drives from %i,%i to the precinct without crossing a wall", (x, z) => {
     const start = { x, z };

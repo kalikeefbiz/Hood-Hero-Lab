@@ -1,4 +1,4 @@
-import { transportPose } from "../sim/precinctRoute";
+import { precinct, transportPose } from "../sim/precinctRoute";
 import type { GameState } from "../core/GameState";
 import { record } from "../core/EventLog";
 import { closeCall } from "../sim/police";
@@ -132,6 +132,10 @@ export function resolveStop(
         charge?.severity ?? (violence ? 2 : 1),
         source,
       );
+      // Hand the driver back to foot patrol on the pavement, out of the traffic lane.
+      officer.x = precinct.x;
+      officer.z = precinct.z;
+      officer.heading = precinct.facing;
       closeCall(p, call, "booked");
       break;
     case "leave": {
