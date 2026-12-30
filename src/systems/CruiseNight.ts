@@ -51,8 +51,16 @@ export function cruiseOffered(s: GameState) {
   return !cruiseOf(s) && !s.end && !!paid && s.day >= paid.day + 3 && !warOn(s) && around(s, REGGIE)
     && (!stock || stock.status === "done") && (!cuts || cuts.status === "done");
 }
-/** Still to be done: a promise the war calls off. */
-export const cruiseOn = (s: GameState) => cruiseOf(s)?.status === "on" && !s.end && !warOn(s) && around(s, REGGIE);
+/** The war closes the invitation. Keep an accepted job if the player missed that
+ * cutoff in custody, including a release at dawn on the incident day. */
+export function cruisePending(s: GameState) {
+  if (cruiseOf(s)?.status !== "on") return false;
+  if (!warOn(s)) return true;
+  const day = s.politics?.stationIncident.resolvedDay;
+  return day != null && s.street.custody.some(r => r.character === s.playerId &&
+    r.arrestDay < day && r.releaseDay !== null && r.releaseDay >= day);
+}
+export const cruiseOn = (s: GameState) => cruisePending(s) && !s.end && around(s, REGGIE);
 
 export function takeSwitches(s: GameState) {
   if (!cruiseOffered(s)) return;
