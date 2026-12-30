@@ -7,6 +7,7 @@ import { firstWallHit } from "./collision";
 import { localWalls } from "../wallIndex";
 import { streetHeight } from "../centralMap";
 import { WALLS, type Rect } from "../cityMap";
+import { inCentral } from "../interiors/central";
 import { OVERHANGS, interiorAt } from "../interiors/registry";
 
 /** Rough roof height per footprint, for deciding whether a wall can hide the player. */
@@ -105,7 +106,7 @@ export class FollowCamera {
     // Camera sits opposite the look direction.
     const horiz = Math.cos(this.pitch), lift = Math.sin(this.pitch);
     const shop = this.walls ? undefined : interiorAt(p.x, p.z);
-    this.room += ((shop ? 1 : 0) - this.room) * Math.min(1, dt * 4);
+    this.room += ((shop || (!this.walls && inCentral(p.x, p.z)) ? 1 : 0) - this.room) * Math.min(1, dt * 4);
     const want = this.distance + (Math.min(this.distance, INDOORS) - this.distance) * this.room;
     const ex = p.x - Math.sin(this.yaw) * horiz * want;
     const ez = p.z - Math.cos(this.yaw) * horiz * want;
@@ -143,7 +144,7 @@ export class FollowCamera {
     const x = p.x - Math.sin(this.yaw) * horiz * d + rx;
     const z = p.z - Math.cos(this.yaw) * horiz * d + rz;
     const over = this.walls ? undefined : interiorAt(x, z);
-    const roof = !over ? Infinity : z > over.room.z1 ? over.door.top - 0.15 : over.room.ceiling - 0.2;
+    const roof = !this.walls && inCentral(x, z) ? (z < 21.5 ? 3 : 3.48) : !over ? Infinity : z > over.room.z1 ? over.door.top - 0.15 : over.room.ceiling - 0.2;
     this.camera.position.set(x, Math.min(roof, Math.max(.5 + streetHeight(x, z), headY + lift * d)), z);
     this.camera.lookAt(this.look);
   }

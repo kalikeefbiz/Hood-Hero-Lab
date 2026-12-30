@@ -125,6 +125,16 @@ for (const scenario of ["player-stop", "robbery-stop"]) {
         ];
       }),
     ).toEqual([1, "booked", scenario === "player-stop" ? "witnessed violence" : "witnessed robbery"]);
+    await page.waitForFunction(() => {
+      const { walk, scene } = (window as any).__strip;
+      const p = walk.player();
+      return Math.hypot(p.x - 126, p.z - 38.6) < 0.35 &&
+        !scene.getObjectByName("Central Precinct transport").visible;
+    }, null, { timeout: 120_000 });
+    await info.attach("holding", {
+      body: await page.screenshot({ timeout: 120_000 }),
+      contentType: "image/png",
+    });
     const condition = page.locator(".condition:not([hidden])");
     await condition.locator('[data-condition="serve"]').evaluate((b: HTMLButtonElement) => b.click());
     await expect(condition.locator('[data-kind="released"]')).toBeVisible({ timeout: 120_000 });

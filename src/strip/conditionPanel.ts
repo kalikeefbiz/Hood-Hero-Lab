@@ -7,8 +7,8 @@
 // told them and sends them back to the street. A death ends this life: the card stays, and the
 // only way on is the main menu (a new life, or another save).
 //
-// The avatar is off the street while held or admitted (walk.ts hides it from the same view). There
-// is no jail or hospital destination in the engine yet, so the player comes back where they were.
+// walk.ts stages custody at Central and returns the player to the door on release.
+// Hospital stays still return to the previous spot.
 import { uiRoot } from "./uiRoot";
 import type { PreviewSession } from "./previewSession";
 import { injuryChip, playerCondition, releaseNotice, type ConditionView } from "./playerCondition";
@@ -124,7 +124,7 @@ export function mountConditionPanel(opts: {
     else return hide();
     const wasHidden = root.hidden;
     root.hidden = false;
-    // Held, admitted or dead: off the street (walk.ts hides the avatar from the same view).
+    // Street controls stay hidden throughout custody, hospital stays and death.
     document.body.classList.toggle("off-street", shown !== "released");
     if (wasHidden) card.querySelector<HTMLButtonElement>("button")?.focus();
   }

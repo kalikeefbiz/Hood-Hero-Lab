@@ -35,6 +35,8 @@ import { bystander, startLiving } from "./living";
 import { startLineup, startReviewFixture, type ReviewFixture } from "./reviewFixture";
 import { SHOW_START, startMovesShow } from "./movesShow";
 import { mountNewsPanel } from "./newsPanel";
+import { centralDetails } from "./interiors/centralDetails";
+import { motorPool, inCentral } from "./interiors/central";
 import { createPrecinctRide } from "./precinctRide";
 import { mountPolicePanel } from "./policePanel";
 import { mountConditionPanel } from "./conditionPanel";
@@ -503,7 +505,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     if (moveReview) session.setupMove();
     // ?sandbox&store: on the sidewalk outside Lil Jay's, an hour or two into the day.
     const storeReview = session.mode === "sandbox" && params.has("store");
-    if (storeReview) session.skip(150);
+    const precinctReview = session.mode === "sandbox" && params.has("precinct");
+    if (storeReview || precinctReview) session.skip(150);
     // ?sandbox&stock: outside Ms. Tonya's beauty supply (story/stock.ts).
     const stockReview = session.mode === "sandbox" && params.has("stock");
     if (stockReview) session.setupStock();
@@ -516,7 +519,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // ?sandbox&wall: by the memorial in the Nawf (story/wall.ts).
     const wallReview = session.mode === "sandbox" && params.has("wall");
     if (wallReview) session.setupWall();
-    const start = openCity && params.get("scenario")==="patrol" ? {x:6,z:3.1,heading:-Math.PI/2} : workshopReview ? APPROACH : storeReview ? { x: 1.2, z: 5.2, heading: Math.PI + 0.25 } : moveReview ? MOVE_START : stockReview ? STOCK_START : cutsReview ? CUTS_START : cruiseReview ? CRUISE_START : wallReview ? WALL_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
+    const start = precinctReview ? { x: 127.55, z: 12.85, heading: 0, pitch: -.115 } : openCity && params.get("scenario")==="patrol" ? {x:6,z:3.1,heading:-Math.PI/2} : workshopReview ? APPROACH : storeReview ? { x: 1.2, z: 5.2, heading: Math.PI + 0.25 } : moveReview ? MOVE_START : stockReview ? STOCK_START : cutsReview ? CUTS_START : cruiseReview ? CRUISE_START : wallReview ? WALL_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
       : districtStart && Object.hasOwn(arrivals, districtStart)
       ? arrivals[districtStart]
       : at && session.mode === "campaign"
@@ -671,7 +674,11 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       onMenu: () => opts.onMenu(),
     }) : null;
     if (condition) cleanups.push(() => condition.dispose());
-    const ride = walk ? createPrecinctRide(scene, camera, loader, url, signal) : null;
+    const ride = walk ? createPrecinctRide(scene, camera, loader, url, signal,
+      walk.api.player, present => walk.api.setObstacles("motor-pool", present ? [{
+        id: "parked-cruiser", x0: motorPool.x - 2.38, x1: motorPool.x + 2.38,
+        z0: motorPool.z - .97, z1: motorPool.z + .97, top: 1.85,
+      }] : [])) : null;
     const policePanel = walk ? mountPolicePanel(session) : null;
     if (policePanel) cleanups.push(policePanel.dispose);
     // Season 1's opening (story/opening.ts): in the player's campaign, or ?sandbox&opening to look at it
@@ -694,6 +701,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     }) : null;
     if (workshop) cleanups.push(() => workshop.dispose());
     // The shops you walk into off the street (interiors/registry.ts).
+    const station = centralDetails(scene, url);
+    cleanups.push(station.dispose);
     const interiors = walk ? mountInteriors({
       scene, loader, url,
       compile: (o) => r.compileAsync(o, camera, scene),
@@ -863,11 +872,16 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       // In the workshop the player is far from the map; the city carries on around its door.
       const here = fly?.on ? fly.focus : workshop?.inside ? workshopDoor : walk ? walk.focus() : controls!.target;
       placeLampLights(here, dt);
+      station.update(here.x, here.z, dt);
       interiors?.update(dt);
       // After dark in a shop, one of the street's lamps comes in to light whoever is there.
       const shop = interiors?.inside, bulb = lampLights[lampLights.length - 1];
       if (bulb) bulb.intensity = shop ? 9 : 70;
       if (bulb && shop) bulb.position.set((shop.room.x0 + shop.room.x1) / 2, shop.room.ceiling - 0.4, (shop.room.z0 + shop.room.z1) / 2);
+      if (bulb && inCentral(here.x, here.z)) {
+        bulb.intensity = 12;
+        bulb.position.set(here.x, 3.3, here.z);
+      }
       updateDistrict(here, dt);
       detail.update(camera, fly?.on);
       sky.position.copy(camera.position);   // keep the dome inside the far plane anywhere in the city

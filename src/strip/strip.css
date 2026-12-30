@@ -300,6 +300,19 @@ body.in-combat #waiting { display: none !important; }
   padding: calc(120px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom));
   background: linear-gradient(#0000 0%, #05060899 35%, #050608e6 100%); pointer-events: auto; }
 .condition[hidden] { display: none; }
+/* Keep the booking desk and holding cell visible behind the sentence card. */
+.condition:has([data-kind="custody"]) {
+  background: linear-gradient(transparent 54%, #050608a6);
+}
+@media (max-height: 520px) {
+  .condition > .condition-card[data-kind="custody"] {
+    padding: 8px 12px; max-width: 620px; display: grid;
+    grid-template-columns: auto auto; column-gap: 16px; align-items: center;
+  }
+  .condition > [data-kind="custody"] .actions { grid-area: 1 / 2 / span 3; }
+  .condition > [data-kind="custody"] h2 { margin: 0; font-size: 20px; }
+  .condition > [data-kind="custody"] :is(.told, .status) { margin: 3px 0 0; font-size: 13px; }
+}
 .condition-card { width: 100%; max-width: 440px; max-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch;
   padding: 18px 16px 16px; border-radius: 18px; background: #0f1116f5; border: 1px solid #ffffff22;
   border-top: 3px solid #f0c24b; box-shadow: 0 -10px 30px #0009; color: #f2f1ed; }
@@ -570,3 +583,11 @@ body.fly-clean #fly, body.fly-clean .hud, body.fly-clean #fps, body.fly-clean .d
 .police-stop[data-riding="true"] .act { min-height: 44px; padding: 8px 14px; white-space: nowrap; }
 .police-stop[data-riding="true"] h2 { font-size: 18px; margin: 0 0 2px; }
 .police-stop[data-riding="true"] .told { margin: 0; }
+
+.roof-kit {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 4;
+  bottom: calc(155px + env(safe-area-inset-bottom)); min-height: 46px;
+  padding: 8px 15px; white-space: nowrap; border-radius: 10px;
+  color: #ffe29d; background: #20251afa; border: 1px solid #c09c50; font: bold 15px system-ui;
+}
+.roof-kit[hidden], .off-street .roof-kit { display: none; }

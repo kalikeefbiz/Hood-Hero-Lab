@@ -5,6 +5,7 @@ from math import pi
 from random import Random
 
 from architecture import bays, commercial, entrance, hall, roof
+from central import station, OLIVE, BRASS
 from mesh import ROOT, WHITE, Block
 from public_realm import (
     BRONZE,
@@ -31,9 +32,11 @@ from textures import window
 
 
 def precinct(m):
+    station(m)
     with m.local(129, 31, pi):
-        m.box(0, 0, 0, 26, 12.7, 20, "9f9a90", "Stone", solid="precinct")
-        m.box(0, 12.7, 0, 26.62, 0.4, 20.62, IRON)
+        m.box(0, 3.98, 0, 26, 8.72, 20, "c2b7a5", "Stone")
+        m.box(0, 12.61, 0, 26.42, .14, 20.42, IRON)
+        m.box(0, 12.75, 0, 26.62, .35, 20.62, "d7d0bf", "Stone")
         roof(m, 24, 18, 13.1, Random(11))
         for span, turn in bays(m, 26, 20):
             n = int(span / 3)
@@ -44,25 +47,50 @@ def precinct(m):
                         continue
                     m.panel(x, y, 0.036, 2.19, 2.54, WHITE, "Glass", window(16 + k))
                     m.box(x, y - 0.2, 0.13, 2.48, 0.174, 0.35, "68665f")
-                m.box(x + 1.4, 0, 0.083, 0.29, 12.71, 0.19, "cbc7ba", "Stone")
-            m.box(0, 4.14, 0.08, span, 0.71, 0.21, "203751")
-        m.box(0, 0, 10.38, 9.55, 5, 0.76, "313e50", solid="entry")
+                    if not turn:
+                        # Recessed steel sash, transom and sill on the public facade.
+                        for dx in [-1.095, 0, 1.095]:
+                            m.box(x+dx,y,.071,.08,2.54,.08,"24282b")
+                        for dy in [0,1.97,2.51]:
+                            m.box(x,y+dy,.074,2.21,.085,.08,"24282b")
+                m.box(x+1.5,0,.112,.42,12.7,.26,"d4cdbb","Stone")
+                if not turn:
+                    for j in range(1,10):
+                        m.panel(x+1.5,j*1.29,.249,.42,.018,"706d62")
+                    m.box(x+1.5,0,.145,.49,1.04,.33,"9c978c","Stone")
+            for y in [4.14,8.19]:
+                m.box(0, y, 0.08, span, 0.71, 0.21, OLIVE)
+                m.box(0, y+.71, .11, span, .09, .24, "a49d8e","Stone")
         for x in [-1.45, 1.45]:
-            entrance(m, x, 0, 10.78, 2.59, 3.4, "c7d5df")
-        m.box(0, 3.69, 11.87, 10.63, 0.28, 3.15, "223852")
-        placard(m, 0, 3.27, 13.49, 7.1, 1.35, 1)
+            entrance(m, x, 0, 10.78, walk_in=True)
+        m.box(0, 3.58, 11.87, 11.8, .36, 3.48, OLIVE)
+        m.box(0, 3.86, 11.87, 11.85, .08, 3.52, BRASS)
+        m.box(0, 3.94, 13.06, 9.8, 1.29, .84, OLIVE)
+        m.box(0, 4.7, 10.38, 5.8, 3.83, .56, OLIVE)
+        for y in [3.98,5.17]:
+            m.box(0,y,13.485,9.79,.035,.012,"988149")
+        for x in [-2.8,2.8]:
+            m.box(x,4.7,10.61,.045,3.83,.04,IRON)
+        for x in [-3, -1, 1, 3]:
+            m.box(x, 3.52, 12.4, .46, .08, .46, "ffe2a5", "Bulb")
         for x in [-4.93, 4.93]:
             m.box(x, 0, 13, 0.46, 3.72, 0.46, "aca594", "Stone", solid="pillar")
-            m.box(x, 2.6, 13.25, 0.22, 0.79, 0.13, CREAM, "Bulb")
+            m.box(x, 0, 13, .58, 1, .54, "aaa08b","Stone")
+            m.box(x, 1, 13, .6, .04, .56, IRON)
+            m.box(x, 1.95, 13.27, .34, 1.2, .18, IRON)
+            m.box(x, 2.01, 13.38, .24, 1.08, .08, CREAM, "Bulb")
+            m.light(x*.78,3.14,12.75)
+        # Lit entrance reveals and transom bars at the front of the vestibule.
+        for x in [-2.87,0,2.87]:
+            m.box(x,0,10.8,.16,3.34,.14,IRON)
+            m.box(x,.14,10.878,.047,3.02,.04,BRASS)
+        for x in [-1.45,1.45]:
+            m.box(x,3.22,10.82,2.86,.14,.21,IRON)
+            m.box(x,3.42,10.85,1.7,.038,.16,CREAM,"Bulb")
+            m.box(x,.009,10.97,2.55,.02,1.2,"484842")
         for i in range(-5, 6):
             if abs(i) != 1:
                 bollard(m, i * 2.24, 14.18)
-        for a in [-1, 1]:
-            m.beam((a * 9, 0, 11), (a * 9, 10, 11), 0.089, "a79d83")
-            m.solid("flag", a * 9, 11, 0.21, 0.21)
-            for j in range(9):
-                m.panel(a * 9 + 1.43, 8.18 + j * 0.18, 11, 2.86, 0.18, "943635" if j % 2 == 0 else CREAM)
-            m.panel(a * 9 + 0.51, 8.91, 11.01, 1.03, 0.89, "263c60")
 
 
 def depot(m, x, z, w, d, index):

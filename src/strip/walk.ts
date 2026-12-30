@@ -3,6 +3,7 @@
 // engine-backed card as the developer selector, after the engine's normal arrival there). Walking
 // up to a person, standing or mid-walk, offers whatever gameplay says you can do with them
 // (Greet, Talk, Talk business, Continue conversation) through the street-conversation API.
+import { booking, cells } from "./interiors/central";
 import { precinct } from "../sim/precinctRoute";
 import { streetHeight } from "./centralMap";
 import { uiRoot } from "./uiRoot";
@@ -164,7 +165,7 @@ export function startWalk(host: WalkHost) {
     return b;
   };
   /** Held, admitted or dead: off the street (see conditionRev below). */
-  let offStreet = false;
+  let offStreet = false, inCustody = false, intakeUntil = 0;
   /** A story card is up: stand still and offer nothing until it's closed. */
   let held = false, riding = false;
   /** Inside a room of its own (the workshop): the street's doors and people are out of reach. */
@@ -500,10 +501,28 @@ export function startWalk(host: WalkHost) {
   function update(dt: number) {
     if (conditionRev !== preview.session.revision) {
       conditionRev = preview.session.revision;
-      offStreet = playerCondition(preview.session.state) !== null;
-      avatar.root.visible = !offStreet;
+      const condition = playerCondition(preview.session.state);
+      offStreet = condition !== null;
+      if (inCustody && !offStreet) {
+        player.place(precinct.x, precinct.z, precinct.facing);
+        cam.yaw = precinct.facing;
+      }
+      if (!inCustody && condition?.kind === "custody") {
+        // Booking is a short establishing shot only. A held save opens in
+        // the cell, and the engine can release the player at any time.
+        intakeUntil = riding ? performance.now() + 2500 : 0;
+        const at = intakeUntil ? booking : cells[0];
+        player.place(at.x, at.z, at.heading);
+      }
+      inCustody = condition?.kind === "custody";
+      avatar.root.visible = !offStreet || inCustody;
     }
-    const blocked = held || combat.isPlayerMovementBlocked();
+    if (inCustody && intakeUntil && performance.now() >= intakeUntil) {
+      intakeUntil = 0;
+      const at = cells[0];
+      player.place(at.x, at.z, at.heading);
+    }
+    const blocked = offStreet || held || combat.isPlayerMovementBlocked();
     const kx = blocked ? 0 : (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
     const ky = blocked ? 0 : (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
     const kLen = Math.hypot(kx, ky) || 1;
@@ -526,6 +545,16 @@ export function startWalk(host: WalkHost) {
     avatar.root.position.y += streetHeight(player.x, player.z);
     cam.update(dt, player);
     talkCamera(dt);
+    if (inCustody) {
+      if (intakeUntil) {
+        camera.position.set(122.7, 2, 29.45);
+        camera.lookAt(120, .88, 32);
+      } else {
+        camera.position.set(cells[0].x + .55, 1.55, 34.75);
+        camera.lookAt(cells[0].x, .82, cells[0].z);
+      }
+      camera.updateMatrixWorld();
+    }
     // Walking away (or them being taken off the street, or combat starting) ends the conversation.
     if (people.open && (combat.active || !living.peopleNear(player.x, player.z, KEEP_RADIUS).some((p) => p.characterId === people.current))) people.hide();
     if (held || indoors) { prompt.hidden = doorPrompt.hidden = true; offerKey = "held"; }
@@ -594,9 +623,8 @@ export function startWalk(host: WalkHost) {
       passenger: (pose?: { x: number; z: number; heading: number }) => {
         if (!pose && !riding) return;
         if (pose) player.place(pose.x, pose.z, pose.heading);
-        else if (offStreet) player.place(precinct.x, precinct.z, precinct.facing);
         riding = !!pose;
-        avatar.root.visible = !riding && !offStreet;
+        avatar.root.visible = !riding && (!offStreet || inCustody);
       },
       hold: (on: boolean) => { held = on; },
       /** Take the player into a room drawn as its own scene, or (null) back out to the street, at a spot. */

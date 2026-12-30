@@ -22,6 +22,7 @@
 
 | ID | Agent | Status | Dependency | Branch / PR | Acceptance criteria | Deployment | Remaining defects |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| **SCPD** Central Precinct, patrol SUV and officer insignia | Codex | Review | Reference #306 | `codex/scpd-central-integration` | Two walk-in doors, staffed rooms, booked occupants and release. Shared cruiser and ten rebuilt officers. | Pending Claude review | Physical iPhone check pending |
 | CCJ-02C mission continuity | Codex Vesper | in review | #291, #294, #295 | `codex/vesper-ccj-mission-continuity` | [Finish jobs after a visible precinct ride and release](CCJ_02_INTEGRATION.md#mission-and-release-checks-after-the-patrol-review) | Pending review | Physical iPhone pending. Pickup uses a boarding cut. |
 | CCJ-02C arrest callers and transport | Codex Vesper | in review | #289 | `codex/vesper-ccj-transport` (#291) | Patrol handoff, physical trip to Central Precinct, one booking | Pending review | Physical iPhone pending. Player ride uses a boarding cut. NPC custody begins at contact. |
 | CCJ-02C player contact | Codex Vesper, integrated by Claude | reviewed, merged for the owner's playtest | #283 | `codex/vesper-patrol-review` (#288), with review tests on `claude/project-thread-hftsgl` | Resolve identified player calls on scene without duplicate custody | Lab after merge | Legacy arrest callers and physical transport still to move over. Physical iPhone pending |

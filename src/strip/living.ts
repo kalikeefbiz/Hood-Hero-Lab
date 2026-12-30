@@ -19,6 +19,7 @@ import { Avatar, type AvatarSpec, type CombatPose } from "./player/avatar";
 import { onTheHunt } from "../systems/Chains";
 import { openingObjective } from "./story/chains";
 import { AstraAvatar, ASTRA_CAST } from "./player/astraAvatar";
+import { stationPosts, type StationPost } from "./interiors/central";
 import { officerName, type Officer } from "../systems/PoliceState";
 import { NpcMoves } from "./player/npcMoves";
 import type { PresenceSource } from "./previewSession";
@@ -267,7 +268,13 @@ export function startLiving(host: LivingHost) {
 
   /** On-duty officers who are drawn now. Kept across a shift change until nobody is looking. */
   const beat = new Map<string, Officer>();
-  const lookFor = (id: string): string => beat.get(id)?.appearance ?? id;
+  const station = new Map<string, StationPost>();
+  let shiftSeconds = 0;
+  const lookFor = (id: string): string => {
+    const post = station.get(id);
+    if (post) return ASTRA_CAST[post.look] ? post.look : "resident-reservoir";
+    return beat.get(id)?.appearance ?? id;
+  };
   /** The officers to draw. One going on or off shift doesn't pop in or out in front of the player. */
   function policePoses(officers: readonly Officer[], player: { x: number; z: number }, dt: number): AvatarPose[] {
     for (const o of officers) {
@@ -491,6 +498,15 @@ export function startLiving(host: LivingHost) {
     for (const pose of policePoses(police?.officers ?? [], player, dt))
       if (pose.id !== driver) poses.push(pose);
     standApart(staged.size ? poses.filter((p) => !staged.has(p.id)) : poses);
+    station.clear();
+    shiftSeconds += dt;
+    for (const post of stationPosts(state, player.x, player.z, shiftSeconds)) {
+      station.set(post.key,post);
+      const clip=post.motion;
+      poses.push({id:post.key, x:post.x, z:post.z, y:0, facing:post.heading, speed:post.speed, clip, locomotion:clip,
+        displayName:"", isCanonical:false, isTemporaryVisual:false, temporaryVisualLabel:null, activity:"post_up",
+        destinationLabel:"", accentColor:"#94a3b8", inView:true, assets:{modelUrl:null,clips:{},usesApprovedModel:true}});
+    }
     const eye = camera.position;
     let danger: Body | null = state.playerId && combatEngaged(state, state.playerId) ? { x: player.x, z: player.z } : null;
     const unitsPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / (innerHeight || 800);
@@ -520,6 +536,7 @@ export function startLiving(host: LivingHost) {
         f.draw.setWeaponDrawn(drawn);
         f.draw.setCombatPose(drawn ? (engaged ? "aim" : "carry") : "none");
         if (f.draw instanceof AstraAvatar) {
+          if (station.has(p.id)) f.draw.radio = !!station.get(p.id)?.radio;
           if (p.id.startsWith("officer-")) {
             const call = police?.calls.find(c=>c.primary===p.id);
             f.draw.radio = !!call && call.requested!==null && police!.at-call.requested<2.5;
@@ -530,7 +547,7 @@ export function startLiving(host: LivingHost) {
         if (f.draw instanceof AstraAvatar) f.draw.wear(hats.get(p.id) ?? null);
         const moved = Math.hypot(p.x - f.last.x, p.z - f.last.z);
         const jump = over(p.id);
-        const pose: PlayerView = jump ?? {
+        const pose: PlayerView = station.get(p.id) ?? jump ?? {
           x, z, heading: engaged ? p.facing : beside?.facing ?? p.facing, speed: p.speed, motion: motionOf(p), nearby: [],
           // In a fight people back off and sidestep while facing the other side.
           ...(engaged && p.speed > 0.15 && moved > 1e-4 ? { travel: Math.atan2(p.x - f.last.x, p.z - f.last.z) } : {}),
@@ -542,7 +559,7 @@ export function startLiving(host: LivingHost) {
         f.last.x = p.x; f.last.z = p.z;
       }
       f.tag.visible = false;
-      if (visible && d < TAG_RANGE) tagCandidates.push({ f, d, x: over(p.id)?.x ?? x, z: over(p.id)?.z ?? z });
+      if (visible && d < TAG_RANGE && !station.has(p.id)) tagCandidates.push({ f, d, x: over(p.id)?.x ?? x, z: over(p.id)?.z ?? z });
     }
     if (crowd) {
       const hour = worldTime(state).minuteOfDay / 60;
