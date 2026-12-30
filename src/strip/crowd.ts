@@ -5,9 +5,11 @@
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { StreetCrowdContext, StreetPerson, StreetPersonKind } from "../sim/streetTypes";
+import { SEAT_FRONT, SEAT_HEIGHT, seatsNear, type Seat } from "./benches";
 import { AstraAvatar, castSpec } from "./player/astraAvatar";
 import type { Tints } from "./player/castModel";
 import type { Motion } from "./player/controller";
+import type { StreetAct } from "./player/streetPose";
 
 /** Everyday colours. None is a gang's: an ordinary passerby must not read as somebody's. */
 const TOPS = ["#e8e4da", "#8d9094", "#3b3d42", "#a39a86", "#6f7466", "#c9b79c", "#59616b", "#d9dcdf", "#7a5a48"];
@@ -43,6 +45,9 @@ export const CROWD_MIN = 8, CROWD_START = 20, CROWD_MAX = 60;
 /** People off camera are only given a body this near, in metres: close enough to throw a shadow into the picture. */
 const BESIDE = 14;
 
+/** How far somebody backs up to a bench before they sit, in metres, and how long it takes them. */
+const STEP_BACK = 0.43, STEP_BACK_SEC = 0.7;
+
 /** The same person always gets the same body and clothes. */
 export function dress(kind: StreetPersonKind, look: number): { build: Build; tints: Tints } {
   let n = look >>> 0;
@@ -62,7 +67,7 @@ export function dress(kind: StreetPersonKind, look: number): { build: Build; tin
 }
 
 export interface Body { x: number; z: number }
-interface Walker { avatar: AstraAvatar; look: number; x: number; z: number; heading: number; speed: number }
+interface Walker { avatar: AstraAvatar; look: number; x: number; z: number; heading: number; speed: number; act: StreetAct | null; seat: Seat | null; /** Backed up to the bench, 0 to 1. */ near: number; stepping: number; fresh: boolean }
 const turnTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 /** `step`: the street simulation (LivingBlockSim.stepStreetCrowd). `fixed`: a set number of people, or null to follow the phone. */
@@ -81,13 +86,35 @@ export function startCrowd(
     avatar.ready.catch(() => {});
     scene.add(avatar.root);
     avatar.place();
-    const w = { avatar, look: p.look, x: p.x, z: p.z, heading: p.heading, speed: p.speed };
+    const w = { avatar, look: p.look, x: p.x, z: p.z, heading: p.heading, speed: p.speed, act: null, seat: null, near: 0, stepping: 0, fresh: true };
     drawn.set(p.id, w);
     return w;
   }
   function leave(id: string) { drawn.get(id)!.avatar.dispose(); drawn.delete(id); }
 
-  /** More people while the phone keeps up, fewer when it doesn't. Slow to add, quick to give back. */
+  /** What they are doing, for the body to show. On a bench they are drawn back from where the simulation has them. */
+  function perform(w: Walker, p: StreetPerson, dt: number) {
+    const sits = p.doing === "sit" && p.speed < 0.1 ? seatsNear(p.x, p.z, 0.3)[0] : undefined;
+    // They turn round before they sit down.
+    const down = sits && Math.abs(turnTo(w.heading, sits.facing)) < 0.35;
+    // Someone already sitting when they come into view is simply sitting.
+    if (down && !w.seat && w.fresh) w.near = 1;
+    w.fresh = false;
+    if (down) w.seat = sits;
+    const hold = p.doing === "eat" ? "food" : p.doing === "carry" ? "bag" : null, browse = p.doing === "browse";
+    const back = w.avatar.seated, was = w.near;
+    // A step back to the bench, then down; up again, then a step away from it. So the feet never slide.
+    if (down) w.near = Math.min(1, w.near + dt / STEP_BACK_SEC);
+    else if (back <= 0) w.near = Math.max(0, w.near - dt / STEP_BACK_SEC);
+    w.stepping = dt > 0 ? ((w.near - was) * STEP_BACK) / dt : 0;
+    const sitting = down && w.near >= 1;
+    w.act = sitting || hold || browse ? { seat: sitting ? SEAT_HEIGHT : null, hold, browse, look: p.look } : null;
+    if (!w.seat || (!down && w.near <= 0)) { w.seat = null; return; }
+    const by = (w.near * STEP_BACK) / SEAT_FRONT + back * (1 - STEP_BACK / SEAT_FRONT);
+    w.x += (w.seat.x - w.seat.front.x) * by; w.z += (w.seat.z - w.seat.front.z) * by;
+  }
+
+  /** More people while the phone, fewer when it doesn't. Slow to add, quick to give back. */
   function adapt(dt: number) {
     if (fixed !== null || dt <= 0) return;
     frame += (dt - frame) * 0.04;
@@ -119,13 +146,15 @@ export function startCrowd(
         w.x = p.x; w.z = p.z; w.speed = p.speed;
         w.avatar.strike = p.strike;
         w.heading += turnTo(w.heading, p.heading) * (dt > 0 ? 1 - Math.exp(-dt * 12) : 1);
+        perform(w, p, dt);
         walkers.push(w);
       }
       for (const id of drawn.keys()) if (!out.has(id)) leave(id);
     },
     view(w: Walker) {
+      if (w.stepping && w.speed < 0.1) return { x: w.x, z: w.z, heading: w.heading, speed: Math.abs(w.stepping), motion: "walk" as Motion, nearby: [], street: w.act, ...(w.stepping > 0 ? { travel: w.heading + Math.PI } : {}) };
       const motion: Motion = w.speed > 2.2 ? "run" : w.speed > 0.1 ? "walk" : "idle";
-      return { x: w.x, z: w.z, heading: w.heading, speed: w.speed, motion, nearby: [] };
+      return { x: w.x, z: w.z, heading: w.heading, speed: w.speed, motion, nearby: [], street: w.act };
     },
     dispose() { for (const id of drawn.keys()) leave(id); walkers.length = 0; },
   };
