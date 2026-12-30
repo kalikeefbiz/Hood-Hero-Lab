@@ -55,6 +55,13 @@ import {
   type CityPlaceRole,
 } from "./streetDoors";
 import {
+  desiredNeedsFor,
+  NAWF_STATION_COORDS,
+  NAWF_STATION_PLATFORM_NODE,
+  NAWF_STATION_PLATFORM_PLACE_ID,
+  SmartPlaceRegistry,
+} from "./citySmartObjects";
+import {
   DEFAULT_STREET_OBSTACLE_INDEX,
   touchesStreetObstacle,
   type StreetObstacleIndex,
@@ -89,12 +96,26 @@ const POST_UP_MAX_SEC = 70;
 /** Share of crew members and hustlers, on ground they can hold, who are already posted up when the player comes by. */
 const POSTED_SHARE = 0.4;
 const MAX_INDOOR_TRACKED = 36;
+const TRAIN_ARRIVAL_RADIUS = 78;
+/** Nearer than this, with the platform on camera, the player would see someone appear or vanish. */
+const STATION_WATCH_DIST = 28;
+/** A rider who can't leave unseen for this long gives up on the train and walks back down. */
+const TRAIN_PATIENCE_SEC = 40;
+/** Elbow room between two people standing at the same stop, in metres. */
+const STAND_GAP = 0.85;
 
 /** Minimum straight-line trip distance (m) so walkers actually traverse blocks. */
 const MIN_TRIP_DIST = 26;
 const MAX_TRIP_DIST = 132;
 
-type WalkerPhase = "walking" | "entering_door" | "indoors" | "exiting_door";
+type WalkerPhase =
+  | "walking"
+  | "entering_door"
+  | "indoors"
+  | "exiting_door"
+  | "queueing"
+  | "using_spot"
+  | "boarding_train";
 type FightReaction = "none" | "watch" | "avoid";
 
 export interface IndoorWalkerInfo {
@@ -104,6 +125,11 @@ export interface IndoorWalkerInfo {
   placeId: string;
   placeLabel: string;
   remainingSec: number;
+}
+
+export interface TrainCommuterStats {
+  arrived: number;
+  departed: number;
 }
 
 interface StreetWalker {
@@ -119,7 +145,7 @@ interface StreetWalker {
   turnRate: number;
   /** 0..1 trait governing rare personal mid-block crossings and fight watching. */
   boldness: number;
-  /** Persistent life anchors & local ties for this person while in the active neighborhood (Stages 2–3). */
+  /** Persistent life anchors & local ties for this person while in the active neighborhood (Stages 2–4). */
   homePlaceId: string | null;
   workPlaceId: string | null;
   homeBlockId: string | null;
@@ -134,6 +160,18 @@ interface StreetWalker {
   activePlace: CityPlace | null;
   doorPhaseSec: number;
   indoorSec: number;
+  /** Stage 4 smart-object usage, shop queue, post-exit carry/eat, and Nawf Ave Station train boarding. */
+  useActivity: StreetPersonActivity;
+  useSec: number;
+  queueSec: number;
+  queueRetrySec: number;
+  carryActivity: "carry" | "eat" | null;
+  carrySec: number;
+  pendingDepart: boolean;
+  /** Where they stand at a busy stop, beside whoever is already there. */
+  stand: { x: number; z: number } | null;
+  /** The way to face once there. */
+  faceTo: number | null;
   x: number;
   z: number;
   prevX: number;
@@ -173,6 +211,8 @@ const bodyCellKey = (cx: number, cz: number) => cx * 4096 + cz;
 /** Longest a walk between the doorway and the sidewalk may take: City Hall's steps are 6 m, a shop's sill half a metre. */
 const doorTimeLimit = (p: CityPlace, walkSpeed: number) =>
   2.4 + Math.hypot(p.doorX - p.x, p.doorZ - p.z) / (walkSpeed * 0.6);
+
+const holdsCorner = (kind: StreetPersonKind) => kind === "hustler" || kind === "youth" || factionOfStreetKind(kind) !== null;
 
 function isPoliceBody(b: StreetBody): boolean {
   if (b.kind === "police") return true;
@@ -324,6 +364,7 @@ export class StreetCrowdSim {
   readonly navIndex: NavGraphIndex;
   readonly obstacleIndex: StreetObstacleIndex;
   readonly placeIndex: CityPlaceIndex;
+  readonly smartRegistry: SmartPlaceRegistry;
   readonly dangerField: BlockDangerField;
   private readonly ownsDangerField: boolean;
   private readonly excludeDowntown: boolean;
@@ -337,6 +378,9 @@ export class StreetCrowdSim {
   private readonly ewLinesByZ = new Map<number, NavNode[]>();
   private nextWalkerSeq = 1;
   private spawnCooldownSec = 0;
+  private trainArrivalCooldownSec = 2.0;
+  private stationWatched = false;
+  private readonly trainStats: TrainCommuterStats = { arrived: 0, departed: 0 };
 
   // Scratch structures reused across frames (zero GC churn on mobile Safari).
   private readonly bodyGrid = new Map<number, StreetBody[]>();
@@ -351,6 +395,7 @@ export class StreetCrowdSim {
     seed?: number;
     obstacleIndex?: StreetObstacleIndex;
     placeIndex?: CityPlaceIndex;
+    smartRegistry?: SmartPlaceRegistry;
     dangerField?: BlockDangerField;
     turfBlocks?: readonly TurfBlock[];
     /** Stage 2 populates Downtown by default (pass true only for legacy Stage 1 comparison). */
@@ -360,6 +405,9 @@ export class StreetCrowdSim {
     this.navIndex = buildNavGraphIndex(this.navMap);
     this.obstacleIndex = options?.obstacleIndex ?? DEFAULT_STREET_OBSTACLE_INDEX;
     this.placeIndex = options?.placeIndex ?? DEFAULT_CITY_PLACE_INDEX;
+    this.smartRegistry =
+      options?.smartRegistry ??
+      new SmartPlaceRegistry({ placeIndex: this.placeIndex, obstacleIndex: this.obstacleIndex });
     if (options?.dangerField) {
       this.dangerField = options.dangerField;
       this.ownsDangerField = false;
@@ -408,6 +456,11 @@ export class StreetCrowdSim {
     for (const row of this.ewLinesByZ.values()) {
       row.sort((a, b) => a.x - b.x);
     }
+  }
+
+  /** Diagnostic counts of riders arriving from or departing to the off-map Nawf Ave Station train. */
+  getTrainStats(): Readonly<TrainCommuterStats> {
+    return this.trainStats;
   }
 
   /** Number of currently visible outdoor street walkers. */
@@ -492,9 +545,13 @@ export class StreetCrowdSim {
     // 1. Rebuild spatial body grid (player + named NPCs/extras + current outdoor walkers).
     this.rebuildBodyGrid(ctx.player, ctx.extraBodies);
 
-    // 2. Despawn / recycle walkers who are far behind off-camera or beyond GONE_DIST.
+    // 2. Despawn / recycle walkers who departed by train, are far behind off-camera, or beyond GONE_DIST.
     for (let i = this.walkers.length - 1; i >= 0; i--) {
       const w = this.walkers[i]!;
+      if (w.pendingDepart) {
+        this.removeWalkerAt(i);
+        continue;
+      }
       if (fight && (fight.ids[0] === w.id || fight.ids[1] === w.id)) continue;
       const d = Math.hypot(w.x - ctx.player.x, w.z - ctx.player.z);
       if (w.phase === "indoors") {
@@ -549,9 +606,38 @@ export class StreetCrowdSim {
       this.removeWalkerAt(dropIdx);
     }
 
-    // 3. Spawn new walkers (solo or walking friend pairs) up to targetCount.
-    this.spawnCooldownSec = Math.max(0, this.spawnCooldownSec - dt);
+    // 3. Nawf Ave Station train arrivals: commuters come off the off-map train & walk down the stairs into The Nawf.
+    this.trainArrivalCooldownSec = Math.max(0, this.trainArrivalCooldownSec - dt);
     let spawnedThisStep = 0;
+    this.stationWatched =
+      Math.hypot(ctx.player.x - NAWF_STATION_COORDS.x, ctx.player.z - NAWF_STATION_COORDS.z) < STATION_WATCH_DIST &&
+      ctx.seen(NAWF_STATION_COORDS.x, NAWF_STATION_COORDS.z);
+    const distToStation = Math.hypot(
+      ctx.player.x - NAWF_STATION_COORDS.x,
+      ctx.player.z - NAWF_STATION_COORDS.z,
+    );
+    if (
+      distToStation < TRAIN_ARRIVAL_RADIUS &&
+      this.count < target &&
+      // The train is a still model, so nobody steps out of it, or into it, while the player is watching.
+      (opening || (this.trainArrivalCooldownSec <= 0 && !this.stationWatched))
+    ) {
+      const arrived = this.spawnTrainArrival(ctx.hourOfDay);
+      if (arrived > 0) {
+        spawnedThisStep += arrived;
+        const h = ((ctx.hourOfDay % 24) + 24) % 24;
+        const rush = (h >= 6.5 && h < 10) || (h >= 15.5 && h < 19.5);
+        const night = h >= 22 || h < 5.5;
+        this.trainArrivalCooldownSec = rush
+          ? this.rng.range(5.5, 10.5)
+          : night
+            ? this.rng.range(22, 38)
+            : this.rng.range(9.5, 16.5);
+      }
+    }
+
+    // 3b. Spawn new street walkers (solo or walking friend pairs) up to targetCount.
+    this.spawnCooldownSec = Math.max(0, this.spawnCooldownSec - dt);
     const maxSpawnsPerFrame = opening ? target : 2;
     while (
       this.count < target &&
@@ -574,7 +660,7 @@ export class StreetCrowdSim {
       this.rebuildBodyGrid(ctx.player, ctx.extraBodies);
     }
 
-    // 4. Advance every walker (outdoor locomotion + door entry/indoor dwell/same-door exit + fight/patrol reactions).
+    // 4. Advance every walker (outdoor locomotion + door entry/indoor dwell/same-door exit + city use + train).
     if (dt > 0) {
       const clampedDt = Math.min(dt, 0.1);
       for (let i = 0; i < this.walkers.length; i++) {
@@ -599,6 +685,10 @@ export class StreetCrowdSim {
           this.stepWalker(w, clampedDt, ctx.hourOfDay, danger, fight);
         }
       }
+      // Clean up any riders who just finished boarding the off-map train on this tick.
+      for (let i = this.walkers.length - 1; i >= 0; i--) {
+        if (this.walkers[i]!.pendingDepart) this.removeWalkerAt(i);
+      }
     }
 
     return this.getStreetPeople();
@@ -613,6 +703,7 @@ export class StreetCrowdSim {
 
   private removeWalkerAt(index: number): void {
     const w = this.walkers[index]!;
+    this.smartRegistry.leave(w.id);
     if (w.partnerId) {
       const partner = this.findWalker(w.partnerId);
       if (partner) {
@@ -872,6 +963,8 @@ export class StreetCrowdSim {
       homePlaceId: string | null;
       workPlaceId: string | null;
       excludePlaceId?: string | null;
+      actorId?: string;
+      actorLook?: number;
     },
     biasToward?: { x: number; z: number },
   ): { dest: NavNode; destPlace: CityPlace | null; path: string[] } | null {
@@ -885,17 +978,22 @@ export class StreetCrowdSim {
       ? (n: NavNode) => (inBounds(downtown, n.x, n.z) ? Infinity : 1)
       : undefined;
 
-    // 1. Prefer a real open CityPlace (door/house/shop/workplace/spot) ~72% of the time so
-    // people genuinely arrive at and enter real buildings instead of wandering sidewalks forever.
-    if (this.rng.next() < 0.72) {
+    // 1. Prefer a real open smart-object CityPlace ~78% of the time so people actively
+    // shop, buy food, do laundry, get haircuts, sit in parks, and ride the Nawf Ave train.
+    if (this.rng.next() < 0.78) {
+      const originHood = districtAt(origin.x, origin.z).id;
+      const desiredNeeds = desiredNeedsFor(kind, hourOfDay, originHood);
       const preferredRoles = preferredRolesForClock(hourOfDay, kind);
       const places = this.placeIndex.queryRadius(origin.x, origin.z, MAX_TRIP_DIST, this.placeQueryScratch);
       const validPlaces: CityPlace[] = [];
+      let sawStationPlatform = false;
       for (let i = 0; i < places.length; i++) {
         const p = places[i]!;
         if (p.id === anchors?.excludePlaceId) continue;
         if (this.excludeDowntown && p.hood === "downtown") continue;
-        if (!isPlaceOpen(p, hourOfDay)) continue;
+        const offer = this.smartRegistry.getOffer(p.id);
+        const openCheckPlace = offer ? offer.place : p;
+        if (!isPlaceOpen(openCheckPlace, hourOfDay)) continue;
         const node = this.navIndex.nodeById.get(p.navNodeId);
         if (!node || node.id === origin.id) continue;
         if (this.navIndex.componentByNodeId.get(node.id) !== startComp) continue;
@@ -903,7 +1001,29 @@ export class StreetCrowdSim {
         if (d < MIN_TRIP_DIST || d > MAX_TRIP_DIST) continue;
         const safety = this.dangerField.evaluatePersonSafety(safetyCtx, p.x, p.z, hourOfDay);
         if (!safety.allowedForCasual) continue;
+        if (p.id === NAWF_STATION_PLATFORM_PLACE_ID) sawStationPlatform = true;
         validPlaces.push(p);
+      }
+
+      // In The Nawf near Nawf Ave Station, ensure commuters/workers/residents consider catching the train
+      // even if they spawned slightly closer (< MIN_TRIP_DIST) or slightly further (up to 145 m) from the platform.
+      if (
+        !sawStationPlatform &&
+        originHood === "nawf" &&
+        origin.id !== NAWF_STATION_PLATFORM_NODE &&
+        anchors?.excludePlaceId !== NAWF_STATION_PLATFORM_PLACE_ID &&
+        (kind === "commuter" || kind === "worker" || kind === "resident" || kind === "shopper")
+      ) {
+        const platPlace = this.placeIndex.byId.get(NAWF_STATION_PLATFORM_PLACE_ID);
+        const platNode = platPlace ? this.navIndex.nodeById.get(platPlace.navNodeId) : undefined;
+        if (
+          platPlace &&
+          platNode &&
+          this.navIndex.componentByNodeId.get(platNode.id) === startComp
+        ) {
+          const pd = Math.hypot(platNode.x - origin.x, platNode.z - origin.z);
+          if (pd >= 12 && pd <= 145) validPlaces.push(platPlace);
+        }
       }
 
       // If walker just finished an errand and has a reachable homePlace, strongly favor returning home.
@@ -930,14 +1050,44 @@ export class StreetCrowdSim {
       if (validPlaces.length > 0) {
         let bestPlace: CityPlace | null = null;
         let bestScore = -Infinity;
-        const samples = Math.min(12, validPlaces.length);
+        const actorLook = anchors?.actorLook ?? this.rng.int(1, 0x7fffffff);
+        const actorId = anchors?.actorId ?? `candidate:${actorLook}`;
+        const samples = Math.min(16, validPlaces.length);
         for (let s = 0; s < samples; s++) {
-          const cand = validPlaces[this.rng.int(0, validPlaces.length - 1)]!;
+          const cand =
+            s === 0 &&
+            originHood === "nawf" &&
+            validPlaces[validPlaces.length - 1]?.id === NAWF_STATION_PLATFORM_PLACE_ID &&
+            (kind === "commuter" || kind === "worker")
+              ? validPlaces[validPlaces.length - 1]!
+              : validPlaces[this.rng.int(0, validPlaces.length - 1)]!;
+          const offer = this.smartRegistry.getOffer(cand.id);
+          const dist = Math.hypot(cand.x - origin.x, cand.z - origin.z);
           const reading = this.dangerField.evaluateAt(cand.x, cand.z, hourOfDay);
-          let score = this.rng.range(0, 12);
-          if (preferredRoles.includes(cand.role)) score += 10;
-          if (cand.id === anchors?.homePlaceId || cand.id === anchors?.workPlaceId) score += 6;
-          if (cand.canEnter && kind !== "hustler" && kind !== "unhoused") score += 3;
+          let score = this.rng.range(0, 10);
+
+          if (offer) {
+            const smartScore = this.smartRegistry.scoreOffer(offer, {
+              actorId,
+              look: actorLook,
+              desiredNeeds,
+              hourOfDay,
+              distance: dist,
+              isHome: cand.id === anchors?.homePlaceId,
+              isWork: cand.id === anchors?.workPlaceId,
+            });
+            if (!Number.isFinite(smartScore)) continue;
+            score += smartScore;
+            if (offer.isTrainPlatform && (kind === "commuter" || kind === "worker")) {
+              const h = ((hourOfDay % 24) + 24) % 24;
+              score += h >= 5.5 && h < 19 ? 11 : 4;
+            }
+          } else {
+            if (preferredRoles.includes(cand.role)) score += 10;
+            if (cand.id === anchors?.homePlaceId || cand.id === anchors?.workPlaceId) score += 6;
+          }
+
+          if (cand.canEnter && kind !== "hustler" && kind !== "unhoused") score += 2.5;
           if (kind === "hustler") {
             score += reading.roughness * 14;
             if (cand.role === "hangout") score += 6;
@@ -955,7 +1105,6 @@ export class StreetCrowdSim {
             }
             if (cand.role === "hangout" && reading.hood !== "downtown") score += 6;
           } else {
-            // Ordinary civilians subtly prefer calmer blocks when shopping/strolling.
             score -= reading.danger * 6;
           }
           if (biasToward) {
@@ -1288,6 +1437,15 @@ export class StreetCrowdSim {
         activePlace: trip.destPlace,
         doorPhaseSec: 0,
         indoorSec: 0,
+        useActivity: "wait",
+        useSec: 0,
+        queueSec: 0,
+        queueRetrySec: 0,
+        carryActivity: null,
+        carrySec: 0,
+        pendingDepart: false,
+        stand: null,
+        faceTo: null,
         x: resolved.x,
         z: resolved.z,
         prevX: resolved.x,
@@ -1370,6 +1528,141 @@ export class StreetCrowdSim {
     const w = makeOne(primaryKind, laneNorm);
     this.maybeStartPosted(origin, hourOfDay, w);
     this.walkers.push(w);
+    return 1;
+  }
+
+  /**
+   * Spawns a commuter stepping off the off-map train at Nawf Ave Station (`y = 6.84 m`),
+   * descending the station stairs (`sw:nawf-stairs:*`) on their way home or to a Nawf shop.
+   */
+  private spawnTrainArrival(hourOfDay: number): number {
+    const platNode = this.navIndex.nodeById.get(NAWF_STATION_PLATFORM_NODE);
+    if (!platNode) return 0;
+    if (!this.isClearOfBodies(platNode.x, platNode.z, 1.4)) return 0;
+
+    const h = ((hourOfDay % 24) + 24) % 24;
+    const pool: readonly StreetPersonKind[] =
+      h >= 22 || h < 5.5
+        ? ["worker", "commuter", "resident"]
+        : ["commuter", "commuter", "worker", "resident", "shopper"];
+    const kind = pool[this.rng.int(0, pool.length - 1)]!;
+    const look = this.rng.int(1, 0x7fffffff);
+    const id = `street:${this.nextWalkerSeq++}`;
+    const anchors = this.pickPersonalAnchors(platNode, kind, hourOfDay);
+    const params = this.createWalkerParams(kind);
+    const safetyCtx: PersonSafetyContext = {
+      kind,
+      affiliation: null,
+      homeBlockId: anchors.homeBlockId,
+      workBlockId: anchors.workBlockId,
+      visitTieBlockId: anchors.visitTieBlockId,
+      boldness: params.boldness,
+    };
+    const trip = this.pickDestinationFor(platNode, hourOfDay, safetyCtx, {
+      homePlaceId: anchors.homePlaceId,
+      workPlaceId: anchors.workPlaceId,
+      excludePlaceId: NAWF_STATION_PLATFORM_PLACE_ID,
+      actorId: id,
+      actorLook: look,
+    });
+    if (!trip || trip.path.length < 2) return 0;
+
+    const nextNode = this.navIndex.nodeById.get(trip.path[1]!)!;
+    const heading = Math.atan2(nextNode.x - platNode.x, nextNode.z - platNode.z);
+    const destLabel = trip.destPlace ? trip.destPlace.label : nodeLabel(trip.dest, this.placeIndex);
+    const curBlock = this.dangerField.getBlockAt(platNode.x, platNode.z);
+    const reason =
+      trip.destPlace?.role === "home"
+        ? `coming off the train on the way home to ${destLabel}`
+        : `coming down from Nawf Ave Station toward ${destLabel}`;
+    const y = streetHeight(platNode.x, platNode.z);
+
+    const snapshot: StreetPerson = {
+      id,
+      kind,
+      look,
+      x: platNode.x,
+      z: platNode.z,
+      ...(y > 0.001 ? { y } : {}),
+      heading,
+      speed: 0,
+      doing: "board",
+      provenance: {
+        originLabel: "Nawf Ave Station (off-map train)",
+        destinationLabel: destLabel,
+        reason,
+        originNodeId: platNode.id,
+        destinationNodeId: trip.dest.id,
+        hasLocalTie: true,
+        blockId: curBlock.id,
+      },
+    };
+
+    const w: StreetWalker = {
+      id,
+      kind,
+      affiliation: null,
+      look,
+      walkSpeed: params.walkSpeed,
+      runSpeed: params.runSpeed,
+      preferredLaneNorm: this.rng.range(-0.45, 0.45),
+      currentLane: 0,
+      turnRate: 0,
+      boldness: params.boldness,
+      homePlaceId: anchors.homePlaceId,
+      workPlaceId: anchors.workPlaceId,
+      homeBlockId: anchors.homeBlockId,
+      workBlockId: anchors.workBlockId,
+      visitTieBlockId: anchors.visitTieBlockId ?? curBlock.id,
+      currentBlockId: curBlock.id,
+      hasLocalTie: true,
+      hurryingThroughDanger: false,
+      dangerSpeedMult: 1,
+      safetyCheckCooldownSec: 0.4,
+      phase: "using_spot",
+      activePlace: trip.destPlace,
+      doorPhaseSec: 0,
+      indoorSec: 0,
+      useActivity: "board",
+      useSec: this.rng.range(1.2, 2.2),
+      queueSec: 0,
+      queueRetrySec: 0,
+      carryActivity: null,
+      carrySec: 0,
+      pendingDepart: false,
+      stand: null,
+        faceTo: null,
+      x: platNode.x,
+      z: platNode.z,
+      prevX: platNode.x,
+      prevZ: platNode.z,
+      heading,
+      speed: 0,
+      doing: "board",
+      path: [...trip.path],
+      pathIndex: 1,
+      originNodeId: platNode.id,
+      destinationNodeId: trip.dest.id,
+      originLabel: "Nawf Ave Station (off-map train)",
+      destinationLabel: destLabel,
+      reason,
+      tripSeq: 1,
+      pauseSec: 0,
+      postUpSec: 0,
+      patrolClearSec: 0,
+      fightWatchSec: 0,
+      fightReaction: "none",
+      activeFightKey: null,
+      fleeSec: 0,
+      unseenSec: 0,
+      midBlockCooldownSec: 12,
+      jaywalkTarget: null,
+      stallSec: 0,
+      snapshot,
+    };
+
+    this.walkers.push(w);
+    this.trainStats.arrived++;
     return 1;
   }
 
@@ -1512,6 +1805,51 @@ export class StreetCrowdSim {
     };
   }
 
+  /** Picks a free place to stand at `place`: on it, or in a row beside whoever is there. `beside` keeps a doorway clear. */
+  private takeStand(w: StreetWalker, place: CityPlace, beside = false): void {
+    w.stand = null;
+    const alongX = Math.cos(place.facing);
+    const alongZ = -Math.sin(place.facing);
+    const taken = (x: number, z: number) =>
+      this.walkers.some((o) => {
+        if (o === w || o.phase === "indoors") return false;
+        const at = o.stand ?? (o.speed < 0.15 ? o : null);
+        return at !== null && Math.hypot(at.x - x, at.z - z) < STAND_GAP - 0.05;
+      });
+    const start = this.rng.next() < 0.5 ? 1 : -1;
+    for (let i = beside ? 1 : 0; i < 11; i++) {
+      const offset = Math.ceil(i / 2) * STAND_GAP * (i % 2 ? start : -start);
+      const x = place.x + alongX * offset;
+      const z = place.z + alongZ * offset;
+      if (taken(x, z)) continue;
+      const free = resolveFullCollision(place.x, place.z, x, z, this.navMap, 0.38, FURNITURE_BODY_RADIUS, this.obstacleIndex);
+      if (Math.hypot(free.x - x, free.z - z) > 0.12 || edgeBlocked(place.x, place.z, x, z, 0.3)) continue;
+      w.stand = { x: free.x, z: free.z };
+      return;
+    }
+  }
+
+  /** Steps over to the place they picked. Returns true while still walking there. */
+  private stepToStand(w: StreetWalker, dt: number): boolean {
+    if (!w.stand) return false;
+    const dx = w.stand.x - w.x;
+    const dz = w.stand.z - w.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.08) return false;
+    const step = Math.min(dist, w.walkSpeed * 0.7 * dt);
+    const to = resolveFullCollision(w.x, w.z, w.x + (dx / dist) * step, w.z + (dz / dist) * step, this.navMap, 0.38, FURNITURE_BODY_RADIUS, this.obstacleIndex);
+    if (Math.hypot(to.x - w.x, to.z - w.z) < step * 0.2) {
+      w.stand = null;
+      return false;
+    }
+    w.x = to.x;
+    w.z = to.z;
+    w.speed = w.walkSpeed * 0.7;
+    w.heading = turnAngleToward(w.heading, Math.atan2(dx, dz), 6.5 * dt);
+    w.doing = "walk";
+    return true;
+  }
+
   private assignNextTrip(w: StreetWalker, hourOfDay: number, fromPlace: CityPlace | null = null): void {
     const curId = fromPlace?.navNodeId ?? w.path[Math.min(w.path.length - 1, w.pathIndex)] ?? w.destinationNodeId;
     const curNode = this.navIndex.nodeById.get(curId);
@@ -1520,6 +1858,8 @@ export class StreetCrowdSim {
       homePlaceId: w.homePlaceId,
       workPlaceId: w.workPlaceId,
       excludePlaceId: fromPlace?.id ?? null,
+      actorId: w.id,
+      actorLook: w.look,
     });
     if (!trip) return;
     const destBlock = this.dangerField.getBlockAt(trip.dest.x, trip.dest.z);
@@ -1552,6 +1892,13 @@ export class StreetCrowdSim {
     if (w.partnerId) {
       const p = this.findWalker(w.partnerId);
       if (p && p.phase !== "indoors" && Math.hypot(p.x - w.x, p.z - w.z) < 6) {
+        // Two people out together leave a spot together: with the new trip still "using" the old one, the second would
+        // set off from a place they have never been to, straight across the road.
+        if (p.phase === "using_spot" || p.phase === "boarding_train") {
+          this.smartRegistry.leave(p.id);
+          p.phase = "walking";
+          p.useSec = 0;
+        }
         p.originNodeId = w.originNodeId;
         p.originLabel = w.originLabel;
         p.destinationNodeId = w.destinationNodeId;
@@ -1562,6 +1909,8 @@ export class StreetCrowdSim {
         p.pathIndex = 1;
         p.pauseSec = w.pauseSec;
         p.postUpSec = w.postUpSec;
+        p.stand = null;
+        if (w.postUpSec > 0 && fromPlace) this.takeStand(p, fromPlace);
         p.jaywalkTarget = null;
       }
     }
@@ -1619,8 +1968,12 @@ export class StreetCrowdSim {
       w.fleeSec = FLEE_DURATION_SEC;
       w.pauseSec = 0;
       w.postUpSec = 0;
+      w.useSec = 0;
+      w.queueSec = 0;
+      w.carrySec = 0;
       w.fightReaction = "none";
-      if (w.phase === "entering_door" || w.phase === "exiting_door") {
+      if (w.phase !== "walking") {
+        if (w.activePlace) this.smartRegistry.leave(w.id, w.activePlace.id);
         w.phase = "walking";
       }
       if (!wasFleeing) {
@@ -1628,6 +1981,103 @@ export class StreetCrowdSim {
       }
     }
     w.fleeSec = Math.max(0, w.fleeSec - dt);
+
+    // Phase: boarding_train — board the off-map train at Nawf Ave Station platform (y = 6.84 m) and depart.
+    if (w.phase === "boarding_train") {
+      w.useSec -= dt;
+      if (this.stepToStand(w, dt)) {
+        this.syncSnapshot(w);
+        return;
+      }
+      w.speed = 0;
+      w.heading = turnAngleToward(w.heading, 0, 5.5 * dt);
+      w.doing = "board";
+      w.reason = "boarding the train at Nawf Ave Station";
+      if (w.useSec <= 0 && this.stationWatched) {
+        w.doing = "wait";
+        w.reason = "waiting for the train at Nawf Ave Station";
+        if (w.useSec < -TRAIN_PATIENCE_SEC) {
+          const station = w.activePlace;
+          if (station) this.smartRegistry.leave(w.id, station.id);
+          w.phase = "walking";
+          w.activePlace = null;
+          this.assignNextTrip(w, hourOfDay, station);
+        }
+      } else if (w.useSec <= 0) {
+        if (w.activePlace) this.smartRegistry.leave(w.id, w.activePlace.id);
+        this.trainStats.departed++;
+        w.pendingDepart = true;
+      }
+      this.syncSnapshot(w);
+      return;
+    }
+
+    // Phase: queueing — waiting their turn outside a busy Hero shop, barbershop, or laundry.
+    if (w.phase === "queueing" && w.activePlace) {
+      const place = w.activePlace;
+      w.queueSec -= dt;
+      w.queueRetrySec -= dt;
+      if (w.queueSec > 0 && this.stepToStand(w, dt)) {
+        this.syncSnapshot(w);
+        return;
+      }
+      w.speed = Math.max(0, w.speed - dt * 5);
+      w.heading = turnAngleToward(w.heading, place.facing + Math.PI, 5.0 * dt);
+      w.doing = "wait";
+      w.reason = `waiting their turn outside ${place.label}`;
+      if (w.queueRetrySec <= 0) {
+        w.queueRetrySec = 0.5;
+        if (this.smartRegistry.tryEnter(place.id, w.id)) {
+          w.phase = "entering_door";
+          w.doorPhaseSec = 0;
+          this.syncSnapshot(w);
+          return;
+        }
+      }
+      if (w.queueSec <= 0) {
+        this.smartRegistry.leave(w.id, place.id);
+        w.phase = "walking";
+        const skipped = place;
+        w.activePlace = null;
+        this.assignNextTrip(w, hourOfDay, skipped);
+      }
+      this.syncSnapshot(w);
+      return;
+    }
+
+    // Phase: using_spot — browsing a stall, sitting at a park/bench, eating, playing court, or stepping off the train.
+    if (w.phase === "using_spot") {
+      w.useSec -= dt;
+      if (w.useSec > 0 && this.stepToStand(w, dt)) {
+        this.syncSnapshot(w);
+        return;
+      }
+      w.speed = Math.max(0, w.speed - dt * 5);
+      if (w.faceTo !== null) w.heading = turnAngleToward(w.heading, w.faceTo, 5.5 * dt);
+      w.doing = w.useActivity;
+      if (w.useSec <= 0) {
+        const finishedPlace = w.activePlace;
+        const wasTrainArrival = w.useActivity === "board" && w.pathIndex < w.path.length;
+        w.phase = "walking";
+        if (wasTrainArrival) {
+          // Commuter finished stepping off the train: now walk down the station stairs into The Nawf!
+          w.doing = "walk";
+        } else {
+          if (finishedPlace) {
+            const offer = this.smartRegistry.getOffer(finishedPlace.id);
+            this.smartRegistry.leave(w.id, finishedPlace.id);
+            if (offer?.postExitCarry) {
+              w.carryActivity = offer.postExitCarry;
+              w.carrySec = this.rng.range(14, 26);
+            }
+          }
+          w.activePlace = null;
+          this.assignNextTrip(w, hourOfDay, finishedPlace);
+        }
+      }
+      this.syncSnapshot(w);
+      return;
+    }
 
     // Phase: entering_door — turn to facing + PI and step cleanly up to the doorway threshold, then go indoors.
     if (w.phase === "entering_door" && w.activePlace) {
@@ -1651,11 +2101,13 @@ export class StreetCrowdSim {
       }
       const aligned = Math.abs(shortestAngleDelta(w.heading, intoHeading)) < 0.45;
       if ((dist <= 0.16 && aligned) || w.doorPhaseSec >= doorTimeLimit(place, w.walkSpeed)) {
+        const offer = this.smartRegistry.getOffer(place.id);
         w.phase = "indoors";
         w.speed = 0;
         w.doing = "wait";
-        w.indoorSec =
-          place.role === "home" || place.role === "work"
+        w.indoorSec = offer
+          ? this.rng.range(offer.serviceMinSec, offer.serviceMaxSec)
+          : place.role === "home" || place.role === "work"
             ? this.rng.range(45, 95)
             : this.rng.range(18, 42);
         return;
@@ -1682,6 +2134,12 @@ export class StreetCrowdSim {
       }
       if (dist <= 0.18 || w.doorPhaseSec >= doorTimeLimit(place, w.walkSpeed)) {
         const exitedPlace = place;
+        const offer = this.smartRegistry.getOffer(exitedPlace.id);
+        this.smartRegistry.leave(w.id, exitedPlace.id);
+        if (offer?.postExitCarry) {
+          w.carryActivity = offer.postExitCarry;
+          w.carrySec = this.rng.range(16, 28);
+        }
         w.phase = "walking";
         w.activePlace = null;
         this.assignNextTrip(w, hourOfDay, exitedPlace);
@@ -1802,6 +2260,10 @@ export class StreetCrowdSim {
     // Active corner post-up for gang members on home turf & hustlers on rough blocks.
     if (w.postUpSec > 0 && w.fleeSec <= 0) {
       w.postUpSec = Math.max(0, w.postUpSec - dt);
+      if (this.stepToStand(w, dt)) {
+        this.syncSnapshot(w);
+        return;
+      }
       w.speed = Math.max(0, w.speed - dt * 4);
       w.doing = w.speed > 0.15 ? "walk" : "post_up";
       this.syncSnapshot(w);
@@ -1817,6 +2279,7 @@ export class StreetCrowdSim {
       return;
     }
 
+    w.stand = null;
     const nearby = this.queryNearbyBodies(w.x, w.z);
 
     // Handle active personal mid-block cut across an empty street.
@@ -1864,30 +2327,94 @@ export class StreetCrowdSim {
     }
 
     if (w.pathIndex >= w.path.length) {
-      // Arrived at trip destination! If it's a real enterable building door (and not hustling/unhoused), go indoors.
+      const arrivedPlace = w.activePlace;
+      const offer = arrivedPlace ? this.smartRegistry.getOffer(arrivedPlace.id) : undefined;
+
+      // 1. Nawf Ave Station departure: rider climbed the stairs to the platform -> board off-map train & depart.
+      if (w.fleeSec <= 0 && offer?.isTrainPlatform) {
+        this.smartRegistry.tryEnter(arrivedPlace!.id, w.id);
+        w.phase = "boarding_train";
+        this.takeStand(w, arrivedPlace!);
+        w.useActivity = "board";
+        w.useSec = this.rng.range(offer.serviceMinSec, offer.serviceMaxSec);
+        w.speed = 0;
+        w.doing = "board";
+        w.reason = "boarding the train at Nawf Ave Station";
+        this.syncSnapshot(w);
+        return;
+      }
+
+      // 2. Enterable building door: check live capacity via SmartPlaceRegistry; if full, wait their turn outside!
       if (
         w.fleeSec <= 0 &&
-        w.activePlace?.canEnter &&
+        arrivedPlace?.canEnter &&
         !w.partnerId &&
         w.kind !== "hustler" &&
         w.kind !== "unhoused"
       ) {
-        w.phase = "entering_door";
-        w.doorPhaseSec = 0;
+        if (this.smartRegistry.tryEnter(arrivedPlace.id, w.id)) {
+          w.phase = "entering_door";
+          w.doorPhaseSec = 0;
+        } else {
+          this.smartRegistry.joinQueue(arrivedPlace.id, w.id);
+          w.phase = "queueing";
+          this.takeStand(w, arrivedPlace, true);
+          w.queueSec = this.rng.range(10, 20);
+          w.queueRetrySec = 0.5;
+          w.speed = 0;
+          w.doing = "wait";
+          w.reason = `waiting their turn outside ${arrivedPlace.label}`;
+        }
         this.syncSnapshot(w);
         return;
       }
-      const arrivedPlace = w.activePlace;
+
       const safety = this.dangerField.evaluatePersonSafety(this.walkerSafetyContext(w), w.x, w.z, hourOfDay);
       const policeNear = this.nearestPolice(w.x, w.z, PATROL_CLEAR_RADIUS) !== null;
 
       if (w.fleeSec <= 0 && safety.canPostUp && w.patrolClearSec <= 0 && !policeNear && (w.kind === "hustler" || w.affiliation !== null)) {
         w.postUpSec = this.rng.range(POST_UP_MIN_SEC, POST_UP_MAX_SEC);
+        if (arrivedPlace) this.takeStand(w, arrivedPlace);
         w.speed = 0;
         w.doing = "post_up";
         this.assignNextTrip(w, hourOfDay, arrivedPlace);
         this.syncSnapshot(w);
         return;
+      }
+
+      // 3. Outdoor smart-object use (browsing market stalls, sitting at parks/benches, eating, waiting at bus shelters).
+      if (w.fleeSec <= 0 && !safety.hurry && arrivedPlace && offer && !arrivedPlace.canEnter) {
+        if (this.smartRegistry.tryEnter(arrivedPlace.id, w.id)) {
+          const bench = offer.outdoorActivity === "sit" ? this.smartRegistry.findNearbyBench(w.x, w.z, 4.5) : null;
+          w.faceTo = bench ? bench.facing : arrivedPlace.facing || null;
+          this.takeStand(w, arrivedPlace);
+          w.phase = "using_spot";
+          // Only a crew, a hustler or a kid holds a corner; anybody else out there is just standing around.
+          w.useActivity = offer.outdoorActivity === "post_up" && !holdsCorner(w.kind) ? "wait" : offer.outdoorActivity;
+          w.useSec = this.rng.range(
+            Math.min(offer.serviceMinSec, 10),
+            Math.min(offer.serviceMaxSec, 24),
+          );
+          w.speed = 0;
+          w.doing = w.useActivity;
+          if (w.useActivity === "sit") w.reason = `sitting at ${arrivedPlace.label}`;
+          else if (w.useActivity === "browse") w.reason = `browsing ${arrivedPlace.label}`;
+          else if (w.useActivity === "eat") w.reason = `eating at ${arrivedPlace.label}`;
+          const mate = w.partnerId ? this.findWalker(w.partnerId) : undefined;
+          if (mate && mate.phase === "walking" && mate.fleeSec <= 0 && Math.hypot(mate.x - w.x, mate.z - w.z) < 6) {
+            this.smartRegistry.tryEnter(arrivedPlace.id, mate.id);
+            mate.phase = "using_spot";
+            mate.activePlace = arrivedPlace;
+            mate.useActivity = w.useActivity === "post_up" && !holdsCorner(mate.kind) ? "wait" : w.useActivity;
+            mate.useSec = w.useSec;
+            mate.reason = w.reason;
+            mate.faceTo = w.faceTo;
+            this.takeStand(mate, arrivedPlace);
+            this.syncSnapshot(mate);
+          }
+          this.syncSnapshot(w);
+          return;
+        }
       }
 
       const hasRealOutdoorStop =
@@ -1986,7 +2513,17 @@ export class StreetCrowdSim {
     w.turnRate = res.turnRate;
     w.speed = res.speed;
     w.currentLane = res.currentLane;
-    w.doing = fleeing ? "flee" : res.speed > 0.12 ? "walk" : "wait";
+    if (w.carrySec > 0) {
+      w.carrySec = Math.max(0, w.carrySec - dt);
+      if (w.carrySec <= 0) w.carryActivity = null;
+    }
+    w.doing = fleeing
+      ? "flee"
+      : res.speed > 0.12
+        ? w.carrySec > 0 && w.carryActivity
+          ? w.carryActivity
+          : "walk"
+        : "wait";
 
     if (res.reachedWaypoint) {
       w.pathIndex++;

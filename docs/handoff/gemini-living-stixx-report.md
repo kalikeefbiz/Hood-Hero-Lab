@@ -466,3 +466,89 @@ Running this audit on untouched `origin/main` exposed five real defects:
 1. **Named NPCs `onRoadMidBlock: 7.7%` (Claude-owned `src/strip/cityMap.ts`):** 100% of this comes from `dizzy` `(218.2, 48.4)` and `babycanon` `(221.8, 48.4)` in `NPC_SPOTS` (`src/strip/cityMap.ts` lines 255–256), whose authored coordinates sit `0.4 m` past the `z = 48.0` curb outside `rio.courtyard`. Left untouched per file ownership — flagged for Claude to nudge north to `z <= 47.6` (matching `joker` at `z = 47.6`).
 2. **Not tested on a real iPhone or live browser canvas:** all checks ran headlessly (Vitest, 60 fps audit script, Vite build).
 
+---
+
+## 8. Stage 4 Progress Log ("They use the city")
+
+**Branch:** `gemini/g6-stage4-city-use` (based on `main` `4acb780`, after Claude's Stage 3 review & Vesper's CCJ-02C merge)
+
+### What changed in Stage 4
+1. **Smart-object place advertisements (`src/sim/citySmartObjects.ts`):**
+   - Built `SmartPlaceRegistry` and `classifySmartOffer(place)` so every place in `CityPlaceIndex` (across all 7 districts) automatically advertises what needs it satisfies (`groceries`, `food`, `shop`, `laundry`, `haircut`, `beauty`, `auto_repair`, `pawn`, `work`, `church`, `court`, `park`, `sit`, `hangout`, `nightlife`, `train`, `bus`, `home`), its open hours, live capacity (`tryEnter` / `leave`), outside wait queue (`joinQueue` / `getQueueLength`), service duration, observable `outdoorActivity` (`sit`, `browse`, `eat`, `wait`, `post_up`, `board`), and post-exit `carry` / `eat` behavior. Any new door, shop, or spot added to `cityMap.ts`, `northDoors.ts`, or `southDoors.ts` works automatically without new NPC code.
+   - Derived **66 walkable bench seats** from `NORTH_BENCHES` (offset `0.85 m` along `bench.facing` and verified clear of `WALLS` and street furniture with `>= 0.24 m` clearance; raw bench centers sit inside bench `WALLS` boxes).
+2. **Hero NPC businesses have real customers & owners stay visible (`src/sim/citySmartObjects.ts`, `src/sim/streetCrowd.ts`, `src/sim/engine.ts`):**
+   - Registered the five canonical Reservoir Hero businesses in `HERO_BUSINESSES`: **Lil Jay's Market** (`mr-lewis`), **Reservoir Barber Shop** (`unc-ray`), **Reservoir Beauty Supply** (`ms-tonya`), **No Refund Auto & Tires** (`reggie-auto`), and **Reservoir Pawn & Resale** (`nell-price`).
+   - Customer choice combines proximity, time-of-day need, owner working status, and **relationship with the owner**: unnamed shoppers have deterministic per-`look` affinity with each owner (regulars favor them, people who don't get along shop elsewhere), and named NPCs in `LivingBlockSim` with `affinity < -25` against a shop owner take casual `shop_errand` trips to another open neighborhood shop instead (never overriding story obligations).
+   - When a shop hits capacity, arriving customers enter `"queueing"` outside (`doing: "wait"`, `reason: "waiting their turn outside ..."`) and step inside in FIFO order as slots free up. Leaving markets, shops, laundries, taquerias, and food stalls sets `doing: "carry"` or `"eat"` for 14–28 s while walking away.
+   - Preserved `shouldNpcBeIndoors` so all five Hero shop owners remain visible outdoors (`!isIndoors`) throughout `work_shift` (verified across a full campaign day with `storyPostObligations` in `g6Stage4CityUse.test.ts`).
+3. **Nawf Ave Station train commuters (`src/sim/streetCrowd.ts`, `src/sim/citySmartObjects.ts`):**
+   - Honest off-map rail: when the player is near **Nawf Ave Station** (`(89.3, -308.98)`), commuters step off the elevated platform (`y = 6.84 m`, `doing: "board"`) and walk down the station stairs (`sw:nawf-stairs:86..70`) on their way home or to Nawf shops/bodegas; meanwhile Nawf commuters/workers/residents pick `nspot:nawf-1-3-spot-0` as a transit destination, climb the stairs, board on the platform (`"boarding_train"`), and depart cleanly off-map.
+   - Rush-hour rhythm: heavier two-way commuting at 08:00 morning rush (`40 arrived / 30 departed` in 10 min) and heavier returns coming down the stairs at 18:00 evening (`45 arrived / 9 departed` in 10 min).
+   - Added `?dev`-only `Hero Shops (in/today)` and `Nawf Station (in/out)` readouts in `src/sim/inspector.ts`. `src/sim/police.ts` and the Nawf turf placeholder in `src/sim/hoodProfiles.ts` were left untouched.
+
+### Proposal: second train stop (without faking one)
+- Today only **Nawf Ave Station** (`(67..105, -309)`, platform `y = 6.84 m`) has stairs and a platform, so rides honestly connect The Nawf with off-map Stixx.
+- **Recommended second stop:** **Kirkwood & Blocc Boy Station** on the existing elevated viaduct **`Kirkwood El · 4`** (`x: 4.46..16.15`, `z: 31.53..64.47`, between Blocc Boy Blvd and No Refund Rd), with stairs down to the Kirkwood sidewalk near `z ≈ 42..46` (right by the Blocc Boy & Kirkwood corner).
+- **Why here:** it sits directly on the seam between **The Reservoir** (one block from Lil Jay's, steps from Blocc Boy Blvd shops) and **Downtown's western edge** (`x ≈ 28`). With one platform spot + stair chain (`sw:kirkwood-stairs:*`) in `northDoors.ts` / `navMap.ts`, `SmartPlaceRegistry` will automatically classify it as a second `train` platform and let Reservoir commuters (including Ty Ty heading Downtown), Downtown workers, and Nawf commuters ride end-to-end across the city instead of terminating off-map.
+
+### Stage 4 Hero business, outdoor city-use & train metrics (10 min, 45 passersby, seed `20261226`)
+
+| Location & Time | Hero Business Visits (in 10 min) | Observable City-Use `doing` Samples | Nawf Ave Station (`arrived / departed`) |
+| --- | --- | --- | --- |
+| **Lil Jay's Market (13:00)** | Lil Jay's **`31`**, Beauty Supply `17`, Pawn `8`, Barber `8` | `carry 3813`, `post_up 2417`, `wait 831`, `eat 528` | — |
+| **Blocc Boy Blvd (13:00)** | Lil Jay's **`26`**, Barber **`19`**, Pawn **`19`**, Auto **`13`**, Beauty **`10`** | `carry 3443`, `post_up 2726`, `wait 2320`, `eat 883` | — |
+| **No Refund Auto (13:00)** | Beauty **`23`**, Pawn **`18`**, Barber **`17`**, Auto **`15`** | `carry 2123`, `post_up 1092`, `wait 1053`, `eat 695` | — |
+| **Cerveza Blvd, Rio Gabriel (15:00)** | — | `post_up 3022`, `carry 2960`, `eat 1494`, `wait 734`, `sit 371` | — |
+| **Nawf Ave Station (08:00 rush)** | — | `post_up 1613`, `wait 1299`, `carry 576`, `eat 434`, `board 396` | **`40` arrived / `30` departed** |
+| **Nawf Ave Station (18:00 return)** | — | `post_up 3025`, `wait 904`, `carry 551`, `eat 448`, `board 224` | **`45` arrived / `9` departed** |
+
+### Before / After (`npx vite-node scripts/sim/street-audit.ts`, seed `20261226`, uncontended)
+
+| Place (60 passersby, 10 min, 14:00) | `people` | `inALine` | `midBlockCrossings` | `halfOfWalkingOn` | `wall / shoulder / fence / furniture` | `overlapping` | `unaffiliatedOnDangerNoReason` | `avgStepMs` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Lil Bit Lane, west end** | `61` | `4.5%` → **`5.3%`** | `0` → **`0`** | `261` → **`258 m²`** | **`0 / 0 / 0 / 0`** | `0.9%` → **`1.4%`** | **`0`** | `0.247` → **`0.296 ms`** |
+| **Blocc Boy Blvd** | `64` | `3.1%` → **`3.6%`** | `1` → **`0`** | `257` → **`233 m²`** | **`0 / 0 / 0 / 0`** | `2.8%` → **`3.8%`** | **`0`** | `0.298` → **`0.316 ms`** |
+| **Back Street Blvd** | `61` | `3.3%` → **`3.1%`** | `0` → **`0`** | `305` → **`283 m²`** | **`0 / 0 / 0 / 0`** | `1.3%` → **`1.3%`** | **`0`** | `0.272` → **`0.287 ms`** |
+| **Cerveza Blvd, Rio Gabriel** | `62` | `3.2%` → **`3.0%`** | `0` → **`0`** | `376` → **`331 m²`** | **`0 / 0 / 0 / 0`** | `1.0%` → **`2.3%`** | **`0`** | `0.280` → **`0.315 ms`** |
+| **West No Love Lane (SW)** | `61` | `2.5%` → **`2.6%`** | `1` → **`0`** | `286` → **`284 m²`** | **`0 / 0 / 0 / 0`** | `1.7%` → **`1.8%`** | **`0`** | `0.227` → **`0.253 ms`** |
+| **East No Love Lane (SE)** | `61` | `2.9%` → **`5.2%`** | `0` → **`0`** | `360` → **`257 m²`** | **`0 / 0 / 0 / 0`** | `1.2%` → **`2.6%`** | **`0`** | `0.300` → **`0.365 ms`** |
+| **Nawf Avenue** | `61` | `1.9%` → **`2.0%`** | `0` → **`1`** *(personal)* | `389` → **`363 m²`** | **`0 / 0 / 0 / 0`** | `1.1%` → **`3.5%`** | **`7`** *(0.01% boundary)* | `0.362` → **`0.368 ms`** |
+| **Downtown** | `62` | `1.8%` → **`2.5%`** | `0` → **`0`** | `460` → **`393 m²`** | **`0 / 0 / 0 / 0`** | `0.9%` → **`1.4%`** | **`0`** | `0.338` → **`0.396 ms`** |
+| **Night check (23:00, 3 streets)** | `12–18` | — | — | — | **`0 / 0 / 0 / 0`** | — | **`0 / 0 / 0`** | — |
+| **Fleeing check (8 districts)** | — | — | — | — | **`0 / 0 / 0 / 0`** | `1.5%` → **`3.2%`** | — | — |
+| **Named people (42 NPCs, 1 day)** | `42` | `1.3%` → **`1.3%`** | `0` → **`0`** | `133` → **`133 m²`** | **`0 / 0 / 0 / 0`** | `1.0%` → **`1.0%`** | — | `0.053` → **`0.058 ms`** |
+
+- **Combined CPU step budget:** avg `~0.32 ms` (60 unnamed) + `0.058 ms` (42 named) = **`~0.38 ms/step`** (well under `1 ms`).
+
+### Verification run (all after final edit)
+- `npm test`: **112 / 112 test files passed, 1,118 / 1,118 tests passed** (including new `src/tests/g6Stage4CityUse.test.ts` 5/5, `g6Stage3HoodIdentity.test.ts` 6/6, `g6Stage2LivingPopulation.test.ts` 7/7, `g6Stage1StreetLocomotion.test.ts` 6/6, `cityPeople.test.ts` 94/94).
+- `npm run build` (`tsc -b && vite build && build-info.mjs`): passed cleanly (`dist/` built in 7.58s).
+- `npx vite-node scripts/sim/street-audit.ts`: pass (numbers above).
+- Determinism check (`rg "Math\.random|Date\.now" src/sim/`): zero runtime occurrences.
+
+### Where to look in the game
+- **Lil Jay's Market (`strip.html?sandbox`, Reservoir, 12:00–14:00):** Mr. Lewis stays visible on shift while neighborhood shoppers come and go through the market door, wait outside if full, and walk away with `doing: "carry"` / `"eat"`.
+- **Blocc Boy Blvd & No Refund Rd (13:00):** Unc Ray's Barbershop, Ms. Tonya's Beauty Supply, Reservoir Pawn, and Reggie's No Refund Auto all pull steady neighborhood traffic while their owners remain visible at work.
+- **Cerveza Blvd, Rio Gabriel (15:00):** shoppers leave the taqueria/stalls carrying/eating and sit on nearby benches/plaza spots.
+- **Nawf Ave Station (`(89, -309)`, 08:00 morning rush & 18:00 evening):** commuters step off the elevated platform (`y = 6.84 m`) and come down the stairs into The Nawf while others climb up the stairs, board, and depart off-map.
+
+### Honest limitations & C14 animation requests
+1. **Not tested on a real iPhone or live browser canvas:** all checks ran headlessly (Vitest, `street-audit.ts`, Vite build).
+2. **Visual poses & props await Claude C14 (`src/strip/crowd.ts`):** `StreetPerson.doing` now actively emits `"carry"`, `"eat"`, `"sit"`, `"browse"`, and `"board"` (alongside `"walk"`, `"run"`, `"flee"`, `"wait"`, `"post_up"`). Today `crowd.ts` maps motion strictly from `w.speed` (`run` / `walk` / `idle`), so sitting/carrying/eating/browsing read as standing or walking until C14 adds pose/prop visuals.
+3. **Slightly higher `inALine` (up to `5.3%` on Lil Bit Lane and `5.2%` on East No Love Lane) and `overlapping` (`3.5–3.8%`) when shoppers converge on busy doors:** addressed in the follow-up multi-hour audit & 60 fps locomotion pass PR.
+4. **Named NPCs `onRoadMidBlock: 7.7%`:** pre-existing from earlier stages (`midBlockCrossings: 0`), also targeted in the follow-up audit PR.
+
+### Claude's review of Stage 4 and the 60 fps pass (2026-12-30)
+
+#292 and #293 changed the same lines of `streetCrowd.ts`, so they were joined, tested together and with the police. The movement pass does what it says: at 60 fps people change direction about 130 times a minute per person before, about 20 after. Every real place still gets its stop; only the pauses on empty sidewalk are gone. Fixed on top:
+
+- **Friends cut across the road.** At a stop, one of a pair was "using" it while the other set off, and the first then started its next trip from a place it had never reached. Pairs now use a stop and leave it together (`assignNextTrip`).
+- **People stood inside each other** at stalls, corners and the platform (4.7% of samples on the platform at 08:00, now under 0.5%). `takeStand` puts them side by side, 0.85 m apart, and a shop's queue stands beside the door.
+- **People appeared and vanished on the platform in view**, because the train is a still model. Within 28 m and on camera, nobody comes or goes; riders wait, and walk back down after 40 s.
+- Ordinary people at a hangout `wait`; only crews, hustlers and kids `post_up`.
+- Dizzy and Baby Canon stand on the sidewalk now, not 0.4 m into the road.
+
+Still open for C14: poses and props for sitting, eating, carrying, browsing and boarding. Until then those people stand or walk with empty hands. Not checked on a real iPhone.
+
+**Next for Gemini:** Stage 5. The second station (Kirkwood & Blocc Boy) is the owner's decision.
+

@@ -4,6 +4,7 @@ export * from "./derivedNavMap";
 export * from "./pathfinding";
 export * from "./streetObstacles";
 export * from "./streetDoors";
+export * from "./citySmartObjects";
 export * from "./streetTypes";
 export * from "./hoodProfiles";
 export * from "./blockDanger";
