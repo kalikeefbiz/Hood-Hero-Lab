@@ -8,6 +8,7 @@ import { z } from "zod";
 import { record } from "../core/EventLog";
 import { clamp, player, type GameState } from "../core/GameState";
 import { worldTime } from "../core/TimeSystem";
+import { cruisePending } from "./CruiseNight";
 import { earn } from "./Economy";
 import { movePaid } from "./MovingJob";
 import { change, remember } from "./Relationships";
@@ -46,9 +47,9 @@ const around = (s: GameState, id: string) => s.characters[id]?.status === "activ
 
 /** Four days after Uncle Jaybo's move, between other favors, to somebody who is on neither side up there. */
 export function wallOffered(s: GameState) {
-  const paid = movePaid(s) && s.events.find((e) => e.id === s.streetLife?.move?.eventId), { stock, cuts, cruise } = s.neighbors ?? {};
+  const paid = movePaid(s) && s.events.find((e) => e.id === s.streetLife?.move?.eventId), { stock, cuts } = s.neighbors ?? {};
   return !wallOf(s) && !s.end && !!paid && s.day >= paid.day + 4 && around(s, IMANI) && around(s, ZAIRE) && !["blips", "muds"].includes(player(s).affiliation ?? "")
-    && (!stock || stock.status === "done") && (!cuts || cuts.status === "done") && cruise?.status !== "on";
+    && (!stock || stock.status === "done") && (!cuts || cuts.status === "done") && !cruisePending(s);
 }
 export const wallOn = (s: GameState) => { const w = wallOf(s); return !!w && w.status !== "done" && !s.end && around(s, IMANI); };
 
