@@ -83,6 +83,11 @@ export function advanceSeason1Events(s: GameState): GameEvent | null {
     locationId: STATION_INCIDENT_LOCATION_ID,
   };
 
+  // A ride can cross dawn before booking. Later arrests must not reopen a canceled job.
+  const cruise = s.neighbors?.cruise;
+  if (cruise?.status === "on" && s.police?.calls.some(c => c.contact?.phase === "transport"))
+    cruise.inTransitAtIncident = true;
+
   // Publish into authoritative 3-channel information system (rumors + activity feed; 0 news items).
   publishWorldEventToChannels(s, event);
   return event;

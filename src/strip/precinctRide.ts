@@ -18,10 +18,11 @@ export function createPrecinctRide(
   cruiser.name = "Central Precinct transport";
   cruiser.visible = false;
   scene.add(cruiser);
-  let loading = false;
+  let loading = false,
+    retryAt = 0;
   let yaw = 0;
   function prepare() {
-    if (loading) return;
+    if (loading || performance.now() < retryAt) return;
     loading = true;
     void loader
       .loadAsync(url("assets/models/police-cruiser.glb"))
@@ -47,6 +48,8 @@ export function createPrecinctRide(
         cruiser.add(model);
       })
       .catch(() => {
+        // Losing a phone signal must not trigger another network request every frame.
+        retryAt = performance.now() + 5000;
         loading = false;
       });
   }
@@ -66,12 +69,20 @@ export function createPrecinctRide(
     cruiser.visible = true;
     const delta = pose.heading - yaw;
     yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-5 * dt));
-    camera.position.set(
-      pose.x - 7.5 * Math.sin(yaw) + 1.6 * Math.cos(yaw),
-      y + 4.1,
-      pose.z - 7.5 * Math.cos(yaw) - 1.6 * Math.sin(yaw),
-    );
-    camera.lookAt(pose.x + 1.5 * Math.sin(yaw), y + 1, pose.z + 1.5 * Math.cos(yaw));
+    const forwardX = Math.sin(yaw),
+      forwardZ = Math.cos(yaw);
+    if (cruiser.children.length) {
+      camera.position.set(
+        pose.x - 7.5 * forwardX + 1.6 * forwardZ,
+        y + 4.1,
+        pose.z - 7.5 * forwardZ - 1.6 * forwardX,
+      );
+      camera.lookAt(pose.x + 1.5 * forwardX, y + 1, pose.z + 1.5 * forwardZ);
+    } else {
+      // On a slow or offline load, show the road from the passenger seat until the car is ready.
+      camera.position.set(pose.x + 0.4 * forwardZ, y + 1.3, pose.z - 0.4 * forwardX);
+      camera.lookAt(pose.x + 10 * forwardX, y + 1, pose.z + 10 * forwardZ);
+    }
     camera.updateMatrixWorld();
     return pose;
   };
