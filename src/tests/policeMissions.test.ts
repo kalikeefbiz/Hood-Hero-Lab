@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PreviewSession } from "../strip/previewSession";
 import { record } from "../core/EventLog";
+import { CYCLE_MS } from "../content/worldClock";
 import { performAction } from "../core/ActionEngine";
 import { moveTo } from "../board/presence";
 import { openEncounter, respondEncounter } from "../systems/Encounters";
@@ -77,11 +78,36 @@ function serve(s: PreviewSession, path: string, severity: number) {
   expect(deserialize(serialize(s.state)).neighbors).toEqual(s.state.neighbors);
 }
 
+it("keeps the driver and the job when dawn brings the Station Incident during the ride", () => {
+  const s = start((x) => x.setupCruise());
+  s.cruise("take");
+  const day = stationIncidentTargetDay(s.state);
+  s.skip((day - s.state.day - 1) * 1440);
+  s.advance(CYCLE_MS - s.state.cycleElapsedMs - 10_000);
+  expect(s.state.day).toBe(day - 1);
+  expect(cruiseOn(s.state)).toBe(true);
+  bookAtPrecinct(s, 1);
+  expect(s.state.politics?.stationIncident.resolvedDay).toBe(day);
+  expect(s.state.street.custody.find(r => r.character === s.state.playerId)?.arrestDay).toBe(day);
+  expect(s.serveSentence()).toBe(true);
+  s.state = deserialize(serialize(s.state));
+  expect(cruiseOn(s.state)).toBe(true);
+  s.skip(11 * 60);
+  s.cruise("drive");
+  for (let i = 0; i < ROUNDS; i++) s.cruise({ round: { score: 80, slams: 0 } });
+  s.cruise("finish");
+  expect(cruiseOf(s.state)?.status).toBe("done");
+  expect(wallOffered(s.state)).toBe(true);
+});
+
 it("closes an uninterrupted cruise on schedule without blocking the wall", () => {
   const s = start((x) => x.setupCruise());
   s.cruise("take");
   const day = stationIncidentTargetDay(s.state);
   s.skip((day - s.state.day) * 1440);
+  expect(cruiseOn(s.state)).toBe(false);
+  expect(wallOffered(s.state)).toBe(true);
+  serve(s, "officer", 1);
   expect(cruiseOn(s.state)).toBe(false);
   expect(wallOffered(s.state)).toBe(true);
 });

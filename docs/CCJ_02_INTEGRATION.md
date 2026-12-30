@@ -121,3 +121,20 @@ Merged with main `4acb780`. All 1,126 unit tests pass, and the opening, moving, 
 
 - **Route.** From all 3,143 points of the walking map, the car reaches the precinct without crossing a wall. The ride takes 34 seconds at the median, 48 at the 90th percentile and 60 at worst. **Skip ride** goes straight to the door, with the same officer, car and booking (`trip.skipped` in the save).
 - **Fewer arrests of other people.** A referred NPC is only arrested if an officer reaches them within sight, and a referral expires after 180 seconds. Partners and workers who are off the street now get away where they used to be arrested at once. This follows from the design, and the rate has not been measured.
+
+### Mission and release checks after the patrol review
+
+Run `npm test -- src/tests/police*.test.ts src/tests/cruiseNight.test.ts src/tests/memorialWall.test.ts`. The mission suite now exercises both the existing custody command and a new incident within sight of a real unit. The latter needs dispatch, an officer on scene, the player’s response, boarding, a save and reload in motion, arrival and a single successful booking. The tests try to book early and twice. Both attempts must fail.
+
+| Interruption | What to verify after release |
+| --- | --- |
+| Uncle Jaybo’s move | Five loaded items stay loaded. Finish the remaining seven and collect pay. |
+| Ms. Tonya’s stock | Return after taking the job, then again after finding the thief. Recover the stock. |
+| Unc Ray’s chair | The first haircut counts. Finish the remaining heads when the chair opens. |
+| Cruise Night | Keep the completed rounds. Return to Reggie during cruise hours, finish the set and collect pay once. |
+| The memorial | Keep the restoration percentage. Finish the work and answer Zaire. |
+| The Chains | With time left, pay Joker and hand the chain back to Mega. A chain already in hand survives custody. Time served still counts toward the authored Day 7 ending. |
+
+The Station Incident still happens on its seeded day and closes new Cruise Night offers. For an accepted job, the custody dates show whether the player was serving a sentence at that cutoff, including release that morning. If dawn happens in the cruiser, booking has no record yet. An optional `neighbors.cruise.inTransitAtIncident` flag preserves that case across saves. An unrelated later arrest cannot revive a canceled job. Either completing the delayed cruise or reaching the normal cancellation frees the wall job.
+
+The mobile test now follows both trips on the city clock, checks the player and driver travel with the cruiser, serves the sentence and returns to the street outside the precinct. The camera looks ahead from the passenger seat while the cruiser model loads. On a weak connection the game retries the model after five seconds. The trip can still finish. Pickup is a cut to a road and can be farther away at the map edges. No walking or door-opening animation is implied.

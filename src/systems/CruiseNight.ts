@@ -33,6 +33,8 @@ export const cruiseSchema = z.object({
   /** The best hop against Ramirez, in inches, and whether it beat his. */
   inches: z.number().int().min(0).max(80).optional(),
   won: z.boolean().optional(),
+  /** The Station Incident happened in the cruiser, before a custody record existed. */
+  inTransitAtIncident: z.literal(true).optional(),
   eventId: z.string().optional(),
 });
 export type CruiseNight = z.infer<typeof cruiseSchema>;
@@ -54,8 +56,9 @@ export function cruiseOffered(s: GameState) {
 /** The war closes the invitation. Keep an accepted job if the player missed that
  * cutoff in custody, including a release at dawn on the incident day. */
 export function cruisePending(s: GameState) {
-  if (cruiseOf(s)?.status !== "on") return false;
-  if (!warOn(s)) return true;
+  const c = cruiseOf(s);
+  if (c?.status !== "on") return false;
+  if (!warOn(s) || c.inTransitAtIncident) return true;
   const day = s.politics?.stationIncident.resolvedDay;
   return day != null && s.street.custody.some(r => r.character === s.playerId &&
     r.arrestDay < day && r.releaseDay !== null && r.releaseDay >= day);

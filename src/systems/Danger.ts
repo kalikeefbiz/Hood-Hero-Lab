@@ -226,7 +226,7 @@ export function violence(
       record(
         s,
         "risk",
-        "Police broke up the scene and took witness statements.",
+        s.police ? "Witnesses reported the attack." : "Police broke up the scene and took witness statements.",
         [p.id, npc.id], undefined,
         { world: { kind: "disturbance", ...eventCause(s, e.id) } },
       );
