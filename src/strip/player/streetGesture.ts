@@ -182,7 +182,7 @@ function sweep(b: Body) {
 }
 
 function dice(b: Body) {
-  const { t, w, who } = b, k = ((t + (who % 7) * 2.3) % 9) / 9, shake = k < 0.3 ? 1 : 0, cast = smooth(0.3, 0.36, k) * (1 - smooth(0.42, 0.56, k));
+  const { t, w, who } = b, k = ((t + (who % 7) * 2.3) % 9) / 9, shake = smooth(0, 0.05, k) * (1 - smooth(0.24, 0.31, k)), cast = smooth(0.3, 0.36, k) * (1 - smooth(0.42, 0.56, k));
   turn(b, "neck", rot(0.16 * w, 0.1 * Math.sin(t * 0.7) * w)); turn(b, "head", rot((0.12 + 0.05 * cast) * w));
   b.rig.fk();
   const wob = shake * 0.035 * Math.sin(t * 19);
@@ -279,7 +279,7 @@ export function gesture(b: Body, d: Doing, speaking: number) {
       break;
     case "duck":
       turn(b, "lumbar", rot(0.25 * w)); turn(b, "neck", rot(0.3 * w)); b.rig.fk();
-      for (const [s] of SIDES) hand(b, s, [-0.08, 0.24, 0.06], [-0.6, 0.3, -0.5], [0.4, 0.9, 0.1], w, 0.35);
+      for (const [s] of SIDES) hand(b, s, [-0.08, 0.2, 0.2], [-0.5, 0.75, -0.25], [0.4, 0.9, 0.1], w, 0.35);
       break;
   }
   b.rig.fk();

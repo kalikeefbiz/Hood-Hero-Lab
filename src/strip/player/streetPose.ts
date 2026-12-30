@@ -108,8 +108,8 @@ export class StreetPose {
       this.toy.clear();
       if (thing) this.toy.add(propMesh(thing));
     }
-    const quick = next?.kind === "backoff" || next?.kind === "ball" || next?.kind === "duck" ? 0.22 : 0.55;
-    this.doing = step(this.doing, this.does !== null && (same || this.does === next), quick, 0.3);
+    const quick = next?.kind === "backoff" || next?.kind === "ball" ? 0.22 : next?.kind === "duck" ? 0.35 : 0.55;
+    this.doing = step(this.doing, this.does !== null && (same || this.does === next), quick, 0.4);
     this.speaking = step(this.speaking, Boolean(this.does?.speaks), 0.5);
     this.toy.visible = this.doing > 0.4;
     if (this.sack) this.sack.visible = this.held !== null && this.hands > 0.35;
