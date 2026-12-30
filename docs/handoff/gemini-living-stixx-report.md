@@ -558,3 +558,9 @@ Poses and props for sitting, eating, carrying and browsing are in "Benches and p
 - **`sit` needs a real seat.** `src/strip/benches.ts` lists every bench in the city, two seats each. A person is drawn sitting only when they stand still at a seat's `front`; otherwise they stand. Add a bench there and people use it.
 - **Changed in `streetCrowd.ts`, please keep when you merge:** people who came to a park or plaza to sit stood 3 to 6 m from the bench. `takeSeat` now walks them to a free seat for 32 to 75 s and back the same way. `restOnBench` lets someone alone who passes within 4 m of a free bench sit down on the way (`REST_CHANCE` by kind). Those chances are a first guess and yours to tune.
 - Still open: poses for watching a fight and backing away; boarding is a plain stand; named people don't sit or eat yet.
+
+### The Nawf's 48 blocks (Vesper's map, swapped in by Claude, 2026-12-30)
+
+`src/sim/nawfTurf.ts` replaces the six placeholder areas with Vesper's map (`docs/NAWF_TERRITORY.md`): 18 blocks for the Blips, 18 for Mudgang, 12 contested. The six ids you had are kept (`nawf:station-corridor`, `blips-west`, `blips-east`, `frontline-mason`, `muds-west`, `muds-east`), now one block each. How rough each kind of place is and who else is there (`PLACES`) is Claude's first setting, close to your old rows, and yours to tune. The rough anchors stay as they were.
+
+A home, work or visit tie now covers one block instead of a sixth of the Nawf, so fewer people have a reason to be on a hot one. Late at night on Mason that shows as 1 in `unaffiliatedOnDangerNoReason`, where it was 0.
