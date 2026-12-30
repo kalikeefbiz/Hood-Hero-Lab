@@ -118,10 +118,17 @@ export function mountDevInspector(
           .map(([z, c]) => `${z}:${c}`)
           .join(" ")
       : "";
+    const heroShopSummary = sim.smartPlaces
+      .getHeroBusinessStats()
+      .map((s) => `${s.label.split(" ")[0]}:${s.occupants}/${s.visitsToday}`)
+      .join(" · ");
+    const trainStats = sim.getStreetCrowd().getTrainStats();
     presenceEl.innerHTML = `
       <div class="inspector-subhead">Nav Health</div>
       <div class="inspector-kv" data-testid="inspector-nav-health"><span>Routes:</span><code>${navHealthSummary}</code></div>
       ${districtSummary ? `<div class="inspector-kv"><span>Districts:</span><code>${districtSummary}</code></div>` : ""}
+      <div class="inspector-kv"><span>Hero Shops (in/today):</span><code>${heroShopSummary}</code></div>
+      <div class="inspector-kv"><span>Nawf Station (in/out):</span><code>+${trainStats.arrived} / -${trainStats.departed}</code></div>
       <div class="inspector-subhead">Active GroupSessions (${snap.groupSessions.length}) · Proposals (${proposalCount})</div>
       <div class="inspector-presence-list" data-testid="inspector-group-sessions">
         ${

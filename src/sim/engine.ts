@@ -19,6 +19,7 @@ import {
 } from "./locomotion";
 import { DEFAULT_STREET_OBSTACLE_INDEX } from "./streetObstacles";
 import { BlockDangerField, selectStreetDisputePair, type BlockDangerReading } from "./blockDanger";
+import { HERO_BUSINESSES, SmartPlaceRegistry } from "./citySmartObjects";
 import { StreetCrowdSim } from "./streetCrowd";
 import type {
   StreetBody,
@@ -267,6 +268,7 @@ export class LivingBlockSim {
   private readonly edgeLookup = new Map<string, NavEdge>();
   private readonly npcLaneState = new Map<string, { preferred: number; current: number; turnRate: number }>();
   readonly blockDanger: BlockDangerField;
+  readonly smartPlaces: SmartPlaceRegistry;
   private streetCrowd: StreetCrowdSim | null = null;
   private readonly streetBodiesScratch: StreetBody[] = [];
   private readonly namedStreetSnapshots = new Map<string, StreetPerson>();
@@ -318,6 +320,17 @@ export class LivingBlockSim {
     this.blockDanger = new BlockDangerField({
       stanceResolver: (a, b) => this.factionPolitics.getStance(a, b),
       regionalTensionResolver: (zone) => this.regionalTensionByZone[zone] ?? 0,
+    });
+    this.smartPlaces = new SmartPlaceRegistry({
+      ownerAffinityResolver: (actorId, ownerId) => {
+        if (actorId.startsWith("street:") || actorId.startsWith("candidate:")) return undefined;
+        return this.relationships.getAffinity(actorId, ownerId) / 100;
+      },
+      ownerWorkingResolver: (ownerId) => {
+        const owner = this.npcs.find((n) => n.id === ownerId);
+        if (!owner) return true;
+        return owner.goal.activity === "work_shift" || !owner.isIndoors;
+      },
     });
     this.informationPropagation = new InformationPropagationEngine();
     this.lastPlayerRelevance = {
@@ -2179,6 +2192,36 @@ export class LivingBlockSim {
     const startId = startNode?.id ?? npc.currentNodeId;
     npc.currentNodeId = startId;
 
+    // Stage 4: if a named NPC has a poor relationship with a Hero shop owner, take casual
+    // shop errands to another open neighborhood shop instead (never overrides story obligations).
+    if (
+      goal.activity === "shop_errand" &&
+      goal.priority < BEHAVIOR_PRIORITY.narrativeObligation &&
+      HERO_BUSINESSES[goal.targetNodeId]
+    ) {
+      const hero = HERO_BUSINESSES[goal.targetNodeId]!;
+      if (hero.ownerId !== npc.id && this.relationships.getAffinity(npc.id, hero.ownerId) < -25) {
+        const alts: [string, string, string][] = [
+          ["door:res-store-liquor-deli", "res-store-liquor-deli", "Reservoir Liquor & Deli"],
+          ["door:reservoir.lil-jays", "reservoir.lil-jays", "Lil Jay's Market"],
+          ["door:reservoir.laundry", "reservoir.laundry", "Reservoir Laundry"],
+        ];
+        for (const [altNodeId, altDestId, altLabel] of alts) {
+          if (altNodeId === goal.targetNodeId || !this.navIndex.nodeById.has(altNodeId)) continue;
+          const altHero = HERO_BUSINESSES[altNodeId];
+          if (altHero && this.relationships.getAffinity(npc.id, altHero.ownerId) < -25) continue;
+          goal = {
+            ...goal,
+            targetNodeId: altNodeId,
+            destinationId: altDestId,
+            destinationLabel: altLabel,
+            reason: `Taking business to ${altLabel} instead`,
+          };
+          break;
+        }
+      }
+    }
+
     const bp = this.behavioralProfiles.get(npc.id);
     const purpose: MovementPurpose =
       goal.movementPurpose ??
@@ -3252,6 +3295,7 @@ export class LivingBlockSim {
       this.streetCrowd = new StreetCrowdSim({
         seed: (this.seed ^ 0x517cc1b7) >>> 0,
         dangerField: this.blockDanger,
+        smartRegistry: this.smartPlaces,
       });
     }
     return this.streetCrowd;
