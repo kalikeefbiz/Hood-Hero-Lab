@@ -32,6 +32,7 @@
     "prettier": "^3.9.10",
     "typescript": "~5.9.3",
     "vite": "^7.1.12",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "watlas": "^1.0.1"
   }
 }

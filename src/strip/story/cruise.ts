@@ -6,6 +6,7 @@ import { coolWithTrio, cruiseAverage, cruiseHours, cruiseOf, cruiseOffered, crui
 import { LABEL_LAYER } from "../pins";
 import { el } from "../placePanel";
 import { AstraAvatar, castSpec } from "../player/astraAvatar";
+import { PASSERSBY } from "../crowdLooks";
 import type { CarriedBox } from "../player/controller";
 import { uiRoot } from "../uiRoot";
 import type { Objective } from "./chains";
@@ -30,10 +31,9 @@ const TRIO_AT: Record<string, Point> = { joker: { x: 243.1, z: 5.0 }, dizzy: { x
 const FAMILY_AT: Record<string, Point & { name: string }> = { "contact-angels": { x: 246.6, z: 4.8, name: "Marisol" }, pablo: { x: 251.4, z: 4.9, name: "Pablo" } };
 /** Everybody else, on both sides. They step in as the car gets going. */
 const CROWD: Point[] = [{ x: 234.4, z: 4.6 }, { x: 235.8, z: 4.1 }, { x: 237.3, z: 4.7 }, { x: 238.9, z: 4.2 }, { x: 240.4, z: 4.8 }, { x: 247.9, z: 4.2 }, { x: 249.5, z: 4.5 }, { x: 232.4, z: 6.6 }, { x: 254, z: 7 }, { x: 253.4, z: 10.8 }];
-const LOOKS: [id: string, body: string, top: string, legs: string][] = [
-  ["walker-woman", "female-average", "#b4483c", "#3b4250"], ["walker-tee", "male-average", "#e8e4da", "#2f3136"], ["walker-girl", "female-young", "#d9a441", "#4a5058"],
-  ["walker-older", "male-older", "#6b4a3a", "#5a5348"], ["walker-hoodie", "male-lean", "#8d9094", "#2f3136"],
-];
+const LOOKS = ["pp-rosa", "pp-luis", "pp-gloria", "pp-manny", "pp-theo", "pp-ines", "pp-rome", "pp-lena", "pp-len", "pp-nia"];
+/** The boulevard dressed up for the night: what can be dyed is bright. */
+const SHIRTS = ["#b4483c", "#e8e4da", "#d9a441", "#6b4a3a", "#8d9094"];
 const PHONE: CarriedBox = { w: 0.09, h: 0.16, d: 0.02 }, BOX: CarriedBox = { w: 0.22, h: 0.1, d: 0.15 };
 const GRAVITY = 9.8;
 
@@ -194,8 +194,8 @@ export function mountCruise({ session, scene, living, walk, loader, url, streetR
     // ------------------------------------------------------------ the people
     const glass = keep(new THREE.MeshBasicMaterial({ color: "#cfe2ff", toneMapped: false })), slab = keep(new THREE.BoxGeometry(PHONE.w, PHONE.h, PHONE.d));
     const folks = CROWD.map((home, i) => {
-      const [id, body, top, legs] = LOOKS[i % LOOKS.length];
-      const avatar = new AstraAvatar(castSpec(id, body, { tints: { top, outer: top, legs, feet: "#f1efe9" } }), loader, url);
+      const id = LOOKS[i % LOOKS.length], { body, dye } = PASSERSBY[id], shirt = SHIRTS[i % SHIRTS.length];
+      const avatar = new AstraAvatar(castSpec(id, body, { tints: Object.fromEntries(dye.map((zone) => [zone, zone === "legs" ? "#4a5058" : shirt])) }), loader, url);
       avatar.root.name = "cruise-crowd"; root.add(avatar.root);
       avatar.held.add(new THREE.Mesh(slab, glass));
       return { avatar, home, films: i % 3 === 1, late: 0.5 + ((i * 37) % 10) / 10, wait: i * 0.013 };
