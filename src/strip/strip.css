@@ -565,6 +565,8 @@ body.fly-clean #fly, body.fly-clean .hud, body.fly-clean #fps, body.fly-clean .d
 #game:has(.police-stop[open][data-riding="true"]) :is(#moves, #pad, .hint, .hud) { display: none; }
 .police-stop[data-riding="true"] { inset: calc(10px + env(safe-area-inset-top)) 0 auto; outline: none; width: max-content; max-width: 92vw; }
 .police-stop[data-riding="true"]::backdrop { background: transparent; }
-.police-stop[data-riding="true"] .condition-card { padding: 10px 18px; }
+.police-stop[data-riding="true"] .condition-card { padding: 10px 12px 10px 18px; display: grid; grid-template-columns: auto auto; column-gap: 14px; align-items: center; }
+.police-stop[data-riding="true"] .actions { grid-area: 1 / 2 / span 2; }
+.police-stop[data-riding="true"] .act { min-height: 44px; padding: 8px 14px; white-space: nowrap; }
 .police-stop[data-riding="true"] h2 { font-size: 18px; margin: 0 0 2px; }
 .police-stop[data-riding="true"] .told { margin: 0; }

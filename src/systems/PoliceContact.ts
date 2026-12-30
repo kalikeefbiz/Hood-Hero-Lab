@@ -7,7 +7,7 @@ import { inventoryOf } from "./Inventory";
 import { officerName, type Report } from "./PoliceState";
 
 export type PolicePhase = NonNullable<Report["contact"]>["phase"];
-export type PoliceChoice = "answer" | "silent" | "run" | "surrender" | "search" | "ride" | "book" | "leave";
+export type PoliceChoice = "answer" | "silent" | "run" | "surrender" | "search" | "ride" | "skip" | "book" | "leave";
 
 export function currentStop(s: GameState) {
   if (!s.police || s.end || s.characters[s.playerId].status !== "active") return;
@@ -56,7 +56,7 @@ export function stopView(stop: NonNullable<ReturnType<typeof currentStop>>) {
         [["ride", "Go with the officer"]],
       );
     case "transport":
-      if (!contact.trip?.arrived) return card("En route to Central Precinct", []);
+      if (!contact.trip?.arrived) return card("En route to Central Precinct", [["skip", "Skip ride"]]);
       return card("Central Precinct. Booking will start your sentence.", [["book", "Continue to booking"]]);
     case "pursuit":
       return card("Stop running!", [["surrender", "Surrender"]]);
@@ -114,6 +114,14 @@ export function resolveStop(
       contact.trip = { start: { x: officer.x, z: officer.z }, started: p.at, arrived: false };
       contact.phase = "transport";
       break;
+    case "skip": {
+      // Straight to the door. The car, the officer and the booking are the ones a full ride ends with.
+      if (!contact.trip) return false;
+      contact.trip.skipped = contact.trip.arrived = true;
+      const { x, z, heading } = transportPose(contact.trip, p.at);
+      Object.assign(officer, { x, z, heading });
+      break;
+    }
     case "book":
       if (!contact.trip || !transportPose(contact.trip, p.at).arrived) return false;
       if (!charge && (!witnessed || (!violence && !contact.found))) return false;
