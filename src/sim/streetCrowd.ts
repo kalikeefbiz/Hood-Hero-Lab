@@ -22,6 +22,7 @@ import type { FactionId } from "../core/GameState";
 import { streetHeight } from "../strip/centralMap";
 import { DISTRICT_FRAMES, inBounds, type GeoDistrictId } from "../strip/cityGeography";
 import { districtAt } from "../strip/districts";
+import { seatsNear } from "../strip/benches";
 import { edgeBlocked, PASSERSBY_NAV_MAP } from "../strip/navMap";
 import {
   BlockDangerField,
@@ -103,6 +104,12 @@ const STATION_WATCH_DIST = 28;
 const TRAIN_PATIENCE_SEC = 40;
 /** Elbow room between two people standing at the same stop, in metres. */
 const STAND_GAP = 0.85;
+/** How far someone walks from a park's or a plaza's stopping place to a free bench seat, and how long they stay on it. */
+const SEAT_REACH = 7.5;
+const SEAT_SEC = [32, 75] as const;
+/** Someone passing a free bench this close may sit down for a while: the chance, once a trip. */
+const REST_REACH = 4;
+const REST_CHANCE: Partial<Record<StreetPersonKind, number>> = { elder: 0.4, unhoused: 0.4, resident: 0.18, shopper: 0.18, youth: 0.12, worker: 0.1, commuter: 0.05 };
 
 /** Minimum straight-line trip distance (m) so walkers actually traverse blocks. */
 const MIN_TRIP_DIST = 26;
@@ -170,6 +177,14 @@ interface StreetWalker {
   pendingDepart: boolean;
   /** Where they stand at a busy stop, beside whoever is already there. */
   stand: { x: number; z: number } | null;
+  /** On a bench: going to the seat and in it, standing up, or walking back to where they came from (`seatFrom`). */
+  seat: "taken" | "rising" | "leaving" | null;
+  seatFrom: { x: number; z: number } | null;
+  /** Sat down on the way somewhere: the trip goes on afterwards. */
+  resting: boolean;
+  /** The trip they last thought about sitting down on, and seconds until they look for a bench again. */
+  restTrip: number;
+  restLookSec: number;
   /** The way to face once there. */
   faceTo: number | null;
   x: number;
@@ -1445,6 +1460,11 @@ export class StreetCrowdSim {
         carrySec: 0,
         pendingDepart: false,
         stand: null,
+        seat: null,
+        seatFrom: null,
+        resting: false,
+        restTrip: 0,
+        restLookSec: 0,
         faceTo: null,
         x: resolved.x,
         z: resolved.z,
@@ -1631,6 +1651,11 @@ export class StreetCrowdSim {
       carrySec: 0,
       pendingDepart: false,
       stand: null,
+      seat: null,
+      seatFrom: null,
+      resting: false,
+      restTrip: 0,
+      restLookSec: 0,
         faceTo: null,
       x: platNode.x,
       z: platNode.z,
@@ -1808,6 +1833,7 @@ export class StreetCrowdSim {
   /** Picks a free place to stand at `place`: on it, or in a row beside whoever is there. `beside` keeps a doorway clear. */
   private takeStand(w: StreetWalker, place: CityPlace, beside = false): void {
     w.stand = null;
+    w.seat = null;
     const alongX = Math.cos(place.facing);
     const alongZ = -Math.sin(place.facing);
     const taken = (x: number, z: number) =>
@@ -1830,6 +1856,46 @@ export class StreetCrowdSim {
   }
 
   /** Steps over to the place they picked. Returns true while still walking there. */
+  /** The nearest free bench seat they can walk straight to from `from`, which is also where they go back to. */
+  private takeSeat(w: StreetWalker, from: { x: number; z: number }, reach = SEAT_REACH): boolean {
+    for (const seat of seatsNear(from.x, from.z, reach)) {
+      const { x, z } = seat.front;
+      if (this.walkers.some((o) => o !== w && o.stand && Math.hypot(o.stand.x - x, o.stand.z - z) < 0.3)) continue;
+      if (!this.walksStraight(from, seat.front) || !this.walksStraight(seat.front, from)) continue;
+      w.stand = { x, z };
+      w.faceTo = seat.facing;
+      w.seat = "taken";
+      w.seatFrom = { x: from.x, z: from.z };
+      w.useSec = this.rng.range(SEAT_SEC[0], SEAT_SEC[1]);
+      return true;
+    }
+    return false;
+  }
+  /** Someone walking past a free bench may sit down on it for a while; their trip goes on afterwards. */
+  private restOnBench(w: StreetWalker): boolean {
+    if (!seatsNear(w.x, w.z, REST_REACH).length) return false;
+    w.restTrip = w.tripSeq;
+    if (this.rng.next() >= (REST_CHANCE[w.kind] ?? 0) || !this.takeSeat(w, w, REST_REACH)) return false;
+    w.phase = "using_spot";
+    w.useActivity = "sit";
+    w.resting = true;
+    w.reason = "resting on a bench";
+    return true;
+  }
+  /** Whether stepToStand's steps get from `a` to `b` round whatever is between them. */
+  private walksStraight(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
+    let { x, z } = a;
+    for (let i = 0; i < 80; i++) {
+      const d = Math.hypot(b.x - x, b.z - z);
+      if (d < 0.08) return true;
+      const step = Math.min(d, 0.15);
+      const to = resolveFullCollision(x, z, x + ((b.x - x) / d) * step, z + ((b.z - z) / d) * step, this.navMap, 0.38, FURNITURE_BODY_RADIUS, this.obstacleIndex);
+      if (Math.hypot(to.x - x, to.z - z) < step * 0.4) return false;
+      x = to.x;
+      z = to.z;
+    }
+    return false;
+  }
   private stepToStand(w: StreetWalker, dt: number): boolean {
     if (!w.stand) return false;
     const dx = w.stand.x - w.x;
@@ -1898,6 +1964,7 @@ export class StreetCrowdSim {
           this.smartRegistry.leave(p.id);
           p.phase = "walking";
           p.useSec = 0;
+          p.resting = false;
         }
         p.originNodeId = w.originNodeId;
         p.originLabel = w.originLabel;
@@ -1910,6 +1977,7 @@ export class StreetCrowdSim {
         p.pauseSec = w.pauseSec;
         p.postUpSec = w.postUpSec;
         p.stand = null;
+        p.seat = null;
         if (w.postUpSec > 0 && fromPlace) this.takeStand(p, fromPlace);
         p.jaywalkTarget = null;
       }
@@ -1975,6 +2043,7 @@ export class StreetCrowdSim {
       if (w.phase !== "walking") {
         if (w.activePlace) this.smartRegistry.leave(w.id, w.activePlace.id);
         w.phase = "walking";
+        w.resting = false;
       }
       if (!wasFleeing) {
         this.planFleeRoute(w, danger);
@@ -2054,12 +2123,30 @@ export class StreetCrowdSim {
       }
       w.speed = Math.max(0, w.speed - dt * 5);
       if (w.faceTo !== null) w.heading = turnAngleToward(w.heading, w.faceTo, 5.5 * dt);
-      w.doing = w.useActivity;
+      // Nobody sits on thin air: without a bench they stand around.
+      w.doing = w.useActivity === "sit" && !(w.seat === "taken" && w.stand) ? "wait" : w.useActivity;
+      if (w.useSec <= 0 && w.seat === "taken" && w.stand) {
+        // Up on their feet first, then back the way they came.
+        w.seat = "rising";
+        w.doing = "wait";
+        w.useSec = 1.6;
+      } else if (w.useSec <= 0 && w.seat === "rising") {
+        w.seat = "leaving";
+        w.stand = w.seatFrom;
+        w.faceTo = null;
+        w.useSec = 14;
+      } else if (w.seat === "leaving") {
+        w.useSec = 0; // stepToStand has nowhere left to go: they are back
+      }
       if (w.useSec <= 0) {
+        w.seat = null;
         const finishedPlace = w.activePlace;
         const wasTrainArrival = w.useActivity === "board" && w.pathIndex < w.path.length;
         w.phase = "walking";
-        if (wasTrainArrival) {
+        if (w.resting) {
+          w.resting = false;
+          w.doing = "walk";
+        } else if (wasTrainArrival) {
           // Commuter finished stepping off the train: now walk down the station stairs into The Nawf!
           w.doing = "walk";
         } else {
@@ -2385,9 +2472,9 @@ export class StreetCrowdSim {
       // 3. Outdoor smart-object use (browsing market stalls, sitting at parks/benches, eating, waiting at bus shelters).
       if (w.fleeSec <= 0 && !safety.hurry && arrivedPlace && offer && !arrivedPlace.canEnter) {
         if (this.smartRegistry.tryEnter(arrivedPlace.id, w.id)) {
-          const bench = offer.outdoorActivity === "sit" ? this.smartRegistry.findNearbyBench(w.x, w.z, 4.5) : null;
-          w.faceTo = bench ? bench.facing : arrivedPlace.facing || null;
-          this.takeStand(w, arrivedPlace);
+          w.faceTo = arrivedPlace.facing || null;
+          w.seat = null;
+          w.resting = false;
           w.phase = "using_spot";
           // Only a crew, a hustler or a kid holds a corner; anybody else out there is just standing around.
           w.useActivity = offer.outdoorActivity === "post_up" && !holdsCorner(w.kind) ? "wait" : offer.outdoorActivity;
@@ -2395,8 +2482,9 @@ export class StreetCrowdSim {
             Math.min(offer.serviceMinSec, 10),
             Math.min(offer.serviceMaxSec, 24),
           );
+          if (offer.outdoorActivity !== "sit" || !this.takeSeat(w, arrivedPlace)) this.takeStand(w, arrivedPlace);
           w.speed = 0;
-          w.doing = w.useActivity;
+          w.doing = w.useActivity === "sit" ? "wait" : w.useActivity;
           if (w.useActivity === "sit") w.reason = `sitting at ${arrivedPlace.label}`;
           else if (w.useActivity === "browse") w.reason = `browsing ${arrivedPlace.label}`;
           else if (w.useActivity === "eat") w.reason = `eating at ${arrivedPlace.label}`;
@@ -2409,7 +2497,9 @@ export class StreetCrowdSim {
             mate.useSec = w.useSec;
             mate.reason = w.reason;
             mate.faceTo = w.faceTo;
-            this.takeStand(mate, arrivedPlace);
+            mate.seat = null;
+            if (w.useActivity !== "sit" || !this.takeSeat(mate, arrivedPlace)) this.takeStand(mate, arrivedPlace);
+            mate.useSec = w.useSec;
             this.syncSnapshot(mate);
           }
           this.syncSnapshot(w);
@@ -2466,6 +2556,16 @@ export class StreetCrowdSim {
       edge?.kind === "crosswalk" || fromNode.kind === "crosswalk" || toNode.kind === "crosswalk";
     const fleeing = w.fleeSec > 0;
     const avoidingFight = w.fightReaction === "avoid" && Boolean(fight);
+    if (!fleeing && !avoidingFight && !fight && !isCrosswalk && !w.partnerId && !w.hurryingThroughDanger && w.restTrip !== w.tripSeq) {
+      w.restLookSec -= dt;
+      if (w.restLookSec <= 0) {
+        w.restLookSec = 0.8;
+        if (this.restOnBench(w)) {
+          this.syncSnapshot(w);
+          return;
+        }
+      }
+    }
     const speedBoost = avoidingFight ? 1.26 : w.hurryingThroughDanger ? w.dangerSpeedMult : 1.0;
     const desiredSpeed = fleeing
       ? w.runSpeed

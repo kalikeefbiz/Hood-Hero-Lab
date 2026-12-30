@@ -12,6 +12,7 @@ import { Pose, STOUT, TRIM, type Stance } from "../../astra/pose.js";
 import { BodyRig } from "../../astra/bodies/fit.js";
 import { typeOf } from "../../astra/bodies/types.js";
 import { RelaxedStand } from "./relaxedStand";
+import { StreetPose } from "./streetPose";
 import { CastModel, type Tints } from "./castModel";
 import type { CarriedBox, PlayerView } from "./controller";
 import { MoveLayer, fitCrossing, type Act } from "./moveLayer";
@@ -120,6 +121,8 @@ export class AstraAvatar {
   /** Jumps, vaults, climbs, crouch and cover (moveLayer.ts), under the weapon stance. */
   private moves: MoveLayer;
   private relaxed: RelaxedStand | null;
+  /** Built the first time they sit, eat or carry something. */
+  private street: StreetPose | null = null;
   strike?: number;
   radio = false;
   private crouch = 0;
@@ -202,6 +205,8 @@ export class AstraAvatar {
   }
   /** Which version of a baked person to draw (0 close, 1 middle, 2 far), and whether they throw a shadow. */
   setLevel(lod: number, shadow = true) { this.cast?.setLevel(lod, shadow); }
+  /** 0 on their feet to 1 sitting on a bench. */
+  get seated() { return this.street?.seated ?? 0; }
   get level() { return this.cast?.level ?? 0; }
   /** Unposed since they were last seen: the next pose starts from where they face instead of turning there. */
   place() { this.placed = false; }
@@ -305,6 +310,7 @@ export class AstraAvatar {
     this.pose.set(this.stance(p));
     const m = this.m;
     if (!this.placed && this.spec.cast) m.yaw = p.heading;
+    const fresh = !this.placed;
     this.placed = true;
     const moving = p.speed > 0.05;
     // World direction and speed from the controller; standing still, turn in place to its heading.
@@ -318,6 +324,7 @@ export class AstraAvatar {
     m.low = Boolean(p.crouched) && !this.peek;
     this.debt += Math.min(dt, 0.2); // far people are posed every few frames
     this.pose.restore(this.rig);
+    this.street?.restore(this.rig);
     this.relaxed?.restore(this.rig);
     this.moves.restore(this.rig);
     while (this.debt >= STEP) {
@@ -330,6 +337,8 @@ export class AstraAvatar {
     this.fitted?.follow(m.rig);
     this.layMoves(dt, p);
     this.relaxed?.apply(rig, this.pose, dt, this.time, !moving && !this.drawn && !p.action && !this.lifted && !this.cover && this.crouch < 0.05);
+    if (p.street && !this.street) { this.street = new StreetPose(); this.model.add(this.street.prop); }
+    this.street?.apply(rig, this.pose, fresh ? 1 : dt, this.time, p.street ?? null, p.speed, this.size);
     this.pose.apply(rig, dt, this.time, !moving && this.crouch < 0.3);
     (this.palette.image as unknown as { data: Float32Array }).data = rig.skin();
     this.palette.needsUpdate = true;

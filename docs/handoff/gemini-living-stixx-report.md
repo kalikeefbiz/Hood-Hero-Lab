@@ -548,7 +548,13 @@ Running this audit on untouched `origin/main` exposed five real defects:
 - Ordinary people at a hangout `wait`; only crews, hustlers and kids `post_up`.
 - Dizzy and Baby Canon stand on the sidewalk now, not 0.4 m into the road.
 
-Still open for C14: poses and props for sitting, eating, carrying, browsing and boarding. Until then those people stand or walk with empty hands. Not checked on a real iPhone.
+Poses and props for sitting, eating, carrying and browsing are in "Benches and poses" below. Not checked on a real iPhone.
 
 **Next for Gemini:** Stage 5. The second station (Kirkwood & Blocc Boy) is the owner's decision.
 
+### Benches and poses (Claude, C14, 2026-12-30)
+
+- **Drawn now:** `sit`, `eat`, `carry` and `browse` (`src/strip/player/streetPose.ts`), with a bag or food in hand. Anything that says `eat` or `carry` gets them, walking or standing.
+- **`sit` needs a real seat.** `src/strip/benches.ts` lists every bench in the city, two seats each. A person is drawn sitting only when they stand still at a seat's `front`; otherwise they stand. Add a bench there and people use it.
+- **Changed in `streetCrowd.ts`, please keep when you merge:** people who came to a park or plaza to sit stood 3 to 6 m from the bench. `takeSeat` now walks them to a free seat for 32 to 75 s and back the same way. `restOnBench` lets someone alone who passes within 4 m of a free bench sit down on the way (`REST_CHANCE` by kind). Those chances are a first guess and yours to tune.
+- Still open: poses for watching a fight and backing away; boarding is a plain stand; named people don't sit or eat yet.
