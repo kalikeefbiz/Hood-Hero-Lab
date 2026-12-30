@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
-import { doors } from "../src/strip/generated/northDoors.json";
+import north from "../src/strip/generated/northDoors.json" with { type: "json" };
 
-const precinct = doors.find((d) => d.locationId === "downtown.precinct")!;
+const precinct = north.doors.find((d) => d.locationId === "downtown.precinct")!;
 
 for (const scenario of ["player-stop", "robbery-stop"]) {
   test("the responding officer hands " + scenario + " to custody once", async ({ page }, info) => {
