@@ -7,12 +7,14 @@ import { DISTRICT_FRAMES } from "../strip/cityGeography";
 import { NPC_SPOTS, WALLS } from "../strip/cityMap";
 import { StreetCrowdSim } from "../sim";
 import { CROWD_MAX, startCrowd } from "../strip/crowd";
-import { dress, hoodAt } from "../strip/crowdLooks";
+import { PASSERSBY, dress, hoodAt } from "../strip/crowdLooks";
 import { BYSTANDERS, bystander } from "../strip/living";
 import { ASTRA_CAST } from "../strip/player/astraAvatar";
 import { RelaxedStand } from "../strip/player/relaxedStand";
 import { Pose } from "../astra/pose.js";
 import { Rig } from "../astra/rig.js";
+// @ts-expect-error a plain script, used by scripts/bake-cast.mjs
+import { CROWD } from "../../scripts/bake-cast/crowd/people.mjs";
 
 interface Glb { nodes: { name: string; mesh: number }[]; meshes: { primitives: { indices: number; attributes: Record<string, number> }[] }[]; accessors: { count: number }[] }
 function read(file: string): Glb {
@@ -21,7 +23,7 @@ function read(file: string): Glb {
 }
 
 describe("baked people", () => {
-  it.each([...new Set(Object.values(ASTRA_CAST).map((s) => s.model))])("%s is light enough for a phone, near and far", (model) => {
+  it.each([...new Set([...Object.values(ASTRA_CAST).map((s) => s.model), ...Object.keys(PASSERSBY).map((id) => `assets/models/characters/cast/${id}.glb`)])])("%s is light enough for a phone, near and far", (model) => {
     const file = `public/${model}`;
     expect(existsSync(file)).toBe(true);
     expect(statSync(file).size).toBeLessThan(2_100_000);
@@ -124,19 +126,39 @@ describe("passersby", () => {
   });
 
   it("are not drawn from the same file as somebody beside them", () => {
-    const taken = new Set<string>();
-    for (let i = 0; i < 7; i++) taken.add(dress("resident", i * 7919 + 1, "reservoir", taken).file);
-    expect(taken.size).toBe(7);
+    for (const hood of Object.keys(DISTRICT_FRAMES) as (keyof typeof DISTRICT_FRAMES)[]) {
+      const taken = new Set<string>();
+      for (let i = 0; i < 9; i++) taken.add(dress("resident", i * 7919 + 1, hood, taken).file);
+      expect(taken.size, hood).toBe(9);
+    }
     expect(hoodAt(0, 0)).toBe("reservoir");
     expect(hoodAt(130, 14)).toBe("downtown");
   });
 
-  it("keep the same body and clothes, fitting who they are", () => {
-    expect(dress("youth", 1234)).toEqual(dress("youth", 1234));
-    const looks = Array.from({ length: 400 }, (_, i) => dress("resident", i * 7919 + 1));
-    expect(new Set(looks.map((l) => l.file)).size).toBe(7);
-    expect(looks.some((l) => l.file === "walker-older")).toBe(false);
-    expect(new Set(looks.map((l) => l.tints.top)).size).toBe(9);
+  it("keep the same body and clothes, fitting who they are and where they live", () => {
+    expect(dress("youth", 1234, "rio")).toEqual(dress("youth", 1234, "rio"));
+    const people = (kind: Parameters<typeof dress>[0], hood: Parameters<typeof dress>[2]) => new Set(Array.from({ length: 400 }, (_, i) => dress(kind, i * 7919 + 1, hood).file));
+    for (const hood of Object.keys(DISTRICT_FRAMES) as (keyof typeof DISTRICT_FRAMES)[]) {
+      expect(people("resident", hood).size, hood).toBeGreaterThanOrEqual(8);
+      expect(people("elder", hood).size, hood).toBeGreaterThanOrEqual(3);
+      for (const kind of ["resident", "elder", "youth", "worker", "commuter", "shopper"] as const) for (const file of people(kind, hood)) expect(PASSERSBY[file].hoods, `${file} in ${hood}`).toContain(hood);
+      // Few enough for an old phone's memory.
+      expect(Object.values(PASSERSBY).filter((p) => p.hoods.includes(hood)).length, hood).toBeLessThanOrEqual(18);
+    }
+    expect([...people("elder", "rio")].some((id) => PASSERSBY[id].roles.includes("youth"))).toBe(false);
+  });
+
+  it("are dyed where their clothes were baked pale, and nowhere else", () => {
+    for (const [id, p] of Object.entries(PASSERSBY)) {
+      const { look, type } = CROWD[id] as { look: Record<string, string | null>; type: string };
+      expect(Object.keys(look).filter((slot) => look[slot]?.includes("#")), id).toEqual([...p.dye]);
+      expect(p.body, id).toBe(type);
+    }
+  });
+
+  it("do not live in the hood of the neighbor whose head scan they share", () => {
+    const homes = { rochelle: "south", leonard: "south", viv: "south", hector: "south", harris: "reservoir", ray: "reservoir", denise: "reservoir", tonya: "reservoir", shay: "reservoir", tyty: "reservoir", nell: "reservoir", reggie: "reservoir" } as const;
+    for (const [id, p] of Object.entries(PASSERSBY)) if (p.kin in homes) expect(p.hoods, id).not.toContain(homes[p.kin as keyof typeof homes]);
   });
 
   it("show whose they are: a crew's colour on the crew, and never on anyone else", () => {

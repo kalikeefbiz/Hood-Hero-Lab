@@ -6,7 +6,8 @@
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Avatar, type AvatarSpec } from "./player/avatar";
-import { AstraAvatar, ASTRA_CAST } from "./player/astraAvatar";
+import { AstraAvatar, ASTRA_CAST, castSpec } from "./player/astraAvatar";
+import { PASSERSBY } from "./crowdLooks";
 import { CITY_CHARACTER_ASSETS, LIKENESS_CHARACTERS } from "./characterAssets";
 import type { Motion } from "./player/controller";
 
@@ -70,15 +71,18 @@ export function startReviewFixture(
  * to look a whole group over on a phone. A preview fixture like the loop above.
  */
 export const LINEUPS: Record<string, readonly string[]> = {
+  people: Object.keys(PASSERSBY),
   blocc: ["big-riq", "dooda", "j-money", "bam", "trell", "boogie", "nook", "baby-reek", "tay-savage", "k3"],
 };
+/** Somebody with a name, or a passerby. */
+const looksOf = (id: string) => ASTRA_CAST[id] ?? (PASSERSBY[id] && castSpec(id, PASSERSBY[id].body));
 export function startLineup(
   who: string, at: { x: number; z: number; heading: number }, scene: THREE.Scene, loader: GLTFLoader, url: (p: string) => string,
 ) {
-  const ids = (LINEUPS[who] ?? who.split(",")).filter((id) => ASTRA_CAST[id]);
+  const ids = (LINEUPS[who] ?? who.split(",")).filter((id) => looksOf(id));
   const fx = Math.sin(at.heading), fz = Math.cos(at.heading), row = 5;
   const people = ids.map((id, i) => {
-    const avatar = new AstraAvatar(ASTRA_CAST[id], loader, url);
+    const avatar = new AstraAvatar(looksOf(id)!, loader, url);
     avatar.root.name = `review:${id}`;
     scene.add(avatar.root);
     const inRow = Math.min(row, ids.length - Math.floor(i / row) * row);

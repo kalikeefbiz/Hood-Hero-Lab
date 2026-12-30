@@ -26,7 +26,7 @@ export async function openBakery(bhlab) {
   const browser = await chromium.launch({ ...(existsSync(own) ? { executablePath: own } : {}), args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const page = await browser.newPage();
   page.on("pageerror", (e) => console.error("page:", e.message));
-  page.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) console.error("page:", m.text().slice(0, 400)); });
+  page.on("console", (m) => { if (m.type() === "info" && process.env.PARTS) console.log(m.text()); if (m.type() === "error" && !/404/.test(m.text())) console.error("page:", m.text().slice(0, 400)); });
   await page.goto(`${server.resolvedUrls.local[0]}__bake`);
   await page.waitForFunction(() => window.ready, null, { timeout: 60_000 });
   return { page, close: async () => { await browser.close(); await server.close(); } };
