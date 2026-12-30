@@ -1,0 +1,49 @@
+block,row,label,status,controller,contestedWith,x0,x1,z0,z1,id,hood,vibe,reason
+nawf-0-0,North End,West freight,Blips,blips,,-82,-40.0,-378,-344.0,nawf:0-0,nawf,industrial,The depot’s south doors open straight onto Wood and Vern’s end of Nawf Avenue.
+nawf-0-1,North End,West walk-ups,Blips,blips,,-40.0,10.3,-378,-344.0,nawf:0-1,nawf,residential,The Blips can reach these stoops from Wood and Vern’s block without crossing the El.
+nawf-0-2,North End,Tower approach,Blips,blips,,10.3,60.0,-378,-344.0,nawf:0-2,nawf,residential,"From the station’s west side, these walk-ups give the Blips a route to the north tower."
+nawf-0-3,North End,North tower,Blips,blips,,60.0,106.0,-378,-344.0,nawf:0-3,nawf,projects,Both sets grew up in the Projects. This tower faces the Blips’ northern approach to the station.
+nawf-0-4,North End,Rail freight,Blips,blips,,106.0,152.0,-378,-344.0,nawf:0-4,nawf,industrial,"From the Blips’ north tower, the depot opens an eastward route behind the station."
+nawf-0-5,North End,East walk-ups,Blips,blips,,152.0,204.0,-378,-344.0,nawf:0-5,nawf,residential,The passage gives the Blips a way east from the north tower without using the disputed station.
+nawf-0-6,North End,Shop flats,Blips,blips,,204.0,260.0,-378,-344.0,nawf:0-6,nawf,residential,"The hardware shops draw these flats toward Nawf Avenue, behind the Blips’ side of the El."
+nawf-0-7,North End,East freight,Blips,blips,,260.0,310,-378,-344.0,nawf:0-7,nawf,industrial,"The north depot opens onto the Blips’ end of Nawf Avenue, far from the Mudgang market."
+nawf-1-0,Nawf Avenue,Wood & Vern,Blips,blips,,-82,-40.0,-344.0,-300.0,nawf:1-0,nawf,residential,Wood and Vern stand here. Keel and Dice are just across the street at the west Projects.
+nawf-1-1,Nawf Avenue,Freight yard,Blips,blips,,-40.0,10.3,-344.0,-300.0,nawf:1-1,nawf,industrial,The yard sits between Wood and Vern’s post and the playground beside Zaire’s tower.
+nawf-1-2,Nawf Avenue,Stair approach,Blips,blips,,10.3,60.0,-344.0,-300.0,nawf:1-2,nawf,residential,The route from Wood and Vern’s post to the station steps passes these flats.
+nawf-1-3,Nawf Avenue,Nawf Ave Stn,Contested,blips,muds,60.0,106.0,-344.0,-300.0,nawf:station-corridor,nawf,transit,Blips approach from the west. The stair and platform also draw traffic up from Mudgang’s side.
+nawf-1-4,Nawf Avenue,Ball court,Blips,blips,,106.0,152.0,-344.0,-300.0,nawf:1-4,nawf,plaza,The depot and upper flats give the Blips two approaches to this court without crossing the El.
+nawf-1-5,Nawf Avenue,Tower flats,Blips,blips,,152.0,204.0,-344.0,-300.0,nawf:1-5,nawf,residential,These stoops face the disputed Union tower from the Blips’ side of the rail line.
+nawf-1-6,Nawf Avenue,Union Hardware,Blips,blips,,204.0,260.0,-344.0,-300.0,nawf:blips-east,nawf,commercial,The shops serve the Blips’ upper flats. The route from the Mudgang towers stops across the El.
+nawf-1-7,Nawf Avenue,East passage,Blips,blips,,260.0,310,-344.0,-300.0,nawf:1-7,nawf,residential,These homes link the upper freight yard to the disputed depot at the east bend.
+nawf-2-0,Union Street,West Projects,Blips,blips,,-82,-40.0,-300.0,-252.0,nawf:2-0,nawf,projects,"Zaire posts at this tower. Keel and Dice stand outside, making this the clearest Blips block."
+nawf-2-1,Union Street,Playground,Blips,blips,,-40.0,10.3,-300.0,-252.0,nawf:blips-west,nawf,plaza,"The playground sits beside Zaire’s tower on the way to Northside Gym, north of Freeman’s posts."
+nawf-2-2,Union Street,Northside Gym,Blips,blips,,10.3,60.0,-300.0,-252.0,nawf:2-2,nawf,commercial,The gym and deli give Zaire a turn south from the Projects toward the bodega under the El.
+nawf-2-3,Union Street,Station flats,Contested,blips,muds,60.0,106.0,-300.0,-252.0,nawf:2-3,nawf,residential,Walk-ups below the platform meet the route north from Mason’s repair shop and laundry.
+nawf-2-4,Union Street,Union green,Contested,muds,blips,106.0,152.0,-300.0,-252.0,nawf:2-4,nawf,plaza,Four entrances join the station court to the approach from the Mudgang side at Soto Auto.
+nawf-2-5,Union Street,Union tower,Contested,blips,muds,152.0,204.0,-300.0,-252.0,nawf:2-5,nawf,projects,Both sets grew up in the Projects. This tower links the Blips’ upper flats to the path from the deli.
+nawf-2-6,Union Street,Bend houses,Contested,muds,blips,204.0,260.0,-300.0,-252.0,nawf:2-6,nawf,residential,The row houses sit between the upper hardware shops and Mudgang’s eastern tower cluster.
+nawf-2-7,Union Street,East depot,Contested,muds,blips,260.0,310,-300.0,-252.0,nawf:2-7,nawf,industrial,The El turns south here. The market route meets the depot road from the north edge.
+nawf-3-0,Mason Street,West walk-up,Contested,blips,muds,-82,-40.0,-252.0,-210.0,nawf:3-0,nawf,residential,"The west Projects face the route from the community center, one block off Freeman’s stoops."
+nawf-3-1,Mason Street,Martínez,Contested,muds,blips,-40.0,10.3,-252.0,-210.0,nawf:3-1,nawf,commercial,Shoppers pass between the Blips’ playground and Banks and Sway on Freeman.
+nawf-3-2,Mason Street,Four-way green,Contested,blips,muds,10.3,60.0,-252.0,-210.0,nawf:3-2,nawf,plaza,The four paths bring Zaire’s bodega approach across the route from Freeman to the memorial.
+nawf-3-3,Mason Street,Mason St Deli,Contested,blips,muds,60.0,106.0,-252.0,-210.0,nawf:frontline-mason,nawf,frontline,The repair shop and laundry sit where traffic from the station meets the Freeman ball court.
+nawf-3-4,Mason Street,Soto Auto,Mudgang,muds,,106.0,152.0,-252.0,-210.0,nawf:3-4,nawf,commercial,The shop row gives the Freeman flats a direct approach to Union’s disputed green.
+nawf-3-5,Mason Street,Playground,Contested,muds,blips,152.0,204.0,-252.0,-210.0,nawf:3-5,nawf,plaza,The Union tower and the Freeman tower face each other across these paths.
+nawf-3-6,Mason Street,East tower,Mudgang,muds,,204.0,260.0,-252.0,-210.0,nawf:3-6,nawf,projects,This tower joins the two above the deli and liquor shops. Both crews have roots in the Projects.
+nawf-3-7,Mason Street,Garden,Mudgang,muds,,260.0,310,-252.0,-210.0,nawf:3-7,nawf,plaza,The garden lies on the eastern route from the market to the disputed depot under the El.
+nawf-4-0,Freeman Boulevard,Civic corner,Mudgang,muds,,-82,-40.0,-210.0,-162.0,nawf:4-0,nawf,civic,The center’s approach faces Freeman and the route to The Court. The programs stay public.
+nawf-4-1,Freeman Boulevard,Freeman stoops,Mudgang,muds,,-40.0,10.3,-210.0,-162.0,nawf:4-1,nawf,residential,Imani sleeps here. Banks and Sway stand on the stoops one crossing behind The Court.
+nawf-4-2,Freeman Boulevard,Bodega + wall,Contested,blips,muds,10.3,60.0,-210.0,-162.0,nawf:4-2,nawf,frontline,Zaire visits the Blips’ bodega. Imani watches the defaced Mudgang memorial next door.
+nawf-4-3,Freeman Boulevard,Ball court,Mudgang,muds,,60.0,106.0,-210.0,-162.0,nawf:4-3,nawf,plaza,This court connects the wall to Freeman’s walk-ups and the food shops to the south.
+nawf-4-4,Freeman Boulevard,Freeman flats,Mudgang,muds,,106.0,152.0,-210.0,-162.0,nawf:4-4,nawf,residential,The flats connect Soto Auto to the barbershop between Imani’s end and the eastern towers.
+nawf-4-5,Freeman Boulevard,Deli tower,Mudgang,muds,,152.0,204.0,-210.0,-162.0,nawf:4-5,nawf,projects,"The front door opens toward River Deli, the Mudgang corner on Imani’s afternoon route."
+nawf-4-6,Freeman Boulevard,Market tower,Mudgang,muds,,204.0,260.0,-210.0,-162.0,nawf:4-6,nawf,projects,This tower faces B & G Liquors and joins the eastern homes above the market.
+nawf-4-7,Freeman Boulevard,Market flats,Mudgang,muds,,260.0,310,-210.0,-162.0,nawf:4-7,nawf,residential,"The flats sit between the garden and the stalls, on the same side of the El as the market."
+nawf-5-0,Kirkwood North,Court green,Mudgang,muds,,-82,-40.0,-162.0,-118,nawf:5-0,nawf,plaza,The green’s east path leads to The Court. Its north path reaches the community center.
+nawf-5-1,Kirkwood North,The Court,Mudgang,muds,,-40.0,10.3,-162.0,-118,nawf:muds-west,nawf,linkup,Imani posts at the gate with Rell and Flick. Their daily presence outweighs the older purple bench cue.
+nawf-5-2,Kirkwood North,Kirkwood Grocery,Mudgang,muds,,10.3,60.0,-162.0,-118,nawf:5-2,nawf,commercial,This grocery is the first shop row east of The Court on Imani’s route toward the deli.
+nawf-5-3,Kirkwood North,Fish & Chips,Mudgang,muds,,60.0,106.0,-162.0,-118,nawf:5-3,nawf,commercial,The takeout and electronics doors keep the route from The Court to the barber in one stretch.
+nawf-5-4,Kirkwood North,Barbershop,Mudgang,muds,,106.0,152.0,-162.0,-118,nawf:5-4,nawf,commercial,Fresh Cuts is one block west of the Mudgang deli along Imani’s shopping route.
+nawf-5-5,Kirkwood North,River Deli,Mudgang,muds,,152.0,204.0,-162.0,-118,nawf:muds-east,nawf,commercial,The location record gives Mudgang this corner. Imani comes here for food.
+nawf-5-6,Kirkwood North,B & G Liquors,Mudgang,muds,,204.0,260.0,-162.0,-118,nawf:5-6,nawf,commercial,"The liquor store and Union Cuts connect two Mudgang corners, the deli and the market."
+nawf-5-7,Kirkwood North,Street market,Mudgang,muds,,260.0,310,-162.0,-118,nawf:5-7,nawf,commercial,The market’s eight stalls anchor the east end. The location record assigns this corner to Mudgang.
