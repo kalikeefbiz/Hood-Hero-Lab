@@ -5,6 +5,7 @@ import * as THREE from "three";
 import type { Quaternion, Vector3 } from "three";
 import { fingers } from "../../astra/grip.js";
 import type { Pose } from "../../astra/pose.js";
+import { gesture, propMesh, propOf, type Doing } from "./streetGesture";
 import { Q, V, clamp, palm, rot, smooth, type Rig } from "../../astra/rig.js";
 
 export interface StreetAct {
@@ -12,6 +13,10 @@ export interface StreetAct {
   seat?: number | null;
   hold?: "food" | "bag" | null;
   browse?: boolean;
+  /** How high their feet rest while they sit: the step below. */
+  foot?: number;
+  /** What else they are doing (streetGesture.ts). */
+  does?: Doing | null;
   /** Same person, same way of sitting and same bag. */
   look?: number;
 }
@@ -68,9 +73,17 @@ export class StreetPose {
   private hands = 0;
   private look = 0;
   private held: "food" | "bag" | null = null;
+  private sack: THREE.Object3D | null = null;
   private seat = 0;
   /** Whose pose it is, remembered while they get up again. */
   private who = 0;
+  private foot = 0;
+  /** What they are doing with their hands, how far into it, and how much they are the one talking. */
+  private does: Doing | null = null;
+  private doing = 0;
+  private speaking = 0;
+  private toy = new THREE.Group();
+  constructor() { this.prop.add(this.toy); }
   private saved: { locals: Quaternion[]; root: Vector3 } | null = null;
 
   /** 0 on their feet to 1 sitting. */
@@ -80,32 +93,47 @@ export class StreetPose {
   apply(rig: Rig, pose: Pose, dt: number, t: number, act: StreetAct | null, speed: number, size: number) {
     const step = (v: number, on: boolean, up: number, down = up) => clamp(v + (on ? dt / up : -dt / down));
     const who = (this.who = act?.look ?? this.who);
-    if (act?.seat) this.seat = act.seat;
+    if (act?.seat) { this.seat = act.seat; this.foot = act.foot ?? 0; }
     this.sit = step(this.sit, Boolean(act?.seat), 0.95, 0.8);
     this.look = step(this.look, Boolean(act?.browse), 0.6);
     // Empty the hands of one thing before the other is in them.
     const want = act?.hold ?? null;
     if (this.held !== want && this.hands <= 0) this.take(want, who);
     this.hands = step(this.hands, want !== null && this.held === want, 0.6, 0.35);
-    this.prop.visible = this.held !== null && this.hands > 0.35;
-    if (this.sit <= 0 && this.hands <= 0 && this.look <= 0) return;
+    const next = act?.does ?? null, same = next !== null && this.does?.kind === next.kind;
+    if (same) this.does = next;
+    else if (this.doing <= 0) {
+      this.does = next;
+      const thing = next && propOf(next, who);
+      this.toy.clear();
+      if (thing) this.toy.add(propMesh(thing));
+    }
+    const quick = next?.kind === "backoff" || next?.kind === "ball" ? 0.22 : next?.kind === "duck" ? 0.35 : 0.55;
+    this.doing = step(this.doing, this.does !== null && (same || this.does === next), quick, 0.4);
+    this.speaking = step(this.speaking, Boolean(this.does?.speaks), 0.5);
+    this.toy.visible = this.doing > 0.4;
+    if (this.sack) this.sack.visible = this.held !== null && this.hands > 0.35;
+    if (this.sit <= 0 && this.hands <= 0 && this.look <= 0 && this.doing <= 0) return;
     this.saved = { locals: rig.list.map((b) => b.local.clone()), root: rig.root.clone() };
     const f = V(0, 0, 1).applyQuaternion(rig.b["root"]!.q); f.y = 0; f.normalize();
     const left = V(f.z, 0, -f.x), face = rot(0, Math.atan2(f.x, f.z), 0);
     if (this.sit > 0) this.sitDown(rig, pose, t + (who % 97), who, face, size);
     if (this.look > 0) this.browse(rig, pose, t + (who % 89), f, left, face);
+    if (this.doing > 0 && this.does) gesture({ rig, pose, prop: this.toy, t: t + (who % 83), who, w: smooth(0, 1, this.doing), size, f, left, face, seated: this.sit > 0.5 }, this.does, smooth(0, 1, this.speaking));
     if (this.hands > 0 && this.held === "food") this.eat(rig, pose, t + (who % 61), f, left, face);
     if (this.hands > 0 && this.held === "bag") this.carry(rig, pose, t, f, left, face, speed);
   }
 
   private take(what: "food" | "bag" | null, look: number) {
-    this.prop.clear();
+    this.sack?.removeFromParent();
+    this.sack = null;
     this.held = what;
     if (!what) return;
     const { bags, food } = props();
-    this.prop.add((what === "food" ? food : bags[look % bags.length]).clone());
+    this.sack = (what === "food" ? food : bags[look % bags.length]).clone();
+    this.prop.add(this.sack);
     // Shadows cost a draw each, and nobody misses a sandwich's.
-    if (what === "bag") this.prop.children[0].castShadow = true;
+    if (what === "bag") this.sack.castShadow = true;
   }
 
   private sitDown(rig: Rig, pose: Pose, t: number, look: number, face: Quaternion, size: number) {
@@ -130,7 +158,7 @@ export class StreetPose {
     for (const [s, sd] of SIDES) {
       const was = b["foot" + sd]!, stood = was.p.clone(), out = s === 1 ? 0.03 : -0.02;
       // The feet stay about where they stood while the hips go back over the seat.
-      const goal = at(s * wide, 0.088, 0.41 + out).lerp(stood.setY(Math.max(0.088 + ground, root.y + 0.088)), 1 - w);
+      const step = this.foot / size, goal = at(s * wide, 0.088 + step, 0.41 + out).lerp(stood.setY(Math.max(0.088 + ground + step * w, root.y + 0.088)), 1 - w);
       rig.solve("thigh" + sd, "shin" + sd, "foot" + sd, goal, V(s * 0.16, 0.35, 1).applyQuaternion(face), face.clone().multiply(rot(0, s * 0.12, 0)), 2.5, 0);
       rig.world("foot" + sd, face.clone().multiply(rot(0, s * 0.14, 0)));
       rig.local("toe" + sd, Q());
@@ -184,8 +212,8 @@ export class StreetPose {
     rig.fk();
     const hand = b["hand.R"]!;
     const turn = hand.q.clone().multiply(palm(-1, along, out).invert());
-    this.prop.position.copy(hand.p).add(inHand.applyQuaternion(turn));
-    this.prop.quaternion.copy(turn.multiply(new THREE.Quaternion().setFromUnitVectors(UP, tip)));
+    this.sack!.position.copy(hand.p).add(inHand.applyQuaternion(turn));
+    this.sack!.quaternion.copy(turn.multiply(new THREE.Quaternion().setFromUnitVectors(UP, tip)));
   }
 
   private carry(rig: Rig, pose: Pose, t: number, f: Vector3, left: Vector3, face: Quaternion, speed: number) {
@@ -200,9 +228,9 @@ export class StreetPose {
     grasp(rig, -1, w, { curl: 1, grip: 0, radius: 0.02, time: t, opposition: 0.6 });
     rig.fk();
     const hand = b["hand" + sd]!;
-    this.prop.position.copy(hand.p).addScaledVector(UP, -0.085).addScaledVector(out, 0.012);
+    this.sack!.position.copy(hand.p).addScaledVector(UP, -0.085).addScaledVector(out, 0.012);
     const sway = 0.05 * Math.min(1, speed) * Math.sin(t * 5.1);
-    this.prop.quaternion.copy(face).multiply(rot(-swing * 0.5 + sway, Math.PI / 2, 0));
+    this.sack!.quaternion.copy(face).multiply(rot(-swing * 0.5 + sway, Math.PI / 2, 0));
   }
 
   restore(rig: Rig) {

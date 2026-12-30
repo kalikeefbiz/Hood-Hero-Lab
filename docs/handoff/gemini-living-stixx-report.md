@@ -564,3 +564,17 @@ Poses and props for sitting, eating, carrying and browsing are in "Benches and p
 `src/sim/nawfTurf.ts` replaces the six placeholder areas with Vesper's map (`docs/NAWF_TERRITORY.md`): 18 blocks for the Blips, 18 for Mudgang, 12 contested. The six ids you had are kept (`nawf:station-corridor`, `blips-west`, `blips-east`, `frontline-mason`, `muds-west`, `muds-east`), now one block each. How rough each kind of place is and who else is there (`PLACES`) is Claude's first setting, close to your old rows, and yours to tune. The rough anchors stay as they were.
 
 A home, work or visit tie now covers one block instead of a sixth of the Nawf, so fewer people have a reason to be on a hot one. Late at night on Mason that shows as 1 in `unaffiliatedOnDangerNoReason`, where it was 0.
+
+### People who stay put, and what they do with their hands (Claude, 2026-12-30)
+
+The owner asked for an immersive city before more missions. Measured on 17 corners at five hours, 80 to 97% of the people out were walking and nobody ever talked. Now about a third to four fifths stay put, by place and hour, with something to do.
+
+- **`src/sim/streetScenes.ts`** works out about 530 places where something can go on, from the city's own data: front steps, corners, shop walls, ball courts, the pitch, stalls, chess tables, the barrel on The Lot, the memorial. `SHARE` says when. No hand-placed list, so new doors and courts get people too.
+- **`streetCrowd.ts`** has a phase `"scene"`. `fillScenes` runs them near the player with up to 48% of the crowd (`SCENE_SHARE`); people come and go out of sight or walk in and out, and passersby can join. Pass `scenes: []` to `StreetCrowdSim` to switch it off.
+- **`src/sim/pickupGame.ts`** is the ball: dribbles, passes, shots, kicks. `getBalls()` gives the drawing its position.
+- **`StreetPerson.act`** says what the body does (`StreetActKind`), `act.seat` where they sit or lean. Drawn by `src/strip/player/streetGesture.ts`.
+- **Fights:** onlookers get `watch` (some film it), people too close get `backoff` and step away facing it.
+- With fewer people walking, shops lost customers; errands weigh 4.5 more in `pickDestinationFor`. Shops together still see about a third fewer visits than before, spread over all of them.
+- A person standing with an `act` has a reason: `g6AuditAnd60fpsSmoothness.test.ts` counts it so.
+
+**Yours to tune:** the shares, sizes and who (`who`) of each scene. **Yours to build on in Stage 5:** scenes are the natural place for things to start, such as an argument at a dice game. Not checked on a real iPhone.
