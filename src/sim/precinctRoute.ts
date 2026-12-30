@@ -2,17 +2,22 @@
 // the Lil Bit Lane connector. The southern grid joins it along Kirkwood.
 import { NORTH_BLOCKS, NORTH_DOORS } from "../strip/northDoors";
 import { EAST_GRID, EAST_AVENUES } from "../strip/eastsideMap";
-import { ROAD_WIDTH } from "../strip/cityGeography";
+import { DISTRICT_FRAMES, ROAD_WIDTH } from "../strip/cityGeography";
 
 type Point = { x: number; z: number };
 export const precinct = NORTH_DOORS.find((d) => d.locationId === "downtown.precinct")!;
 const centre = ROAD_WIDTH / 2;
 const crossStreets = EAST_GRID.map((r) => r.zn + centre);
 const boulevard = crossStreets.find((z) => z > 0 && z < precinct.z)!;
-const north = [
-  ...new Set(NORTH_BLOCKS.filter((b) => b.id.startsWith("nawf") && b.z1 < -118).map((b) => b.z1 + centre)),
-];
+const nawf = DISTRICT_FRAMES.nawf.bounds;
+const northBlocks = NORTH_BLOCKS.filter((b) => b.id.startsWith("nawf-"));
+const north = [...new Set(northBlocks.filter((b) => b.z1 < nawf.z1).map((b) => b.z1 + centre))];
+const northAvenues = [...new Set(northBlocks.filter((b) => b.x1 < nawf.x1).map((b) => b.x1 + centre))];
 const south = [150, 198, 246, 294, 342].map((z) => z + centre);
+const through = [10.3, 60, 106, 152];
+const east = EAST_AVENUES.map((a) => (a.x0 + a.x1) / 2);
+const southAvenues = [-59.1, 10.3, ...east];
+const avenues = [-59.1, ...through, ...east];
 const nearest = (n: number, options: number[]) =>
   options.reduce((a, b) => (Math.abs(a - n) < Math.abs(b - n) ? a : b));
 const length = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.z - a.z);
@@ -21,19 +26,16 @@ const lerp = (a: Point, b: Point, t: number) => ({ x: a.x + t * (b.x - a.x), z: 
 /** Project the pickup onto a road, take a through avenue, then pull up outside the precinct.
  * Clip the corners with quadratic arcs, leaving the car inside the intersection. */
 export function routeToPrecinct(start: Point) {
-  const upper = start.z < -118,
-    lower = start.z > 112;
+  const upper = start.z < nawf.z1,
+    lower = start.z > DISTRICT_FRAMES.south.bounds.z0;
   const z = nearest(start.z, upper ? north : lower ? south : crossStreets);
-  const x = upper
-    ? 106
-    : lower
-      ? 10.3
-      : nearest(start.x, [-59.1, 10.3, 60, 106, 152, ...EAST_AVENUES.map((a) => (a.x0 + a.x1) / 2)]);
+  const x = nearest(start.x, upper ? northAvenues : lower ? southAvenues : avenues);
   const onAvenue = Math.abs(start.x - x) < Math.abs(start.z - z);
-  const pickup = onAvenue ? { x, z: start.z } : { x: Math.max(-59.1, Math.min(302, start.x)), z };
+  const west = upper || lower ? -78 : -59.1;
+  const pickup = onAvenue ? { x, z: start.z } : { x: Math.max(west, Math.min(302, start.x)), z };
   const points = [pickup];
   // The west end of Lil Bit Lane is fenced off from Baylor. Cross at the next open junction.
-  if (pickup.x <= -46 && (pickup.z === boulevard || onAvenue)) {
+  if (!upper && !lower && pickup.x <= -46 && (pickup.z === boulevard || onAvenue)) {
     pickup.x = -59.1;
     const bypass = nearest(
       pickup.z,
@@ -42,8 +44,12 @@ export function routeToPrecinct(start: Point) {
     if (Math.abs(pickup.z - bypass) > 0.1) points.push({ x: pickup.x, z: bypass });
     points.push({ x: 10.3, z: bypass }, { x: 10.3, z: boulevard });
   } else if (pickup.z !== boulevard) {
-    const avenue = x === -59.1 ? 10.3 : x;
-    if (pickup.x !== avenue) points.push({ x: avenue, z });
+    // A local avenue can be the nearest pickup without running all the way downtown.
+    const avenue = upper ? nearest(x, through) : lower || x === -59.1 ? 10.3 : x;
+    if (pickup.x !== avenue) {
+      if (onAvenue && pickup.z !== z) points.push({ x, z });
+      points.push({ x: avenue, z });
+    }
     points.push({ x: avenue, z: boulevard });
   }
   const last = points[points.length - 1];

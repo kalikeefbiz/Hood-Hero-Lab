@@ -107,6 +107,23 @@ describe("player calls", () => {
     expect(p.calls[0].result).toBe("departed");
     expect(p.calls[0].contact).toBeUndefined();
   });
+  it("starts a visible trip when restoring a pre-ride transport card", () => {
+    const { s, advance, choose, officer, e } = fixture("violence");
+    advance(4);
+    choose("silent");
+    choose("search");
+    choose("ride");
+    delete currentStop(s)!.contact.trip;
+    const loaded = deserialize(serialize(s));
+    expect(resolveStop(loaded, e.id, officer.unit, "transport", "book")).toBe(false);
+    const p = loaded.police!;
+    net.advance(p, p.at + 1);
+    const trip = currentStop(loaded)?.contact.trip;
+    expect(trip?.arrived).toBe(false);
+    net.advance(p, p.at + 25);
+    expect(currentStop(loaded)?.contact.trip).toBe(trip);
+    expect(resolveStop(loaded, e.id, officer.unit, "transport", "book")).toBe(true);
+  });
   it("restores transport, books once and keeps the standard dawn release", () => {
     const { s, advance, choose, officer, e } = fixture("violence");
     advance(4);
