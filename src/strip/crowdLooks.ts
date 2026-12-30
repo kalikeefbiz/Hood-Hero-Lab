@@ -74,6 +74,13 @@ const EVERYONE = Object.keys(PASSERSBY);
 /** What one person is drawn from: a baked file, the body type it was made on, and the colours of their clothes. */
 export interface Look { file: string; body: string; tints: Tints }
 
+/** Somebody in one set of colours, for looking them over outside a street. */
+export function sample(id: string): Look {
+  const { body, dye } = PASSERSBY[id], n = EVERYONE.indexOf(id), tints: Tints = {};
+  for (const zone of dye) tints[zone] = zone === "legs" ? LEGS[n % LEGS.length] : TOPS[n % TOPS.length];
+  return { file: id, body, tints };
+}
+
 /** The hood a place is in, or null between them. */
 export const hoodAt = (x: number, z: number): GeoDistrictId | null =>
   (Object.keys(DISTRICT_FRAMES) as GeoDistrictId[]).find((h) => inBounds(DISTRICT_FRAMES[h].bounds, x, z)) ?? null;
