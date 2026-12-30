@@ -247,8 +247,8 @@ describe("player calls", () => {
       // West along Lil Bit Lane, then round the corner, at the player's own running speed.
       for (let i = 0; i < 640 && !result; i++) {
         if (!stops || i < 20) {
-          if (at.x > -38) at.x -= 0.42;
-          else at.z += 0.42;
+          if (at.x > -38) at.x -= 0.441;
+          else at.z += 0.441;
         }
         advance(0.1, at);
         const c = p.calls[0];

@@ -1,0 +1,356 @@
+{
+  "items": [
+    {
+      "id": "W10",
+      "name": "Circuit 08 racing jacket",
+      "slot": "outerwear",
+      "views": {
+        "front": "W10-front.png",
+        "back": "W10-back.png"
+      },
+      "file": "W10-front.png",
+      "view": "front"
+    },
+    {
+      "id": "W11",
+      "name": "Butterfly baby tee",
+      "slot": "top",
+      "views": {
+        "front": "W11-front.png",
+        "back": "W11-back.png"
+      },
+      "file": "W11-front.png",
+      "view": "front"
+    },
+    {
+      "id": "W12",
+      "name": "Shearling suede bomber",
+      "slot": "outerwear",
+      "views": {
+        "front": "W12-front.png",
+        "back": "W12-back.png"
+      },
+      "file": "W12-front.png",
+      "view": "front"
+    },
+    {
+      "id": "W13",
+      "name": "Lavender dice zip hoodie",
+      "slot": "outerwear",
+      "views": {
+        "front": "W13-front.png",
+        "back": "W13-back.png"
+      },
+      "file": "W13-front.png",
+      "view": "front"
+    },
+    {
+      "id": "W14",
+      "name": "Silver star mockneck",
+      "slot": "top",
+      "views": {
+        "front": "W14-front.png",
+        "back": "W14-back.png"
+      },
+      "file": "W14-front.png",
+      "view": "front"
+    },
+    {
+      "id": "W15",
+      "name": "Red stitch jeans",
+      "slot": "bottom",
+      "views": {
+        "front": "W15-front.png",
+        "back": "W15-back.png"
+      },
+      "file": "W15-front.png",
+      "view": "front"
+    },
+    {
+      "id": "W16",
+      "name": "Charm denim skirt",
+      "slot": "bottom",
+      "views": {
+        "front": "W16-front.png",
+        "back": "W16-back.png"
+      },
+      "file": "W16-front.png",
+      "view": "front"
+    },
+    {
+      "id": "W17",
+      "name": "Cream carpenters",
+      "slot": "bottom",
+      "views": {
+        "front": "W17-front.png",
+        "back": "W17-back.png"
+      },
+      "file": "W17-front.png",
+      "view": "front"
+    },
+    {
+      "id": "W18",
+      "name": "Lavender velour flares",
+      "slot": "bottom",
+      "views": {
+        "front": "W18-front.png",
+        "back": "W18-back.png"
+      },
+      "file": "W18-front.png",
+      "view": "front"
+    },
+    {
+      "id": "W19",
+      "name": "Camo parachute pants",
+      "slot": "bottom",
+      "views": {
+        "front": "W19-front.png",
+        "back": "W19-back.png"
+      },
+      "file": "W19-front.png",
+      "view": "front"
+    },
+    {
+      "id": "W20",
+      "name": "Cherry racer",
+      "slot": "footwear",
+      "views": {
+        "side": "W20-side.png",
+        "back": "W20-back.png",
+        "front": "W20-front.png"
+      },
+      "file": "W20-front.png",
+      "view": "front"
+    },
+    {
+      "id": "W21",
+      "name": "Blue lace platform",
+      "slot": "footwear",
+      "views": {
+        "side": "W21-side.png",
+        "back": "W21-back.png",
+        "front": "W21-front.png"
+      },
+      "file": "W21-front.png",
+      "view": "front"
+    },
+    {
+      "id": "W22",
+      "name": "Chestnut shearling boot",
+      "slot": "footwear",
+      "views": {
+        "side": "W22-side.png",
+        "back": "W22-back.png",
+        "front": "W22-front.png"
+      },
+      "file": "W22-front.png",
+      "view": "front"
+    },
+    {
+      "id": "W23",
+      "name": "Lilac runner",
+      "slot": "footwear",
+      "views": {
+        "side": "W23-side.png",
+        "back": "W23-back.png",
+        "front": "W23-front.png"
+      },
+      "file": "W23-front.png",
+      "view": "front"
+    },
+    {
+      "id": "W24",
+      "name": "Black combat boot",
+      "slot": "footwear",
+      "views": {
+        "side": "W24-side.png",
+        "back": "W24-back.png",
+        "front": "W24-front.png"
+      },
+      "file": "W24-front.png",
+      "view": "front"
+    },
+    {
+      "id": "M25",
+      "name": "Forest 77 jersey",
+      "slot": "top",
+      "views": {
+        "front": "M25-front.png",
+        "back": "M25-back.png"
+      },
+      "file": "M25-front.png",
+      "view": "front"
+    },
+    {
+      "id": "M26",
+      "name": "Yard skull tee",
+      "slot": "top",
+      "views": {
+        "front": "M26-front.png",
+        "back": "M26-back.png"
+      },
+      "file": "M26-front.png",
+      "view": "front"
+    },
+    {
+      "id": "M27",
+      "name": "Cobalt track jacket",
+      "slot": "outerwear",
+      "views": {
+        "front": "M27-front.png",
+        "back": "M27-back.png"
+      },
+      "file": "M27-front.png",
+      "view": "front"
+    },
+    {
+      "id": "M28",
+      "name": "Sand work jacket",
+      "slot": "outerwear",
+      "views": {
+        "front": "M28-front.png",
+        "back": "M28-back.png"
+      },
+      "file": "M28-front.png",
+      "view": "front"
+    },
+    {
+      "id": "M29",
+      "name": "Dusk moon hoodie",
+      "slot": "top",
+      "views": {
+        "front": "M29-front.png",
+        "back": "M29-back.png"
+      },
+      "file": "M29-front.png",
+      "view": "front"
+    },
+    {
+      "id": "M30",
+      "name": "Baggy denim shorts",
+      "slot": "bottom",
+      "views": {
+        "front": "M30-front.png",
+        "back": "M30-back.png"
+      },
+      "file": "M30-front.png",
+      "view": "front"
+    },
+    {
+      "id": "M31",
+      "name": "Woodland cargos",
+      "slot": "bottom",
+      "views": {
+        "front": "M31-front.png",
+        "back": "M31-back.png"
+      },
+      "file": "M31-front.png",
+      "view": "front"
+    },
+    {
+      "id": "M32",
+      "name": "Cobalt track pants",
+      "slot": "bottom",
+      "views": {
+        "front": "M32-front.png",
+        "back": "M32-back.png"
+      },
+      "file": "M32-front.png",
+      "view": "front"
+    },
+    {
+      "id": "M33",
+      "name": "Charcoal carpenter jeans",
+      "slot": "bottom",
+      "views": {
+        "front": "M33-front.png",
+        "back": "M33-back.png"
+      },
+      "file": "M33-front.png",
+      "view": "front"
+    },
+    {
+      "id": "M34",
+      "name": "Stacked gray sweats",
+      "slot": "bottom",
+      "views": {
+        "front": "M34-front.png",
+        "back": "M34-back.png"
+      },
+      "file": "M34-front.png",
+      "view": "front"
+    },
+    {
+      "id": "M35",
+      "name": "Forest court low",
+      "slot": "footwear",
+      "views": {
+        "side": "M35-side.png",
+        "back": "M35-back.png",
+        "front": "M35-front.png"
+      },
+      "file": "M35-front.png",
+      "view": "front"
+    },
+    {
+      "id": "M36",
+      "name": "Wheat work boot",
+      "slot": "footwear",
+      "views": {
+        "side": "M36-side.png",
+        "back": "M36-back.png",
+        "front": "M36-front.png"
+      },
+      "file": "M36-front.png",
+      "view": "front"
+    },
+    {
+      "id": "M37",
+      "name": "Cobalt runner",
+      "slot": "footwear",
+      "views": {
+        "side": "M37-side.png",
+        "back": "M37-back.png",
+        "front": "M37-front.png"
+      },
+      "file": "M37-front.png",
+      "view": "front"
+    },
+    {
+      "id": "M38",
+      "name": "Brown skate low",
+      "slot": "footwear",
+      "views": {
+        "side": "M38-side.png",
+        "back": "M38-back.png",
+        "front": "M38-front.png"
+      },
+      "file": "M38-front.png",
+      "view": "front"
+    },
+    {
+      "id": "M39",
+      "name": "Plum high top",
+      "slot": "footwear",
+      "views": {
+        "side": "M39-side.png",
+        "back": "M39-back.png",
+        "front": "M39-front.png"
+      },
+      "file": "M39-front.png",
+      "view": "front"
+    }
+  ],
+  "outfits": [
+    "W10 W15 W20",
+    "W11 W16 W21",
+    "W12 W17 W22",
+    "W13 W18 W23",
+    "W14 W19 W24",
+    "M25 M30 M35",
+    "M26 M31 M36",
+    "M27 M32 M37",
+    "M28 M33 M38",
+    "M29 M34 M39"
+  ]
+}
