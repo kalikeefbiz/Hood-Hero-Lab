@@ -25,7 +25,7 @@ import { drawShadowShapes, mergeShadows } from "./streetShadows";
 import { createSharedTextures } from "./sharedTextures";
 import { WALLS, FENCES, DOORS, STOREFRONTS, HOUSES, PLAYER_START, GATHERING_SPOTS } from "./cityMap";
 import { anchorById } from "./anchors";
-import { arrest } from "../systems/Incarceration";
+import { arrest, referArrest } from "../systems/Incarceration";
 import { hospitalize } from "../systems/Danger";
 import { finalizeEnding } from "../systems/EndConditions";
 import { record } from "../core/EventLog";
@@ -35,6 +35,7 @@ import { bystander, startLiving } from "./living";
 import { startLineup, startReviewFixture, type ReviewFixture } from "./reviewFixture";
 import { SHOW_START, startMovesShow } from "./movesShow";
 import { mountNewsPanel } from "./newsPanel";
+import { createPrecinctRide } from "./precinctRide";
 import { mountPolicePanel } from "./policePanel";
 import { mountConditionPanel } from "./conditionPanel";
 import { LABEL_LAYER } from "./pins";
@@ -670,6 +671,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       onMenu: () => opts.onMenu(),
     }) : null;
     if (condition) cleanups.push(() => condition.dispose());
+    const ride = walk ? createPrecinctRide(scene, camera, loader, url, signal) : null;
     const policePanel = walk ? mountPolicePanel(session) : null;
     if (policePanel) cleanups.push(policePanel.dispose);
     // Season 1's opening (story/opening.ts): in the player's campaign, or ?sandbox&opening to look at it
@@ -853,7 +855,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         }
       }
       // Foreground play time moves the campaign clock (World Clock V3); the simulation follows it.
-      if (!opening?.paused() && !policePanel?.blocking()) session.advance(dt * 1000 * (session.mode === "sandbox" ? speed.value : 1));
+      if (!opening?.paused() && (!policePanel?.blocking() || policePanel.riding())) session.advance(dt * 1000 * (session.mode === "sandbox" ? speed.value : 1));
+      if (walk && ride) walk.api.passenger(ride(session.state, dt));
       // Lighting follows the clock at dawn and dusk (the Dusk / Night button still overrides between).
       const daytime = session.time.isDaytime;
       if (daytime !== wasDaytime) { wasDaytime = daytime; mode = daytime ? "dusk" : "night"; applyMode(); }
@@ -995,16 +998,17 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       const meet = params.get("meet");
       const npc = meet ? living.sim.getNpc(meet) ?? bystander(meet) ?? living.officer(meet) : undefined;
       if (npc) { walk.api.standNear(npc.x, npc.z, 3, npc.facing); walk.api.face(npc.x, npc.z); }
-      // Seed an event only. Visibility, dispatch and all subsequent decisions run normally.
-      if (scenarioParam === "player-stop" || scenarioParam === "player-warning") {
+      // Seed the incident. The robbery also supplies the referral a failed job can produce.
+      if (scenarioParam === "player-stop" || scenarioParam === "player-warning" || scenarioParam === "robbery-stop") {
         const lead = session.state.police?.officers.find(o => o.unit === "RE-1D");
         if (lead) {
           walk.api.standNear(lead.x, lead.z, 2.5, lead.heading);
           walk.api.face(lead.x, lead.z);
           session.devApply(s => {
-            record(s, "risk", "Sandbox street incident", [s.playerId], [s.playerId], {
+            const event = record(s, "risk", "Sandbox street incident", [s.playerId], [s.playerId], {
               world: { kind: scenarioParam === "player-stop" ? "violence" : "crime", zone: "reservoir" },
             });
+            if (scenarioParam === "robbery-stop") referArrest(s, s.playerId, "witnessed robbery", 1, event.id);
           });
         }
       }

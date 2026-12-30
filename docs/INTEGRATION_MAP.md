@@ -22,6 +22,7 @@
 
 | ID | Agent | Status | Dependency | Branch / PR | Acceptance criteria | Deployment | Remaining defects |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| CCJ-02C arrest callers and transport | Codex Vesper | in review | #289 | `codex/vesper-ccj-transport` (#291) | Patrol handoff, physical trip to Central Precinct, one booking | Pending review | Physical iPhone pending. Player ride uses a boarding cut. NPC custody begins at contact. |
 | CCJ-02C player contact | Codex Vesper, integrated by Claude | reviewed, merged for the owner's playtest | #283 | `codex/vesper-patrol-review` (#288), with review tests on `claude/project-thread-hftsgl` | Resolve identified player calls on scene without duplicate custody | Lab after merge | Legacy arrest callers and physical transport still to move over. Physical iPhone pending |
 | [CCJ-02A/B](CCJ_02_INTEGRATION.md) | Codex Vesper, integrated by Claude | reviewed, waiting for the owner's playtest | G6 street simulation | `codex/vesper-ccj-02` (#275), with uniforms and fixes on `claude/project-thread-hftsgl` | Persistent patrols respond to observed incidents and resume coverage | Lab after merge | Who fights and how the street reacts: Gemini. Consequences: 02C. Physical iPhone not checked. |
 | [City sound](handoff/astra-sound-pass.md) | Astra | in review | Owner brief | `codex/city-sound` | [Street ambience, nearby voices and five district tracks](CITY_SOUND.md) | Lab after merge | Physical iPhone playback still to verify |

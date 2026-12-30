@@ -3,6 +3,7 @@
 // engine-backed card as the developer selector, after the engine's normal arrival there). Walking
 // up to a person, standing or mid-walk, offers whatever gameplay says you can do with them
 // (Greet, Talk, Talk business, Continue conversation) through the street-conversation API.
+import { precinct } from "../sim/precinctRoute";
 import { streetHeight } from "./centralMap";
 import { uiRoot } from "./uiRoot";
 import { playerCondition } from "./playerCondition";
@@ -165,7 +166,7 @@ export function startWalk(host: WalkHost) {
   /** Held, admitted or dead: off the street (see conditionRev below). */
   let offStreet = false;
   /** A story card is up: stand still and offer nothing until it's closed. */
-  let held = false;
+  let held = false, riding = false;
   /** Inside a room of its own (the workshop): the street's doors and people are out of reach. */
   let indoors = false;
   /** Jobs that have hold of the buttons, by name. The first with something to say has them. */
@@ -590,6 +591,13 @@ export function startWalk(host: WalkHost) {
       },
       people,
       combat,
+      passenger: (pose?: { x: number; z: number; heading: number }) => {
+        if (!pose && !riding) return;
+        if (pose) player.place(pose.x, pose.z, pose.heading);
+        else if (offStreet) player.place(precinct.x, precinct.z, precinct.facing);
+        riding = !!pose;
+        avatar.root.visible = !riding && !offStreet;
+      },
       hold: (on: boolean) => { held = on; },
       /** Take the player into a room drawn as its own scene, or (null) back out to the street, at a spot. */
       indoors: (room: { scene: THREE.Scene; solids: Solids } | null, at: { x: number; z: number; heading: number }) => {

@@ -112,7 +112,14 @@ describe("player calls", () => {
     choose("answer");
     choose("search");
     choose("ride");
+    expect(resolveStop(s, e.id, officer.unit, "transport", "book")).toBe(false);
+    const start = officer.x;
+    advance(5);
+    expect(officer.x).toBeGreaterThan(start);
     let loaded = deserialize(serialize(s));
+    expect(resolveStop(loaded, e.id, officer.unit, "transport", "book")).toBe(false);
+    net.advance(loaded.police!, loaded.police!.at + 18);
+    loaded.cycleElapsedMs += 18000;
     expect(resolveStop(loaded, e.id, officer.unit, "transport", "book")).toBe(true);
     expect(resolveStop(loaded, e.id, officer.unit, "transport", "book")).toBe(false);
     expect(
@@ -134,6 +141,7 @@ describe("player calls", () => {
     expect(currentStop(s)?.contact.found).toBe(true);
     expect(inventoryOf(s).slots.some((i) => i.itemId === "jewelry")).toBe(true);
     choose("ride");
+    advance(20);
     choose("book");
     expect(inventoryOf(s).slots.some((i) => i.itemId === "jewelry")).toBe(false);
   });
@@ -190,7 +198,10 @@ describe("player calls", () => {
   });
 
   it("makes running worth trying: flat out gets away, stopping to look back doesn't", () => {
-    for (const [stops, end] of [[false, "escaped"], [true, "caught"]] as const) {
+    for (const [stops, end] of [
+      [false, "escaped"],
+      [true, "caught"],
+    ] as const) {
       const { p, player, advance, choose } = fixture("violence");
       for (let i = 0; i < 200 && p.calls[0].contact?.phase !== "question"; i++) advance(0.1);
       choose("run");

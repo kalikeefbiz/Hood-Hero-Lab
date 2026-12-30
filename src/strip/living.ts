@@ -487,7 +487,9 @@ export function startLiving(host: LivingHost) {
     const police = host.crowd === undefined ? undefined : sim.stepPatrol(host.state(),player,!!host.patrolProof);
     const poses = stagedPoses([...adapter.sync(sim, alpha), ...bystanders.filter((b) => isOut(b.id))]);
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert()));
-    poses.push(...policePoses(police?.officers ?? [], player, dt));
+    const driver = police?.calls.find(c => c.contact?.trip)?.primary;
+    for (const pose of policePoses(police?.officers ?? [], player, dt))
+      if (pose.id !== driver) poses.push(pose);
     standApart(staged.size ? poses.filter((p) => !staged.has(p.id)) : poses);
     const eye = camera.position;
     let danger: Body | null = state.playerId && combatEngaged(state, state.playerId) ? { x: player.x, z: player.z } : null;

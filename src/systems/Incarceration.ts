@@ -1,3 +1,4 @@
+import { policeTime } from "./PoliceState";
 import { eventCause } from "../core/WorldEvents";
 import { confiscateCarried } from "./RobberyCareer";
 import { interruptSession } from "./SessionLifecycle";
@@ -60,4 +61,21 @@ export function releaseEligible(s: GameState) {
         world: { kind: "release", transition: "custody-end", subjectId: c.id, sourceEventId: r.eventId } },
     );
   }
+}
+
+/** Preserve the original roll and sentence. The walkable city must reach the person before custody.
+ * Board and simulation-only games have no patrol clock to advance a referral. */
+export function referArrest(s: GameState, target: string, cause: string, severity: number, eventId?: string) {
+  if (!s.police) return arrest(s, target, cause, severity, eventId);
+  if (s.end || s.characters[target]?.status !== "active") return;
+  // Pressure has no eyewitness of its own. It can only escalate an existing, identified incident.
+  const source = eventId ?? s.police.calls.find(c =>
+    c.closed === null && c.suspects.includes(target) &&
+    (target !== s.playerId || c.contact?.phase === "pending"))?.source;
+  if (!source) return;
+  const call = s.police.calls.find(c => c.source === source);
+  if (call && (call.closed !== null || call.charges?.some(q => q.target === target))) return;
+  const referrals = s.police.referrals ??= [];
+  if (!referrals.some(q => q.source === source && q.target === target))
+    referrals.push({ source, target, cause, severity, at: policeTime(s) });
 }

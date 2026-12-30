@@ -1,3 +1,4 @@
+import { transportPose } from "../sim/precinctRoute";
 import type { GameState } from "../core/GameState";
 import { record } from "../core/EventLog";
 import { closeCall } from "../sim/police";
@@ -21,10 +22,18 @@ export function currentStop(s: GameState) {
 export function stopView(stop: NonNullable<ReturnType<typeof currentStop>>) {
   const { contact, officer } = stop;
   const title = officerName(officer);
+  const charge = stop.call.charges?.find((q) => q.target === contact.target);
+  // The player hears the allegation, never the simulation's internal risk or exposure label.
+  const incident = charge?.cause.includes("robbery")
+    ? "a robbery"
+    : charge?.cause.includes("street work")
+      ? "a street sale"
+      : charge?.cause === "witnessed violence" || contact.witnessedViolence
+        ? "an assault"
+        : "a report on this block";
   const card = (message: string, choices: [PoliceChoice, string][]) => ({ title, message, choices });
   switch (contact.phase) {
     case "question": {
-      const incident = contact.witnessedViolence ? "an assault" : "a report on this block";
       return card(`Hold up. I need to ask you about ${incident}. What happened?`, [
         ["answer", "Give your account"],
         ["silent", "Stay silent"],
@@ -39,15 +48,16 @@ export function stopView(stop: NonNullable<ReturnType<typeof currentStop>>) {
       return card("I have no reason to hold you. You’re free to go.", [["leave", "Walk away"]]);
     case "detained":
       return card(
-        contact.found
-          ? "I found contraband. You’re under arrest."
-          : "You’re under arrest for witnessed violence.",
+        charge
+          ? "You’ve been identified in connection with " + incident + ". You’re under arrest."
+          : contact.found
+            ? "I found contraband. You’re under arrest."
+            : "You’re under arrest for witnessed violence.",
         [["ride", "Go with the officer"]],
       );
     case "transport":
-      return card("You’re being taken to the station. Booking will start your sentence.", [
-        ["book", "Continue to booking"],
-      ]);
+      if (!contact.trip?.arrived) return card("En route to Central Precinct", []);
+      return card("Central Precinct. Booking will start your sentence.", [["book", "Continue to booking"]]);
     case "pursuit":
       return card("Stop running!", [["surrender", "Surrender"]]);
   }
@@ -72,13 +82,14 @@ export function resolveStop(
     return false;
   const { contact, call, officer } = stop;
   const p = s.police!;
+  const charge = call.charges?.find((q) => q.target === s.playerId);
   const witnessed = contact.grounds === "observed";
   const violence = witnessed && contact.witnessedViolence;
   switch (choice) {
     case "answer":
     case "silent":
       // Declining to answer is not evidence. Only an observed offense supports a search.
-      contact.phase = witnessed ? "search" : "release";
+      contact.phase = charge ? "detained" : witnessed ? "search" : "release";
       break;
     case "run":
       contact.trail = { x: officer.x, z: officer.z, started: p.at, seen: p.at };
@@ -87,7 +98,7 @@ export function resolveStop(
     case "surrender":
       if (contact.trail?.seen !== p.at) return false;
       delete contact.trail;
-      contact.phase = witnessed ? "search" : "release";
+      contact.phase = charge ? "detained" : witnessed ? "search" : "release";
       officer.speed = 0;
       officer.route = [];
       officer.duty = "assess";
@@ -100,15 +111,17 @@ export function resolveStop(
       contact.phase = violence || contact.found ? "detained" : "warning";
       break;
     case "ride":
+      contact.trip = { start: { x: officer.x, z: officer.z }, started: p.at, arrived: false };
       contact.phase = "transport";
       break;
     case "book":
-      if (!witnessed || (!violence && !contact.found)) return false;
+      if (!contact.trip || !transportPose(contact.trip, p.at).arrived) return false;
+      if (!charge && (!witnessed || (!violence && !contact.found))) return false;
       arrest(
         s,
         s.playerId,
-        violence ? "witnessed violence" : "contraband found during a stop",
-        violence ? 2 : 1,
+        charge?.cause ?? (violence ? "witnessed violence" : "contraband found during a stop"),
+        charge?.severity ?? (violence ? 2 : 1),
         source,
       );
       closeCall(p, call, "booked");

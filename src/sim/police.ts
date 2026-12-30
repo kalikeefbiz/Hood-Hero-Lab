@@ -1,3 +1,5 @@
+import { arrest } from "../systems/Incarceration";
+import { transportPose } from "./precinctRoute";
 import { record } from "../core/EventLog";
 // CCJ-02. Decisions live in the campaign checkpoint. Navigation and movement are G6's.
 import type { GameState, ZoneId } from "../core/GameState";
@@ -41,6 +43,7 @@ export interface IncidentObservation extends Point {
   participants: string[];
   description: string;
   anonymous?: boolean;
+  dispatch?: boolean;
   /** Only set when the source contract explicitly identifies the initiating actor. */
   initiator?: string;
 }
@@ -48,7 +51,7 @@ export function perceive(p: Police, e: IncidentObservation, people: readonly Obs
   const officer = p.officers.find((o) => o.duty !== "off" && o.duty !== "injured" && sight(o, e, 22));
   const witnesses = people.filter((w) => !e.participants.includes(w.id) && sight(w, e, 13)).map((w) => w.id);
   if (officer) witnesses.push(officer.id);
-  if (!witnesses.length && !e.anonymous) return;
+  if (!witnesses.length && !e.anonymous && !e.dispatch) return;
   const existing = p.calls.find((c) => c.source === e.source);
   const actor = e.initiator;
   const suspects =
@@ -79,7 +82,7 @@ export function perceive(p: Police, e: IncidentObservation, people: readonly Obs
     at: p.at,
     witnesses,
     suspects,
-    via: officer ? "officer" : anonymous ? "anonymous" : "witness",
+    via: e.dispatch ? "dispatch" : officer ? "officer" : anonymous ? "anonymous" : "witness",
     status: "queued",
     primary: null,
     backup: null,
@@ -272,6 +275,7 @@ export class PatrolNetwork {
         // A replacement must find the player again. Never carry over a decision from a missing officer.
         if (c.contact) {
           c.contact.phase = "pending";
+          delete c.contact.trip;
           delete c.contact.trail;
           delete c.contact.found;
         }
@@ -314,7 +318,8 @@ export class PatrolNetwork {
       trail.z = player.z;
       trail.seen = p.at;
       if (p.at - trail.started > 1 && distance(lead, player) < 1.6) {
-        contact.phase = contact.grounds === "observed" ? "search" : "release";
+        contact.phase =
+          contact.grounds === "referral" ? "detained" : contact.grounds === "observed" ? "search" : "release";
         delete contact.trail;
         this.assess(p, lead, c);
         lead.heading = Math.atan2(player.x - lead.x, player.z - lead.z);
@@ -447,6 +452,9 @@ export class PatrolNetwork {
           this.unavailable(p, o, "injured");
           continue;
         }
+        // Stay with the passenger across a shift boundary.
+        if (o.assignment && p.calls.some((c) => c.primary === o.id && c.contact?.phase === "transport"))
+          continue;
         if (o.shift !== shiftAt(p.at)) {
           this.unavailable(p, o, "off");
           continue;
@@ -469,6 +477,15 @@ export class PatrolNetwork {
         const lead = p.officers.find((o) => o.id === c.primary);
         if (!lead || c.arrived === null) continue;
         const contact = c.contact;
+        if (contact?.phase === "transport") {
+          const trip = (contact.trip ??= { start: { x: lead.x, z: lead.z }, started: p.at, arrived: false });
+          const pose = transportPose(trip, p.at);
+          lead.x = pose.x;
+          lead.z = pose.z;
+          lead.heading = pose.heading;
+          trip.arrived = pose.arrived;
+          continue;
+        }
         if (contact?.phase === "pursuit") {
           this.follow(p, c, lead, people);
           continue;
@@ -511,6 +528,73 @@ export class PatrolNetwork {
   }
 }
 
+/** The gameplay roll supplies a named report, never an invented eyewitness. Pin its
+ * location once. A shared transaction stays one call even if both people are named. */
+function dispatchReferrals(
+  s: GameState,
+  p: Police,
+  graph: NavGraphIndex,
+  player: Point,
+  people: readonly Observer[],
+) {
+  if (s.end) return;
+  for (const { at, ...q } of p.referrals ?? []) {
+    if (p.at - at > 180) continue;
+    if (s.characters[q.target]?.status !== "active") continue;
+    const e = s.events.find((e) => e.id === q.source);
+    const prior = p.calls.find((c) => c.source === q.source);
+    if ((!e && !prior) || (prior && prior.closed !== null)) continue;
+    const participants = [...new Set([...(e?.actors ?? []), q.target])];
+    const location =
+      prior ||
+      (e?.world?.locationId && graph.nodeById.get("door:" + e.world.locationId)) ||
+      (participants.includes(s.playerId) ? player : people.find((w) => w.id === q.target));
+    if (!location) continue;
+    const zone = districtAt(location);
+    if (!zone || (e?.world?.zone && zone !== e.world.zone)) continue;
+    const call = perceive(
+      p,
+      {
+        source: q.source,
+        zone,
+        x: location.x,
+        z: location.z,
+        participants,
+        description: q.cause,
+        severity: e?.world?.kind === "violence" ? 3 : 2,
+        dispatch: true,
+      },
+      people,
+    );
+    if (!call || call.charges?.some((a) => a.target === q.target)) continue;
+    (call.charges ??= []).push(q);
+    if (!call.suspects.includes(q.target)) call.suspects.push(q.target);
+    if (q.target === s.playerId && (!call.contact || call.contact.phase === "pending"))
+      call.contact = { target: q.target, grounds: "referral", witnessedViolence: false, phase: "pending" };
+  }
+  delete p.referrals;
+  // An NPC may have left, been hurt, or been arrested in the meantime. Never
+  // take an absent partner into custody just because the player was caught.
+  for (const call of p.calls) {
+    if (
+      !call.charges ||
+      call.status !== "assessing" ||
+      (call.contact && !["pending", "question"].includes(call.contact.phase))
+    )
+      continue;
+    const lead = p.officers.find((o) => o.id === call.primary);
+    if (!lead || lead.duty !== "assess") continue;
+    for (const q of call.charges) {
+      if (q.target === s.playerId || s.characters[q.target]?.status !== "active") continue;
+      const target = people.find((w) => w.id === q.target);
+      if (!target || distance(target, call) > 7 || !sight(lead, target, 6)) continue;
+      arrest(s, q.target, q.cause, q.severity, q.source);
+    }
+    if (!call.contact && call.charges.every((q) => s.characters[q.target]?.status === "arrested"))
+      closeCall(p, call, "booked");
+  }
+}
+
 // World events and CCJ reports have different lifetimes. Keep only the event cursor in saves.
 export function observeEvents(
   s: GameState,
@@ -522,6 +606,7 @@ export function observeEvents(
   if (s.end || s.characters[s.playerId].status !== "active") {
     for (const call of p.calls) if (call.contact) closeCall(p, call, "resolved");
   }
+  dispatchReferrals(s, p, graph, player, people);
   const last = s.events.at(-1)?.id ?? null;
   if (last === p.lastEvent) return;
   const start = p.lastEvent ? s.events.findIndex((e) => e.id === p.lastEvent) + 1 : 0;
@@ -542,7 +627,14 @@ export function observeEvents(
       s.combat?.encounters.some((e) => e.outcome?.eventId === event.id)
     ) {
       const call = p.calls.find((c) => c.source === source && c.closed === null);
-      if (call) closeCall(p, call, "resolved");
+      // A victim's admission or a partner's arrest cannot clear the other suspect.
+      if (!call) continue;
+      const outstanding = call.charges?.some(
+        (q) => q.target !== w.subjectId && s.characters[q.target]?.status === "active",
+      );
+      const otherPlayer =
+        call.charges?.length && call.contact && w.subjectId && w.subjectId !== call.contact.target;
+      if (!outstanding && !otherPlayer) closeCall(p, call, "resolved");
       continue;
     }
     if (
@@ -585,6 +677,7 @@ export function observeEvents(
     if (
       !report ||
       report.closed !== null ||
+      report.contact?.grounds === "referral" ||
       s.end ||
       s.characters[s.playerId].status !== "active" ||
       initiator !== s.playerId ||
