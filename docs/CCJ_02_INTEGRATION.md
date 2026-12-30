@@ -114,3 +114,10 @@ Run `npm test -- src/tests/police*.test.ts` for patrols, stops, missions, shared
 [Robbery referral](handoff/ccj-02/robbery-stop.png) · [Ride to Central Precinct](handoff/ccj-02/transport.png)
 
 Captured on build `cf6b27f` with mobile WebKit in an emulated iPhone 13 viewport. The software renderer's FPS counter does not measure handset performance.
+
+### Claude's review of the referrals and the ride (2026-12-30)
+
+Merged with main `4acb780`. All 1,126 unit tests pass, and the opening, moving, stock, cuts, cruise, wall, combat, neighbor, patrol and custody browser specs pass in emulated iPhone 13 Chromium.
+
+- **Route.** From all 3,143 points of the walking map, the car reaches the precinct without crossing a wall. The ride takes 34 seconds at the median, 48 at the 90th percentile and 60 at worst. It cannot be skipped. A skip after the first few seconds would help a player who is arrested often.
+- **Fewer arrests of other people.** A referred NPC is only arrested if an officer reaches them within sight, and a referral expires after 180 seconds. Partners and workers who are off the street now get away where they used to be arrested at once. This follows from the design, and the rate has not been measured.
