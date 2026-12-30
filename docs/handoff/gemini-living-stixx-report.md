@@ -550,7 +550,7 @@ Running this audit on untouched `origin/main` exposed five real defects:
 
 Poses and props for sitting, eating, carrying and browsing are in "Benches and poses" below. Not checked on a real iPhone.
 
-**Next for Gemini:** Stage 5. The second station (Kirkwood & Blocc Boy) is the owner's decision.
+**Next for Gemini:** Stage 5. The stations are built; see "A train stop in every hood" below.
 
 ### Benches and poses (Claude, C14, 2026-12-30)
 
@@ -578,3 +578,13 @@ The owner asked for an immersive city before more missions. Measured on 17 corne
 - A person standing with an `act` has a reason: `g6AuditAnd60fpsSmoothness.test.ts` counts it so.
 
 **Yours to tune:** the shares, sizes and who (`who`) of each scene. **Yours to build on in Stage 5:** scenes are the natural place for things to start, such as an argument at a dice game. Not checked on a real iPhone.
+
+### A train stop in every hood (Claude, 2026-12-30)
+
+The owner: "There should be a stop in every hood." Six are new; Nawf Ave stays as it was. Please leave the building of stations to Claude.
+
+- **`src/strip/stations.ts`** lists all seven. The houses are made by `art/streets/stations.py`: Kirkwood & Blocc Boy (platform beside the El), Civic Plaza, Lorena Rd, Back Street, West Back Street and East No Love Lane. Outside Kirkwood the line runs under the street.
+- **Arriving:** `spawnTrainArrival` serves the stop nearest the player. A few people come out of the doors after each train, more at rush hour, up to 3 over the crowd's number. They come out in view, because a door explains it. Nawf Ave keeps the unwatched rule.
+- **Leaving:** `takeTrain` takes a person off the street and remembers kind and look in `riders` (40 at most, 4 minutes). If the player is at that person's stop after the ride, the same person walks out.
+- About 17 to 22 people arrive in 4 minutes at 08:00, and 0 to 10 leave. Fewer leave than arrive: people walk off elsewhere too. The weight for `transit` places is in `pickDestinationFor`, yours to tune.
+- The train itself is still a model that doesn't move, and the player can't ride. Not checked on a real iPhone.
