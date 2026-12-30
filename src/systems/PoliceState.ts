@@ -85,7 +85,7 @@ const officer = point.extend({
 const charge = z.object({ target: id, source: id, cause: id, severity: z.int().min(1).max(3) });
 // This is a lead about a particular player action, never a deduction from proximity or heat.
 const contact = z.object({
-  trip: z.object({ start: point, started: time, arrived: z.boolean() }).optional(),
+  trip: z.object({ start: point, started: time, arrived: z.boolean(), skipped: z.boolean().optional() }).optional(),
   target: id,
   grounds: z.enum(["observed", "identified", "referral"]),
   phase: z.enum(["pending", "question", "search", "warning", "release", "detained", "transport", "pursuit"]),

@@ -75,7 +75,11 @@ for (const scenario of ["player-stop", "robbery-stop"]) {
       body: await page.screenshot({ timeout: 120_000 }),
       contentType: "image/png",
     });
-    await page.evaluate(() => (window as any).__strip.session.advance(20000));
+    // One ride runs its course, the other is skipped. Both reach the same booking.
+    const skip = dialog.locator('[data-police="skip"]');
+    await expect(skip).toBeVisible();
+    if (scenario === "robbery-stop") await skip.evaluate((b: HTMLButtonElement) => b.click());
+    else await page.evaluate(() => (window as any).__strip.session.advance(20000));
     const book = dialog.locator('[data-police="book"]');
     await expect(book).toBeVisible({ timeout: 120_000 });
     await book.evaluate((b: HTMLButtonElement) => b.click());
