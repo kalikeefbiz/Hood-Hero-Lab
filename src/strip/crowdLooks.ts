@@ -38,7 +38,7 @@ export const PASSERSBY: Readonly<Record<string, Passerby>> = {
   "pp-rosa": who("f1", "nadine", ["resident", "worker"], ["rio", "southeast"], "outer", "legs"),
   "pp-camille": who("f1", "bianca", ["resident", "youth"], ["reservoir", "south", "southwest"]),
   "pp-ines": who("f1", "female-older", ["elder", "resident"], ["rio", "southeast"], "outer", "legs"),
-  "pp-jo": who("f1", "tasha", ["youth", "resident"], ["reservoir", "nawf", "southwest"], "outer", "legs"),
+  "pp-jo": who("f1", "tasha", ["youth", "resident"], ["reservoir", "nawf", "southwest"], "outer"),
   "pp-val": who("f1", "police-detective", ["office"], ["downtown", "nawf"]),
   "pp-sal": who("hector", "junebug", ["elder", "rough", "worker"], ["downtown", "nawf"]),
   "pp-manny": who("reggie", "rico", ["youth", "corner", "resident"], ["rio", "southeast"], "outer"),
