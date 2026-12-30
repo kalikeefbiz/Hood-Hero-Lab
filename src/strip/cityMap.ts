@@ -252,8 +252,8 @@ export const NPC_SPOTS: NpcSpot[] = [
   { characterId: "hector-auto", locationId: "south.auto-repair", x: 81.8, z: 308.4, rotY: Math.PI - 0.2 },
   // ...and the three who took the chains, out front of the courtyard apartments in Rio Gabriel.
   { characterId: "joker", locationId: "rio.courtyard", x: 220, z: 47.6, rotY: 0 },
-  { characterId: "dizzy", locationId: "rio.courtyard", x: 218.2, z: 48.4, rotY: 0.7 },
-  { characterId: "babycanon", locationId: "rio.courtyard", x: 221.8, z: 48.4, rotY: -0.7 },
+  { characterId: "dizzy", locationId: "rio.courtyard", x: 218.2, z: 47.6, rotY: 0.7 },
+  { characterId: "babycanon", locationId: "rio.courtyard", x: 221.8, z: 47.6, rotY: -0.7 },
 ];
 
 /**
