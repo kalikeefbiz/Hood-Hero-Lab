@@ -7,7 +7,7 @@ import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Avatar, type AvatarSpec } from "./player/avatar";
 import { AstraAvatar, ASTRA_CAST, castSpec } from "./player/astraAvatar";
-import { PASSERSBY } from "./crowdLooks";
+import { PASSERSBY, sample } from "./crowdLooks";
 import { CITY_CHARACTER_ASSETS, LIKENESS_CHARACTERS } from "./characterAssets";
 import type { Motion } from "./player/controller";
 
@@ -75,7 +75,7 @@ export const LINEUPS: Record<string, readonly string[]> = {
   blocc: ["big-riq", "dooda", "j-money", "bam", "trell", "boogie", "nook", "baby-reek", "tay-savage", "k3"],
 };
 /** Somebody with a name, or a passerby. */
-const looksOf = (id: string) => ASTRA_CAST[id] ?? (PASSERSBY[id] && castSpec(id, PASSERSBY[id].body));
+const looksOf = (id: string) => ASTRA_CAST[id] ?? (PASSERSBY[id] && castSpec(id, PASSERSBY[id].body, { tints: sample(id).tints }));
 export function startLineup(
   who: string, at: { x: number; z: number; heading: number }, scene: THREE.Scene, loader: GLTFLoader, url: (p: string) => string,
 ) {
