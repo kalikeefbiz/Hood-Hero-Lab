@@ -2,6 +2,7 @@ import { SOUTH_STREETS } from "./southsideMap";
 import { FLANK_LAMPS, SOUTHEAST_STREETS, SOUTHWEST_STREETS } from "./southFlanksMap";
 import { EAST_STREETS, EAST_LAMPS } from "./eastsideMap";
 import { CENTRAL_LAMPS, DOWNTOWN_STREETS, KIRKWOOD_EL, NAWF_STREETS } from "./centralMap";
+import { STATION_HOUSES } from "./stations";
 import { CITY_BUILT_BOUNDS } from "./cityGeography";
 // World layout for the Reservoir (metres, Y up; x east, z south). Streets run along X;
 // Kirkwood St (x 6.6..14) links them north to south. Grid: docs/RESERVOIR_LAYOUT.md.
@@ -128,6 +129,8 @@ export const STREETS: Street[] = [
   ...DOWNTOWN_STREETS,
   ...NAWF_STREETS,
 ];
+// Each train station loads with the street it stands on.
+for (const s of STATION_HOUSES) STREETS.find((t) => t.name === s.street)!.assets.push(s.asset);
 export const STRIP_ASSETS: Placed[] = STREETS.flatMap((s) => s.assets);
 export interface StripNpc {
   id: string;
@@ -161,6 +164,7 @@ export const STREET_LAMPS: [number, number, number][] = [
   ...EAST_LAMPS,
   ...FLANK_LAMPS,
   ...CENTRAL_LAMPS,
+  ...STATION_HOUSES.flatMap((s) => s.lamps),
 ];
 export const START = { eye: [12.5, 2.3, 10.5], target: [-1.5, 2.4, 0.5] };
 /** Where the developer camera's target may go: the built districts. */

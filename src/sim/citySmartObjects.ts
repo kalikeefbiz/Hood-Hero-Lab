@@ -183,6 +183,19 @@ export function classifySmartOffer(place: CityPlace): SmartObjectOffer {
 
   const lower = `${place.id} ${place.label}`.toLowerCase();
 
+  if (place.id.startsWith("station:")) {
+    return {
+      place,
+      needs: ["train"],
+      capacity: 40,
+      serviceMinSec: 1,
+      serviceMaxSec: 2,
+      outdoorActivity: "wait",
+      isHeroBusiness: false,
+      isTrainPlatform: false,
+    };
+  }
+
   if (place.id === NAWF_STATION_PLATFORM_PLACE_ID || lower.includes("station platform")) {
     return {
       place,

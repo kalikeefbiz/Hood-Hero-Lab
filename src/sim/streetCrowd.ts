@@ -23,6 +23,7 @@ import { streetHeight } from "../strip/centralMap";
 import { DISTRICT_FRAMES, inBounds, type GeoDistrictId } from "../strip/cityGeography";
 import { districtAt } from "../strip/districts";
 import { seatsNear } from "../strip/benches";
+import { STATIONS, stationOf, type Station } from "../strip/stations";
 import { edgeBlocked, PASSERSBY_NAV_MAP } from "../strip/navMap";
 import {
   BlockDangerField,
@@ -102,6 +103,9 @@ const POST_UP_MAX_SEC = 70;
 const POSTED_SHARE = 0.4;
 const MAX_INDOOR_TRACKED = 36;
 const TRAIN_ARRIVAL_RADIUS = 78;
+/** Somebody who took a train, until they get off it: seconds to get going, metres a second after that, and how long they are remembered. */
+const RIDE_START_SEC = 14, RIDE_SPEED = 13, RIDE_KEPT_SEC = 240, MAX_RIDERS = 40;
+interface Rider { kind: StreetPersonKind; look: number; from: string; to: string; sec: number }
 /** Nearer than this, with the platform on camera, the player would see someone appear or vanish. */
 const STATION_WATCH_DIST = 28;
 /** A rider who can't leave unseen for this long gives up on the train and walks back down. */
@@ -444,6 +448,10 @@ export class StreetCrowdSim {
   private spawnCooldownSec = 0;
   private trainArrivalCooldownSec = 2.0;
   private stationWatched = false;
+  /** On the trains now. Somebody who boards at one stop walks out of another. */
+  private readonly riders: Rider[] = [];
+  /** People still to come out of the station the last train stopped at. */
+  private trainLoad = 0;
   private readonly trainStats: TrainCommuterStats = { arrived: 0, departed: 0 };
 
   // Scratch structures reused across frames (zero GC churn on mobile Safari).
@@ -695,33 +703,36 @@ export class StreetCrowdSim {
       this.removeWalkerAt(dropIdx);
     }
 
-    // 3. Nawf Ave Station train arrivals: commuters come off the off-map train & walk down the stairs into The Nawf.
+    // 3. Train arrivals at the nearest stop: up on the Nawf's platform, or out of a station's doors.
     this.trainArrivalCooldownSec = Math.max(0, this.trainArrivalCooldownSec - dt);
     let spawnedThisStep = 0;
     this.stationWatched =
       Math.hypot(ctx.player.x - NAWF_STATION_COORDS.x, ctx.player.z - NAWF_STATION_COORDS.z) < STATION_WATCH_DIST &&
       ctx.seen(NAWF_STATION_COORDS.x, NAWF_STATION_COORDS.z);
-    const distToStation = Math.hypot(
-      ctx.player.x - NAWF_STATION_COORDS.x,
-      ctx.player.z - NAWF_STATION_COORDS.z,
-    );
+    for (let i = this.riders.length - 1; i >= 0; i--) if ((this.riders[i]!.sec -= dt) < -RIDE_KEPT_SEC) this.riders.splice(i, 1);
+    let station: Station | null = null, stationDist = TRAIN_ARRIVAL_RADIUS;
+    for (const s of STATIONS) {
+      const d = Math.hypot(ctx.player.x - s.x, ctx.player.z - s.z);
+      if (d < stationDist && !(this.excludeDowntown && s.hood === "downtown")) { stationDist = d; station = s; }
+    }
+    // The Nawf's train is a still model, so nobody steps out of it, or into it, while the player is watching. Anybody
+    // can walk out of a door; a few come off each train, and they may put the street a little over its number.
     if (
-      distToStation < TRAIN_ARRIVAL_RADIUS &&
-      this.count < target &&
-      // The train is a still model, so nobody steps out of it, or into it, while the player is watching.
-      (opening || (this.trainArrivalCooldownSec <= 0 && !this.stationWatched))
+      station &&
+      this.count < target + (station.house && !opening ? 3 : 0) &&
+      (opening ? !station.house : this.trainArrivalCooldownSec <= 0 && (station.house !== null || !this.stationWatched))
     ) {
-      const arrived = this.spawnTrainArrival(ctx.hourOfDay);
+      const arrived = this.spawnTrainArrival(ctx.hourOfDay, station);
       if (arrived > 0) {
         spawnedThisStep += arrived;
         const h = ((ctx.hourOfDay % 24) + 24) % 24;
         const rush = (h >= 6.5 && h < 10) || (h >= 15.5 && h < 19.5);
         const night = h >= 22 || h < 5.5;
-        this.trainArrivalCooldownSec = rush
-          ? this.rng.range(5.5, 10.5)
-          : night
-            ? this.rng.range(22, 38)
-            : this.rng.range(9.5, 16.5);
+        if (this.trainLoad <= 0) this.trainLoad = night ? 1 : this.rng.int(1, rush ? 4 : 3);
+        this.trainLoad--;
+        this.trainArrivalCooldownSec = !station.house
+          ? rush ? this.rng.range(5.5, 10.5) : night ? this.rng.range(22, 38) : this.rng.range(9.5, 16.5)
+          : this.trainLoad > 0 ? this.rng.range(1.1, 2.4) : rush ? this.rng.range(20, 34) : night ? this.rng.range(70, 120) : this.rng.range(30, 50);
       }
     }
 
@@ -1181,6 +1192,11 @@ export class StreetCrowdSim {
             if (cand.id === anchors?.homePlaceId || cand.id === anchors?.workPlaceId) score += 6;
           }
 
+          // Now and then the train: more often to and from work, hardly ever late at night.
+          if (cand.role === "transit" && cand.canEnter) {
+            const h = ((hourOfDay % 24) + 24) % 24;
+            score += (kind === "commuter" || kind === "worker" ? 14 : 8) + (h >= 6 && h < 20 ? 5 : -2);
+          }
           if (cand.canEnter && kind !== "hustler" && kind !== "unhoused") score += 2.5;
           // With so many staying put (streetScenes.ts), whoever is walking is more often on an errand: shops stay busy.
           if (this.scenes.length && (cand.role === "shop" || cand.role === "food" || cand.role === "service")) score += 4.5;
@@ -1645,21 +1661,26 @@ export class StreetCrowdSim {
   }
 
   /**
-   * Spawns a commuter stepping off the off-map train at Nawf Ave Station (`y = 6.84 m`),
-   * descending the station stairs (`sw:nawf-stairs:*`) on their way home or to a Nawf shop.
+   * Somebody off the train at a stop: out of the station's doors, or stepping onto Nawf Ave's platform (`y = 6.84 m`)
+   * and down its stairs (`sw:nawf-stairs:*`), on their way home or to a shop.
    */
-  private spawnTrainArrival(hourOfDay: number): number {
-    const platNode = this.navIndex.nodeById.get(NAWF_STATION_PLATFORM_NODE);
+  private spawnTrainArrival(hourOfDay: number, station: Station): number {
+    const platNode = this.navIndex.nodeById.get(station.placeId);
     if (!platNode) return 0;
-    if (!this.isClearOfBodies(platNode.x, platNode.z, 1.4)) return 0;
+    const house = this.placeIndex.byId.get(station.placeId), door = station.house && house ? { x: house.doorX, z: house.doorZ } : null;
+    if (station.house && !door) return 0;
+    if (!this.isClearOfBodies(door?.x ?? platNode.x, door?.z ?? platNode.z, door ? 0.8 : 1.4)) return 0;
 
     const h = ((hourOfDay % 24) + 24) % 24;
     const pool: readonly StreetPersonKind[] =
       h >= 22 || h < 5.5
         ? ["worker", "commuter", "resident"]
         : ["commuter", "commuter", "worker", "resident", "shopper"];
-    const kind = pool[this.rng.int(0, pool.length - 1)]!;
-    const look = this.rng.int(1, 0x7fffffff);
+    // Whoever got on for this stop, or somebody from another hood.
+    const on = this.riders.findIndex((r) => r.to === station.id && r.sec <= 0), rider = on >= 0 ? this.riders.splice(on, 1)[0]! : null;
+    const others = STATIONS.filter((s) => s !== station), from = others.find((s) => s.id === rider?.from) ?? others[this.rng.int(0, others.length - 1)]!;
+    const kind = rider?.kind ?? pool[this.rng.int(0, pool.length - 1)]!;
+    const look = rider?.look ?? this.rng.int(1, 0x7fffffff);
     const id = `street:${this.nextWalkerSeq++}`;
     const anchors = this.pickPersonalAnchors(platNode, kind, hourOfDay);
     const params = this.createWalkerParams(kind);
@@ -1674,34 +1695,35 @@ export class StreetCrowdSim {
     const trip = this.pickDestinationFor(platNode, hourOfDay, safetyCtx, {
       homePlaceId: anchors.homePlaceId,
       workPlaceId: anchors.workPlaceId,
-      excludePlaceId: NAWF_STATION_PLATFORM_PLACE_ID,
+      excludePlaceId: station.placeId,
       actorId: id,
       actorLook: look,
     });
     if (!trip || trip.path.length < 2) return 0;
 
     const nextNode = this.navIndex.nodeById.get(trip.path[1]!)!;
-    const heading = Math.atan2(nextNode.x - platNode.x, nextNode.z - platNode.z);
+    const heading = station.house ? station.house.facing : Math.atan2(nextNode.x - platNode.x, nextNode.z - platNode.z);
+    const at = door ?? platNode, doing = door ? ("walk" as const) : ("board" as const), originLabel = `the train from ${from.name}`;
     const destLabel = trip.destPlace ? trip.destPlace.label : nodeLabel(trip.dest, this.placeIndex);
     const curBlock = this.dangerField.getBlockAt(platNode.x, platNode.z);
     const reason =
       trip.destPlace?.role === "home"
-        ? `coming off the train on the way home to ${destLabel}`
-        : `coming down from Nawf Ave Station toward ${destLabel}`;
+        ? `home to ${destLabel} off the train from ${from.name}`
+        : `off the train from ${from.name}, headed to ${destLabel}`;
     const y = streetHeight(platNode.x, platNode.z);
 
     const snapshot: StreetPerson = {
       id,
       kind,
       look,
-      x: platNode.x,
-      z: platNode.z,
+      x: at.x,
+      z: at.z,
       ...(y > 0.001 ? { y } : {}),
       heading,
       speed: 0,
-      doing: "board",
+      doing,
       provenance: {
-        originLabel: "Nawf Ave Station (off-map train)",
+        originLabel,
         destinationLabel: destLabel,
         reason,
         originNodeId: platNode.id,
@@ -1743,8 +1765,8 @@ export class StreetCrowdSim {
       hurryingThroughDanger: false,
       dangerSpeedMult: 1,
       safetyCheckCooldownSec: 0.4,
-      phase: "using_spot",
-      activePlace: trip.destPlace,
+      phase: door ? "exiting_door" : "using_spot",
+      activePlace: door ? house! : trip.destPlace,
       doorPhaseSec: 0,
       indoorSec: 0,
       useActivity: "board",
@@ -1761,18 +1783,18 @@ export class StreetCrowdSim {
       restTrip: 0,
       restLookSec: 0,
         faceTo: null,
-      x: platNode.x,
-      z: platNode.z,
-      prevX: platNode.x,
-      prevZ: platNode.z,
+      x: at.x,
+      z: at.z,
+      prevX: at.x,
+      prevZ: at.z,
       heading,
       speed: 0,
-      doing: "board",
+      doing,
       path: [...trip.path],
       pathIndex: 1,
       originNodeId: platNode.id,
       destinationNodeId: trip.dest.id,
-      originLabel: "Nawf Ave Station (off-map train)",
+      originLabel,
       destinationLabel: destLabel,
       reason,
       tripSeq: 1,
@@ -2196,8 +2218,7 @@ export class StreetCrowdSim {
         }
       } else if (w.useSec <= 0) {
         if (w.activePlace) this.smartRegistry.leave(w.id, w.activePlace.id);
-        this.trainStats.departed++;
-        w.pendingDepart = true;
+        this.takeTrain(w, STATIONS[0]!);
       }
       this.syncSnapshot(w);
       return;
@@ -2311,7 +2332,13 @@ export class StreetCrowdSim {
       const aligned = Math.abs(shortestAngleDelta(w.heading, intoHeading)) < 0.45;
       if ((dist <= 0.16 && aligned) || w.doorPhaseSec >= doorTimeLimit(place, w.walkSpeed)) {
         const offer = this.smartRegistry.getOffer(place.id);
+        const station = stationOf(place.id);
         w.phase = "indoors";
+        if (station) {
+          this.smartRegistry.leave(w.id, place.id);
+          this.takeTrain(w, station);
+          return;
+        }
         w.speed = 0;
         w.doing = "wait";
         w.indoorSec = offer
@@ -3053,6 +3080,15 @@ export class StreetCrowdSim {
       w.act.speaks = turn >= 0 && here[(turn + here.length) % here.length] === w;
     }
     this.syncSnapshot(w);
+  }
+
+  /** Off the street at this stop, and due out of another. */
+  private takeTrain(w: StreetWalker, from: Station): void {
+    this.trainStats.departed++;
+    w.pendingDepart = true;
+    const to = this.rng.pick(STATIONS.filter((s) => s !== from));
+    if (this.riders.length >= MAX_RIDERS) this.riders.shift();
+    this.riders.push({ kind: w.kind, look: w.look, from: from.id, to: to.id, sec: RIDE_START_SEC + Math.hypot(to.x - from.x, to.z - from.z) / RIDE_SPEED });
   }
 
   private stepGames(dt: number): void {

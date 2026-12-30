@@ -1,0 +1,320 @@
+[
+ {
+  "id": "reservoir",
+  "hood": "reservoir",
+  "name": "Kirkwood & Blocc Boy",
+  "street": "Blocc Boy Boulevard",
+  "asset": {
+   "file": "assets/stations/station-reservoir.glb",
+   "x": 20,
+   "z": 41.6
+  },
+  "walls": [
+   {
+    "id": "station-reservoir-house-0",
+    "x0": 18.15,
+    "x1": 21.85,
+    "z0": 39.4,
+    "z1": 43.8,
+    "top": 3.85
+   },
+   {
+    "id": "station-reservoir-lamp-post-1",
+    "x0": 17.61,
+    "x1": 17.85,
+    "z0": 44.18,
+    "z1": 44.42,
+    "top": 0.3
+   },
+   {
+    "id": "station-reservoir-lamp-post-2",
+    "x0": 22.15,
+    "x1": 22.39,
+    "z0": 44.18,
+    "z1": 44.42,
+    "top": 0.3
+   }
+  ],
+  "lamps": [
+   [
+    20.0,
+    2.9,
+    44.5
+   ]
+  ],
+  "door": [
+   20.0,
+   44.1
+  ],
+  "front": [
+   20.0,
+   45.5
+  ],
+  "facing": 0.0
+ },
+ {
+  "id": "downtown",
+  "hood": "downtown",
+  "name": "Civic Plaza",
+  "street": "Civic Plaza West",
+  "asset": {
+   "file": "assets/stations/station-downtown.glb",
+   "x": 89,
+   "z": 19
+  },
+  "walls": [
+   {
+    "id": "station-downtown-house-0",
+    "x0": 87.15,
+    "x1": 90.85,
+    "z0": 16.8,
+    "z1": 21.2,
+    "top": 3.85
+   },
+   {
+    "id": "station-downtown-lamp-post-1",
+    "x0": 91.15,
+    "x1": 91.39,
+    "z0": 16.18,
+    "z1": 16.42,
+    "top": 0.3
+   },
+   {
+    "id": "station-downtown-lamp-post-2",
+    "x0": 86.61,
+    "x1": 86.85,
+    "z0": 16.18,
+    "z1": 16.42,
+    "top": 0.3
+   }
+  ],
+  "lamps": [
+   [
+    89.0,
+    2.9,
+    16.1
+   ]
+  ],
+  "door": [
+   89.0,
+   16.5
+  ],
+  "front": [
+   89.0,
+   15.1
+  ],
+  "facing": 3.1416
+ },
+ {
+  "id": "rio",
+  "hood": "rio",
+  "name": "Lorena Rd",
+  "street": "Lorena Rd",
+  "asset": {
+   "file": "assets/stations/station-rio.glb",
+   "x": 233,
+   "z": 42
+  },
+  "walls": [
+   {
+    "id": "station-rio-house-0",
+    "x0": 231.15,
+    "x1": 234.85,
+    "z0": 39.8,
+    "z1": 44.2,
+    "top": 3.85
+   },
+   {
+    "id": "station-rio-lamp-post-1",
+    "x0": 230.61,
+    "x1": 230.85,
+    "z0": 44.58,
+    "z1": 44.82,
+    "top": 0.3
+   },
+   {
+    "id": "station-rio-lamp-post-2",
+    "x0": 235.15,
+    "x1": 235.39,
+    "z0": 44.58,
+    "z1": 44.82,
+    "top": 0.3
+   }
+  ],
+  "lamps": [
+   [
+    233.0,
+    2.9,
+    44.9
+   ]
+  ],
+  "door": [
+   233.0,
+   44.5
+  ],
+  "front": [
+   233.0,
+   45.9
+  ],
+  "facing": 0.0
+ },
+ {
+  "id": "south",
+  "hood": "south",
+  "name": "Back Street",
+  "street": "Back Street Blvd",
+  "asset": {
+   "file": "assets/stations/station-south.glb",
+   "x": 87,
+   "z": 240
+  },
+  "walls": [
+   {
+    "id": "station-south-house-0",
+    "x0": 85.15,
+    "x1": 88.85,
+    "z0": 237.8,
+    "z1": 242.2,
+    "top": 3.85
+   },
+   {
+    "id": "station-south-lamp-post-1",
+    "x0": 84.61,
+    "x1": 84.85,
+    "z0": 242.58,
+    "z1": 242.82,
+    "top": 0.3
+   },
+   {
+    "id": "station-south-lamp-post-2",
+    "x0": 89.15,
+    "x1": 89.39,
+    "z0": 242.58,
+    "z1": 242.82,
+    "top": 0.3
+   }
+  ],
+  "lamps": [
+   [
+    87.0,
+    2.9,
+    242.9
+   ]
+  ],
+  "door": [
+   87.0,
+   242.5
+  ],
+  "front": [
+   87.0,
+   243.9
+  ],
+  "facing": 0.0
+ },
+ {
+  "id": "southwest",
+  "hood": "southwest",
+  "name": "West Back Street",
+  "street": "West Back Street Blvd",
+  "asset": {
+   "file": "assets/stations/station-southwest.glb",
+   "x": -44,
+   "z": 262
+  },
+  "walls": [
+   {
+    "id": "station-southwest-house-0",
+    "x0": -45.85,
+    "x1": -42.15,
+    "z0": 259.8,
+    "z1": 264.2,
+    "top": 3.85
+   },
+   {
+    "id": "station-southwest-lamp-post-1",
+    "x0": -41.85,
+    "x1": -41.61,
+    "z0": 259.18,
+    "z1": 259.42,
+    "top": 0.3
+   },
+   {
+    "id": "station-southwest-lamp-post-2",
+    "x0": -46.39,
+    "x1": -46.15,
+    "z0": 259.18,
+    "z1": 259.42,
+    "top": 0.3
+   }
+  ],
+  "lamps": [
+   [
+    -44.0,
+    2.9,
+    259.1
+   ]
+  ],
+  "door": [
+   -44.0,
+   259.5
+  ],
+  "front": [
+   -44.0,
+   258.1
+  ],
+  "facing": 3.1416
+ },
+ {
+  "id": "southeast",
+  "hood": "southeast",
+  "name": "East No Love Lane",
+  "street": "East No Love Lane",
+  "asset": {
+   "file": "assets/stations/station-southeast.glb",
+   "x": 251.2,
+   "z": 218
+  },
+  "walls": [
+   {
+    "id": "station-southeast-house-0",
+    "x0": 249.0,
+    "x1": 253.4,
+    "z0": 216.15,
+    "z1": 219.85,
+    "top": 3.85
+   },
+   {
+    "id": "station-southeast-lamp-post-1",
+    "x0": 253.78,
+    "x1": 254.02,
+    "z0": 220.15,
+    "z1": 220.39,
+    "top": 0.3
+   },
+   {
+    "id": "station-southeast-lamp-post-2",
+    "x0": 253.78,
+    "x1": 254.02,
+    "z0": 215.61,
+    "z1": 215.85,
+    "top": 0.3
+   }
+  ],
+  "lamps": [
+   [
+    254.1,
+    2.9,
+    218.0
+   ]
+  ],
+  "door": [
+   253.7,
+   218.0
+  ],
+  "front": [
+   255.1,
+   218.0
+  ],
+  "facing": 1.5708
+ }
+]
