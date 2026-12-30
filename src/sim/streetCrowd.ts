@@ -62,6 +62,8 @@ import {
   NAWF_STATION_PLATFORM_PLACE_ID,
   SmartPlaceRegistry,
 } from "./citySmartObjects";
+import { PickupGame, type Move } from "./pickupGame";
+import { buildStreetScenes, sceneGoing, sceneSize, type StreetScene } from "./streetScenes";
 import {
   DEFAULT_STREET_OBSTACLE_INDEX,
   touchesStreetObstacle,
@@ -69,6 +71,8 @@ import {
 } from "./streetObstacles";
 import type { NavEdge, NavMap, NavNode } from "./types";
 import type {
+  StreetAct,
+  StreetBall,
   StreetBody,
   StreetCrowdContext,
   StreetFight,
@@ -111,6 +115,15 @@ const SEAT_SEC = [32, 75] as const;
 const REST_REACH = 4;
 const REST_CHANCE: Partial<Record<StreetPersonKind, number>> = { elder: 0.4, unhoused: 0.4, resident: 0.18, shopper: 0.18, youth: 0.12, worker: 0.1, commuter: 0.05 };
 
+/** Share of the people out who can be staying put in a scene (streetScenes.ts), and how often scenes are looked over. */
+const SCENE_SHARE = 0.48;
+const SCENE_EVERY_SEC = 0.4;
+const SCENE_RANGE = 58;
+const SCENE_STAY_SEC = [70, 200] as const;
+/** Someone passing a scene with room in it may stop there: how near, and the chance, once a scene. */
+const JOIN_REACH = 5;
+const JOIN_CHANCE = 0.3;
+
 /** Minimum straight-line trip distance (m) so walkers actually traverse blocks. */
 const MIN_TRIP_DIST = 26;
 const MAX_TRIP_DIST = 132;
@@ -122,7 +135,8 @@ type WalkerPhase =
   | "exiting_door"
   | "queueing"
   | "using_spot"
-  | "boarding_train";
+  | "boarding_train"
+  | "scene";
 type FightReaction = "none" | "watch" | "avoid";
 
 export interface IndoorWalkerInfo {
@@ -139,8 +153,36 @@ export interface TrainCommuterStats {
   departed: number;
 }
 
+/** A scene near the player, and who has which post. */
+interface LiveScene {
+  scene: StreetScene;
+  /** Which posts can be stood on, and whether they can be walked to: somebody at one that can't only comes and goes out of sight. */
+  usable: ("walk" | "fixed" | null)[];
+  people: (StreetWalker | null)[];
+  want: number;
+  game: PickupGame | null;
+  moves: Map<string, Move>;
+}
+
 interface StreetWalker {
   id: string;
+  /** Staying put in a scene: on the way there, there, or going back to `sceneFrom`. */
+  scene: LiveScene | null;
+  sceneStep: "coming" | "there" | "leaving";
+  sceneSec: number;
+  sceneFrom: { x: number; z: number };
+  /** Getting up off a step, a stool or a wall before they walk. */
+  sceneRise: number;
+  /** Points still to pass on the way out. */
+  sceneWay: { x: number; z: number }[];
+  /** They stopped on the way somewhere: the trip goes on afterwards. */
+  sceneOnWay: boolean;
+  /** The last scene they thought about stopping at. */
+  sceneSeen: string | null;
+  sceneLookSec: number;
+  act: StreetAct;
+  /** Backing away from a fight before turning to go, seconds left. */
+  backSec: number;
   kind: StreetPersonKind;
   affiliation: FactionId | null;
   look: number;
@@ -219,6 +261,11 @@ interface StreetWalker {
   /** Pre-allocated output snapshot reused every frame. */
   snapshot: StreetPerson;
 }
+
+const WATCHING: StreetAct = { kind: "watch" };
+/** As long as crowd.ts takes to get somebody up and a step away. */
+const RISE_SEC = 2.3;
+const DUCKING: StreetAct = { kind: "duck" };
 
 const BODY_CELL = 16;
 const bodyCellKey = (cx: number, cz: number) => cx * 4096 + cz;
@@ -374,6 +421,8 @@ function tripReason(
 /**
  * Deterministic simulation engine for unnamed street pedestrians around the player.
  */
+let DEFAULT_SCENES: readonly StreetScene[] | null = null;
+
 export class StreetCrowdSim {
   readonly navMap: NavMap;
   readonly navIndex: NavGraphIndex;
@@ -404,6 +453,13 @@ export class StreetCrowdSim {
   private readonly policeScratch: StreetBody[] = [];
   private readonly placeQueryScratch: CityPlace[] = [];
   private readonly snapshotOut: StreetPerson[] = [];
+  private readonly scenes: readonly StreetScene[];
+  private readonly live = new Map<string, LiveScene>();
+  private sceneCooldownSec = 0;
+  private sceneHour = -1;
+  private sceneDay = 0;
+  private speakClock = 0;
+  private readonly balls: StreetBall[] = [];
 
   constructor(options?: {
     navMap?: NavMap;
@@ -415,6 +471,8 @@ export class StreetCrowdSim {
     turfBlocks?: readonly TurfBlock[];
     /** Stage 2 populates Downtown by default (pass true only for legacy Stage 1 comparison). */
     excludeDowntown?: boolean;
+    /** Where people stay put (streetScenes.ts). Pass [] for a street where everybody is on their way somewhere. */
+    scenes?: readonly StreetScene[];
   }) {
     this.navMap = options?.navMap ?? PASSERSBY_NAV_MAP;
     this.navIndex = buildNavGraphIndex(this.navMap);
@@ -433,6 +491,7 @@ export class StreetCrowdSim {
     this.rng = new SeededRng(options?.seed ?? 20261226);
 
     this.excludeDowntown = options?.excludeDowntown ?? false;
+    this.scenes = options?.scenes ?? (this.placeIndex === DEFAULT_CITY_PLACE_INDEX ? (DEFAULT_SCENES ??= buildStreetScenes(this.placeIndex)) : []);
     const downtown = DISTRICT_FRAMES.downtown.bounds;
 
     // Index edges for O(1) width & kind lookup.
@@ -523,6 +582,21 @@ export class StreetCrowdSim {
       this.snapshotOut.push(w.snapshot);
     }
     return this.snapshotOut;
+  }
+
+  /** The balls in play near the player. */
+  getBalls(): readonly StreetBall[] {
+    return this.balls;
+  }
+
+  /** Scenes near the player with how many are in each (inspector and tests). */
+  getScenes(): { id: string; kind: string; label: string; people: string[] }[] {
+    return [...this.live.values()].map((l) => ({
+      id: l.scene.id,
+      kind: l.scene.kind,
+      label: l.scene.label,
+      people: l.people.flatMap((w) => (w ? [w.id] : [])),
+    }));
   }
 
   /** Advances the unnamed street crowd by `dt` seconds. */
@@ -651,6 +725,9 @@ export class StreetCrowdSim {
       }
     }
 
+    // 3a. People staying put: stoops, corners, courts, stalls.
+    if (this.fillScenes(dt, ctx, target, opening) > 0) this.rebuildBodyGrid(ctx.player, ctx.extraBodies);
+
     // 3b. Spawn new street walkers (solo or walking friend pairs) up to targetCount.
     this.spawnCooldownSec = Math.max(0, this.spawnCooldownSec - dt);
     const maxSpawnsPerFrame = opening ? target : 2;
@@ -700,6 +777,7 @@ export class StreetCrowdSim {
           this.stepWalker(w, clampedDt, ctx.hourOfDay, danger, fight);
         }
       }
+      this.stepGames(clampedDt);
       // Clean up any riders who just finished boarding the off-map train on this tick.
       for (let i = this.walkers.length - 1; i >= 0; i--) {
         if (this.walkers[i]!.pendingDepart) this.removeWalkerAt(i);
@@ -717,6 +795,7 @@ export class StreetCrowdSim {
   }
 
   private removeWalkerAt(index: number): void {
+    this.leaveScene(this.walkers[index]!);
     const w = this.walkers[index]!;
     this.smartRegistry.leave(w.id);
     if (w.partnerId) {
@@ -1103,6 +1182,8 @@ export class StreetCrowdSim {
           }
 
           if (cand.canEnter && kind !== "hustler" && kind !== "unhoused") score += 2.5;
+          // With so many staying put (streetScenes.ts), whoever is walking is more often on an errand: shops stay busy.
+          if (this.scenes.length && (cand.role === "shop" || cand.role === "food" || cand.role === "service")) score += 4.5;
           if (kind === "hustler") {
             score += reading.roughness * 14;
             if (cand.role === "hangout") score += 6;
@@ -1315,12 +1396,13 @@ export class StreetCrowdSim {
     hourOfDay: number,
     asPair: boolean,
     dispute = false,
+    kind?: StreetPersonKind,
   ): number {
     const hood = districtAt(origin.x, origin.z).id;
     const originReading = this.dangerField.evaluateAt(origin.x, origin.z, hourOfDay);
     const primaryKind = dispute
       ? "worker"
-      : pickHoodStreetKind(this.rng, hourOfDay, hood, originReading.block, originReading.danger);
+      : kind ?? pickHoodStreetKind(this.rng, hourOfDay, hood, originReading.block, originReading.danger);
     const effectivePair =
       asPair && primaryKind !== "unhoused" && (primaryKind !== "hustler" || this.rng.next() < 0.25);
     const anchors = this.pickPersonalAnchors(origin, primaryKind, hourOfDay);
@@ -1429,6 +1511,17 @@ export class StreetCrowdSim {
 
       return {
         id,
+        scene: null,
+        sceneStep: "there",
+        sceneSec: 0,
+        sceneFrom: { x: resolved.x, z: resolved.z },
+        sceneWay: [],
+        sceneRise: 0,
+        sceneOnWay: false,
+        sceneSeen: null,
+        sceneLookSec: 0.5,
+        act: { kind: "talk" },
+        backSec: 0,
         kind,
         affiliation,
         look,
@@ -1546,7 +1639,7 @@ export class StreetCrowdSim {
       }
     }
     const w = makeOne(primaryKind, laneNorm);
-    this.maybeStartPosted(origin, hourOfDay, w);
+    if (!kind) this.maybeStartPosted(origin, hourOfDay, w);
     this.walkers.push(w);
     return 1;
   }
@@ -1620,6 +1713,17 @@ export class StreetCrowdSim {
 
     const w: StreetWalker = {
       id,
+      scene: null,
+      sceneStep: "there",
+      sceneSec: 0,
+      sceneFrom: { x: 0, z: 0 },
+      sceneWay: [],
+      sceneRise: 0,
+      sceneOnWay: false,
+      sceneSeen: null,
+      sceneLookSec: 0.5,
+      act: { kind: "talk" },
+      backSec: 0,
       kind,
       affiliation: null,
       look,
@@ -1902,7 +2006,8 @@ export class StreetCrowdSim {
     const dz = w.stand.z - w.z;
     const dist = Math.hypot(dx, dz);
     if (dist < 0.08) return false;
-    const step = Math.min(dist, w.walkSpeed * 0.7 * dt);
+    const pace = w.scene?.scene.via && w.sceneStep === "leaving" ? w.walkSpeed * (w.fleeSec > 0 ? 2 : 1) : w.walkSpeed * 0.7;
+    const step = Math.min(dist, pace * dt);
     const to = resolveFullCollision(w.x, w.z, w.x + (dx / dist) * step, w.z + (dz / dist) * step, this.navMap, 0.38, FURNITURE_BODY_RADIUS, this.obstacleIndex);
     if (Math.hypot(to.x - w.x, to.z - w.z) < step * 0.2) {
       w.stand = null;
@@ -1910,7 +2015,7 @@ export class StreetCrowdSim {
     }
     w.x = to.x;
     w.z = to.z;
-    w.speed = w.walkSpeed * 0.7;
+    w.speed = pace;
     w.heading = turnAngleToward(w.heading, Math.atan2(dx, dz), 6.5 * dt);
     w.doing = "walk";
     return true;
@@ -2007,6 +2112,7 @@ export class StreetCrowdSim {
   ): void {
     w.prevX = w.x;
     w.prevZ = w.z;
+    w.snapshot.act = undefined;
     w.midBlockCooldownSec = Math.max(0, w.midBlockCooldownSec - dt);
     w.patrolClearSec = Math.max(0, w.patrolClearSec - dt);
 
@@ -2031,7 +2137,17 @@ export class StreetCrowdSim {
     }
 
     // React to active gunfire / combat nearby.
-    if (danger && Math.hypot(danger.x - w.x, danger.z - w.z) < SCARED_RADIUS) {
+    if (danger && w.scene?.scene.staff && Math.hypot(danger.x - w.x, danger.z - w.z) < SCARED_RADIUS) {
+      // Down behind the counter.
+      w.snapshot.act = DUCKING;
+      w.doing = "wait";
+      this.syncSnapshot(w);
+      return;
+    }
+    if (danger && Math.hypot(danger.x - w.x, danger.z - w.z) < SCARED_RADIUS && w.scene?.scene.via && w.sceneStep !== "leaving") {
+      w.sceneSec = 0;
+      w.fleeSec = FLEE_DURATION_SEC;
+    } else if (danger && Math.hypot(danger.x - w.x, danger.z - w.z) < SCARED_RADIUS && !w.scene?.scene.via) {
       const wasFleeing = w.fleeSec > 0;
       w.fleeSec = FLEE_DURATION_SEC;
       w.pauseSec = 0;
@@ -2042,6 +2158,7 @@ export class StreetCrowdSim {
       w.fightReaction = "none";
       if (w.phase !== "walking") {
         if (w.activePlace) this.smartRegistry.leave(w.id, w.activePlace.id);
+        this.leaveScene(w);
         w.phase = "walking";
         w.resting = false;
       }
@@ -2050,6 +2167,11 @@ export class StreetCrowdSim {
       }
     }
     w.fleeSec = Math.max(0, w.fleeSec - dt);
+
+    if (w.phase === "scene") {
+      this.stepInScene(w, dt, hourOfDay, fight);
+      return;
+    }
 
     // Phase: boarding_train — board the off-map train at Nawf Ave Station platform (y = 6.84 m) and depart.
     if (w.phase === "boarding_train") {
@@ -2268,6 +2390,8 @@ export class StreetCrowdSim {
           w.pauseSec = 0;
           w.postUpSec = 0;
           if (!willWatch) {
+            // A step or two backwards with their eyes on it, then they turn and go.
+            if (fd < 9 && !w.partnerId) w.backSec = this.rng.range(0.9, 1.7);
             this.planAwayRoute(w, fight, 36, FIGHT_REACT_RADIUS + 8, "steering clear of a street fight");
           } else {
             w.reason = "watching a street fight";
@@ -2294,13 +2418,27 @@ export class StreetCrowdSim {
             w.x = resolved.x;
             w.z = resolved.z;
             w.speed = dt > 0 ? Math.hypot(w.x - w.prevX, w.z - w.prevZ) / dt : 0;
-            w.doing = w.speed > 0.12 ? "walk" : "wait";
+            w.doing = "wait";
+            w.act.kind = "backoff";
+            w.snapshot.act = w.act;
+            this.syncSnapshot(w);
+            return;
           } else if (fd <= FIGHT_WATCH_MAX_DIST) {
             w.speed = Math.max(0, w.speed - dt * 5);
             w.doing = "wait";
+            w.act.kind = "watch";
+            w.snapshot.act = w.act;
             this.syncSnapshot(w);
             return;
           }
+        }
+        if (w.backSec > 0) {
+          w.backSec -= dt;
+          this.backAway(w, fight, w.walkSpeed * 0.62, dt);
+          w.act.kind = "backoff";
+          w.snapshot.act = w.act;
+          this.syncSnapshot(w);
+          return;
         }
       }
     } else if (w.activeFightKey) {
@@ -2566,6 +2704,16 @@ export class StreetCrowdSim {
         }
       }
     }
+    if (!fleeing && !avoidingFight && !fight && !isCrosswalk && !w.partnerId && !w.hurryingThroughDanger && this.scenes.length) {
+      w.sceneLookSec -= dt;
+      if (w.sceneLookSec <= 0) {
+        w.sceneLookSec = 0.7;
+        if (this.joinScene(w)) {
+          this.syncSnapshot(w);
+          return;
+        }
+      }
+    }
     const speedBoost = avoidingFight ? 1.26 : w.hurryingThroughDanger ? w.dangerSpeedMult : 1.0;
     const desiredSpeed = fleeing
       ? w.runSpeed
@@ -2639,6 +2787,283 @@ export class StreetCrowdSim {
     }
 
     this.syncSnapshot(w);
+  }
+
+  // ------------------------------------------------------------------ people staying put (streetScenes.ts)
+
+  /** Keeps the scenes near the player going: decides which are on, how many are in them, and brings people in out of sight. */
+  private fillScenes(dt: number, ctx: StreetCrowdContext, target: number, opening: boolean): number {
+    this.speakClock += dt;
+    if (!this.scenes.length) return 0;
+    if (this.sceneHour > ctx.hourOfDay + 6) this.sceneDay++;
+    this.sceneHour = ctx.hourOfDay;
+    this.sceneCooldownSec -= dt;
+    if (!opening && this.sceneCooldownSec > 0) return 0;
+    this.sceneCooldownSec = SCENE_EVERY_SEC;
+    const { player } = ctx;
+    const near: { live: LiveScene; d: number }[] = [];
+    for (const scene of this.scenes) {
+      const d = Math.hypot(scene.x - player.x, scene.z - player.z);
+      let live = this.live.get(scene.id);
+      if (d > SCENE_RANGE + (live ? 14 : 0)) {
+        if (live && live.people.every((w) => !w)) this.live.delete(scene.id);
+        continue;
+      }
+      if (!live) {
+        live = {
+          scene, usable: scene.posts.map((p) => this.postUsable(scene, p)), people: scene.posts.map(() => null), want: 0,
+          game: scene.court && (scene.kind === "ball" || scene.kind === "kick")
+            ? new PickupGame(scene.id, scene.kind, scene.court, new SeededRng((this.rng.seed ^ Math.round(scene.x * 131 + scene.z * 17)) >>> 0))
+            : null,
+          moves: new Map(),
+        };
+        this.live.set(scene.id, live);
+      }
+      live.want = sceneGoing(scene, ctx.hourOfDay, this.sceneDay) ? sceneSize(scene, ctx.hourOfDay, this.sceneDay) : 0;
+      near.push({ live, d });
+    }
+    for (const { live } of near) {
+      // Those who can't be seen to walk off go when nobody is looking.
+      let extra = live.people.filter(Boolean).length - live.want;
+      live.people.forEach((w, i) => {
+        if (extra <= 0 || !w || live.usable[i] !== "fixed" || ctx.seen(w.x, w.z) || Math.hypot(w.x - player.x, w.z - player.z) < UNWATCHED_DIST) return;
+        this.removeWalkerAt(this.walkers.indexOf(w));
+        extra--;
+      });
+    }
+    near.sort((a, b) => a.d - b.d);
+    let room = Math.max(3, Math.round(target * SCENE_SHARE)) - this.walkers.filter((w) => w.scene).length;
+    let made = 0;
+    for (const { live } of near) {
+      if (room <= 0) break;
+      const { scene } = live;
+      let here = live.people.filter(Boolean).length;
+      if (here >= live.want) continue;
+      // A group is there or it isn't: one man alone on a corner is not a conversation.
+      if (here === 0 && Math.min(live.want, scene.size[0]) > room) continue;
+      const reading = this.dangerField.evaluateAt(scene.x, scene.z, ctx.hourOfDay);
+      if (scene.who.includes("hustler") && this.nearestPolice(scene.x, scene.z, PATROL_CLEAR_RADIUS)) continue;
+      const node = this.navIndex.nodeById.get(scene.place.navNodeId);
+      if (!node) continue;
+      for (let i = 0; i < scene.posts.length && here < live.want && room > 0; i++) {
+        const post = scene.posts[i]!;
+        if (live.people[i] || !live.usable[i]) continue;
+        const d = Math.hypot(post.x - player.x, post.z - player.z);
+        const on = ctx.seen(post.x, post.z);
+        if (!opening && (on ? d < NEAREST_ON_CAM : d < UNWATCHED_DIST)) continue;
+        if (d < 1.5 || !this.isClearOfBodies(post.x, post.z, 0.55)) continue;
+        // Nobody new beyond the number the phone can draw: somebody just walking, out of sight, makes room.
+        if (this.count >= target && !this.makeRoom(ctx)) return made;
+        const kind = this.sceneKind(live, ctx.hourOfDay, reading.block, reading.danger);
+        if (!kind || this.spawnWalkerOrPair(node, player, ctx.hourOfDay, false, false, kind) !== 1) break;
+        const w = this.walkers[this.walkers.length - 1]!;
+        this.enterScene(w, live, i, "there");
+        w.sceneFrom = { x: scene.place.x, z: scene.place.z };
+        w.sceneOnWay = false;
+        w.x = w.prevX = post.x; w.z = w.prevZ = post.z;
+        w.heading = post.facing;
+        w.speed = 0;
+        this.syncSnapshot(w);
+        this.rebuildBodyGrid(ctx.player, ctx.extraBodies);
+        here++; room--; made++;
+      }
+    }
+    return made;
+  }
+
+  /** Lets go of the farthest person on their way somewhere whom the player can't see. */
+  private makeRoom(ctx: StreetCrowdContext): boolean {
+    let drop = -1, far = UNWATCHED_DIST;
+    for (let i = 0; i < this.walkers.length; i++) {
+      const w = this.walkers[i]!;
+      if (w.phase === "indoors" || w.scene || w.partnerId) continue;
+      if (ctx.fight?.ids.includes(w.id)) continue;
+      const d = Math.hypot(w.x - ctx.player.x, w.z - ctx.player.z);
+      if (d > far && !ctx.seen(w.x, w.z)) { far = d; drop = i; }
+    }
+    if (drop < 0) return false;
+    this.removeWalkerAt(drop);
+    return true;
+  }
+
+  private postUsable(scene: StreetScene, post: StreetScene["posts"][number]): "walk" | "fixed" | null {
+    if (scene.staff) return "fixed";
+    const free = resolveFullCollision(post.x, post.z, post.x, post.z, this.navMap, 0.38, FURNITURE_BODY_RADIUS, this.obstacleIndex);
+    if (Math.hypot(free.x - post.x, free.z - post.z) > 0.1) return null;
+    const way = [scene.place, ...(scene.via ?? []), post];
+    if (way.every((p, i) => !i || (this.walksStraight(way[i - 1]!, p) && this.walksStraight(p, way[i - 1]!)))) return "walk";
+    return scene.kind === "chess" || scene.kind === "ball" ? "fixed" : null;
+  }
+
+  /** Somebody who belongs in this scene at this hour. Crews don't mix. */
+  private sceneKind(live: LiveScene, hourOfDay: number, block: TurfBlock, danger: number): StreetPersonKind | null {
+    const { scene } = live;
+    const crew = live.people.map((w) => w?.affiliation).find(Boolean);
+    const ok = (k: StreetPersonKind) => scene.who.includes(k) && (!crew || factionOfStreetKind(k) === null || factionOfStreetKind(k) === crew);
+    for (let i = 0; i < 14; i++) {
+      const k = pickHoodStreetKind(this.rng, hourOfDay, scene.hood, block, danger);
+      if (ok(k)) return k;
+    }
+    return scene.who.find((k) => factionOfStreetKind(k) === null) ?? null;
+  }
+
+  private enterScene(w: StreetWalker, live: LiveScene, i: number, step: "coming" | "there"): void {
+    const post = live.scene.posts[i]!;
+    live.people[i] = w;
+    w.scene = live;
+    w.sceneStep = step;
+    w.phase = "scene";
+    w.sceneSec = live.usable[i] === "fixed" ? Infinity : this.rng.range(SCENE_STAY_SEC[0], SCENE_STAY_SEC[1]);
+    w.act = { kind: this.rng.pick(post.acts), ...(post.seat ? { seat: post.seat } : {}) };
+    w.stand = { x: post.x, z: post.z };
+    w.reason = live.scene.reason;
+    w.postUpSec = 0;
+    w.pauseSec = 0;
+    this.nameCompany(live);
+  }
+  /** Who is there with whom. */
+  private nameCompany(live: LiveScene): void {
+    const ids = live.people.flatMap((w) => (w ? [w.id] : []));
+    for (const w of live.people) if (w) w.snapshot.withIds = ids.length > 1 ? ids.filter((id) => id !== w.id) : undefined;
+  }
+  private leaveScene(w: StreetWalker): void {
+    const live = w.scene;
+    if (!live) return;
+    const i = live.people.indexOf(w);
+    if (i >= 0) live.people[i] = null;
+    w.scene = null;
+    w.snapshot.withIds = undefined;
+    this.nameCompany(live);
+  }
+
+  /** Somebody walking by who fits stops for a while. */
+  private joinScene(w: StreetWalker): boolean {
+    for (const live of this.live.values()) {
+      const { scene } = live;
+      if (w.sceneSeen === scene.id || live.people.filter(Boolean).length >= live.want) continue;
+      if (Math.hypot(scene.x - w.x, scene.z - w.z) > JOIN_REACH + (scene.court ? 6 : 0) || !scene.who.includes(w.kind)) continue;
+      w.sceneSeen = scene.id;
+      const crew = live.people.map((o) => o?.affiliation).find(Boolean);
+      if ((crew && w.affiliation && crew !== w.affiliation) || this.rng.next() >= JOIN_CHANCE) continue;
+      for (let i = 0; i < scene.posts.length; i++) {
+        const post = scene.posts[i]!;
+        if (live.people[i] || live.usable[i] !== "walk" || !this.isClearOfBodies(post.x, post.z, 0.5)) continue;
+        if (!this.walksStraight(w, post) || !this.walksStraight(post, w)) continue;
+        w.sceneFrom = { x: w.x, z: w.z };
+        w.sceneOnWay = true;
+        this.enterScene(w, live, i, "coming");
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Backwards from something, facing it. */
+  private backAway(w: StreetWalker, from: { x: number; z: number }, speed: number, dt: number): void {
+    const d = Math.hypot(w.x - from.x, w.z - from.z) || 1;
+    w.heading = turnAngleToward(w.heading, Math.atan2(from.x - w.x, from.z - w.z), 6 * dt);
+    const to = resolveFullCollision(
+      w.x, w.z, w.x + ((w.x - from.x) / d) * speed * dt, w.z + ((w.z - from.z) / d) * speed * dt,
+      this.navMap, 0.38, FURNITURE_BODY_RADIUS, this.obstacleIndex,
+    );
+    w.x = to.x;
+    w.z = to.z;
+    w.speed = dt > 0 ? Math.hypot(w.x - w.prevX, w.z - w.prevZ) / dt : 0;
+    w.doing = "wait";
+  }
+
+  private stepInScene(w: StreetWalker, dt: number, hourOfDay: number, fight: StreetFight | null): void {
+    const live = w.scene;
+    if (!live) { w.phase = "walking"; this.assignNextTrip(w, hourOfDay); this.syncSnapshot(w); return; }
+    const { scene } = live;
+    const mine = live.people.indexOf(w);
+    const post = scene.posts[mine]!;
+    w.snapshot.act = undefined;
+    if (w.sceneStep === "leaving") {
+      if (w.sceneRise > 0) { w.sceneRise -= dt; this.syncSnapshot(w); return; }
+      if (this.stepToStand(w, dt)) { this.syncSnapshot(w); return; }
+      if (w.sceneWay.length) { w.stand = w.sceneWay.shift()!; this.syncSnapshot(w); return; }
+      this.leaveScene(w);
+      w.phase = "walking";
+      w.stand = null;
+      w.doing = "walk";
+      if (!w.sceneOnWay) this.assignNextTrip(w, hourOfDay, scene.place);
+      this.syncSnapshot(w);
+      return;
+    }
+    if (w.sceneStep === "coming") {
+      if (this.stepToStand(w, dt)) { this.syncSnapshot(w); return; }
+      w.sceneStep = "there";
+    }
+    // Over: they had enough, it is no longer going on, or the police are coming and they would rather not be here.
+    w.sceneSec -= dt;
+    if (live.want === 0) w.sceneSec = Math.min(w.sceneSec, 4 + mine * 5);
+    if (live.usable[mine] === "fixed" && w.fleeSec <= 0) w.sceneSec = Infinity;
+    const wary = scene.kind === "dice" || (scene.kind === "hang" && (w.kind === "hustler" || w.affiliation !== null));
+    if (wary && this.policeScratch.length && this.nearestPolice(w.x, w.z, PATROL_CLEAR_RADIUS)) w.sceneSec = Math.min(w.sceneSec, 0.6 + mine * 0.7);
+    if (w.sceneSec <= 0) {
+      w.sceneStep = "leaving";
+      w.sceneRise = w.act.seat ? RISE_SEC : 0;
+      w.sceneWay = [...(w.sceneOnWay ? [] : [...(scene.via ?? [])].reverse()), { ...w.sceneFrom }];
+      w.stand = w.sceneWay.shift()!;
+      w.speed = 0;
+      w.doing = "wait";
+      this.syncSnapshot(w);
+      return;
+    }
+    if (live.game) {
+      const m = live.moves.get(w.id);
+      if (m) {
+        const dx = m.x - w.x, dz = m.z - w.z, d = Math.hypot(dx, dz), want = d < 0.12 ? 0 : Math.min(m.speed, d * 2.2 + 0.3);
+        w.speed += Math.max(-7 * dt, Math.min(4.5 * dt, want - w.speed));
+        if (d > 0.05 && w.speed > 0.02) {
+          let sx = dx / d, sz = dz / d;
+          // Room for the others.
+          for (const o of live.people) {
+            if (!o || o === w) continue;
+            const ox = w.x - o.x, oz = w.z - o.z, e = Math.hypot(ox, oz);
+            if (e < 1 && e > 0.01) { sx += (ox / e) * (1 - e) * 1.6; sz += (oz / e) * (1 - e) * 1.6; }
+          }
+          const l = Math.hypot(sx, sz) || 1, step = Math.min(d, w.speed * dt);
+          const to = resolveFullCollision(w.x, w.z, w.x + (sx / l) * step, w.z + (sz / l) * step, this.navMap, 0.38, FURNITURE_BODY_RADIUS, this.obstacleIndex);
+          w.speed = Math.min(w.speed, Math.hypot(to.x - w.x, to.z - w.z) / dt + 0.05);
+          w.x = to.x; w.z = to.z;
+        }
+        const face = w.speed > 0.5 && d > 0.4 ? Math.atan2(dx, dz) : Math.atan2(m.faceX - w.x, m.faceZ - w.z);
+        w.heading = turnAngleToward(w.heading, face, 7 * dt);
+      }
+      w.doing = w.speed > 0.15 ? "walk" : "wait";
+      w.snapshot.act = w.act;
+      this.syncSnapshot(w);
+      return;
+    }
+    w.speed = Math.max(0, w.speed - dt * 5);
+    const watching = fight && !w.act.seat && Math.hypot(w.x - fight.x, w.z - fight.z) < FIGHT_REACT_RADIUS;
+    w.heading = turnAngleToward(w.heading, watching ? Math.atan2(fight.x - w.x, fight.z - w.z) : post.facing, 4 * dt);
+    const kind = w.act.kind;
+    w.doing = kind === "sit" || kind === "chess" ? "sit" : kind === "talk" ? "talk" : kind === "sweep" || kind === "vend" ? "work" : holdsCorner(w.kind) ? "post_up" : "wait";
+    if (watching) {
+      w.doing = "wait";
+      w.snapshot.act = WATCHING;
+    } else {
+      w.snapshot.act = w.act;
+      // One of them speaks at a time, a few seconds each.
+      const here = live.people.filter((o) => o && o.sceneStep === "there" && (o.act.kind === "talk" || o.act.kind === "sit"));
+      const beat = this.speakClock / 4.3 + scene.x * 0.37, turn = here.length > 1 ? Math.floor(beat + 0.35 * Math.sin(beat * 1.9)) % here.length : -1;
+      w.act.speaks = turn >= 0 && here[(turn + here.length) % here.length] === w;
+    }
+    this.syncSnapshot(w);
+  }
+
+  private stepGames(dt: number): void {
+    this.balls.length = 0;
+    for (const live of this.live.values()) {
+      if (!live.game) continue;
+      const players = live.people.filter((w): w is StreetWalker => w !== null && w.phase === "scene" && w.sceneStep === "there");
+      if (!players.length) continue;
+      live.game.step(dt, players, live.moves);
+      this.balls.push(live.game.ball);
+    }
   }
 
   private syncSnapshot(w: StreetWalker): void {

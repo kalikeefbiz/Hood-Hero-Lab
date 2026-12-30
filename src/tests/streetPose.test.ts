@@ -38,8 +38,8 @@ describe("street poses", () => {
     let near = 9, far = 0;
     run(() => ({ hold: "food", look: 0 }), 8, (t, m, s) => {
       if (t < 1) return;
-      expect(s.prop.visible).toBe(true);
-      const head = m.rig.b.head, mouth = head.p.clone().add(V(0, 0.035, 0.115).applyQuaternion(head.q)), d = s.prop.position.distanceTo(mouth);
+      expect(s.prop.children.at(-1)!.visible).toBe(true);
+      const head = m.rig.b.head, mouth = head.p.clone().add(V(0, 0.035, 0.115).applyQuaternion(head.q)), d = s.prop.children.at(-1)!.position.distanceTo(mouth);
       near = Math.min(near, d); far = Math.max(far, d);
     });
     expect(near).toBeLessThan(0.1);
@@ -49,11 +49,26 @@ describe("street poses", () => {
   it("carries a bag by its handles, off the ground, and puts it away", () => {
     run((t) => (t < 3 ? { hold: "bag", look: 1 } : null), 5, (t, m, s) => {
       if (t > 1 && t < 3) {
-        expect(s.prop.position.distanceTo(m.rig.b["hand.R"].p)).toBeLessThan(0.12);
-        expect(s.prop.position.y - 0.46).toBeGreaterThan(0.1);
+        expect(s.prop.children.at(-1)!.position.distanceTo(m.rig.b["hand.R"].p)).toBeLessThan(0.12);
+        expect(s.prop.children.at(-1)!.position.y - 0.46).toBeGreaterThan(0.1);
       }
-      if (t > 4) expect(s.prop.visible).toBe(false);
+      if (t > 4) expect(s.prop.children.at(-1)!.visible).toBe(false);
     });
+  });
+});
+
+describe("street gestures", () => {
+  it("keep the wrists within reach and never jerk them, coming, going and changing", () => {
+    for (const kind of ["talk", "listen", "phone", "smoke", "lean", "sweep", "vend", "vigil", "warm", "dice", "watch", "backoff", "duck", "chess"] as const) for (const look of [0, 1, 2]) {
+      let last: ReturnType<typeof V> | null = null, most = 0;
+      run((t) => (t < 4 ? { does: { kind, speaks: t > 2 }, look } : null), 6, (_t, m) => {
+        const hand = m.rig.b["hand.R"].p.clone().sub(m.rig.root);
+        expect(Number.isFinite(hand.x + hand.y + hand.z), kind).toBe(true);
+        if (last) most = Math.max(most, hand.distanceTo(last));
+        last = hand;
+      });
+      expect(most, `${kind} ${look}: metres in one frame`).toBeLessThan(0.09);
+    }
   });
 });
 

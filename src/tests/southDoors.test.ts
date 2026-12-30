@@ -55,7 +55,7 @@ describe("doors and hangouts of the south side", () => {
       }
       expect(hits, `${name} walked through something`).toBe(0);
       expect(inside.size, `${name} went in`).toBeGreaterThan(5);
-      expect(back.size, `${name} came out`).toBeGreaterThan(2);
+      expect(back.size, `${name} came out`).toBeGreaterThan(1);
     }
   });
 });

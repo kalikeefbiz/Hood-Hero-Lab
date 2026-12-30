@@ -385,7 +385,7 @@ export function startLiving(host: LivingHost) {
       })),
     ];
   };
-  const crowd = host.crowd === undefined ? null : startCrowd(host.scene, host.loader, host.url, (dt, at) => sim.stepStreetCrowd(dt, at), host.crowd);
+  const crowd = host.crowd === undefined ? null : startCrowd(host.scene, host.loader, host.url, (dt, at) => sim.stepStreetCrowd(dt, at), host.crowd, () => sim.getStreetCrowd().getBalls());
 
   // ------------------------------------------------------------ who is drawn, and how well
   const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 1.6);

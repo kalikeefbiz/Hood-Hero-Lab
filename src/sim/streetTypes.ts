@@ -37,6 +37,41 @@ export type StreetPersonActivity =
   | "carry"
   | "board";
 
+/** What somebody's body is doing while `doing` says "wait", "post_up", "talk" or "sit". Drawn by streetPose.ts. */
+export type StreetActKind =
+  | "talk" | "listen" | "phone" | "smoke" | "lean" | "sit" | "chess" | "dice" | "warm" | "sweep" | "vend" | "vigil"
+  | "ball" | "kick" | "watch" | "backoff" | "duck";
+
+/** Something to sit on or lean against: the body is drawn here, stepping back from where the simulation has them. */
+export interface StreetSeat {
+  x: number;
+  z: number;
+  facing: number;
+  /** Top of what they sit on, above the ground in metres. 0 is a wall at their back. */
+  height: number;
+  /** How far above the ground their feet rest: the step below. */
+  foot: number;
+}
+
+export interface StreetAct {
+  kind: StreetActKind;
+  seat?: StreetSeat;
+  /** In a game: the ball is in their hands, and seconds into a shot, a throw or a kick. */
+  has?: boolean;
+  shot?: number;
+  /** Their turn to speak. */
+  speaks?: boolean;
+}
+
+/** A ball in play, in metres; y is above the ground. */
+export interface StreetBall {
+  id: string;
+  kind: "ball" | "kick";
+  x: number;
+  y: number;
+  z: number;
+}
+
 /**
  * Authoritative per-frame street snapshot for any person near the player.
  * Unnamed people are excluded from Codex's `peopleHere` and campaign saves.
@@ -61,6 +96,8 @@ export interface StreetPerson {
   speed: number;
   /** Observable activity for pose / clip selection. */
   doing: StreetPersonActivity;
+  /** The detail of it, for the body to show. */
+  act?: StreetAct;
   /** IDs of walking companions or conversation partners, when together. */
   withIds?: string[];
   /** Present (0 or 1) while engaged in an active street fight (PR #283 / CCJ-02 seam). */
