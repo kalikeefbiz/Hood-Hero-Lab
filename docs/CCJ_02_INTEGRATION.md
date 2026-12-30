@@ -119,5 +119,5 @@ Captured on build `cf6b27f` with mobile WebKit in an emulated iPhone 13 viewport
 
 Merged with main `4acb780`. All 1,126 unit tests pass, and the opening, moving, stock, cuts, cruise, wall, combat, neighbor, patrol and custody browser specs pass in emulated iPhone 13 Chromium.
 
-- **Route.** From all 3,143 points of the walking map, the car reaches the precinct without crossing a wall. The ride takes 34 seconds at the median, 48 at the 90th percentile and 60 at worst. It cannot be skipped. A skip after the first few seconds would help a player who is arrested often.
+- **Route.** From all 3,143 points of the walking map, the car reaches the precinct without crossing a wall. The ride takes 34 seconds at the median, 48 at the 90th percentile and 60 at worst. **Skip ride** goes straight to the door, with the same officer, car and booking (`trip.skipped` in the save).
 - **Fewer arrests of other people.** A referred NPC is only arrested if an officer reaches them within sight, and a referral expires after 180 seconds. Partners and workers who are off the street now get away where they used to be arrested at once. This follows from the design, and the rate has not been measured.

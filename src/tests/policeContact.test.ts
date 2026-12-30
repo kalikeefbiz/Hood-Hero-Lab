@@ -6,6 +6,7 @@ import { startStreetSession, advanceStreetSession } from "../systems/StreetSessi
 import { record } from "../core/EventLog";
 import { advanceDay } from "../core/TimeSystem";
 import { serialize, deserialize } from "../persistence/SaveSystem";
+import { transportPose } from "../sim/precinctRoute";
 import { PatrolNetwork, observeEvents } from "../sim/police";
 import { RESERVOIR_NAV_MAP as map } from "../strip/navMap";
 import { buildNavGraphIndex } from "../sim/pathfinding";
@@ -131,6 +132,25 @@ describe("player calls", () => {
     expect(loaded.police!.calls[0].result).toBe("booked");
     while (loaded.day < bookings[0].releaseDay!) loaded = advanceDay(loaded);
     expect(loaded.characters[s.playerId].status).toBe("active");
+  });
+  it("skips the ride to the same booking, and a skipped ride survives a reload", () => {
+    const { s, p, advance, choose, officer, e } = fixture("violence");
+    advance(4);
+    choose("answer");
+    choose("search");
+    choose("ride");
+    advance(3);
+    choose("skip");
+    expect(s.characters[s.playerId].status).toBe("active");
+    expect(resolveStop(s, e.id, officer.unit, "transport", "skip")).toBe(false);
+    const end = transportPose(p.calls[0].contact!.trip!, p.at + 300);
+    expect([officer.x, officer.z]).toEqual([end.x, end.z]);
+    const loaded = deserialize(serialize(s));
+    net.advance(loaded.police!, loaded.police!.at + 0.5);
+    expect(loaded.police!.calls[0].contact!.trip!.arrived).toBe(true);
+    expect(resolveStop(loaded, e.id, officer.unit, "transport", "book")).toBe(true);
+    expect(loaded.street.custody.filter((r) => r.character === s.playerId)).toHaveLength(1);
+    expect(loaded.police!.calls[0].result).toBe("booked");
   });
   it("finds carried stolen goods and only confiscates on booking", () => {
     const { s, advance, choose } = fixture();

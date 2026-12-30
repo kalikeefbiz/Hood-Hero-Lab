@@ -117,10 +117,10 @@ function plan(start: Point) {
 let cached: ReturnType<typeof plan> | undefined;
 
 /** Sample the route by elapsed campaign seconds, so restoring a trip does not repeat boarding. */
-export function transportPose(trip: { start: Point; started: number }, at: number) {
+export function transportPose(trip: { start: Point; started: number; skipped?: boolean }, at: number) {
   const { start } = trip;
   if (!cached || cached.x !== start.x || cached.z !== start.z) cached = plan(start);
-  let elapsed = Math.max(0, at - trip.started - 1);
+  let elapsed = trip.skipped ? Infinity : Math.max(0, at - trip.started - 1);
   for (const leg of cached.legs) {
     if (elapsed < leg.duration) return leg.at(elapsed);
     elapsed -= leg.duration;
