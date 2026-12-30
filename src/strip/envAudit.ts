@@ -149,9 +149,10 @@ export function placedItems(scene: THREE.Scene): Item[] {
   for (const o of scene.children) {
     const placed = o.userData.placed as Placed | undefined;
     if (!placed) continue;
-    // The elevated line is part of the street too: you walk under it, and only its piers are solid.
+    // The elevated line is part of the street too: you walk under it, and only its piers are solid. Kirkwood's
+    // station carries a platform out over the road beside it.
     // An open lot (a court, a park) is ground with separate solid things on it, not one building.
-    let road = /\/kirkwood-el\/|\/lot-/.test(placed.file);
+    let road = /\/kirkwood-el\/|\/station-reservoir|\/lot-/.test(placed.file);
     o.traverse((m) => { const mat = (m as THREE.Mesh).material as THREE.Material | undefined; if (mat && ROAD_MAT.test(mat.name)) road = true; });
     const st = streetOf.get(placed);
     items.push({ obj: o, placed, street: st?.name ?? "?", district: districtAt(placed.x, placed.z).title, road });

@@ -128,7 +128,7 @@ export function mountDevInspector(
       <div class="inspector-kv" data-testid="inspector-nav-health"><span>Routes:</span><code>${navHealthSummary}</code></div>
       ${districtSummary ? `<div class="inspector-kv"><span>Districts:</span><code>${districtSummary}</code></div>` : ""}
       <div class="inspector-kv"><span>Hero Shops (in/today):</span><code>${heroShopSummary}</code></div>
-      <div class="inspector-kv"><span>Nawf Station (in/out):</span><code>+${trainStats.arrived} / -${trainStats.departed}</code></div>
+      <div class="inspector-kv"><span>Trains (off/on):</span><code>+${trainStats.arrived} / -${trainStats.departed}</code></div>
       <div class="inspector-subhead">Active GroupSessions (${snap.groupSessions.length}) · Proposals (${proposalCount})</div>
       <div class="inspector-presence-list" data-testid="inspector-group-sessions">
         ${

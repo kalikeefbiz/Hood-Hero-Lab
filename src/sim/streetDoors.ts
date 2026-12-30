@@ -3,6 +3,7 @@
 // Aggregates every real door, house, storefront, and gathering spot from cityMap.ts (Reservoir,
 // Southside, Rio Gabriel) and northDoors.ts (The Nawf, Downtown) — zero hand-moved copies —
 // indexed into a 16 m spatial grid for O(1) trip origin/destination queries.
+import { STATIONS } from "../strip/stations";
 import {
   DOORS,
   GATHERING_SPOTS,
@@ -398,6 +399,16 @@ export function buildCityPlaceIndex(): CityPlaceIndex {
       facing: 0,
       openHour: 7,
       closeHour: 23,
+    });
+  }
+
+  // 9. Train stations people walk into (src/strip/stations.ts). Nawf Ave's platform is one of the spots above.
+  for (const s of STATIONS) {
+    if (!s.house) continue;
+    const [doorX, doorZ] = safeDoorThreshold(s.x, s.z, s.house.door[0], s.house.door[1]);
+    places.push({
+      id: s.placeId, navNodeId: s.placeId, hood: s.hood, role: "transit", label: `${s.name} station`, canEnter: true,
+      x: s.x, z: s.z, doorX, doorZ, facing: s.house.facing, openHour: 0, closeHour: 24,
     });
   }
 

@@ -1,3 +1,4 @@
+import { STATION_HOUSES } from "./stations";
 import { indexCityWalls } from "./wallIndex";
 import { SOUTH_WALLS, SOUTH_FENCES, SOUTH_DOORS, SOUTH_HOMES } from "./southsideMap";
 import { FLANK_WALLS } from "./southFlanksMap";
@@ -48,6 +49,7 @@ export const WALLS: Rect[] = [
   ...EAST_WALLS,
   { id: "edge-east-of-eastside", x0: EAST_BOUNDS.x1, x1: EAST_BOUNDS.x1 + 8, z0: -118, z1: 380 },
   ...CENTRAL_WALLS,
+  ...STATION_HOUSES.flatMap((s) => s.walls),
   { id: "edge-west-of-reservoir", x0: -89, x1: -81, z0: -118, z1: 380 },
   { id: "edge-west-of-nawf", x0: -90, x1: -82, z0: -386, z1: -118 },
   { id: "edge-east-of-nawf", x0: 310, x1: 318, z0: -386, z1: -118 },

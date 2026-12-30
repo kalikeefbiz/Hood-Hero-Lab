@@ -70,7 +70,7 @@ describe("Stixx City geography (cityGeography.json, docs/CITY_GEOGRAPHY.md)", ()
     for (const a of CITY_ANCHORS) expect(strictlyIn(b, a.x, a.z), a.id).toBe(false);
     for (const n of RESERVOIR_NAV_MAP.nodes) if (n.kind !== "sidewalk" && n.kind !== "crosswalk") expect(strictlyIn(b, n.x, n.z), n.id).toBe(false);
     // No legacy reserve or cross-district fences.
-    for (const w of WALLS) if (overlap(w, { ...b, x0: b.x0 + 0.01, x1: b.x1 - 0.01 })) expect(w.id, w.id).toMatch(/^downtown-\d|^house-dark$/);
+    for (const w of WALLS) if (overlap(w, { ...b, x0: b.x0 + 0.01, x1: b.x1 - 0.01 })) expect(w.id, w.id).toMatch(/^downtown-\d|^station-downtown-|^house-dark$/);
     for (const f of FENCES) expect(strictlyIn(b, f.ax, f.az) || strictlyIn(b, f.bx, f.bz), f.id).toBe(false);
   });
 

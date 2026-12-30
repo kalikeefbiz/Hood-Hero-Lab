@@ -15,6 +15,7 @@ import { EAST_GRID, EAST_AVENUES } from "./eastsideMap";
 import { DEV_CONNECTORS } from "./cityGeography";
 import { NORTH_BLOCKS, NORTH_CROSSINGS, NORTH_DOORS, NORTH_SPOTS, type NorthBlock } from "./northDoors";
 import { SOUTH_NPC_DOORS, SOUTH_NPC_SPOTS } from "./southDoors";
+import { STATION_HOUSES } from "./stations";
 import { localWalls } from "./wallIndex";
 
 import type { NavMap, NavNode, NavEdge } from "../sim/types";
@@ -280,6 +281,7 @@ export function buildReservoirNavMap(
   const southPlaces: (NavNode & { via: [number, number] | null })[] = includeDowntownPlaces ? [
     ...SOUTH_NPC_DOORS.map((d) => ({ id: `sdoor:${d.id}`, kind: "door" as const, x: d.x, z: d.z, street: d.street, facing: d.facing, radius: 1.2, via: d.via })),
     ...SOUTH_NPC_SPOTS.map((s) => ({ id: `sspot:${s.id}`, kind: "spot" as const, x: s.x, z: s.z, street: s.street, radius: s.radius, capacity: s.capacity, via: s.via })),
+    ...STATION_HOUSES.filter((s) => s.hood !== "downtown").map((s) => ({ id: `station:${s.id}`, kind: "door" as const, x: s.front[0], z: s.front[1], street: s.street, facing: s.facing, radius: 1.2, via: null })),
   ] : [];
   const gateId = ([x, z]: [number, number]) => `gate:${x},${z}`;
   for (const { via, ...n } of southPlaces) {
@@ -695,6 +697,13 @@ export function buildReservoirNavMap(
     if (!routeThroughBlock(b, spotNode, sws, street)) {
       missing.push(`No sidewalk route to ${spotNode.id}`);
     }
+  }
+
+  // Downtown's train station stands inside a block, like the doors above.
+  for (const st of includeDowntownPlaces ? STATION_HOUSES.filter((t) => t.hood === "downtown") : []) {
+    const [x, z] = st.front, b = NORTH_BLOCKS.find((o) => x > o.x0 - 1 && x < o.x1 + 1 && z > o.z0 - 1 && z < o.z1 + 1);
+    const node = b && add({ id: `station:${st.id}`, kind: "door", x, z, street: blockStreetName(b), facing: st.facing, radius: 1.2 });
+    if (!b || !node || !routeThroughBlock(b, node, blockSwNodes.get(b.id) ?? [], blockStreetName(b))) missing.push(`No sidewalk route to station:${st.id}`);
   }
 
   // Inter-district seams: connect Nawf <-> Downtown <-> Reservoir / Rio Gabriel / Southside along clear sidewalks.
