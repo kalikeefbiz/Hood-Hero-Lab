@@ -41,7 +41,7 @@ import {
 } from "./Danger";
 import { remember, change } from "./Relationships";
 import { addExposure } from "./CriminalExposure";
-import { arrest } from "./Incarceration";
+import { referArrest } from "./Incarceration";
 const ledger = (s: GameState) => (s.robberyCareer ??= newRobberyCareer());
 export function targetForJob(
   s: GameState,
@@ -903,10 +903,10 @@ export function settleCareer(
     c.riskRoll <
       B.arrestRisk + t.risk + (t.zone === "downtown" ? B.downtownRisk : 0)
   ) {
-    arrest(s, s.playerId, "witnessed robbery", 1, e.id);
+    referArrest(s, s.playerId, "witnessed robbery", 1, e.id);
     for (const p of c.participants)
       if (c.riskRoll < B.arrestRisk / 2)
-        arrest(s, p.id, "participating in robbery", 1, e.id);
+        referArrest(s, p.id, "participating in robbery", 1, e.id);
   } else if (
     !abandon &&
     !success &&

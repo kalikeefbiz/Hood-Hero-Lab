@@ -82,16 +82,19 @@ const officer = point.extend({
   stalled: time,
   retryAt: time,
 });
+const charge = z.object({ target: id, source: id, cause: id, severity: z.int().min(1).max(3) });
 // This is a lead about a particular player action, never a deduction from proximity or heat.
 const contact = z.object({
+  trip: z.object({ start: point, started: time, arrived: z.boolean() }).optional(),
   target: id,
-  grounds: z.enum(["observed", "identified"]),
+  grounds: z.enum(["observed", "identified", "referral"]),
   phase: z.enum(["pending", "question", "search", "warning", "release", "detained", "transport", "pursuit"]),
   witnessedViolence: z.boolean(),
   found: z.boolean().optional(),
   trail: point.extend({ seen: time, started: time }).optional(),
 });
 const report = point.extend({
+  charges: charge.array().optional(),
   contact: contact.optional(),
   source: id,
   at: time,
@@ -101,7 +104,7 @@ const report = point.extend({
   witnesses: id.array(),
   suspects: id.array(),
   description: id,
-  via: z.enum(["anonymous", "witness", "officer"]),
+  via: z.enum(["anonymous", "witness", "officer", "dispatch"]),
   status: z.enum(["queued", "responding", "assessing", "closed"]),
   primary: id.nullable(),
   backup: id.nullable(),
@@ -118,6 +121,7 @@ export const policeSchema = z
     lastEvent: id.nullable(),
     officers: officer.array().min(1),
     calls: report.array(),
+    referrals: charge.extend({ at: time }).array().optional(),
     nextFight: time,
     fight: point.extend({ source: id, ids: z.tuple([id, id]), start: time, end: time }).nullable(),
     log: z.array(z.object({ at: time, unit: id, reason: id, source: id.nullable() })).max(64),
@@ -140,9 +144,14 @@ export const policeSchema = z
         (c) =>
           (c.status === "closed") !== (c.closed !== null && c.result !== null) ||
           (c.status === "responding" || c.status === "assessing") !== (c.primary !== null) ||
+          (c.charges &&
+            (new Set(c.charges.map((q) => q.target)).size !== c.charges.length ||
+              c.charges.some((q) => q.source !== c.source || !c.suspects.includes(q.target)))) ||
           (c.contact &&
             (c.closed !== null ||
               c.contact.target !== "player" ||
+              (c.contact.trip && (c.contact.phase !== "transport" || c.contact.trip.started > p.at)) ||
+              (c.contact.grounds === "referral" && !c.charges?.some((q) => q.target === "player")) ||
               !c.suspects.includes(c.contact.target) ||
               (c.contact.grounds === "identified" &&
                 (c.contact.witnessedViolence ||
@@ -150,7 +159,7 @@ export const policeSchema = z
                   !["pending", "question", "pursuit", "release"].includes(c.contact.phase))) ||
               (c.contact.witnessedViolence && c.severity !== 3) ||
               (["detained", "transport"].includes(c.contact.phase) &&
-                !(c.contact.witnessedViolence || c.contact.found)) ||
+                !(c.contact.witnessedViolence || c.contact.found || c.contact.grounds === "referral")) ||
               (c.contact.phase !== "pending" && c.status !== "assessing") ||
               (c.contact.phase === "pursuit") !== !!c.contact.trail)) ||
           c.suspects.some((id) => !c.participants.includes(id)) ||

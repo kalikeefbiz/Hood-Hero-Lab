@@ -17,7 +17,7 @@ import { addExposure } from "./CriminalExposure";
 import { syncEncounters, foregroundEncounter } from "./EncounterLifecycle";
 import { skillsOf } from "./Skills";
 import { transactionArrestChance } from "./CriminalExposure";
-import { arrest } from "./Incarceration";
+import { referArrest } from "./Incarceration";
 
 export const SESSION_BALANCE = {
   minBeats: 4,
@@ -262,11 +262,11 @@ export function advanceStreetSession(
       { world: { kind: "crime", ...eventPlace(session.location) } });
   } else if (beat.kind === "patrol") {
     session.lastText =
-      "A police patrol rolls up.";
+      s.police ? "Someone’s keeping an eye on the block." : "A police patrol rolls up.";
     const patrol = record(s, "risk", session.lastText, [s.playerId], undefined,
       { world: { kind: "disturbance", ...eventPlace(session.location) } });
     if (random(s) < transactionArrestChance(s, s.playerId, session.zone))
-      arrest(s, s.playerId, "police patrol during street work", 1, patrol.id);
+      referArrest(s, s.playerId, "police patrol during street work", 1, patrol.id);
   } else if (beat.kind === "rival") {
     expose(s, session.location, "activity", key);
     session.lastText =

@@ -18,7 +18,7 @@ import { locationById, LOCATIONS } from "../board/locations";
 import { homeBase, presenceOf } from "../board/presence";
 import { change, connect, remember } from "./Relationships";
 import { expense, earn } from "./Economy";
-import { arrest } from "./Incarceration";
+import { referArrest } from "./Incarceration";
 import { finalizeEnding } from "./EndConditions";
 import type { Conflict, StreetScene } from "./DangerState";
 
@@ -230,7 +230,7 @@ export function violence(
         [p.id, npc.id], undefined,
         { world: { kind: "disturbance", ...eventCause(s, e.id) } },
       );
-      if (random(s) < 0.25) arrest(s, npc.id, "witnessed assault", 1, e.id);
+      if (random(s) < 0.25) referArrest(s, npc.id, "witnessed assault", 1, e.id);
     }
   }
   return e.text;
@@ -1029,7 +1029,7 @@ export function initiateConflict(
     ]);
   }
   if (random(s) < s.zones[npc.home].police / 160)
-    arrest(s, p.id, "witnessed violence", approach === "retaliate" ? 3 : 1, e.id);
+    referArrest(s, p.id, "witnessed violence", approach === "retaliate" ? 3 : 1, e.id);
 }
 
 /** Resolve a verified gameplay hit using Danger's saved random stream and lifecycle. */
