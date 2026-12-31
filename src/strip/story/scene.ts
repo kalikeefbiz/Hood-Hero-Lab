@@ -18,7 +18,7 @@ export interface SceneHost {
 }
 
 /** Said over the street, one line at a time. A key of `lines` takes its next line in turn. */
-export function speech<K extends string>(lines: Record<K, readonly string[]>) {
+export function speech<K extends string>(lines: Record<K, readonly string[]>, /** Last word on a line before it is shown. */ fill: (text: string) => string = (t) => t) {
   const turns: Partial<Record<K, number>> = {};
   let caption: HTMLElement | null = null;
   return {
@@ -28,7 +28,7 @@ export function speech<K extends string>(lines: Record<K, readonly string[]>) {
       caption?.remove();
       const n = (caption = el("div", "story-say"));
       n.setAttribute("role", "status");
-      n.append(el("strong", "", who), el("span", "", text));
+      n.append(el("strong", "", who), el("span", "", fill(text)));
       n.addEventListener("animationend", () => { n.remove(); if (caption === n) caption = null; });
       uiRoot().append(n);
     },

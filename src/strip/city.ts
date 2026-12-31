@@ -689,6 +689,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // The block with no mission: strangers you can walk up on, and hands (story/street.ts).
     const street = walk && !hood && (session.mode === "campaign" || blockReview) ? mountStreet({
       session, living, walk, sound: streetSound,
+      // ?sandbox&block&came=check|take|fight: what whoever stops you came to do.
+      came: blockReview ? (["check", "take", "fight"] as const).find((c) => c === params.get("came")) : null,
       busy: () => (opening?.paused() ?? false) || walk!.api.working() || walk!.combat.active || walk!.api.combat.outcomeOpen() || walk!.api.people.open || preview.api.panel.open || gear.open
         || Boolean(workshop?.inside || fly?.on || interiors?.inside || condition?.shown() || session.state.end || policePanel?.visible()
         || session.state.police?.calls.some((c) => c.contact)),

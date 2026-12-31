@@ -3,19 +3,23 @@
 Everything strangers say on Lil Bit Lane is a placeholder Claude made up, all in `src/strip/story/streetLines.ts`.
 Voice notes are fine: rough, out of order, names changed. Any agent can turn them into lines.
 
-**The five that matter most**
+**Answered by the owner (2026-12-30) and built**
 
-1. "Where you from?": how does it really start, what do they say first, and what is the wrong answer?
-2. A time somebody pressed you, or you pressed them, that ended with no hands thrown. What ended it?
-3. A fight you saw: what set it off, what the crowd yelled, how it stopped.
-4. Five real jokes: what people on a block crack on (shoes, haircuts, cars, mamas, jobs).
-5. How the block tells a story about you the next day, and what nickname a person gets for winning, for running, for being funny.
+- "Where you from?" also comes as "You bang?". No answer is always safe: it depends on who is asking and what they came to do. Saying you don't bang is usually the safest, even for somebody who does. Claiming with pride always means more. Odds: `RISK` in `src/systems/StreetTalk.ts`.
+- A color can mean nothing at home and something here. Explaining yourself with respect, giving a little and keeping what's yours can end it, or not. Built as the white bandana (white is an Angels color).
+- Fights end when somebody loses or both are too tired. Crowds mostly watch. Friends jump in or hold people back.
+- How stories travel: people tell it their own way, and it grows by the next day.
 
-**Calls to make**
+**Still to write**
 
-- Does Lil Bit Lane know the player as Mega's cousin from day one, or do they earn that?
-- Should losing cost money (now: up to $20), the hat, a chain, or only pride?
-- Women, elders and kids never square up and can't be swung on. Pressing an elder or a kid brings somebody over. Keep it?
-- What do strangers call the player before they know the name? (now: "neighbor", "cuz")
-- Nobody with a name can be killed by the player or in the player's shootouts, only put in the hospital. Is there anybody who should be able to die? (Going after somebody through the revenge choice can still kill them about one time in five. That is an older rule for Quanny, left alone.)
-- What should the block's own names for strangers be? (now: "Dude on the corner", "Old head", "Somebody's grandmother")
+1. Five real jokes: what people on a block crack on (shoes, haircuts, cars, mamas, jobs).
+2. The nicknames. Now: "Two Piece" for winning, "Track Meet" for running, "Showtime" for being funny.
+
+**Calls the owner made (2026-12-30), built**
+
+- Who knows you depends on the hood: `knowsFamily` in `src/systems/StreetTalk.ts`. The MC has no name of their own until the block gives them one.
+- Losing a fight has no price of its own. Robbed, beaten, both or nothing comes from what it was about: `src/systems/StreetFights.ts`.
+- Women and teenagers fight, beef and get hurt. A grown man who goes after them gets a reputation, their people's grudges and the police.
+- Strangers say homie, foo, bro, cuz, slime.
+- Anybody can die in a shootout, decided by the skill system that was already there (`resolveCombatHit` in `src/systems/Danger.ts`: Survival and armor).
+- The names for strangers stay.

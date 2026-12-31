@@ -8,6 +8,7 @@
 // - "sandbox" (?sandbox, and the ?select developer selector): a throwaway campaign that lives only
 //   in this tab's memory. Nothing here reads or writes localStorage.
 import { broughtUp, knownIn, seenDoing, type Deed } from "../systems/StreetName";
+import { settleFight, type Fought } from "../systems/StreetFights";
 import type { GeoDistrictId } from "./cityGeography";
 import { resolveStop, type PoliceChoice, type PolicePhase } from "../systems/PoliceContact";
 import { newCampaign } from "../core/Simulation";
@@ -590,14 +591,18 @@ export class PreviewSession {
   }
   // ------------------------------------------------------------ the block (story/street.ts)
   /** Something the block saw, somebody brought up, or learned about the player. Returns what a lost fight cost. */
-  street(what: { deed: Deed; hood: GeoDistrictId } | { told: number } | { known: GeoDistrictId }): number {
+  street(what: { deed: Deed; hood: GeoDistrictId } | { told: number } | { known: GeoDistrictId }) {
     const next = structuredClone(this.state);
-    let took = 0;
-    if ("deed" in what) took = seenDoing(next, what.deed, what.hood);
+    if ("deed" in what) seenDoing(next, what.deed, what.hood);
     else if ("told" in what) broughtUp(next, what.told);
     else knownIn(next, what.known);
     this.commit(next, "action");
-    return took;
+  }
+  /** A fistfight is over: everything that comes of it (systems/StreetFights.ts). */
+  streetFight(f: Fought, roll: () => number) {
+    const next = structuredClone(this.state), out = settleFight(next, f, roll);
+    this.commit(next, "action");
+    return out;
   }
   /** ?sandbox&wall: the morning after the lowrider, across the street from the memorial. */
   setupWall() {
