@@ -12,6 +12,10 @@ type Lines = readonly [string, ...string[]];
 /** What the player says. */
 export const PLAYS = { love: "Show love", crack: "Crack on them", press: "Press them", ask: "Ask them something" } as const;
 export const ANSWERS = { "dont-bang": "“I don’t bang.”", explain: "“I just moved over here. No disrespect.”", claim: "“Back Street. Mega my cousin.”", "walk-off": "Keep walking" } as const;
+/** With your hands. */
+export const HANDS = { swing: "Swing on them", fade: "Call a fade" } as const;
+/** Somebody you have already been into it with. */
+export const AGAIN = { swing: "Swing on them", fade: "“Run it back.”", squash: "“We good. Let it go.”" } as const;
 /** About the bandana. */
 export const YIELDS = { keep: "“I ain’t know. I’ll put it up. But it’s mine.”", give: "Hand it over", refuse: "“It’s staying right there.”" } as const;
 /** What you can read off somebody walking up on you, before they say anything. */
@@ -70,7 +74,17 @@ export const REPLIES = {
   "from-nickname": ["“What up, {name}.”"],
   // You put hands on somebody people look after.
   "answer-for": ["“You the one going around swinging on people who can’t swing back? Swing on me.”"],
+  // A fade, and running one back.
+  "fade-yes": ["“Say less. One on one.”", "“Aight. Put ’em up, {you}.”"],
+  "fade-no": ["“A fade over what? I don’t even know you.”", "“Nah, I’m straight.”"],
+  "fade-elder": ["“Fade? Boy, I got a bus to catch.”"],
+  "fade-again": ["“You ain’t get enough? Come on then.”", "“They ain’t here to save you now.”"],
+  "fade-enough": ["“I’m done with it. Move.”"],
+  "squash-yes": ["“...Aight. It’s squashed.”"],
+  "squash-no": ["“Nah. I’ma see you.”"],
   // Hands.
+  "fight-bolted": ["“What is WRONG with you?!”", "“Aye! Somebody get him!”"],
+  "fight-again": ["“I ain’t going nowhere.”", "“You got lucky they was here.”"],
   "fight-won": ["“Aight! Aight. You got it. We done.”", "“Okay! Okay, bro. That’s it.”"],
   "fight-lost": ["“Now walk home and think about it.”", "“Stay down. Just stay down.”"],
   "fight-robbed": ["“Stay down. ...And I’m keeping this.”"],

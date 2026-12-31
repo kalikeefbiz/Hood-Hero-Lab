@@ -34,3 +34,32 @@ test("the block: asked where you're from, then hands, and the block remembers", 
   // They came to fight, not to rob: nothing is taken.
   expect(after.street.flag ?? "worn").toBe("worn");
 });
+
+test("the block: swing on somebody, get pulled apart, go back in, and find them again", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("strip.html?sandbox&block&came=fight&crowd=8");
+  await page.waitForFunction(() => (window as any).__app?.phase === "playing", null, { timeout: 180_000 });
+  const street = <T>(fn: (s: any) => T) => page.evaluate(`(${fn})(window.__strip)`) as Promise<T>;
+  const mode = () => street((s) => s.street.mode);
+  await street((s) => { s.renderer.render = () => {}; });
+  // They walk up; this time the player doesn't wait to be asked twice.
+  await street((s) => s.street.askNow());
+  await expect.poll(mode, { timeout: 60_000 }).toBe("waiting");
+  await page.evaluate(() => { Math.random = () => 0.9; });
+  await page.getByRole("button", { name: /Back Street/ }).click();
+  await page.getByRole("button", { name: "Put your hands up" }).click({ timeout: 20_000 });
+  const who = await street((s) => s.street.person.id);
+  await street((s) => { s.street.fight.end = "broken-up"; });
+  await page.getByRole("button", { name: "Swing on them again" }).click({ timeout: 20_000 });
+  await expect.poll(mode).toBe("fighting");
+  await street((s) => { s.street.fight.end = "broken-up"; });
+  await page.getByRole("button", { name: "Walk off" }).click({ timeout: 20_000 });
+  await expect.poll(mode).toBe("idle");
+  // Still the same person, and still out there.
+  expect((await street((s) => s.street.beef)).id).toBe(who);
+  await expect(page.locator("#prompt")).toContainText("Finish it", { timeout: 20_000 });
+  await page.locator("#prompt").click();
+  await page.getByRole("button", { name: /Run it back/ }).click();
+  await expect.poll(mode, { timeout: 20_000 }).toBe("fighting");
+  expect((await street((s) => s.street.person)).id).toBe(who);
+});

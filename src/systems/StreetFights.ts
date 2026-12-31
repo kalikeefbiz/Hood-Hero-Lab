@@ -23,6 +23,10 @@ export interface Fought {
   end: FightEnd;
   jumped: boolean;
   hood: GeoDistrictId;
+  /** They agreed to it, one on one. Nobody's people make that theirs. */
+  fair?: boolean;
+  /** The police had already split these two up, and the player went back in. */
+  warned?: boolean;
 }
 export interface Aftermath {
   deed: Deed | null;
@@ -52,15 +56,16 @@ export function settleFight(s: GameState, f: Fought, roll: () => number): Afterm
   const p = player(s), zone = (f.hood in s.zones ? f.hood : p.home) as ZoneId, aimed = targeting(f);
   const out: Aftermath = { deed: null, took: null, hospital: false, grudge: null };
   // Nobody holds running from two people against you.
-  out.deed = f.end === "won" ? "won-fight" : f.end === "lost" ? (f.jumped ? "jumped" : "lost-fight") : f.end === "ran" ? (f.jumped ? null : "ran") : f.end;
+  out.deed = f.end === "won" ? "won-fight" : f.end === "lost" ? (f.jumped ? "jumped" : "lost-fight") : f.end === "ran" ? (f.jumped ? null : "ran") : f.end === "bolted" ? "pressed" : f.end;
   // Beating on somebody's grandfather is not a win anybody talks about.
   if (aimed) out.deed = "targeted";
   if (out.deed) seenDoing(s, out.deed, f.hood);
 
   const event = record(s, "risk", aimed ? "You put hands on somebody the block looks after." : "There was a fistfight on the block.", [p.id], [p.id], {
     title: "The block",
-    // Violence is what the police come out for; two grown men squaring up is only noise.
-    world: { kind: aimed ? "violence" : "disturbance", zone, visibility: "local_witnesses", severity: aimed ? "significant" : "minor" },
+    // Violence is what the police come out for; two grown men squaring up is only noise. Hitting somebody who never put
+    // their hands up isn't squaring up, and neither is going back in after an officer split it.
+    world: { kind: aimed || f.warned || f.end === "bolted" ? "violence" : "disturbance", zone, visibility: "local_witnesses", severity: aimed || f.warned ? "significant" : "minor" },
   });
 
   if (f.end === "lost" && f.came === "take") {
@@ -76,7 +81,7 @@ export function settleFight(s: GameState, f: Fought, roll: () => number): Afterm
     addExposure(s, p.id, zone);
   }
   // Their people hear about it. For a man who lost a fair one, mostly nobody makes it theirs.
-  if (f.started && (aimed || (f.end === "won" && roll() < 0.25))) {
+  if (f.started && (aimed || (f.end === "won" && !f.fair && roll() < 0.25))) {
     const kin = peopleOf(s, f.who, zone);
     if (kin) { addGrievance(s, kin.id, p.id, aimed ? "You put hands on somebody they look after" : "You beat up somebody they grew up with", event.id, aimed ? 50 : 22); out.grudge = kin.id; }
   }

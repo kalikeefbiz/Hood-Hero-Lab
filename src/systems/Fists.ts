@@ -7,7 +7,8 @@ import type { FistMove } from "../sim/streetTypes";
 
 export type FightMove = "swing" | "slip" | "shove";
 /** tired-out: neither could finish it and both have nothing left. */
-export type FightEnd = "won" | "lost" | "ran" | "broken-up" | "tired-out";
+/** bolted: they never fought back, they took off. */
+export type FightEnd = "won" | "lost" | "ran" | "broken-up" | "tired-out" | "bolted";
 /** What just happened, for the city to show and sound. `by` is who did it. */
 export interface FightBeat { what: "land" | "clean" | "block" | "miss" | "slipped" | "shoved" | "tell" | "tired"; by: Side }
 /** "friend": whoever jumped in on their side. */
@@ -59,6 +60,14 @@ const CLEAN = 2.3, TIRED = 0.45;
 
 const fresh = (): Fighter => ({ hurt: 0, wind: 100, gas: 100, move: "guard", t: 0, thrown: false, open: 0, side: -1 });
 export const newFight = (heart: number, heavy: number, hits = 1, takes = 1): Fight => ({ hits, takes, you: fresh(), them: fresh(), friend: null, time: 0, heart, heavy, next: 1.1, friendNext: 0, wild: 0, end: null });
+/** The player swings first on somebody whose hands are down: that one lands clean. */
+export function swingFirst(f: Fight) { f.them.open = 0.6; throwMove(f, "swing"); }
+/** Both of them still feel the last one: how hurt each was, and how many seconds ago. Two and a half minutes and it is gone. */
+export function carryOver(f: Fight, you: number, them: number, ago: number) {
+  const left = Math.max(0, 0.75 - ago / 200);
+  f.you.hurt = Math.min(70, you * left);
+  f.them.hurt = Math.min(f.heart * 0.7, them * left);
+}
 /** Two on one. */
 export function jumpIn(f: Fight) { if (!f.end && !f.friend) { f.friend = fresh(); f.friendNext = 1; } }
 
