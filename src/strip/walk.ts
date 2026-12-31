@@ -226,7 +226,7 @@ export function startWalk(host: WalkHost) {
   let offeredPerson: string | null = null;
   let personPress: { id: string; text: string; input: number | string; act?: () => void } | null = null;
   /** Somebody on the street who isn't in the story, and what the button does about them (story/street.ts). */
-  let strangerOffer: (() => { text: string; act: () => void } | null) | null = null;
+  let strangerOffer: (() => { text: string; act: () => void; first?: boolean } | null) | null = null;
   let strangerAct: (() => void) | null = null;
   const nameOf = (a: CityAnchor) => a.label.split(" · ").pop()!;
   /** How close counts as "talking distance" (a bit more than the offer radius, so a card stays open). */
@@ -356,9 +356,11 @@ export function startWalk(host: WalkHost) {
     // A person (someone the simulation has right next to you, standing or walking past) and/or a
     // door. With both, the person takes the main prompt and the door gets its own button.
     const press = personPress;
-    const person = people.open || press ? null : living.peopleNear(player.x, player.z, TALK_RADIUS)[0];
+    // Unless it is somebody the player isn't done with: they come before anybody else standing there.
+    const other = people.open || press ? null : strangerOffer?.() ?? null, first = other?.first ? other : null;
+    const person = people.open || press || first ? null : living.peopleNear(player.x, player.z, TALK_RADIUS)[0];
     // Also check within 12 m for an eligible hostile target to offer direct offensive engagement.
-    const hostileNear = !press && !person && !people.open
+    const hostileNear = !press && !first && !person && !people.open
       ? living.peopleNear(player.x, player.z, 12).find((p) => {
           const st = preview.session.state;
           return st.danger.conflicts.some(
@@ -394,7 +396,7 @@ export function startWalk(host: WalkHost) {
       }
     }
     // Nobody the story knows: whoever else is standing there. A door still gets its own button.
-    const stranger = press || person || isEngage || people.open ? null : strangerOffer?.() ?? null;
+    const stranger = person || isEngage ? null : other;
     strangerAct = press?.act ?? stranger?.act ?? null;
     if (stranger) { text = stranger.text; disabled = false; }
     const targetId = strangerAct ? null : press?.id ?? person?.characterId ?? (isEngage ? hostileNear?.characterId : undefined) ?? null;

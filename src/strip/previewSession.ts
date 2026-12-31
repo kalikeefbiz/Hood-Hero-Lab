@@ -8,7 +8,7 @@
 // - "sandbox" (?sandbox, and the ?select developer selector): a throwaway campaign that lives only
 //   in this tab's memory. Nothing here reads or writes localStorage.
 import { broughtUp, knownIn, seenDoing, type Deed } from "../systems/StreetName";
-import { settleFight, type Fought } from "../systems/StreetFights";
+import { callPeople, settleFight, type Fought } from "../systems/StreetFights";
 import { learnTalking, type CameFor, type Outcome } from "../systems/StreetTalk";
 import type { GeoDistrictId } from "./cityGeography";
 import { resolveStop, type PoliceChoice, type PolicePhase } from "../systems/PoliceContact";
@@ -613,6 +613,27 @@ export class PreviewSession {
     const next = structuredClone(this.state), out = settleFight(next, f, roll);
     this.commit(next, "action");
     return out;
+  }
+  /** The player calls their set: who is coming, and what the others say (systems/StreetFights.ts). */
+  streetCall() {
+    const next = structuredClone(this.state), who = callPeople(next);
+    this.commit(next, "action");
+    return who;
+  }
+  /** ?sandbox&block&set: two people who would come if you called. */
+  setupSet() {
+    if (this.mode !== "sandbox") return;
+    const s = structuredClone(this.state);
+    for (const id of ["mookie", "flacco"]) {
+      const c = s.characters[id];
+      if (!s.crew.members.includes(id)) s.crew.members.push(id);
+      Object.assign(c, { status: "active", stress: 0, availableDay: 0, police: 0 });
+      c.agency.lastAssignmentDay = -1;
+      c.traits.risk = Math.max(c.traits.risk, 60);
+      Object.assign(c.relationships[s.playerId], { trust: 90, affection: 60, grievance: 0 });
+    }
+    s.crew.capacity = Math.max(s.crew.capacity, s.crew.members.length);
+    this.commit(s, "dev");
   }
   /** The player's gun came out on somebody on the street (systems/StreetGuns.ts). */
   streetPulled(hood: GeoDistrictId) {

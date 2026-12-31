@@ -23,6 +23,7 @@ import type { startLiving } from "../living";
 import type { createStreetSound } from "../sound/street";
 import { uiRoot } from "../uiRoot";
 import type { startWalk } from "../walk";
+import { mountBackup } from "./backup";
 import { speech } from "./scene";
 import { AGAIN, ANSWERS, CALLS_YOU, HANDS, NICKNAMES, PLAYS, READ, REPLIES, YIELDS, calledFor, telling, type Reply } from "./streetLines";
 
@@ -33,7 +34,7 @@ const REACH = 1.9, LEFT = 3.6, TALKING = 1.25, FIGHTING = 1.05;
 /** Seconds. */
 const FIRST_LOOK = 18, ASK_AGAIN = 150, ANSWER = 11, NOTICE = 40, FRIENDS = 5, BEEF = 300, SPLIT = 8, SPLIT_AGAIN = 2.5;
 /** Metres and seconds: how far off is out of it, how long a gun stays out, and how long behind a wall ends it. */
-const CLEAR = 26, GUN_OUT = 45, HID = 6;
+const CLEAR = 26, GUN_OUT = 45, HID = 6, WALK_DOWN = 11;
 const WOMEN: ReadonlySet<string> = new Set(["f1", "f2", "denise", "rochelle", "viv", "tonya", "shay"]);
 const womanIn = (file: string) => WOMEN.has(PASSERSBY[file]?.kin ?? "");
 const turnTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -74,6 +75,9 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
   /** What whoever stopped you came for; whether their friend has made up their mind. */
   let came: CameFor = "check", heard: ReturnType<typeof answerFor> = null, started = false, stopped = false, friendsAsked = false, friendIs: "jumps-in" | "holds-back" | null = null;
   let beef: Beef | null = null, warned = false;
+  const backup = mountBackup(living, () => { const p = walk.api.player(); return { x: p.x, z: p.z, heading: p.heading }; });
+  /** Nobody is asked twice about the same person. */
+  let called = "", done = 0, upon = false;
   let onBlock = 0, askIn = 0, noticeIn = 12, spoke = "";
 
   // ------------------------------------------------------------ the buttons
@@ -102,20 +106,33 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
   const tag = el("div", "beef-tag"), over = new THREE.Vector3();
   tag.hidden = true;
   uiRoot().append(tag);
+  const call = el("button", "beef-call", "Call your people");
+  call.type = "button"; call.hidden = true;
+  call.onclick = (e) => { e.stopPropagation(); callThem(); };
+  uiRoot().append(call);
+  function callThem() {
+    if (!beef || called === beef.id) return;
+    called = beef.id; call.hidden = true;
+    const all = session.streetCall(), coming = all.filter((p) => p.comes), n = coming.length ? backup.bring(coming) : 0;
+    if (n) say(coming[0].name, "set-coming");
+    else if (all[0]) say(all[0].name, `“${all[0].says}”`);
+  }
   function mark(dt: number) {
+    call.hidden = !beef || called === beef.id || mode.is !== "idle" || busy() || !session.state.crew.members.length;
     if (!beef) { tag.hidden = true; return; }
     beef.ago += dt;
-    const w = living.crowd?.walkers.find((o) => o.id === beef!.id);
+    // From the simulation, not from who is drawn: off camera and down the block is still out there.
+    const w = crowd().getStreetPeople().find((o) => o.id === beef!.id);
     if (beef.ago > BEEF || (!w && beef.ago > 5)) { drop(); return; }
     tag.hidden = !w || mode.is !== "idle" || busy();
     if (!w || tag.hidden) return;
-    over.set(w.at.x, 2.15, w.at.z).project(camera);
+    over.set(w.x, 2.15, w.z).project(camera);
     const behind = over.z > 1, x = behind ? -over.x : over.x, off = behind || Math.abs(x) > 0.86;
     tag.style.left = `${50 + 50 * Math.max(-0.6, Math.min(0.6, off ? Math.sign(x) : x))}%`;
     tag.style.top = `${off ? 42 : Math.max(24, Math.min(62, 50 - 50 * over.y))}%`;
-    tag.textContent = `${off && x < 0 ? "‹ " : ""}${beef.name} · ${Math.round(gap(w.at))} m${off && x >= 0 ? " ›" : ""}`;
+    tag.textContent = `${off && x < 0 ? "‹ " : ""}${beef.name} · ${Math.round(gap(w))} m${off && x >= 0 ? " ›" : ""}`;
   }
-  function drop() { beef = null; tag.hidden = true; crowd().keep(null); }
+  function drop() { beef = null; tag.hidden = call.hidden = true; crowd().keep(null); }
 
   const bars = el("div", "fist-bars"), pad = el("div", "fist-pad");
   const gauge = (name: string) => { const g = el("div", "who"), hurt = el("i"), wind = el("b"), a = el("span", "hurt"), b = el("span", "wind"); a.append(hurt); b.append(wind); const label = el("strong", "", name); g.append(label, a, b); bars.append(g); return { label, hurt, wind }; };
@@ -189,8 +206,13 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     const at = you();
     if (mode.is !== "idle" || busy()) return null;
     // Whoever you aren't done with comes first, wherever they got to.
-    const them = beef && about(REACH + 0.4).find((w) => w.id === beef!.id && crowd().canHold(w.id) && sees(w));
+    const them = beef && about(REACH + (upon ? 1.5 : 0.4)).find((w) => w.id === beef!.id && crowd().canHold(w.id) && sees(w));
+    // Right up on them stays right up on them while they keep walking: the button must not turn into a gun under a thumb.
+    upon = Boolean(them);
     if (them) return them;
+    // With a gun on you, you don't have to get that close.
+    const down = beef && armed() ? about(WALK_DOWN).find((w) => w.id === beef!.id && crowd().canHold(w.id) && sees(w)) : null;
+    if (down) return down;
     if (!onTheBlock(at.x, at.z)) return null;
     const some = about(REACH).filter((w) => crowd().canHold(w.id) && sees(w));
     // Whoever the button already says, while they are still here: a crowd walking by must not make it jump about.
@@ -200,7 +222,8 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     const w = near();
     spoke = w?.id ?? "";
     if (!w) return null;
-    return { text: `${beef?.id === w.id ? "Finish it" : "Say something"} · ${calledFor(w.kind, womanIn(w.file))}`, act: () => { if (mode.is === "idle" && gap(w) < LEFT && take(w)) { started = true; stopped = false; warned = false; mode = { is: "talking", round: 0, hush: 0 }; plays(); } } };
+    if (beef?.id === w.id && !upon) return { first: true, text: `Walk them down · ${beef.name}`, act: () => { if (mode.is === "idle" && take(w)) { started = true; stopped = warned = false; mode = { is: "talking", round: 0, hush: 0 }; pullOut(); } } };
+    return { first: beef?.id === w.id, text: `${beef?.id === w.id ? "Finish it" : "Say something"} · ${calledFor(w.kind, womanIn(w.file))}`, act: () => { if (mode.is === "idle" && gap(w) < LEFT && take(w)) { started = true; stopped = false; warned = false; mode = { is: "talking", round: 0, hush: 0 }; plays(); } } };
   });
   function plays() {
     if (beef?.id === who!.id) {
@@ -311,7 +334,10 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     if (how === "swing") swingFirst(fight);
     if (how === "fade" && about(9).length) speak("fight-one-on-one", "Somebody watching");
     // Decided now, so it is about who they are and not how the punches fall.
-    bolts = how === "swing" && !standsUp(who, last ? sore() : 0);
+    const mine = backup.near(who, 9).length;
+    if (mine) speak("set-seen");
+    // Against three, more of them think better of it.
+    bolts = (how === "swing" && !standsUp(who, last ? sore() : 0)) || (mine > 0 && !standsUp(who, sore() + 0.5 * mine));
     mode = { is: "fighting", fight, cheer: 6, how };
     bars.hidden = pad.hidden = false;
     gunKey.hidden = !armed();
@@ -331,11 +357,13 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     if (b.what === "slipped") pad.dataset.now = "open";
   }
   function finish(end: FightEnd, by: "police" | "friend" | null = null) {
+    const set = mode.is === "fighting" && mode.fight.allies.length ? backup.near(who!, 5).map((m) => m.id) : [];
     const again = warned, jumped = friendIs === "jumps-in" && Boolean(mode.is === "fighting" && mode.fight.friend);
-    const { took } = session.streetFight({ who: who!, started, came: stopped ? came : null, end, jumped, hood: HOOD, fair: mode.is === "fighting" && mode.how === "fade", warned }, roll);
+    const { took } = session.streetFight({ who: who!, started, came: stopped ? came : null, end, jumped, hood: HOOD, fair: mode.is === "fighting" && mode.how === "fade" && !set.length, warned, set }, roll);
     const aimed = targeting({ who: who!, started });
     if (mode.is === "fighting") remember(mode.fight, by === "police");
     if (by === "police") warned = true;
+    if (set.length) fought = true;
     bars.hidden = pad.hidden = true;
     document.body.classList.remove("in-fists");
     if (by === "police") speak("fight-police", "Officer");
@@ -489,7 +517,10 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     down = Math.max(0, down - dt);
     if (down > 0) walk.api.pose({ kind: "fists", fist: { move: "done", at: 1, side: 1 } });
     mark(dt);
+    backup.update(dt, mode.is === "fighting" || mode.is === "after" ? who : null, mode.is === "fighting" ? mode.fight : null);
     if (dt <= 0) return;
+    // They came for one thing. A little after it is over, they go.
+    if (backup.out.some((m) => !m.leaving)) { done = mode.is === "idle" && (!beef || fought) ? done + dt : 0; if (done > 6) { say(backup.out[0].name, "set-done"); backup.leave(); done = 0; fought = false; } }
     askIn -= dt; noticeIn -= dt;
     onBlock = onTheBlock(at.x, at.z) && !busy() ? onBlock + dt : 0;
     if (mode.is !== "idle" && busy(mode.is === "gun" || mode.is === "fighting")) { const gun = mode.is === "gun"; if (gun) speak("gun-police", "Officer"); letGo(gun, gun); down = 0; return; }
@@ -544,7 +575,7 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     if (friend) crowd().hold(friend.id, stand(friend, m.is === "fighting" && m.fight.friend ? fist(m.fight, "friend") : friend.speed > 0.2 ? { kind: "listen" } : { kind: "talk", speaks: friendIs === "holds-back" }));
     if (m.is !== "fighting") living.setFight(null);
   }
-  let beaten = false;
+  let beaten = false, fought = false;
 
   function idle() {
     const at = you();
@@ -633,10 +664,11 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     get gun() { return mode.is === "gun" ? { does: mode.does, ...mode.g } : null; },
     /** Tests: what the gun coming out gets back. */
     set gunpoint(does: AtGunpoint) { if (mode.is === "gun") { mode.does = does; mode.next = 0.9; if (does === "reaches") living.setGunfire(you()); } },
+    get backup() { return backup.out.map((m) => ({ ...m })); },
     get beef() { return beef && { ...beef }; },
     /** Sandbox and tests: somebody from the block comes over now. */
     askNow: () => { onBlock = FIRST_LOOK + 1; askIn = 0; },
     press,
-    dispose() { letGo(); drop(); tag.remove(); walk.api.setStranger(null); removeEventListener("keydown", onKey); hush(); card.remove(); bars.remove(); pad.remove(); },
+    dispose() { letGo(); drop(); tag.remove(); call.remove(); backup.dispose(); walk.api.setStranger(null); removeEventListener("keydown", onKey); hush(); card.remove(); bars.remove(); pad.remove(); },
   };
 }

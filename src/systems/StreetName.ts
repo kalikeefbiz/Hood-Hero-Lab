@@ -6,7 +6,7 @@ import { CYCLE_MS } from "../content/worldClock";
 import type { GameState } from "../core/GameState";
 import type { GeoDistrictId } from "../strip/cityGeography";
 
-export const DEEDS = ["showed-love", "jokes", "pressed", "pressed-elder", "won-fight", "lost-fight", "ran", "broken-up", "stood-ground", "gave-name", "kept-walking", "claimed", "gave-it-up", "kept-it", "jumped", "tired-out", "targeted", "pulled-gun", "shot-at", "shot-somebody", "got-shot"] as const;
+export const DEEDS = ["showed-love", "jokes", "pressed", "pressed-elder", "won-fight", "lost-fight", "ran", "broken-up", "stood-ground", "gave-name", "kept-walking", "claimed", "gave-it-up", "kept-it", "jumped", "tired-out", "targeted", "pulled-gun", "shot-at", "shot-somebody", "got-shot", "brought-set"] as const;
 export type Deed = (typeof DEEDS)[number];
 const KEPT = 24;
 
@@ -33,9 +33,9 @@ export function standing(s: GameState, hood: GeoDistrictId) {
     known: streetName(s).known.includes(hood),
     love: of("showed-love", "jokes"),
     /** Can hold their own. */
-    hard: of("won-fight", "stood-ground", "shot-somebody") * 2 + of("got-shot", "shot-at", "pulled-gun") + of("lost-fight", "broken-up", "kept-it", "jumped", "tired-out"),
+    hard: of("won-fight", "stood-ground", "shot-somebody") * 2 + of("brought-set") + of("got-shot", "shot-at", "pulled-gun") + of("lost-fight", "broken-up", "kept-it", "jumped", "tired-out"),
     /** Bothers people who did nothing. */
-    foul: of("pressed", "pulled-gun", "shot-at") + of("shot-somebody") * 2 + of("pressed-elder", "targeted") * 3,
+    foul: of("pressed", "pulled-gun", "shot-at", "brought-set") + of("shot-somebody") * 2 + of("pressed-elder", "targeted") * 3,
   };
 }
 
@@ -49,6 +49,7 @@ const NOTE: Partial<Record<Deed, string>> = {
   "kept-it": "You put your bandana away, and kept it.",
   ran: "You ran from a fight on the block. People saw it.",
   "shot-somebody": "You shot somebody on the block. People saw it.",
+  "brought-set": "You brought your people to jump somebody. People saw all of you.",
   "got-shot": "You got shot on the block.",
   "pressed-elder": "You pressed somebody’s grandparent in front of the whole block.",
 };
@@ -71,7 +72,7 @@ export function knownIn(s: GameState, hood: GeoDistrictId) { const n = own(s); i
  * story has been through a few people and has grown, so it gets told again (streetLines TALK).
  */
 export const WORD = 45_000, GROWN = CYCLE_MS, OLD = CYCLE_MS * 3, TWICE = 2;
-const WORTH: readonly Deed[] = ["targeted", "shot-somebody", "got-shot", "shot-at", "pulled-gun", "pressed-elder", "jumped", "won-fight", "lost-fight", "gave-it-up", "ran", "kept-it", "claimed", "tired-out", "broken-up", "stood-ground", "jokes", "showed-love"];
+const WORTH: readonly Deed[] = ["targeted", "shot-somebody", "got-shot", "brought-set", "shot-at", "pulled-gun", "pressed-elder", "jumped", "won-fight", "lost-fight", "gave-it-up", "ran", "kept-it", "claimed", "tired-out", "broken-up", "stood-ground", "jokes", "showed-love"];
 /** What the block would bring up now: the loudest thing it hasn't worn out. */
 export function talkOf(s: GameState, hood: GeoDistrictId): { deed: Deed; index: number; grown: boolean } | null {
   const now = clock(s), all = streetName(s).deeds;

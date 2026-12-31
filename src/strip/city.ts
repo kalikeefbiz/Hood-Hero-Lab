@@ -520,6 +520,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       session.skip(150);
       const gun = (["law-19", "law-19-switch", "arp"] as const).find((g) => g === params.get("gun"));
       if (gun) session.setupGun(gun);
+      if (params.has("set")) session.setupSet();
     }
     // ?sandbox&wall: by the memorial in the Nawf (story/wall.ts).
     const wallReview = session.mode === "sandbox" && params.has("wall");

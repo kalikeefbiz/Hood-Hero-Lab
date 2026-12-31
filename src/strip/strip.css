@@ -585,7 +585,8 @@ body.fly-clean #fly, body.fly-clean .hud, body.fly-clean #fps, body.fly-clean .d
 .street-card button.hot { border-color: #ff7a64; background: #3a1410f2; color: #ffd9d0; }
 .street-card.wait button { opacity: 0.5; }
 .beef-tag { position: fixed; z-index: 3; transform: translate(-50%, -100%); padding: 4px 9px; border-radius: 10px; border: 1px solid #ff7a64; background: #1c0d0ae0; color: #ffd9d0; font: 700 12px/1.3 system-ui; white-space: nowrap; pointer-events: none; }
-.beef-tag[hidden] { display: none; }
+.beef-tag[hidden], .beef-call[hidden] { display: none; }
+.beef-call { position: fixed; z-index: 4; right: 16px; bottom: calc(102px + env(safe-area-inset-bottom)); min-height: 48px; padding: 8px 16px; border-radius: 14px; border: 1px solid #ff7a64; background: #3a1410f2; color: #ffd9d0; font: 700 14px/1.2 system-ui; touch-action: manipulation; }
 body:has(.street-card:not([hidden])) :is(#moves, #prompt, #prompt-door, .hint), body.in-fists :is(#moves, #prompt, #prompt-door, .hint) { display: none; }
 .fist-pad { position: fixed; z-index: 4; right: 14px; bottom: calc(26px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 74px 92px; gap: 10px; align-items: end; touch-action: none; user-select: none; -webkit-user-select: none; }
 .fist-pad button { min-height: 62px; border-radius: 18px; border: 1px solid #ffffff44; background: #101215f0; color: #f2f1ed; font: 800 15px/1.1 system-ui; touch-action: none; }
