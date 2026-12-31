@@ -82,6 +82,14 @@ export const REPLIES = {
   "fade-enough": ["“I’m done with it. Move.”"],
   "squash-yes": ["“...Aight. It’s squashed.”"],
   "squash-no": ["“Nah. I’ma see you.”"],
+  // A gun in the middle of it.
+  "gun-runs": ["“Oh, he got a gun! He got a GUN!”", "“Nah nah nah, I’m gone!”"],
+  "gun-folds": ["“Whoa, whoa. It ain’t that serious, {you}. It ain’t that serious.”", "“Aight. Aight. You got it. I’m walking.”"],
+  "gun-stands": ["“Use it then. In front of everybody. Use it.”", "“You pulled it. Now what?”"],
+  "gun-reaches": ["“Oh, you think you the only one?”"],
+  "gun-put-up": ["“That’s what I thought.”", "“Don’t pull it out if you ain’t gon’ use it.”"],
+  "gun-police": ["“Drop it! DROP IT!”"],
+  "gun-dry": ["“...Damn.”"],
   // Hands.
   "fight-bolted": ["“What is WRONG with you?!”", "“Aye! Somebody get him!”"],
   "fight-again": ["“I ain’t going nowhere.”", "“You got lucky they was here.”"],
@@ -108,6 +116,10 @@ export type Reply = keyof typeof REPLIES;
 export interface Telling { said: Lines; crew?: Lines; elder?: Lines; nextDay?: Lines }
 export const TALK: Partial<Record<Deed, Telling>> = {
   targeted: { said: ["“That’s the one that be fighting girls and old folks. Something wrong with him.”"], crew: ["“You don’t get no stripes for that. We looking at you different.”"], elder: ["“That was somebody’s child you put your hands on.”"], nextDay: ["“They said he’ll swing on anybody. Babies. Anybody. Cross the street.”", "“Somebody people looking for him. I wouldn’t stand next to him.”"] },
+  "shot-somebody": { said: ["“That’s him. That’s the one that was shooting.”"], crew: ["“You shot at one of ours. You know that ain’t over.”"], elder: ["“I heard them shots from my kitchen. My kitchen.”"], nextDay: ["“They said it was three guns and a car. It was just him.”"] },
+  "got-shot": { said: ["“I thought he was dead! He walking around?”"], nextDay: ["“I heard they hit him nine times.”"] },
+  "shot-at": { said: ["“He was out here just letting it go. In broad daylight.”"], elder: ["“A bullet don’t know who it’s for, baby.”"] },
+  "pulled-gun": { said: ["“He pulled out in front of everybody. Over nothing.”"], crew: ["“You showed it. Everybody know you got it now.”"], elder: ["“Put that thing down before it put you down.”"], nextDay: ["“They said he keep it on him. Asleep and everything.”"] },
   "won-fight": { said: ["“That’s him. The one that was fighting. He got hands.”"], crew: ["“He caught him slipping, that’s all that was.”"], elder: ["“All that fighting, and for what? Wasn’t a dollar in it.”"], nextDay: ["“I heard it was two of them and he ain’t even take his jacket off.”", "“One punch, they told me. ONE.”"] },
   "lost-fight": { said: ["“Ain’t that the one who got dropped? ...Don’t look, don’t look.”"], crew: ["“We had to show him where he was at.”"], elder: ["“You all right, baby? Put some ice on that.”"], nextDay: ["“They said he was asleep on the sidewalk ten minutes.”", "“He took it, though. He ain’t run.”"] },
   jumped: { said: ["“Two on one. That ain’t no win.”"], crew: ["“It wasn’t no two on one. Who said two?”"], elder: ["“It used to be one on one, and then you shook hands.”"], nextDay: ["“I heard it was six of them. Six! And he still standing here.”"] },

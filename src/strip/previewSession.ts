@@ -60,6 +60,8 @@ import {
   type CombatStart,
 } from "../systems/Combat";
 import { combatEngaged } from "../systems/CombatState";
+import type { HitZone } from "../systems/Ballistics";
+import { pulledGun, settleGunfight, shootAt, shotAt, type Gunfight } from "../systems/StreetGuns";
 import {
   COMBAT_AMMO,
   grantEquipment,
@@ -611,6 +613,37 @@ export class PreviewSession {
     const next = structuredClone(this.state), out = settleFight(next, f, roll);
     this.commit(next, "action");
     return out;
+  }
+  /** The player's gun came out on somebody on the street (systems/StreetGuns.ts). */
+  streetPulled(hood: GeoDistrictId) {
+    const next = structuredClone(this.state), source = pulledGun(next, hood);
+    this.commit(next, "action");
+    return source;
+  }
+  /** One round, the player's or theirs. `g` is the city's own and is changed here. Null when nothing was fired. */
+  streetRound(g: Gunfight, by: "you" | "them", at: number, aim: { clear: boolean; distance: number; zone: HitZone }) {
+    const next = structuredClone(this.state), shot = by === "you" ? shootAt(next, g, at, aim) : shotAt(next, g, at, aim);
+    if (shot) this.commit(next, "combat");
+    return shot;
+  }
+  streetGunsDown(g: Gunfight, roll: () => number) {
+    const next = structuredClone(this.state), out = settleGunfight(next, g, roll);
+    this.commit(next, "action");
+    return out;
+  }
+  /** ?sandbox&block&gun=law-19: something in the waistband, holstered, and enough behind the player to be allowed it. */
+  setupGun(gun: EquipmentId) {
+    if (this.mode !== "sandbox") return;
+    let s = structuredClone(this.state);
+    const sk = skillsOf(s.characters[s.playerId]);
+    sk.milestones.certified = 1;
+    sk.xp.combat = Math.max(sk.xp.combat, gun === "law-19" ? 220 : 6000);
+    if (gun !== "law-19") sk.milestones.violentSuccess = 12;
+    const from = record(s, "risk", "Sandbox loadout", [s.playerId]);
+    grantEquipment(s, s.playerId, gun, from.id);
+    receivePhysical(s, s.playerId, gain(COMBAT_AMMO, EQUIPMENT[gun].capacity + 24, from.id));
+    for (const step of [(x: GameState) => setCombatCarry(x, x.playerId, { equip: gun }), (x: GameState) => setCombatCarry(x, x.playerId, "draw"), (x: GameState) => prepareCombatFirearm(x, x.playerId, "sandbox-gun"), (x: GameState) => setCombatCarry(x, x.playerId, "holster")]) { const r = step(s); if (r.ok) s = r.state; }
+    this.commit(s, "dev");
   }
   /** ?sandbox&wall: the morning after the lowrider, across the street from the memorial. */
   setupWall() {

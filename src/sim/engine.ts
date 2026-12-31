@@ -3305,6 +3305,8 @@ export class LivingBlockSim {
   private patrol?: PatrolNetwork;
   private police?: Police;
   private proofStarted = false;
+  /** Guns out in a street encounter: officers hold back until it is over. */
+  gunsOut = false;
   stepPatrol(state: GameState, player: {x:number; z:number}, proof: boolean) {
     const network = this.patrol ??= new PatrolNetwork(this.navMap, this.navIndex);
     const p = this.police = network.restore(state);
@@ -3312,6 +3314,7 @@ export class LivingBlockSim {
     if (p.at >= now && p.lastEvent === (state.events.at(-1)?.id ?? null)) return p;
     const crowd = this.getStreetCrowd();
     const walkers = crowd.getStreetPeople();
+    network.gunsOut = this.gunsOut;
     const people = [...walkers, ...this.npcs.filter(n=>!n.isIndoors).map(n=>({id:n.id,x:n.x,z:n.z,heading:n.facing}))];
     const bodies = [...people,{...player,id:state.playerId}];
     network.advance(p, now, bodies, [...bodies, ...p.officers.filter(o=>o.duty!=="off" && o.duty!=="injured")]);

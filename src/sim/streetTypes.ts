@@ -40,7 +40,9 @@ export type StreetPersonActivity =
 /** What somebody's body is doing while `doing` says "wait", "post_up", "talk" or "sit". Drawn by streetPose.ts. */
 export type StreetActKind =
   | "talk" | "listen" | "phone" | "smoke" | "lean" | "sit" | "chess" | "dice" | "warm" | "sweep" | "vend" | "vigil"
-  | "ball" | "kick" | "watch" | "backoff" | "duck" | "fists";
+  | "ball" | "kick" | "watch" | "backoff" | "duck" | "fists"
+  /** A gun out and up: drawn by the body itself, not as a gesture. */
+  | "gun";
 
 /** What a pair of hands is doing in a fistfight (systems/Fists.ts). */
 export type FistMove = "guard" | "swing" | "slip" | "shove" | "hit" | "done";

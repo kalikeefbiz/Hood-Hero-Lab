@@ -873,6 +873,14 @@ export class StreetCrowdSim {
     this.planAwayRoute(w, from ?? { x: held.fromX, z: held.fromZ }, from ? 40 : 24, from ? 12 : 0, from ? "walking off from an argument" : "heading on");
   }
 
+  /** Off the street for good: on the ground, or gone in an ambulance. */
+  remove(id: string): void {
+    this.held.delete(id);
+    if (this.kept === id) this.kept = null;
+    const i = this.walkers.findIndex((w) => w.id === id);
+    if (i >= 0) this.removeWalkerAt(i);
+  }
+
   private stepHeld(w: StreetWalker, at: HeldPerson): void {
     w.prevX = w.x;
     w.prevZ = w.z;
