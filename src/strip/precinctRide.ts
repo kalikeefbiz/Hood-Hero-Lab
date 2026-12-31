@@ -5,6 +5,11 @@ import { transportPose } from "../sim/precinctRoute";
 import { policeTime } from "../systems/PoliceState";
 import type { GameState } from "../core/GameState";
 
+/** The full quality cruiser Keith supplied, unreduced. `police-cruiser.glb` is the old board's low-detail car and
+ * must not be used on the street. */
+export const CRUISER = "assets/models/police-cruiser-214.glb";
+const LAMPS: Record<string, number> = { SCPDRed: 0xff0610, SCPDBlue: 0x054aff };
+
 /** A single model for the passenger's car. Both the camera and streaming focus
  * follow the campaign trip, including on the first frame after a reload. */
 export function createPrecinctRide(
@@ -21,11 +26,15 @@ export function createPrecinctRide(
   let loading = false,
     retryAt = 0;
   let yaw = 0;
+  let last: { x: number; z: number } | undefined;
+  /** Each axle turns about its own middle; the file says how big its tires are. */
+  const axles: { node: THREE.Object3D; radius: number }[] = [];
+  const lamps: THREE.MeshStandardMaterial[] = [];
   function prepare() {
     if (loading || performance.now() < retryAt) return;
     loading = true;
     void loader
-      .loadAsync(url("assets/models/police-cruiser.glb"))
+      .loadAsync(url(CRUISER))
       .then(({ scene: model }) => {
         if (signal.aborted) {
           model.traverse((o) => {
@@ -43,7 +52,21 @@ export function createPrecinctRide(
         model.scale.multiplyScalar(scale);
         model.position.set(-centre.x, -box.min.y, -centre.z).multiplyScalar(scale);
         model.traverse((o) => {
-          if (o instanceof THREE.Mesh) o.castShadow = o.receiveShadow = true;
+          if (o.userData.tireRadius) axles.push({ node: o, radius: o.userData.tireRadius * scale });
+          if (!(o instanceof THREE.Mesh)) return;
+          o.castShadow = !o.material.transparent;
+          o.receiveShadow = true;
+          if (o.material.alphaTest > 0 && o.material.map) {
+            // The gold lettering is cut out hard in the file, which eats letters away at a distance. Blend it.
+            Object.assign(o.material, { alphaTest: 0.02, transparent: true, depthWrite: false });
+            o.material.map.anisotropy = 8;
+            o.castShadow = false;
+          }
+          const glow = LAMPS[o.material.name];
+          if (glow === undefined || lamps.includes(o.material)) return;
+          o.material.emissive.setHex(glow);
+          o.material.emissiveIntensity = 0;
+          lamps.push(o.material);
         });
         cruiser.add(model);
       })
@@ -59,10 +82,20 @@ export function createPrecinctRide(
     const trip = contact?.trip;
     if (!trip) {
       cruiser.visible = false;
+      last = undefined;
       return;
     }
     const pose = transportPose(trip, policeTime(s));
     const y = streetHeight(pose.x, pose.z);
+    // The nose faces local -X, so rolling forward is a positive turn about Z.
+    if (last) for (const a of axles) a.node.rotation.z += Math.hypot(pose.x - last.x, pose.z - last.z) / a.radius;
+    last = { x: pose.x, z: pose.z };
+    // Red and blue take turns, two quick flashes each, until the car arrives.
+    const beat = Math.floor(performance.now() / 83) % 8;
+    for (const m of lamps) {
+      const b = m.name === "SCPDRed" ? beat : (beat + 4) % 8;
+      m.emissiveIntensity = !trip.arrived && (b === 0 || b === 2) ? 2.5 : 0;
+    }
     cruiser.position.set(pose.x, y + 0.025, pose.z);
     cruiser.rotation.y = pose.heading + Math.PI / 2;
     if (!cruiser.visible) yaw = pose.heading;
