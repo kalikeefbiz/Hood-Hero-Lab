@@ -41,6 +41,7 @@ import { motorPool, inCentral, cells } from "./interiors/central";
 import { createPrecinctRide } from "./precinctRide";
 import { mountPolicePanel } from "./policePanel";
 import { mountConditionPanel } from "./conditionPanel";
+import { playerCondition } from "./playerCondition";
 import { LABEL_LAYER } from "./pins";
 import { mountOpening } from "./story/opening";
 import type { CitySound } from "./sound/mixer";
@@ -535,7 +536,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
 
     // ------------------------------------------------------------ stage: environment
     // The district you start in loads before play; the rest of the city follows in the background.
-    const plan = planStreets(streets, view === "walk" && session.player.status === "incarcerated" ? cells[0] : startPoint);
+    const plan = planStreets(streets, view === "walk" && playerCondition(session.state)?.kind === "custody" ? cells[0] : startPoint);
     const requiredFiles = new Set(filesOf(plan.required));
     let filesDone = 0;
     const envDetail = plan.district?.title ?? hoodName;
@@ -958,7 +959,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     const mayLeave = !hood && !params.has("full");
     const loadedStreets = new Set(plan.required);
     const centralBlock = streets.find(s => s.assets.some(a => a.file === "assets/downtown/downtown-3-1.glb"));
-    const needsCentral = () => !!walk && (session.player.status === "incarcerated" ||
+    const needsCentral = () => !!walk && (playerCondition(session.state)?.kind === "custody" ||
       session.state.police?.calls.some(c => c.contact != null));
     // The usual street queue and the one priority request share lifetime,
     // retry and eviction bookkeeping. An in-flight block can't be placed twice.
