@@ -3,9 +3,9 @@ import { newGame } from "../core/Simulation";
 import { advanceActiveTime } from "../core/TimeSystem";
 import { cash } from "../core/GameState";
 import { deserialize, serialize } from "../persistence/SaveSystem";
-import { REACH, jumpIn, newFight, stepFight, throwMove, type Fight, type FightEnd } from "../systems/Fists";
+import { REACH, carryOver, jumpIn, newFight, stepFight, swingFirst, throwMove, type Fight, type FightEnd } from "../systems/Fists";
 import { GROWN, HEARD, TWICE, WORD, broughtUp, answerFor, flagOf, knownIn, nickname, seenDoing, standing, streetName, talkOf } from "../systems/StreetName";
-import { RISK, answer, approach, friendDoes, learnTalking, wayWithWords, yieldFlag, type Stranger } from "../systems/StreetTalk";
+import { RISK, answer, approach, fade, friendDoes, learnTalking, squash, standsUp, wayWithWords, yieldFlag, type Stranger } from "../systems/StreetTalk";
 import { settleFight, type Fought } from "../systems/StreetFights";
 import { skillsOf } from "../systems/Skills";
 import { REPLIES, TALK, telling } from "../strip/story/streetLines";
@@ -186,6 +186,36 @@ describe("what the block makes of you", () => {
     expect(xp()).toBe(had + 100);
     me.skills.social = 100;
     expect(wayWithWords(me)).toBe(1);
+  });
+  it("swinging first lands clean, never ends it, and running one back starts from how the last one left you", () => {
+    const f = newFight(80, 1);
+    swingFirst(f);
+    const beats = Array.from({ length: 20 }, () => stepFight(f, 1 / 60, 1.25, () => 0.5)).flat();
+    expect(beats.some((b) => b.what === "clean" && b.by === "you")).toBe(true);
+    expect(f.end).toBeNull();
+    const again = newFight(80, 1), later = newFight(80, 1);
+    carryOver(again, 90, 60, 5); carryOver(later, 90, 60, 200);
+    expect(again.you.hurt).toBeGreaterThan(50);
+    expect(again.them.hurt).toBeLessThan(80);
+    expect([later.you.hurt, later.them.hurt]).toEqual([0, 0]);
+  });
+  it("some take a fade, some take off, and somebody you already fought mostly wants it back", () => {
+    const all = seeds.map((s) => ({ kind: "resident", woman: false, look: s * 31 }) as Stranger), roll = dice(9);
+    const yes = (beef: boolean) => all.filter((p) => fade(p, roll, beef).then === "squares").length / all.length;
+    expect(yes(false)).toBeGreaterThan(0.3);
+    expect(yes(false)).toBeLessThan(0.9);
+    expect(yes(true)).toBeGreaterThan(yes(false) + 0.1);
+    const stand = all.filter((p) => standsUp(p)).length / all.length;
+    expect(stand).toBeGreaterThan(0.4);
+    expect(stand).toBeLessThan(0.95);
+    for (const p of [...all, { kind: "elder", woman: true, look: 5 } as Stranger]) for (const beef of [true, false]) { expect(REPLIES).toHaveProperty(fade(p, roll, beef).says); expect(REPLIES).toHaveProperty(squash(p, roll).says); }
+  });
+  it("hitting somebody who never put their hands up, or going back in past an officer, is violence; a fair one isn't", () => {
+    const last = (over: Partial<Fought>) => { const s = newGame("Cousin", "south"), out = settleFight(s, lost({ started: true, came: null, ...over }), () => 0); return { out, kind: s.events.filter((e) => e.world).at(-1)!.world!.kind }; };
+    expect(last({ end: "bolted" })).toMatchObject({ kind: "violence", out: { deed: "pressed" } });
+    expect(last({ end: "broken-up", warned: true }).kind).toBe("violence");
+    expect(last({ end: "won", fair: true })).toMatchObject({ out: { grudge: null } });
+    expect(last({ end: "won" }).out.grudge).not.toBeNull();
   });
   it("survives a save", () => {
     const s = newGame("Cousin", "south");

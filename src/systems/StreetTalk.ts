@@ -29,7 +29,7 @@ export const wayWithWords = (c: Character) => Math.max(0, Math.min(1, (proficien
 
 export interface Outcome {
   /** Which lines answer (story/streetLines.ts). */
-  says: `${Play}-${string}` | `from-${string}` | `flag-${string}`;
+  says: `${Play}-${string}` | `from-${string}` | `flag-${string}` | `fade-${string}` | `squash-${string}`;
   deed?: Deed;
   /** talk: they are still there. leaves: done with you. squares: hands. steps-in: somebody else comes over about it. wants: the bandana. */
   then: "talk" | "leaves" | "squares" | "steps-in" | "wants";
@@ -53,6 +53,18 @@ export function approach(p: Stranger, play: Play, at: Standing, round: number, r
   if (says && roll() < 0.5) return { says, deed, then: "steps-in" };
   // The harder they have seen you be, the fewer want to find out.
   return n + roll() * 0.5 > 0.55 + Math.min(0.3, at.hard * 0.06) ? { says: "press-squares", then: "squares" } : { says: says ?? "press-folds", deed, then: "leaves" };
+}
+
+/** Whether somebody swung on puts their own hands up, or takes off. `hurt`: 0 to 1, how much of the last one they still feel. */
+export const standsUp = (p: Stranger, hurt = 0) => p.kind !== "elder" && nerve(p) - hurt * 0.35 >= 0.2;
+/** "Let me get a fade": one on one, if they want it. Somebody you have already been into it with mostly does. `beef`: that. */
+export function fade(p: Stranger, roll: () => number, beef = false, hurt = 0): Outcome {
+  if (p.kind === "elder") return { says: "fade-elder", then: "talk" };
+  return nerve(p) + (beef ? 0.3 : 0) - hurt * 0.4 + roll() * 0.6 > 0.5 ? { says: beef ? "fade-again" : "fade-yes", then: "squares" } : { says: beef ? "fade-enough" : "fade-no", then: beef ? "leaves" : "talk" };
+}
+/** Letting it go. The one with more nerve is harder to talk down. */
+export function squash(p: Stranger, roll: () => number, words = 0): Outcome {
+  return roll() < 0.75 - 0.4 * nerve(p) + 0.3 * words ? { says: "squash-yes", then: "leaves" } : { says: "squash-no", then: "leaves" };
 }
 
 /**

@@ -4,8 +4,9 @@
 // shows it, and puts the buttons up.
 //
 // One block for now, Lil Bit Lane, until the owner has played it.
-import { answer, approach, cameFor, crew, friendDoes, knowsFamily, nerve, wayWithWords, wontListen, yieldFlag, type Answer, type CameFor, type Outcome, type Play, type Stranger, type Yield } from "../../systems/StreetTalk";
-import { jumpIn, newFight, progress, ready, stepFight, throwMove, type Fight, type FightBeat, type FightEnd, type FightMove } from "../../systems/Fists";
+import * as THREE from "three";
+import { answer, approach, cameFor, crew, friendDoes, fade, knowsFamily, nerve, squash, standsUp, wayWithWords, wontListen, yieldFlag, type Answer, type CameFor, type Outcome, type Play, type Stranger, type Yield } from "../../systems/StreetTalk";
+import { carryOver, jumpIn, newFight, progress, ready, stepFight, swingFirst, throwMove, type Fight, type FightBeat, type FightEnd, type FightMove } from "../../systems/Fists";
 import { handsOf, targeting } from "../../systems/StreetFights";
 import { answerFor, flagOf, nickname, standing, streetName, talkOf, type Deed } from "../../systems/StreetName";
 import { DEFAULT_TURF_BLOCKS } from "../../sim/hoodProfiles";
@@ -20,25 +21,29 @@ import type { createStreetSound } from "../sound/street";
 import { uiRoot } from "../uiRoot";
 import type { startWalk } from "../walk";
 import { speech } from "./scene";
-import { ANSWERS, CALLS_YOU, NICKNAMES, PLAYS, READ, REPLIES, YIELDS, calledFor, telling, type Reply } from "./streetLines";
+import { AGAIN, ANSWERS, CALLS_YOU, HANDS, NICKNAMES, PLAYS, READ, REPLIES, YIELDS, calledFor, telling, type Reply } from "./streetLines";
 
 const BLOCK = DEFAULT_TURF_BLOCKS.find((b) => b.id === "res:lil-bit")!, HOOD = "reservoir";
 export const onTheBlock = (x: number, z: number) => x > BLOCK.bounds.x0 && x < BLOCK.bounds.x1 && z > BLOCK.bounds.z0 && z < BLOCK.bounds.z1;
 /** Metres: close enough to speak, far enough to have left, where two people stand to talk and to fight. */
 const REACH = 1.9, LEFT = 3.6, TALKING = 1.25, FIGHTING = 1.05;
 /** Seconds. */
-const FIRST_LOOK = 18, ASK_AGAIN = 150, ANSWER = 11, NOTICE = 40, FRIENDS = 5;
+const FIRST_LOOK = 18, ASK_AGAIN = 150, ANSWER = 11, NOTICE = 40, FRIENDS = 5, BEEF = 300, SPLIT = 8, SPLIT_AGAIN = 2.5;
 const WOMEN: ReadonlySet<string> = new Set(["f1", "f2", "denise", "rochelle", "viv", "tonya", "shay"]);
 const womanIn = (file: string) => WOMEN.has(PASSERSBY[file]?.kin ?? "");
 const turnTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 interface Someone extends Stranger { id: string; x: number; z: number; heading: number; speed: number; name: string; /** In a seat: they stay in it. */ sat: boolean; /** Shoved: metres a second, dying away. */ push: number }
+/** How it starts: both hands up, the player's first punch, or a fade they agreed to. */
+type How = "square" | "swing" | "fade";
+/** Whoever the player last had hands with. They are still out here, and still them, for BEEF seconds. */
+interface Beef { id: string; name: string; you: number; them: number; heart: number; ago: number; came: CameFor | null; /** An officer split it. */ police: boolean }
 type Mode =
   | { is: "idle" }
   | { is: "talking"; round: number; hush: number }
   | { is: "coming"; about: "from" | "steps-in"; time: number }
-  | { is: "waiting"; about: "from" | "steps-in" | "hands" | "flag"; time: number }
-  | { is: "fighting"; fight: Fight; cheer: number }
+  | { is: "waiting"; about: "from" | "steps-in" | "hands" | "flag" | "again"; time: number }
+  | { is: "fighting"; fight: Fight; cheer: number; how: How }
   | { is: "after"; time: number; done: () => void };
 
 export interface StreetHost {
@@ -46,11 +51,12 @@ export interface StreetHost {
   sound: ReturnType<typeof createStreetSound>;
   /** Something else has the player: a story card, a gunfight, the police, a shop. */
   busy: () => boolean;
+  camera: THREE.PerspectiveCamera;
   /** Sandbox: what the next one who stops you came to do. */
   came?: CameFor | null;
 }
 
-export function mountStreet({ session, living, walk, sound, busy, came: set }: StreetHost) {
+export function mountStreet({ session, living, walk, sound, busy, camera, came: set }: StreetHost) {
   const roll = () => Math.random();
   const { say, dispose: hush } = speech(REPLIES as Record<Reply, readonly string[]>, (t) => {
     const words = CALLS_YOU[who && crew(who) ? who.kind : "anybody"] ?? CALLS_YOU.anybody!;
@@ -60,16 +66,17 @@ export function mountStreet({ session, living, walk, sound, busy, came: set }: S
   let mode: Mode = { is: "idle" }, who: Someone | null = null, friend: Someone | null = null, down = 0;
   /** What whoever stopped you came for; whether their friend has made up their mind. */
   let came: CameFor = "check", heard: ReturnType<typeof answerFor> = null, started = false, stopped = false, friendsAsked = false, friendIs: "jumps-in" | "holds-back" | null = null;
+  let beef: Beef | null = null, warned = false;
   let onBlock = 0, askIn = 0, noticeIn = 12, spoke = "";
 
   // ------------------------------------------------------------ the buttons
   const card = el("div", "street-card");
   card.hidden = true;
   uiRoot().append(card);
-  function buttons(title: string, list: readonly { text: string; act: () => void; quiet?: boolean }[], wide = false, read = "") {
+  function buttons(title: string, list: readonly { text: string; act: () => void; quiet?: boolean; hot?: boolean }[], wide = false, read = "") {
     const grid = el("div", wide ? "row one" : "row");
     for (const o of list) {
-      const b = el("button", o.quiet ? "quiet" : "", o.text);
+      const b = el("button", o.quiet ? "quiet" : o.hot ? "hot" : "", o.text);
       b.type = "button";
       b.onclick = (e) => { e.stopPropagation(); o.act(); };
       grid.append(b);
@@ -78,6 +85,25 @@ export function mountStreet({ session, living, walk, sound, busy, came: set }: S
     card.hidden = false;
   }
   const clear = () => { card.hidden = true; card.replaceChildren(); };
+
+  // Over the head of whoever you aren't done with, or at the edge of the screen on the side they are.
+  const tag = el("div", "beef-tag"), over = new THREE.Vector3();
+  tag.hidden = true;
+  uiRoot().append(tag);
+  function mark(dt: number) {
+    if (!beef) { tag.hidden = true; return; }
+    beef.ago += dt;
+    const w = living.crowd?.walkers.find((o) => o.id === beef!.id);
+    if (beef.ago > BEEF || (!w && beef.ago > 5)) { drop(); return; }
+    tag.hidden = !w || mode.is !== "idle" || busy();
+    if (!w || tag.hidden) return;
+    over.set(w.at.x, 2.15, w.at.z).project(camera);
+    const behind = over.z > 1, x = behind ? -over.x : over.x, off = behind || Math.abs(x) > 0.86;
+    tag.style.left = `${50 + 50 * Math.max(-0.6, Math.min(0.6, off ? Math.sign(x) : x))}%`;
+    tag.style.top = `${off ? 42 : Math.max(24, Math.min(62, 50 - 50 * over.y))}%`;
+    tag.textContent = `${off && x < 0 ? "‹ " : ""}${beef.name} · ${Math.round(gap(w.at))} m${off && x >= 0 ? " ›" : ""}`;
+  }
+  function drop() { beef = null; tag.hidden = true; crowd().keep(null); }
 
   const bars = el("div", "fist-bars"), pad = el("div", "fist-pad");
   const gauge = (name: string) => { const g = el("div", "who"), hurt = el("i"), wind = el("b"), a = el("span", "hurt"), b = el("span", "wind"); a.append(hurt); b.append(wind); const label = el("strong", "", name); g.append(label, a, b); bars.append(g); return { label, hurt, wind }; };
@@ -113,8 +139,8 @@ export function mountStreet({ session, living, walk, sound, busy, came: set }: S
     return (who = p);
   }
   const stand = (p: Someone, act: StreetAct | null): HeldPerson => ({ x: p.x, z: p.z, heading: p.heading, speed: p.speed, act: p.sat ? null : act });
-  function letGo(angry = false) {
-    if (who) crowd().letGo(who.id, angry ? you() : null);
+  function letGo(angry = false, run = false) {
+    if (who) crowd().letGo(who.id, angry ? you() : null, run);
     if (friend) crowd().letGo(friend.id, you());
     who = friend = friendIs = null;
     living.setFight(null);
@@ -143,7 +169,11 @@ export function mountStreet({ session, living, walk, sound, busy, came: set }: S
   // ------------------------------------------------------------ talking
   function near(): Drawn | null {
     const at = you();
-    if (mode.is !== "idle" || busy() || !onTheBlock(at.x, at.z)) return null;
+    if (mode.is !== "idle" || busy()) return null;
+    // Whoever you aren't done with comes first, wherever they got to.
+    const them = beef && about(REACH + 0.4).find((w) => w.id === beef!.id && crowd().canHold(w.id) && sees(w));
+    if (them) return them;
+    if (!onTheBlock(at.x, at.z)) return null;
     const some = about(REACH).filter((w) => crowd().canHold(w.id) && sees(w));
     // Whoever the button already says, while they are still here: a crowd walking by must not make it jump about.
     return some.find((w) => w.id === spoke) ?? some[0] ?? null;
@@ -152,10 +182,39 @@ export function mountStreet({ session, living, walk, sound, busy, came: set }: S
     const w = near();
     spoke = w?.id ?? "";
     if (!w) return null;
-    return { text: `Say something · ${calledFor(w.kind, womanIn(w.file))}`, act: () => { if (mode.is === "idle" && gap(w) < LEFT && take(w)) { started = true; stopped = false; mode = { is: "talking", round: 0, hush: 0 }; plays(); } } };
+    return { text: `${beef?.id === w.id ? "Finish it" : "Say something"} · ${calledFor(w.kind, womanIn(w.file))}`, act: () => { if (mode.is === "idle" && gap(w) < LEFT && take(w)) { started = true; stopped = false; warned = false; mode = { is: "talking", round: 0, hush: 0 }; plays(); } } };
   });
   function plays() {
-    buttons(who!.name, (Object.keys(PLAYS) as Play[]).map((play) => ({ text: PLAYS[play], act: () => doPlay(play) })));
+    if (beef?.id === who!.id) {
+      // What they came for the first time is still what they want.
+      if (beef.came) { came = beef.came; stopped = true; }
+      buttons(who!.name, [{ text: AGAIN.fade, act: callFade }, { text: AGAIN.swing, act: swingOn, hot: true }, { text: AGAIN.squash, act: letItGo, quiet: true }], true);
+      return;
+    }
+    buttons(who!.name, [...(Object.keys(PLAYS) as Play[]).map((play) => ({ text: PLAYS[play], act: () => doPlay(play) })), { text: HANDS.fade, act: callFade, hot: true }, { text: HANDS.swing, act: swingOn, hot: true }]);
+  }
+  /** How much of the last one they still feel, 0 to 1. */
+  const sore = () => (beef && beef.id === who?.id ? (Math.max(0, 1 - beef.ago / 150) * beef.them) / beef.heart : 0);
+  function swingOn() {
+    if ((mode.is !== "talking" && mode.is !== "waiting") || !who) return;
+    started = true;
+    clear(); begin("swing");
+  }
+  function callFade() {
+    if (mode.is !== "talking" || !who || mode.hush > 0) return;
+    const o = fade(who, roll, beef?.id === who.id, sore());
+    speak(o.says as Reply);
+    if (o.then === "talk") { mode.hush = 0.7; return; }
+    clear();
+    if (o.then === "leaves") { drop(); mode = { is: "after", time: 1.3, done: () => letGo(true) }; return; }
+    mode = { is: "after", time: 1.1, done: () => begin("fade") };
+  }
+  function letItGo() {
+    if (mode.is !== "talking" || !who) return;
+    const o = squash(who, roll, wayWithWords(session.player));
+    speak(o.says as Reply); clear();
+    if (o.says === "squash-yes") drop();
+    mode = { is: "after", time: 1.3, done: () => letGo(true) };
   }
   function doPlay(play: Play) {
     if (mode.is !== "talking" || !who || mode.hush > 0) return;
@@ -183,7 +242,7 @@ export function mountStreet({ session, living, walk, sound, busy, came: set }: S
   const as = (w: Drawn): Stranger => ({ kind: w.kind, woman: womanIn(w.file), look: w.look });
   const grown = (w: Drawn) => w.kind !== "elder" && w.kind !== "youth";
 
-  function ask(about: "from" | "steps-in" | "hands" | "flag", speaks = true) {
+  function ask(about: "from" | "steps-in" | "hands" | "flag" | "again", speaks = true) {
     mode = { is: "waiting", about, time: 0 };
     if (about === "from") {
       if (heard === "targeted") { speak("answer-for"); ask("hands"); return; }
@@ -194,6 +253,11 @@ export function mountStreet({ session, living, walk, sound, busy, came: set }: S
     } else if (about === "flag") {
       if (speaks) speak("flag-wants");
       buttons(who!.name, (Object.keys(YIELDS) as Yield[]).map((y) => ({ text: YIELDS[y], act: () => yielded(y) })), true, READ[came]);
+    } else if (about === "again") {
+      // Whoever pulled you apart has let go, and they are still standing there.
+      if (friend) { crowd().letGo(friend.id, null); friend = friendIs = null; }
+      if (roll() < 0.6) speak("fight-again");
+      buttons(who!.name, [{ text: "Swing on them again", act: swingOn, hot: true }, { text: "Walk off", quiet: true, act: () => letGo(true) }], true, warned ? "The police are right there" : "");
     } else if (about === "steps-in") {
       speak("steps-in");
       buttons(who!.name, [{ text: "“My bad. That’s on me.”", act: sorry }, { text: "“And what?”", act: () => { clear(); begin(); } }], true);
@@ -214,17 +278,28 @@ export function mountStreet({ session, living, walk, sound, busy, came: set }: S
   }
 
   // ------------------------------------------------------------ hands
-  function begin() {
+  function begin(how: How = "square") {
     if (!who) return;
+    const last = beef?.id === who.id ? beef : null, n0 = mode.is === "waiting" && mode.about === "again";
+    if (!n0) warned = false;
     const n = nerve(who);
     const hands = handsOf(session.player);
-    who.sat = friendsAsked = false;
+    who.sat = false;
+    // A fade is one on one, and whoever pulled you apart once has done what they were going to do.
+    friendsAsked = how === "fade" || n0;
     theirs.label.textContent = who.name;
-    mode = { is: "fighting", fight: newFight(62 + 36 * n, 0.75 + 0.45 * n, hands.hits, hands.takes), cheer: 6 };
+    const fight = newFight(62 + 36 * n, 0.75 + 0.45 * n, hands.hits, hands.takes);
+    if (last) carryOver(fight, last.you, last.them, last.ago);
+    if (how === "swing") swingFirst(fight);
+    if (how === "fade" && about(9).length) speak("fight-one-on-one", "Somebody watching");
+    // Decided now, so it is about who they are and not how the punches fall.
+    bolts = how === "swing" && !standsUp(who, last ? sore() : 0);
+    mode = { is: "fighting", fight, cheer: 6, how };
     bars.hidden = pad.hidden = false;
     document.body.classList.add("in-fists");
     walk.api.setTask("street", { prompt: () => "nothing", hands: () => null });
   }
+  let bolts = false;
   const fist = (f: Fight, side: "you" | "them" | "friend"): StreetAct => ({ kind: "fists", fist: { move: f[side]!.move, at: progress(f, side), side: f[side]!.side } });
   function show(b: FightBeat) {
     if (b.what === "tell") return;
@@ -237,19 +312,25 @@ export function mountStreet({ session, living, walk, sound, busy, came: set }: S
     if (b.what === "slipped") pad.dataset.now = "open";
   }
   function finish(end: FightEnd, by: "police" | "friend" | null = null) {
-    const jumped = friendIs === "jumps-in" && Boolean(mode.is === "fighting" && mode.fight.friend);
-    const { took } = session.streetFight({ who: who!, started, came: stopped ? came : null, end, jumped, hood: HOOD }, roll);
+    const again = warned, jumped = friendIs === "jumps-in" && Boolean(mode.is === "fighting" && mode.fight.friend);
+    const { took } = session.streetFight({ who: who!, started, came: stopped ? came : null, end, jumped, hood: HOOD, fair: mode.is === "fighting" && mode.how === "fade", warned }, roll);
+    const aimed = targeting({ who: who!, started });
+    if (mode.is === "fighting") { const g = mode.fight; beef = { id: who!.id, name: who!.name, you: g.you.hurt, them: g.them.hurt, heart: g.heart, ago: 0, came: stopped ? came : null, police: by === "police" }; crowd().keep(who!.id); }
+    if (by === "police") warned = true;
     bars.hidden = pad.hidden = true;
     document.body.classList.remove("in-fists");
     if (by === "police") speak("fight-police", "Officer");
     else if (by === "friend") speak("fight-held", friend?.name);
     else if (end === "broken-up") speak("fight-broken", "Somebody on the steps");
     else if (took) say(who!.name, `${REPLIES["fight-robbed"][0]} (They took ${took === "bandana" ? "your bandana" : `$${took}`}.)`);
-    else speak(end === "won" ? "fight-won" : end === "tired-out" ? "fight-tired" : end === "lost" ? "fight-lost" : "fight-ran");
+    else speak(end === "won" ? "fight-won" : end === "tired-out" ? "fight-tired" : end === "lost" ? "fight-lost" : end === "bolted" ? "fight-bolted" : "fight-ran");
     if (end === "lost") down = 3;
     const f = mode.is === "fighting" ? mode.fight : null;
     if (end !== "lost") walk.api.pose(null);
-    mode = { is: "after", time: end === "ran" ? 0.8 : 3, done: () => letGo(true) };
+    // Pulled apart isn't finished: you can go right back in, unless you already did that in front of the police.
+    mode = end === "broken-up" && !(by === "police" && again) ? { is: "after", time: 1.4, done: () => ask("again") }
+      : end === "bolted" ? { is: "after", time: 0.3, done: () => { letGo(true, true); if (aimed) stepIn(); } }
+      : { is: "after", time: end === "ran" ? 0.8 : 3, done: () => letGo(true) };
     if (f && end !== "won") f.them.move = "guard";
   }
 
@@ -258,6 +339,7 @@ export function mountStreet({ session, living, walk, sound, busy, came: set }: S
     const at = you();
     down = Math.max(0, down - dt);
     if (down > 0) walk.api.pose({ kind: "fists", fist: { move: "done", at: 1, side: 1 } });
+    mark(dt);
     if (dt <= 0) return;
     askIn -= dt; noticeIn -= dt;
     onBlock = onTheBlock(at.x, at.z) && !busy() ? onBlock + dt : 0;
@@ -284,11 +366,12 @@ export function mountStreet({ session, living, walk, sound, busy, came: set }: S
       }
       case "waiting": {
         mode.time += dt;
-        closeIn(who!, TALKING, 1.4, dt);
+        if (mode.about !== "again") closeIn(who!, TALKING, 1.4, dt); else who!.speed = 0;
         const gone = gap(who!) > LEFT + 0.6;
         if (gone || mode.time > ANSWER) {
           if (mode.about === "from") answered("walk-off");
           else if (mode.about === "flag") yielded(gone ? "keep" : "refuse");
+          else if (mode.about === "again") letGo(true);
           else if (gone) backDown();
           // Standing there saying nothing is an answer too.
           else { clear(); begin(); }
@@ -322,7 +405,7 @@ export function mountStreet({ session, living, walk, sound, busy, came: set }: S
     heard = known ? answerFor(session.state, HOOD) : null;
     if ((!known || heard) && onBlock > FIRST_LOOK && askIn <= 0) {
       askIn = 6;
-      const w = about(13).find((o) => crew(as(o)) && crowd().canHold(o.id) && sees(o));
+      const w = about(13).find((o) => o.id !== beef?.id && crew(as(o)) && crowd().canHold(o.id) && sees(o));
       // Nobody from the crew out yet: one comes round the corner.
       const corner = w ? null : crowd().summon("blocks", at, living.inView, session.time.minuteOfDay / 60);
       if (w ? take(w) : corner && hold(corner)) { askIn = ASK_AGAIN; came = heard === "targeted" ? "fight" : set ?? cameFor(roll()); started = false; stopped = true; come("from"); return; }
@@ -382,8 +465,9 @@ export function mountStreet({ session, living, walk, sound, busy, came: set }: S
     for (const b of fightKeys) b.classList.toggle("spent", !ready(f));
     const on = mode as Extract<Mode, { is: "fighting" }>;
     if ((on.cheer -= dt) <= 0) { on.cheer = 12 + 8 * roll(); if (about(9).length) speak("fight-crowd", "Somebody watching"); }
+    if (!f.end && bolts && f.them.hurt > 0 && f.time > 0.75) f.end = "bolted";
     // The police take a moment to notice.
-    if (!f.end && f.time > 8 && living.officers().some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 12)) { f.end = "broken-up"; finish("broken-up", "police"); }
+    if (!f.end && f.time > (warned ? SPLIT_AGAIN : SPLIT) && living.officers().some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 12)) { f.end = "broken-up"; finish("broken-up", "police"); }
     else if (f.end) { beaten = f.end === "won"; finish(f.end, f.end === "broken-up" && friendIs === "holds-back" ? "friend" : null); }
   }
 
@@ -396,9 +480,10 @@ export function mountStreet({ session, living, walk, sound, busy, came: set }: S
     get person() { return who && { ...who }; },
     get friend() { return friend && { ...friend, does: friendIs }; },
     get came() { return came; },
+    get beef() { return beef && { ...beef }; },
     /** Sandbox and tests: somebody from the block comes over now. */
     askNow: () => { onBlock = FIRST_LOOK + 1; askIn = 0; },
     press,
-    dispose() { letGo(); walk.api.setStranger(null); removeEventListener("keydown", onKey); hush(); card.remove(); bars.remove(); pad.remove(); },
+    dispose() { letGo(); drop(); tag.remove(); walk.api.setStranger(null); removeEventListener("keydown", onKey); hush(); card.remove(); bars.remove(); pad.remove(); },
   };
 }
