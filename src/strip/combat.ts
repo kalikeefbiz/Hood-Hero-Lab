@@ -14,12 +14,14 @@ import {
   type CombatAim,
   type CombatFrame,
 } from "../systems/Combat";
-import type { CombatEncounter } from "../systems/CombatState";
+import { GUNS, type HitZone } from "../systems/Ballistics";
+import { healthIn, type CombatEncounter } from "../systems/CombatState";
 import { hospitalStay } from "../systems/Danger";
-import { EQUIPMENT } from "../systems/Equipment";
+import { EQUIPMENT, type EquipmentId } from "../systems/Equipment";
 import { isAtWar } from "../systems/FactionDiplomacy";
 import { skillRank } from "../systems/Skills";
 import { WALLS } from "./cityMap";
+import { districtAt } from "./districts";
 import { firstWallHit } from "./player/collision";
 import type { PlayerController } from "./player/controller";
 import type { Avatar } from "./player/avatar";
@@ -35,9 +37,10 @@ const MAX_FIRE_RANGE = 28;
 const AMBUSH_DETECT_RANGE = 14;
 const PERSON_HIT_RADIUS = 0.42;
 
-/** Derive the canonical zone from world coordinates (Reservoir vs Southside). */
+/** The campaign's zone for a place in the city: the Southside's three neighborhoods are one zone. */
 export function zoneAt(x: number, z: number): ZoneId {
-  return z >= 108 ? "south" : "reservoir";
+  const { id } = districtAt(x, z);
+  return id === "southwest" || id === "southeast" ? "south" : id;
 }
 
 /**
@@ -128,6 +131,7 @@ export function computeSpatialAim(
       actorId,
       targetId: bestId,
       quality: bestId ? 1 : 0,
+      ...(bestId ? { distance: Math.hypot(impactX - ax, impactZ - az) } : {}),
     },
     blockedByWall,
     impactX,
@@ -158,7 +162,7 @@ export interface CombatHostDeps {
   player: PlayerController;
   avatar: Avatar | AstraAvatar;
   onClosePanels: () => void;
-  onShot?: (muzzle: { x: number; z: number }) => void;
+  onShot?: (muzzle: { x: number; z: number }, gun: EquipmentId | null) => void;
   onResetScenario?: () => void;
 }
 
@@ -169,10 +173,12 @@ export function startCombatHost(deps: CombatHostDeps) {
   let area: EncounterArea | null = null;
   let lastEncounterId: string | null = null;
   let lockedTargetId: string | null = null;
+  /** What the player is aiming at, and whether they are holding the trigger down. */
+  let aimZone: HitZone = "body", trigger = false;
   let cmdSeq = 0;
   let ambushTimer = 0;
   let shownTerminalFor: string | null = null;
-  let lastScenario: { kind: "offensive" | "defensive"; unarmed?: boolean } | null = null;
+  let lastScenario: { kind: "offensive" | "defensive"; unarmed?: boolean; gun?: EquipmentId } | null = null;
 
   const npcSchedules = new Map<string, NpcAiSchedule>();
   const ambushCooldown = new Map<string, number>();
@@ -181,6 +187,8 @@ export function startCombatHost(deps: CombatHostDeps) {
 
   const ui = new CombatUi({
     onFire: () => void firePlayer(),
+    onTrigger: (down) => { trigger = down; },
+    onAim: () => { aimZone = aimZone === "body" ? "head" : "body"; },
     onReload: () => void reloadPlayer(),
     onToggleDraw: () => void togglePlayerDraw(),
     onCycleTarget: () => cycleTarget(),
@@ -189,7 +197,7 @@ export function startCombatHost(deps: CombatHostDeps) {
     },
     onSandboxReset: () => {
       if (lastScenario && session.mode === "sandbox") {
-        launchScenario(lastScenario.kind, { unarmed: lastScenario.unarmed });
+        launchScenario(lastScenario.kind, { unarmed: lastScenario.unarmed, gun: lastScenario.gun });
       } else {
         deps.onResetScenario?.();
       }
@@ -380,7 +388,7 @@ export function startCombatHost(deps: CombatHostDeps) {
     ui.showFeedback(
       enc.mode === "defensive"
         ? "AMBUSH! Draw your weapon or run to cover!"
-        : "Combat authorized — 12s window open.",
+        : "It’s on.",
       enc.mode === "defensive" ? "bad" : "info",
       2.4,
     );
@@ -397,6 +405,8 @@ export function startCombatHost(deps: CombatHostDeps) {
     if (!q) return;
     const st = session.state;
     const pid = st.playerId;
+    // Whoever is still standing doesn't start again the moment it is over.
+    for (const id of [...q.encounter.attackers, ...q.encounter.defenders]) ambushCooldown.set(id, combatTime(st) + 45_000);
     const pStatus = worldCharacterStatus(st, st.characters[pid]);
     const stay = hospitalStay(st);
     const playerState: "active" | "hospitalized" | "dead" =
@@ -536,26 +546,23 @@ export function startCombatHost(deps: CombatHostDeps) {
       pid,
       { kind: "fire", encounterId: enc.id, id: `p-fire-${++cmdSeq}` },
       frame,
-      spatial.aim,
+      { ...spatial.aim, zone: aimZone },
     );
 
     // Never play muzzle flash or VFX on a rejected command!
     if (!res.ok) {
-      ui.showFeedback(res.reason, "bad");
+      if (!trigger) ui.showFeedback(res.reason, "bad");
       return;
     }
 
     // Play weapon recoil + pooled muzzle flash & tracer.
     avatar.triggerRecoil();
     const muzzle = muzzleOf(pid);
-    const hitEvent = res.eventId
-      ? session.state.events.find((e) => e.id === res.eventId)
-      : undefined;
-    const wasHit = Boolean(hitEvent?.text.includes("hit"));
-    deps.onShot?.(muzzle);
+    const shot = res.shot ?? null, wasHit = shot !== null;
+    deps.onShot?.(muzzle, firearmState(st.characters[pid]).equipped);
     vfx.spawnShot(
       muzzle,
-      { x: spatial.impactX, y: wasHit ? 1.25 : 1.15, z: spatial.impactZ },
+      { x: spatial.impactX, y: shot?.zone === "head" ? 1.62 : wasHit ? 1.25 : aimZone === "head" ? 1.8 : 1.15, z: spatial.impactZ },
       wasHit,
     );
 
@@ -574,11 +581,9 @@ export function startCombatHost(deps: CombatHostDeps) {
         );
       }
       ui.showFeedback(
-        newStatus === "dead"
-          ? `HIT — ${preHitName} fatally injured!`
-          : `HIT — ${preHitName} hospitalized!`,
+        shot.down ? `${shot.zone === "head" ? "HEADSHOT" : "HIT"} · ${preHitName} is down` : shot.zone === "head" ? "HEADSHOT" : "HIT",
         "hit",
-        2.4,
+        shot.down ? 2.4 : 0.9,
       );
     } else if (spatial.blockedByWall) {
       ui.showFeedback("BLOCKED BY COVER — wall absorbed the shot", "info", 1.5);
@@ -590,7 +595,7 @@ export function startCombatHost(deps: CombatHostDeps) {
 
   // ---------------------------------------------------------------- autonomous NPC combat AI
   function checkNpcAmbushes(dt: number) {
-    if (session.inCombat() || session.state.end) return;
+    if (session.inCombat() || session.state.end || ui.outcomeOpen) return;
     ambushTimer += dt;
     if (ambushTimer < 0.45) return;
     ambushTimer = 0;
@@ -761,7 +766,9 @@ export function startCombatHost(deps: CombatHostDeps) {
       if (now < sched.nextDecisionAtMs) continue;
       const rank = skillRank(ch, "combat");
       const cadenceMs = Math.max(950, 1650 - rank * 180);
-      sched.nextDecisionAtMs = now + cadenceMs;
+      // With a switch they let go a few at a time.
+      const spray = fs.equipped !== null && GUNS[fs.equipped].auto && fs.drawn && fs.loaded > 0 && fs.loaded % 5 !== 0;
+      sched.nextDecisionAtMs = now + (spray ? 130 : cadenceMs);
       sched.strafeSign *= -1;
 
       if (!fs.drawn) {
@@ -814,11 +821,9 @@ export function startCombatHost(deps: CombatHostDeps) {
         if (res.ok) {
           living.figures.get(npcId)?.draw.triggerRecoil();
           const muzzle = muzzleOf(npcId);
-          const hitEvent = res.eventId
-            ? session.state.events.find((e) => e.id === res.eventId)
-            : undefined;
-          const wasHit = Boolean(hitEvent?.text.includes("hit"));
-          deps.onShot?.(muzzle);
+          const wasHit = Boolean(res.shot);
+          deps.onShot?.(muzzle, fs.equipped);
+          if (res.shot?.on === session.state.playerId) ui.showHurt();
           vfx.spawnShot(
             muzzle,
             { x: spatial.impactX, y: wasHit ? 1.25 : 1.15, z: spatial.impactZ },
@@ -868,9 +873,9 @@ export function startCombatHost(deps: CombatHostDeps) {
   }
 
   // ---------------------------------------------------------------- isolated sandbox scenarios
-  function launchScenario(kind: "offensive" | "defensive", opts: { unarmed?: boolean } = {}) {
+  function launchScenario(kind: "offensive" | "defensive", opts: { unarmed?: boolean; gun?: EquipmentId } = {}) {
     if (session.mode !== "sandbox") return false;
-    lastScenario = { kind, unarmed: opts.unarmed };
+    lastScenario = { kind, unarmed: opts.unarmed, gun: opts.gun };
     living.sim.leaveAllCombat();
     vfx.clearFallen();
     ui.hideOutcome();
@@ -933,6 +938,11 @@ export function startCombatHost(deps: CombatHostDeps) {
   // ---------------------------------------------------------------- main per-frame update
   function update(dt: number) {
     vfx.update(dt);
+    // A switch keeps going while the trigger is held.
+    if (dt > 0 && trigger && session.activeCombat()) {
+      const held = firearmState(session.state.characters[session.state.playerId]);
+      if (held.equipped && GUNS[held.equipped].auto && held.drawn && held.loaded > 0) firePlayer();
+    }
 
     const st = session.state;
     const pid = st.playerId;
@@ -997,6 +1007,7 @@ export function startCombatHost(deps: CombatHostDeps) {
         targetName: null,
         targetClear: false,
         targetScreen: null,
+        aimZone,
         canCycleTarget: false,
         participants: [],
       });
@@ -1012,7 +1023,7 @@ export function startCombatHost(deps: CombatHostDeps) {
       const tp = drawnPosition(targetId);
       if (tp) {
         targetClear = firstWallHit(player.x, player.z, tp.x, tp.z, WALLS) >= 0.999;
-        projTmp.set(tp.x, tp.y, tp.z).project(camera);
+        projTmp.set(tp.x, aimZone === "head" ? 1.62 : tp.y, tp.z).project(camera);
         const visible = projTmp.z <= 1 && Math.abs(projTmp.x) <= 1.05 && Math.abs(projTmp.y) <= 1.05;
         targetScreen = {
           x: (projTmp.x * 0.5 + 0.5) * (innerWidth || 390),
@@ -1031,6 +1042,7 @@ export function startCombatHost(deps: CombatHostDeps) {
         name: id === pid ? "You" : c?.name ?? id,
         side: (sameSide ? "ally" : "foe") as "ally" | "foe",
         status: c ? worldCharacterStatus(session.state, c) : "unavailable",
+        health: healthIn(enc, id),
       };
     });
 
@@ -1047,6 +1059,7 @@ export function startCombatHost(deps: CombatHostDeps) {
       targetName: targetId ? session.state.characters[targetId]?.name ?? targetId : null,
       targetClear,
       targetScreen,
+      aimZone,
       canCycleTarget: foes.length > 1,
       participants,
     };

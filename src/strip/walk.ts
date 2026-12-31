@@ -610,6 +610,8 @@ export function startWalk(host: WalkHost) {
         avatar.root.visible = !riding && !offStreet;
       },
       hold: (on: boolean) => { held = on; },
+      /** In the middle of a job by hand, or with something in both hands: the street leaves them to it. */
+      working: () => Boolean(player.carrying) || [...tasks].some(([job, t]) => job !== "street" && t.prompt() !== null),
       /** Who else the main button could speak to when nobody from the story is near; null for nobody. */
       setStranger: (fn: typeof strangerOffer) => { strangerOffer = fn; },
       /** What the player's hands are doing, over the walk (a fistfight); null gives them back. */

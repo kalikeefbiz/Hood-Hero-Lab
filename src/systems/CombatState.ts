@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { GameState } from "../core/GameState";
 import { CYCLE_MS } from "../content/worldClock";
 
-export const COMBAT_MS = { min: 10_000, default: 12_000, max: 15_000 };
+export const COMBAT_MS = { min: 10_000, default: 30_000, max: 45_000 };
 const id = z.string().min(1);
 const time = z.number().nonnegative();
 const zone = z.enum(["downtown", "rio", "south", "reservoir", "nawf"]);
@@ -25,6 +25,8 @@ export const combatSchema = z.object({
           actorId: id,
           at: time,
           kind: z.enum(["fire", "reload"]),
+          /** Where a round landed and what it took off them. */
+          hit: z.object({ on: id, zone: z.enum(["body", "head"]), damage: z.number().int().min(0).max(100) }).optional(),
           eventId: id,
         }),
       ),
@@ -48,6 +50,10 @@ export const combatSchema = z.object({
 
 export type CombatState = z.infer<typeof combatSchema>;
 export type CombatEncounter = CombatState["encounters"][number];
+
+/** What somebody has left in this shootout, 100 to 0. */
+export const healthIn = (e: Pick<CombatEncounter, "actions">, who: string) =>
+  Math.max(0, 100 - e.actions.reduce((n, a) => n + (a.hit?.on === who ? a.hit.damage : 0), 0));
 
 export const combatTime = (s: Pick<GameState, "day" | "cycleElapsedMs">) =>
   s.day * CYCLE_MS + s.cycleElapsedMs;
@@ -100,6 +106,7 @@ export function validateCombatReferences(s: GameState) {
           (a) =>
             !linked(a.eventId) ||
             !ids.includes(a.actorId) ||
+            (a.hit && !ids.includes(a.hit.on)) ||
             !events.get(a.eventId)?.actors.includes(a.actorId) ||
             a.at < e.startedAt ||
             a.at >= e.startedAt + e.durationMs ||

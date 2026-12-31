@@ -1,3 +1,4 @@
+import type { EquipmentId } from "../../systems/Equipment";
 import { blockAt, chatter, distance, pan, type Block, type Listener, type Point } from "./block";
 import { districtAt } from "../districts";
 import { createClips, ease, gain, type Detail } from "./clips";
@@ -136,9 +137,9 @@ function streetSounds({ ctx, city, chatter: voices }: Outputs, signal: AbortSign
       clips.play(variant("ball", 4), city, 0.62 * strength, between(-0.1, 0.1), between(0.5, 0.6));
       clips.play(variant("step", 8), city, 0.34 * strength, between(-0.1, 0.1), between(0.62, 0.74));
     },
-    shot(at: Listener, origin: Point) {
+    shot(at: Listener, origin: Point, gun: EquipmentId | null) {
       const d = distance(at, origin);
-      clips.play(variant("shot", 2), city, 0.7 / (1 + d * 0.056), pan(at, origin), between(0.94, 1.05));
+      clips.play(variant("shot", 2), city, (gun === "arp" ? 0.85 : 0.7) / (1 + d * 0.056), pan(at, origin), between(0.94, 1.05) * (gun === "arp" ? 0.8 : gun === "law-19-switch" ? 1.08 : 1));
       quietUntil = ctx.currentTime + 6;
     },
   };
@@ -166,6 +167,6 @@ export function createStreetSound(sound: CitySound, nearby: (x: number, z: numbe
     },
     footstep(strength: number) { if (sound.outputs) streets?.footstep(strength); },
     punch(strength: number) { if (sound.outputs) streets?.punch(strength); },
-    shot(origin: Point) { if (sound.outputs && listener) streets?.shot(listener, origin); },
+    shot(origin: Point, gun: EquipmentId | null = null) { if (sound.outputs && listener) streets?.shot(listener, origin, gun); },
   };
 }

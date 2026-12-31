@@ -16,7 +16,7 @@ export const EQUIPMENT = {
     name: "Law-19 Switch",
     type: "Fully automatic handgun",
     attack: 5,
-    capacity: 8,
+    capacity: 18,
     defense: 5,
     rank: 3,
   },

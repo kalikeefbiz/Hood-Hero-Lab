@@ -18,7 +18,7 @@ describe("combat range fixture (CCJ host adapter)", () => {
     const r = new CombatRange();
     expect(r.firearm.equipped).toBeNull();
     expect(r.equip("law-19-switch").ok).toBe(true);
-    expect(r.firearm).toMatchObject({ equipped: "law-19-switch", capacity: 8, loaded: 0, reserve: 36 });
+    expect(r.firearm).toMatchObject({ equipped: "law-19-switch", capacity: 18, loaded: 0, reserve: 36 });
     expect(r.draw().ok).toBe(true);
     expect(r.equip("arp").ok).toBe(true);
     expect(r.firearm.drawn).toBe(false);
@@ -46,9 +46,10 @@ describe("combat range fixture (CCJ host adapter)", () => {
     r.advance(500);
     expect(r.reload().ok).toBe(true); // in-encounter reload intent
     expect(r.firearm).toMatchObject({ loaded: 6, reserve: 29 });
-    let hit = false;
-    for (let i = 0; i < 6 && r.live && !hit; i++) { r.advance(500); hit = r.fire("contact-muds").hit; }
-    if (hit) {
+    let hits = 0;
+    for (let i = 0; i < 6 && r.live; i++) { r.advance(500); hits += Number(r.fire("contact-muds").hit); }
+    if (hits < 4) expect(r.status("contact-muds")).toBe("active");
+    else {
       expect(r.status("contact-muds")).not.toBe("active");
       expect(r.live).toBe(false);
       expect(r.standing()).not.toContain("contact-muds");
@@ -59,7 +60,7 @@ describe("combat range fixture (CCJ host adapter)", () => {
     const r = new CombatRange();
     r.equip("law-19"); r.draw(); r.reload();
     r.startDrill(RANGE_OPPONENTS[0]);
-    r.advance(13_000);
+    r.advance(31_000);
     expect(r.live).toBe(false);
     expect(r.fire(RANGE_OPPONENTS[0]).ok).toBe(false);
   });

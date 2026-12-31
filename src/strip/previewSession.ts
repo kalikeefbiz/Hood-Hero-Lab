@@ -61,6 +61,7 @@ import { combatEngaged } from "../systems/CombatState";
 import {
   COMBAT_AMMO,
   grantEquipment,
+  EQUIPMENT,
   type EquipmentId,
 } from "../systems/Equipment";
 import { equipmentContactError, obtainContactEquipment } from "../systems/Robbery";
@@ -625,7 +626,7 @@ export class PreviewSession {
    * Provisions certified participants, weapons, ammo and an active lethal conflict for immediate
    * playtesting of Scenario A (offensive) and Scenario B (defensive ambush, armed or unarmed).
    */
-  setupCombatScenario(kind: "offensive" | "defensive", opts: { unarmed?: boolean } = {}): boolean {
+  setupCombatScenario(kind: "offensive" | "defensive", opts: { unarmed?: boolean; gun?: EquipmentId } = {}): boolean {
     if (this.mode !== "sandbox") return false;
     // This opt-in combat fixture needs Quanny available immediately.
     let s = advanceDay(newCampaign("Preview", kind === "offensive" ? 20261 : 20262, { openCity: true }));
@@ -646,6 +647,8 @@ export class PreviewSession {
       const sk = skillsOf(c);
       sk.milestones.certified = 1;
       sk.xp.combat = Math.max(sk.xp.combat, 220);
+      // Enough behind them to be handed the bigger guns.
+      if (id === pid && opts.gun && opts.gun !== "law-19") { sk.xp.combat = 6000; sk.milestones.violentSuccess = 12; }
       c.status = "active";
       c.lastActionDay = -1;
     }
@@ -654,11 +657,11 @@ export class PreviewSession {
     s.ap = kind === "offensive" ? 2 : 0;
 
     // Helper to provision a firearm + loaded mag + reserve through authoritative inventory helpers.
-    const arm = (actorId: string, drawn: boolean, reserveRounds: number, tag: string) => {
+    const arm = (actorId: string, drawn: boolean, reserveRounds: number, tag: string, gun: EquipmentId = "law-19") => {
       const ev = record(s, "risk", `Sandbox fixture loadout for ${actorId}`, [actorId]);
-      grantEquipment(s, actorId, "law-19", ev.id);
-      receivePhysical(s, actorId, gain(COMBAT_AMMO, 6 + reserveRounds, ev.id));
-      let r = setCombatCarry(s, actorId, { equip: "law-19" });
+      grantEquipment(s, actorId, gun, ev.id);
+      receivePhysical(s, actorId, gain(COMBAT_AMMO, EQUIPMENT[gun].capacity + reserveRounds, ev.id));
+      let r = setCombatCarry(s, actorId, { equip: gun });
       if (r.ok) s = r.state;
       r = setCombatCarry(s, actorId, "draw");
       if (r.ok) s = r.state;
@@ -673,7 +676,7 @@ export class PreviewSession {
     if (kind === "offensive") {
       // Recruit Set member ally for autonomous Set participation.
       if (!s.crew.members.includes(allyId)) s.crew.members.push(allyId);
-      arm(pid, true, 12, "off-p");
+      arm(pid, true, opts.gun ? 36 : 12, "off-p", opts.gun);
       // Opponent starts holstered so they do not ambush before player initiates Scenario A offense;
       // they draw and return fire autonomously once the offensive encounter opens.
       arm(foeId, false, 12, "off-f");

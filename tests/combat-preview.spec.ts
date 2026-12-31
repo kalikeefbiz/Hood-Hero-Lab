@@ -25,7 +25,7 @@ test("combat range: weapon, draw, load, drill, aim, fire, reload, holster — al
   await expect(page.locator("#carry")).toBeDisabled();
   await page.locator('[data-weapon="law-19-switch"]').click();
   await expect(page.locator('[data-weapon="law-19-switch"]')).toHaveAttribute("aria-pressed", "true");
-  expect((await C(page)).firearm).toMatchObject({ equipped: "law-19-switch", capacity: 8, loaded: 0, reserve: 36 });
+  expect((await C(page)).firearm).toMatchObject({ equipped: "law-19-switch", capacity: 18, loaded: 0, reserve: 36 });
   await page.locator('[data-weapon="law-19"]').click();
   expect((await C(page)).firearm.equipped).toBe("law-19");
 
@@ -73,9 +73,10 @@ test("combat range: weapon, draw, load, drill, aim, fire, reload, holster — al
     expect(s.log[0]).toBe("Missed.");
     await page.waitForTimeout(450); // CCJ's action spacing
   }
+  // One round to the body hurts; it doesn't put anybody down.
   if (hit) {
-    expect((await C(page)).standing).not.toContain(opp);
-    expect((await C(page)).live).toBe(false);
+    expect((await C(page)).standing).toContain(opp);
+    expect((await C(page)).live).toBe(true);
   }
 
   // 5. Reload through CCJ (live drill: reload intent; otherwise the between-encounter load).

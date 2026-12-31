@@ -689,7 +689,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // The block with no mission: strangers you can walk up on, and hands (story/street.ts).
     const street = walk && !hood && (session.mode === "campaign" || blockReview) ? mountStreet({
       session, living, walk, sound: streetSound,
-      busy: () => (opening?.paused() ?? false) || walk!.combat.active || walk!.api.combat.outcomeOpen() || walk!.api.people.open || preview.api.panel.open || gear.open
+      busy: () => (opening?.paused() ?? false) || walk!.api.working() || walk!.combat.active || walk!.api.combat.outcomeOpen() || walk!.api.people.open || preview.api.panel.open || gear.open
         || Boolean(workshop?.inside || fly?.on || interiors?.inside || condition?.shown() || session.state.end || policePanel?.visible()
         || session.state.police?.calls.some((c) => c.contact)),
     }) : null;
@@ -742,10 +742,11 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       endDay: opening ? () => opening.askEndDay() : undefined,
       launchScenario: walk ? (kind, opts) => { walk!.combat.launchScenario(kind, opts); } : undefined,
     });
-    // Reproducible sandbox combat scenarios (?sandbox&scenario=offensive|defensive[&unarmed=1]).
+    // Reproducible sandbox combat scenarios (?sandbox&scenario=offensive|defensive[&unarmed=1][&gun=law-19-switch|arp]).
     const scenarioParam = params.get("scenario");
     if (walk && session.mode === "sandbox" && (scenarioParam === "offensive" || scenarioParam === "defensive")) {
-      walk.combat.launchScenario(scenarioParam, { unarmed: params.has("unarmed") });
+      const gun = params.get("gun");
+      walk.combat.launchScenario(scenarioParam, { unarmed: params.has("unarmed"), ...(gun === "law-19-switch" || gun === "arp" || gun === "law-19" ? { gun } : {}) });
     }
 
     // ------------------------------------------------------------ stage: characters
