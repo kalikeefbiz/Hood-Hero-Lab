@@ -16,6 +16,7 @@ import { queryGangWorld } from "../systems/gang";
 import { withSimulationSnapshot } from "../persistence/SimulationSnapshot";
 import { edgeBlocked, RESERVOIR_NAV_MAP } from "./navMap";
 import { LABEL_LAYER } from "./pins";
+import type { Doing } from "./player/streetGesture";
 import { Avatar, type AvatarSpec, type CombatPose } from "./player/avatar";
 import { onTheHunt } from "../systems/Chains";
 import { openingObjective } from "./story/chains";
@@ -226,7 +227,7 @@ const SETTLE_EVERY = 8;
 /** At most this many NPC intentions per hand-off; each resolution copies the campaign once. */
 const SETTLE_MAX = 12;
 
-export interface Staged { x: number; z: number; heading: number; speed: number; name?: string; carrying?: CarriedBox | null; /** In a seat: drawn this much lower, in metres. */ sunk?: number }
+export interface Staged { x: number; z: number; heading: number; speed: number; name?: string; carrying?: CarriedBox | null; /** In a seat: drawn this much lower, in metres. */ sunk?: number; /** What their hands are doing. */ does?: Doing }
 
 interface Figure {
   draw: Avatar | AstraAvatar | PlaceholderPerson; tag: THREE.Sprite; temporary: boolean;
@@ -542,6 +543,7 @@ export function startLiving(host: LivingHost) {
           // In a fight people back off and sidestep while facing the other side.
           ...(engaged && p.speed > 0.15 && moved > 1e-4 ? { travel: Math.atan2(p.x - f.last.x, p.z - f.last.z) } : {}),
           ...(staged.get(p.id)?.carrying ? { carrying: staged.get(p.id)!.carrying } : {}),
+          ...(staged.get(p.id)?.does ? { street: { does: staged.get(p.id)!.does! }, ...(p.speed > 0.15 && moved > 1e-4 ? { travel: Math.atan2(p.x - f.last.x, p.z - f.last.z) } : {}) } : {}),
           ...f.moves?.low(p, p.facing, engaged && drawn && p.speed < 0.15),
         };
         if (f.draw instanceof AstraAvatar) cast.push({ avatar: f.draw, pose, d: Math.hypot(x - eye.x, z - eye.z), always: Boolean(jump) || drawn || engaged });

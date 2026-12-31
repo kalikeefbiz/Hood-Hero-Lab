@@ -3,13 +3,14 @@ import { newGame } from "../core/Simulation";
 import { advanceActiveTime } from "../core/TimeSystem";
 import { cash } from "../core/GameState";
 import { deserialize, serialize } from "../persistence/SaveSystem";
-import { REACH, carryOver, jumpIn, newFight, stepFight, swingFirst, throwMove, type Fight, type FightEnd } from "../systems/Fists";
+import { REACH, carryOver, joinIn, jumpIn, newFight, stepFight, swingFirst, throwMove, type Fight, type FightEnd } from "../systems/Fists";
 import { GROWN, HEARD, TWICE, WORD, broughtUp, answerFor, flagOf, knownIn, nickname, seenDoing, standing, streetName, talkOf } from "../systems/StreetName";
 import { RISK, answer, approach, fade, friendDoes, learnTalking, squash, standsUp, wayWithWords, yieldFlag, type Stranger } from "../systems/StreetTalk";
-import { settleFight, type Fought } from "../systems/StreetFights";
+import { callPeople, settleFight, type Fought } from "../systems/StreetFights";
 import { skillsOf } from "../systems/Skills";
 import { REPLIES, TALK, telling } from "../strip/story/streetLines";
 import type { StreetPersonKind } from "../sim/streetTypes";
+import { StreetCrowdSim } from "../sim/streetCrowd";
 
 const dice = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 /** Plays a fight out at 60 frames a second. */
@@ -217,6 +218,29 @@ describe("what the block makes of you", () => {
     expect(last({ end: "won", fair: true })).toMatchObject({ out: { grudge: null } });
     expect(last({ end: "won" }).out.grudge).not.toBeNull();
   });
+  it("your own people come if they would, once a day, and what they do lands on them too", () => {
+    const s = newGame("Cousin", "south"), me = s.playerId;
+    s.crew.members = [];
+    expect(callPeople(s)).toEqual([]);
+    const square = Object.values(s.characters).find((c) => c.id !== me && c.traits.lawful >= 70)!.id;
+    s.crew.members = ["mookie", square];
+    s.crew.capacity = 4;
+    for (const id of s.crew.members) { Object.assign(s.characters[id], { status: "active", stress: 0, availableDay: 0, police: 0 }); Object.assign(s.characters[id].relationships[me] ??= { trust: 0, respect: 0, affection: 0, grievance: 0, history: [] }, { trust: 95, grievance: 0 }); }
+    const asked = callPeople(s);
+    expect(asked.find((p) => p.id === "mookie")!.comes).toBe(true);
+    // Not everybody does that, however much they like you, and nobody does it twice in a day.
+    expect(asked.find((p) => p.id === square)).toMatchObject({ comes: false });
+    expect(callPeople(s).some((p) => p.comes)).toBe(false);
+    const heat = s.characters.mookie.police, out = settleFight(s, lost({ started: true, came: null, end: "won", set: ["mookie"] }), () => 0.9);
+    expect(out.deed).toBe("brought-set");
+    expect(out.grudge).not.toBeNull();
+    expect(s.characters.mookie.police).toBeGreaterThan(heat);
+    expect(s.events.some((e) => e.world?.kind === "violence" && e.actors.includes("mookie") && e.actors[0] === me)).toBe(true);
+    deserialize(serialize(s));
+    // It is easier with them, and still not free.
+    const alone = wins(mash, 98, 1.2), helped = wins((f) => { if (f.time > 1 && f.allies.length < 2) joinIn(f); mash(f); }, 98, 1.2);
+    expect(helped).toBeGreaterThan(alone + 0.2);
+  });
   it("survives a save", () => {
     const s = newGame("Cousin", "south");
     knownIn(s, "reservoir");
@@ -224,5 +248,22 @@ describe("what the block makes of you", () => {
     const back = deserialize(serialize(s));
     expect(streetName(back).deeds.length).toBeLessThanOrEqual(24);
     expect(standing(back, "reservoir").known).toBe(true);
+  });
+});
+
+describe("somebody you aren't done with", () => {
+  it("is still out there minutes later, however far off, on foot and out of sight", () => {
+    for (const seed of [3, 11, 29]) {
+      const sim = new StreetCrowdSim({ seed }), ctx = { player: { x: 6, z: 2.4 }, seen: () => false, targetCount: 14, hourOfDay: 14, danger: null };
+      let people = sim.step(1 / 30, ctx);
+      for (let i = 0; i < 60; i++) people = sim.step(1 / 30, ctx);
+      const who = people.find((p) => sim.canHold(p.id))!;
+      sim.hold(who.id, { x: who.x, z: who.z, heading: 0, speed: 0, act: null });
+      sim.keep(who.id);
+      sim.letGo(who.id, ctx.player);
+      let missing = 0;
+      for (let i = 0; i < 10 * 180; i++) if (!sim.step(0.1, ctx).some((p) => p.id === who.id)) missing++;
+      expect(missing).toBe(0);
+    }
   });
 });

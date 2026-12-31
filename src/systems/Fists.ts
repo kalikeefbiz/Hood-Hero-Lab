@@ -11,8 +11,8 @@ export type FightMove = "swing" | "slip" | "shove";
 export type FightEnd = "won" | "lost" | "ran" | "broken-up" | "tired-out" | "bolted";
 /** What just happened, for the city to show and sound. `by` is who did it. */
 export interface FightBeat { what: "land" | "clean" | "block" | "miss" | "slipped" | "shoved" | "tell" | "tired"; by: Side }
-/** "friend": whoever jumped in on their side. */
-export type Side = "you" | "them" | "friend";
+/** "friend": whoever jumped in on their side. "ally": one of the player's. */
+export type Side = "you" | "them" | "friend" | "ally";
 
 interface Fighter {
   /** 0 fresh to 100 had enough. */
@@ -32,6 +32,8 @@ interface Fighter {
 }
 export interface Fight {
   you: Fighter; them: Fighter; friend: Fighter | null;
+  /** The player's own people in it with them. */
+  allies: Fighter[]; allyNext: number;
   time: number;
   /** How much this one takes before they quit, 60 to 100, and how hard they hit. */
   heart: number; heavy: number;
@@ -59,7 +61,7 @@ const FRIEND = 0.6;
 const CLEAN = 2.3, TIRED = 0.45;
 
 const fresh = (): Fighter => ({ hurt: 0, wind: 100, gas: 100, move: "guard", t: 0, thrown: false, open: 0, side: -1 });
-export const newFight = (heart: number, heavy: number, hits = 1, takes = 1): Fight => ({ hits, takes, you: fresh(), them: fresh(), friend: null, time: 0, heart, heavy, next: 1.1, friendNext: 0, wild: 0, end: null });
+export const newFight = (heart: number, heavy: number, hits = 1, takes = 1): Fight => ({ hits, takes, you: fresh(), them: fresh(), friend: null, allies: [], allyNext: 0.5, time: 0, heart, heavy, next: 1.1, friendNext: 0, wild: 0, end: null });
 /** The player swings first on somebody whose hands are down: that one lands clean. */
 export function swingFirst(f: Fight) { f.them.open = 0.6; throwMove(f, "swing"); }
 /** Both of them still feel the last one: how hurt each was, and how many seconds ago. Two and a half minutes and it is gone. */
@@ -70,6 +72,9 @@ export function carryOver(f: Fight, you: number, them: number, ago: number) {
 }
 /** Two on one. */
 export function jumpIn(f: Fight) { if (!f.end && !f.friend) { f.friend = fresh(); f.friendNext = 1; } }
+
+/** One of the player's own gets in it. Two at most. */
+export function joinIn(f: Fight) { if (!f.end && f.allies.length < 2) f.allies.push(fresh()); }
 
 function go(f: Fighter, move: FistMove) {
   f.move = move; f.t = 0; f.thrown = false;
@@ -88,9 +93,11 @@ export function throwMove(f: Fight, move: FightMove): boolean {
   return true;
 }
 /** How far through a move somebody is, 0 to 1, with 0.5 where it lands. */
-export function progress(f: Fight, who: Side) {
+export function progress(f: Fight, who: Exclude<Side, "ally">) {
   const m = f[who];
-  if (!m) return 0;
+  return m ? progressOf(m, who) : 0;
+}
+export function progressOf(m: Fight["you"], who: Side) {
   const spec = m.move === "swing" ? TIMING[who === "you" ? "you" : "them"].swing : m.move === "shove" ? TIMING.you.shove : null;
   if (!spec) return Math.min(1, m.t / (m.move === "slip" ? TIMING.slip : m.move === "hit" ? TIMING.hit : 1));
   return m.t < spec.lands ? (0.5 * m.t) / spec.lands : Math.min(1, 0.5 + (0.5 * (m.t - spec.lands)) / (spec.lasts - spec.lands));
@@ -102,7 +109,7 @@ export function stepFight(f: Fight, dt: number, gap: number, roll: () => number,
   if (f.end) return beats;
   const { you, them, friend } = f;
   f.time += dt;
-  for (const m of friend ? [you, them, friend] : [you, them]) { m.t += dt; m.open = Math.max(0, m.open - dt); m.wind = Math.min(100, m.wind + REST * dt); }
+  for (const m of [you, them, ...(friend ? [friend] : []), ...f.allies]) { m.t += dt; m.open = Math.max(0, m.open - dt); m.wind = Math.min(100, m.wind + REST * dt); }
 
   if (you.move === "swing" && !you.thrown && you.t >= TIMING.you.swing.lands) {
     you.thrown = true;
@@ -131,10 +138,24 @@ export function stepFight(f: Fight, dt: number, gap: number, roll: () => number,
     else { you.hurt += (9 + 5 * roll()) * heavy * f.takes * (you.move === "swing" ? 1.35 : 1) * (m.gas <= 0 ? TIRED : 1); go(you, "hit"); f.wild = 0; beats.push({ what: "land", by }); }
   }
 
+  // The player's people: slower and lighter than the player, one at a time, and it adds up.
+  for (const m of f.allies) if (m.move === "swing" && !m.thrown && m.t >= TIMING.them.swing.lands) {
+    m.thrown = true;
+    them.hurt += 4 + 3 * roll();
+    if (them.move === "guard" || (them.move === "swing" && !them.thrown && roll() < 0.4)) go(them, "hit");
+    beats.push({ what: "land", by: "ally" });
+  }
+
   const over = (m: Fighter, who: "you" | "them") => m.t >= (m.move === "swing" ? TIMING[who].swing.lasts : m.move === "shove" ? TIMING.you.shove.lasts : m.move === "slip" ? TIMING.slip : TIMING.hit);
   if (you.move !== "guard" && over(you, "you")) go(you, "guard");
   if (them.move !== "guard" && over(them, "them")) go(them, "guard");
   if (friend && friend.move !== "guard" && over(friend, "them")) go(friend, "guard");
+
+  for (const m of f.allies) if (m.move !== "guard" && over(m, "them")) go(m, "guard");
+  if (f.allies.length && (f.allyNext -= dt) <= 0) {
+    const m = f.allies.find((a) => a.move === "guard" && a.t > 0.3);
+    if (m) { go(m, "swing"); f.allyNext = 1.5 / f.allies.length + roll() * 0.5; }
+  }
 
   f.next -= dt;
   if (f.next <= 0 && (them.move === "guard" || them.move === "hit") && them.open <= 0 && gap <= REACH) {

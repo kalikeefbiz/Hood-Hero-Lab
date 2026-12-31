@@ -86,3 +86,33 @@ test("the block: a gun comes out, they have one too, and it ends", async ({ page
   expect(after.deeds).toContain("pulled-gun");
   expect(after.calls).toBeLessThanOrEqual(3);
 });
+
+test("the block: call your people over somebody, and they get in it", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("strip.html?sandbox&block&came=fight&crowd=8&set");
+  await page.waitForFunction(() => (window as any).__app?.phase === "playing", null, { timeout: 180_000 });
+  const street = <T>(fn: (s: any) => T) => page.evaluate(`(${fn})(window.__strip)`) as Promise<T>;
+  const mode = () => street((s) => s.street.mode);
+  await street((s) => { s.renderer.render = () => {}; });
+  await street((s) => s.street.askNow());
+  await expect.poll(mode, { timeout: 60_000 }).toBe("waiting");
+  await page.evaluate(() => { Math.random = () => 0.9; });
+  await page.getByRole("button", { name: /Back Street/ }).click();
+  await page.getByRole("button", { name: "Put your hands up" }).click({ timeout: 20_000 });
+  await street((s) => { s.street.fight.end = "broken-up"; });
+  await page.getByRole("button", { name: "Walk off" }).click({ timeout: 20_000 });
+  await page.getByRole("button", { name: "Call your people" }).click({ timeout: 20_000 });
+  const far = () => street((s) => { const me = s.walk.player(), all = s.street.backup; return all.length ? Math.max(...all.map((m: any) => Math.hypot(m.x - me.x, m.z - me.z))) : 99; });
+  await expect.poll(far, { timeout: 60_000 }).toBeLessThan(3);
+  // Somebody with a name may be standing closer. Whoever this is about still comes first.
+  await expect(async () => {
+    await street((s) => { const b = s.street.beef, w = s.living.sim.getStreetCrowd().getStreetPeople().find((o: any) => o.id === b.id); s.walk.standNear(w.x, w.z, 1.5); });
+    await page.getByRole("button", { name: /Finish it/ }).click({ timeout: 1500 });
+  }).toPass({ timeout: 40_000 });
+  await page.getByRole("button", { name: /Swing on them/ }).click();
+  await expect.poll(() => street((s) => s.street.fight?.allies.length ?? 0), { timeout: 30_000 }).toBeGreaterThan(0);
+  await street((s) => { s.street.fight.end = "won"; });
+  await expect.poll(mode, { timeout: 90_000 }).toBe("idle");
+  expect(await street((s) => s.session.state.neighbors.street.deeds.at(-1).deed)).toBe("brought-set");
+  await expect.poll(() => street((s) => s.street.backup.length), { timeout: 60_000 }).toBe(0);
+});

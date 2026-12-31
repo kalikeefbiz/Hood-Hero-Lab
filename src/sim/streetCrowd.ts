@@ -3002,7 +3002,7 @@ export class StreetCrowdSim {
     let drop = -1, far = UNWATCHED_DIST;
     for (let i = 0; i < this.walkers.length; i++) {
       const w = this.walkers[i]!;
-      if (w.phase === "indoors" || w.scene || w.partnerId) continue;
+      if (w.phase === "indoors" || w.scene || w.partnerId || w.id === this.kept || this.held.has(w.id)) continue;
       if (ctx.fight?.ids.includes(w.id)) continue;
       const d = Math.hypot(w.x - ctx.player.x, w.z - ctx.player.z);
       if (d > far && !ctx.seen(w.x, w.z)) { far = d; drop = i; }
