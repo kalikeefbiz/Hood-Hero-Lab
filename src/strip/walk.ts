@@ -16,6 +16,8 @@ import { interiorAt } from "./interiors/registry";
 import { PlayerController, type CarriedBox } from "./player/controller";
 import { MAP_SOLIDS, type Circle, type Solids } from "./player/collision";
 import { AstraAvatar, astraMC } from "./player/astraAvatar";
+import { flagOf } from "../systems/StreetName";
+import { bandana } from "./player/bandana";
 import { Avatar, PROTAGONIST_MALE_HEADS, protagonistMale, protagonistMC, protagonistMCDec5, bodyMaleV1, libraryBody, type AvatarSpec, type ProtagonistHead } from "./player/avatar";
 import { WARDROBE_CATALOG, wardrobeOf } from "../systems/Wardrobe";
 import { FollowCamera } from "./player/followCamera";
@@ -94,6 +96,11 @@ export function startWalk(host: WalkHost) {
     const key = JSON.stringify(outfit);
     if (key !== worn) { worn = key; void avatar.dress(outfit); }
   };
+  // The bandana in the back pocket, until somebody on the block has something to say about it (story/street.ts).
+  let rag: ReturnType<typeof bandana> | null = null;
+  const flag = () => { if (avatar instanceof AstraAvatar) avatar.pocket(flagOf(preview.session.state) === "worn" ? (rag ??= bandana()) : null); };
+  flag();
+  preview.session.onChange(flag);
   dress();
   preview.session.onChange(dress);
   scene.add(avatar.root);

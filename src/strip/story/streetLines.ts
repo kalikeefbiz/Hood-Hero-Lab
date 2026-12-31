@@ -1,21 +1,26 @@
 // PLACEHOLDER LINES. Everything strangers on Lil Bit Lane say to the player, in one place.
 //
-// Claude wrote all of these as stand-ins so the block could be played. The owner replaces them with the real thing:
-// how people actually talk, real jokes, real moments with the names changed. Change the words freely; nothing else
+// Claude wrote all of these as stand-ins so the block could be played. How asking, answering and fighting go is the
+// owner's (December 2026); the wording and the jokes are still Claude's, for the owner to replace. Change the words freely; nothing else
 // depends on them, only on each list having at least one line. docs/questions/FREE_ROAM_WRITING.md says what is needed.
 import type { StreetPersonKind } from "../../sim/streetTypes";
-import type { Deed } from "../../systems/StreetName";
+import type { Deed, Nickname } from "../../systems/StreetName";
+import type { CameFor } from "../../systems/StreetTalk";
 
 type Lines = readonly [string, ...string[]];
 
 /** What the player says. */
 export const PLAYS = { love: "Show love", crack: "Crack on them", press: "Press them", ask: "Ask them something" } as const;
-export const ANSWERS = { "from-here": "“Right here. Mega my cousin.”", "dont-bang": "“I don’t bang. I’m just walking.”", "whos-asking": "“Who’s asking?”", "walk-off": "Keep walking" } as const;
+export const ANSWERS = { "dont-bang": "“I don’t bang.”", explain: "“I just moved over here. No disrespect.”", claim: "“Back Street. Mega my cousin.”", "walk-off": "Keep walking" } as const;
+/** About the bandana. */
+export const YIELDS = { keep: "“I ain’t know. I’ll put it up. But it’s mine.”", give: "Hand it over", refuse: "“It’s staying right there.”" } as const;
+/** What you can read off somebody walking up on you, before they say anything. */
+export const READ: Record<CameFor, string> = { check: "Looking at your face", take: "Looking at your pockets", fight: "Hands already out" };
 
 /** What comes back. The keys come from systems/StreetTalk.ts. */
 export const REPLIES = {
   "love-warm": ["“Appreciate that. For real.”", "“Aight, I see you. Be safe out here.”", "“Good morning to you too. See, that’s how you do it.”"],
-  "love-crew": ["“Love, love. You good over here.”", "“Aight, cuz. Respect.”"],
+  "love-crew": ["“Love, love. You good over here.”", "“Aight, {you}. Respect.”"],
   "love-known": ["“There he go. What’s good, neighbor?”", "“You always speak. I notice that.”"],
   "love-cold": ["“Nah. I heard about you.”", "“Save it.”"],
   "love-enough": ["“You said that already. You need something?”", "“Aight, man. I got somewhere to be.”"],
@@ -28,7 +33,7 @@ export const REPLIES = {
   "press-folds": ["“Aight, aight. I don’t want no problems.”", "“It’s not even that serious, bro. I’m gone.”"],
   "press-woman": ["“Is something wrong with you? In front of everybody?”", "“Go head on. Everybody see you, too.”"],
   "press-elder": ["“Son, I been out here fifty years. You want to do this in front of all these people?”", "“Whose child is this?”"],
-  "press-youth": ["“I’m telling my brother.”", "“You a grown man, bro!”"],
+  "press-youth": ["“I’m telling my brother.”", "“You a grown man, {you}!”"],
   "ask-tip": ["“Lil Jay’s got the cold drinks. Bring cash.”", "“You want a line-up, see Unc Ray. Don’t rush him.”", "“Keep your eyes open past the tracks. That’s all I’ll say.”"],
   "ask-elder": ["“This used to be all family. Now I got to learn new names. What’s yours?”", "“Ask me something good. I got time.”"],
   "ask-crew": ["“You ask a lot of questions.”", "“Everything you need is on this block. Everything you don’t need too.”"],
@@ -37,36 +42,83 @@ export const REPLIES = {
   // Somebody comes over about how you treated somebody.
   "steps-in": ["“Aye. You talking to them like that? Talk to me like that.”", "“We don’t do that over here. You owe them an apology.”"],
   "steps-in-sorry": ["“Say it to them, not me. ...Aight. Don’t let me see that again.”"],
-  // “Where you from?”
-  "from-ask": ["“Aye. Hold up. Where you from?”", "“I don’t know you. Where you from?”"],
-  "from-family": ["“Oh, you Mega cousin? Say that, then. You good.”"],
-  "from-civilian": ["“Aight. Then just walk. Don’t be looking in nobody’s car.”"],
-  "from-respect": ["“...Heh. Okay. You got some heart. You good.”"],
-  "from-squares": ["“Me. I’m asking.”"],
+  // “Where you from?”, by what they came for.
+  "from-ask-check": ["“Aye. Hold up, {you}. Where you from?”", "“I ain’t never seen you over here. Where you from?”"],
+  "from-ask-family": ["“Ain’t you Panic little brother? I know where HE from. Where you from?”"],
+  "from-ask-take": ["“You bang?”", "“Aye, {you}, come here. Where you from, though?”"],
+  "from-ask-fight": ["“You bang? Where you from?”", "“Where you from? Don’t think about it. Where you from?”"],
+  "from-heard": ["“You the one saying Back Street? Say it to me.”", "“They told me you claiming something. Where you from?”"],
+  "from-dont-care": ["“You bang? ...I don’t even care.”"],
+  "from-civilian": ["“Aight, {you}. Then just walk.”"],
+  "from-cold": ["“You sure? ...Aight. I’ma remember you said that.”"],
+  "from-explained": ["“Moved where? ...Aight. Then I’ma see you around.”"],
+  "from-explained-family": ["“You stay with Panic people? ...Aight. They all right. We’ll see about you.”"],
+  "from-family": ["“Mega? Okay. We good with Mega. But you said it now, so that’s who you are over here.”"],
+  "from-dont-believe": ["“Nah. You lying.”", "“That’s what they all say.”"],
+  "from-claim-wrong": ["“You ain’t on Back Street right now.”", "“And you said that with your whole chest.”"],
   "from-walked": ["“Yeah, keep walking. I seen your face, though.”"],
-  "from-known": ["“What up, neighbor.”", "“Aye, that’s Mega people. He good.”"],
+  "from-walked-wrong": ["“Aye! I’m talking to you!”"],
+  // The bandana.
+  "flag-wants": ["“Then what’s that white in your pocket? That’s Angels. Take it off and give it here.”"],
+  "flag-respect": ["“...Aight. You ain’t know. Now you know. Keep it put up over here.”"],
+  "flag-taken": ["“Good. Go buy you another one somewhere else.”"],
+  "flag-heart": ["“...You crazy. Go home before somebody else see it.”"],
+  "flag-squares": ["“I ain’t ask you what it was. I said give it here.”", "“Then I’ll take it off you.”"],
+  // Most only know your face. Some know whose people you are, and nothing you have done. A nickname is the first thing that is yours.
+  "from-known": ["“What up, {you}.”", "“You back again, {you}?”"],
+  "from-known-family": ["“That’s Panic little brother.”", "“What up, Mega cousin.”", "“I know your people. I don’t know you yet, {you}.”"],
+  "from-nickname": ["“What up, {name}.”"],
+  // You put hands on somebody people look after.
+  "answer-for": ["“You the one going around swinging on people who can’t swing back? Swing on me.”"],
   // Hands.
   "fight-won": ["“Aight! Aight. You got it. We done.”", "“Okay! Okay, bro. That’s it.”"],
-  "fight-lost": ["“Stay down. ...And I’m keeping this.”", "“Now walk home and think about it.”"],
+  "fight-lost": ["“Now walk home and think about it.”", "“Stay down. Just stay down.”"],
+  "fight-robbed": ["“Stay down. ...And I’m keeping this.”"],
   "fight-ran": ["“Yeah, RUN! Run home!”", "“Look at him go! Look at him!”"],
   "fight-broken": ["“Break it up! Break it up! It’s kids out here!”"],
   "fight-police": ["“Hey! Split it up. Walk. Both of you.”"],
-  "fight-crowd": ["“OHHH!”", "“Get your phone, get your phone!”", "“Let ’em work!”", "“Not in front of my steps!”"],
+  "fight-tired": ["“...You done? ...I’m done. Man, whatever.”"],
+  "fight-held": ["“Nah, nah, come on. It ain’t worth it. Walk.”", "“Chill! Chill. That’s enough.”"],
+  "fight-jumped": ["“Oh, you touching my people?”"],
+  "fight-one-on-one": ["“Let them get they one. Nobody jump in.”"],
+  // Mostly they just watch.
+  "fight-crowd": ["“Ohh.”", "“Let ’em work.”", "“Not in front of my steps.”"],
   "backed-down": ["“That’s what I thought.”"],
 } as const satisfies Record<string, Lines>;
 export type Reply = keyof typeof REPLIES;
 
-/** What people bring up later, by what they saw. */
-export const TALK: Partial<Record<Deed, Lines>> = {
-  "won-fight": ["“That’s him. The one that was fighting. He got hands.”", "“You see that fight? Two pieces and it was over.”"],
-  "lost-fight": ["“Ain’t that the one who got dropped? ...Don’t look, don’t look.”", "“He took it, though. He ain’t run.”"],
-  ran: ["“That’s the one that ran! I never seen shoes move like that.”"],
-  "broken-up": ["“They pulled him off somebody the other day.”"],
-  "pressed-elder": ["“That’s who was messing with old folks. I seen it.”", "“Whole block know what you did. Fix that.”"],
-  "stood-ground": ["“They asked him where he from and he ain’t blink.”"],
-  jokes: ["“He funny. He got jokes, that one.”"],
-  "showed-love": ["“He speaks. Nobody speaks no more.”"],
+/**
+ * What people bring up later. Who is telling it changes it: the crew tells it their way, the old folks tell it as what it
+ * says about the block, and by the next day it has been through a few mouths and grown.
+ */
+export interface Telling { said: Lines; crew?: Lines; elder?: Lines; nextDay?: Lines }
+export const TALK: Partial<Record<Deed, Telling>> = {
+  targeted: { said: ["“That’s the one that be fighting girls and old folks. Something wrong with him.”"], crew: ["“You don’t get no stripes for that. We looking at you different.”"], elder: ["“That was somebody’s child you put your hands on.”"], nextDay: ["“They said he’ll swing on anybody. Babies. Anybody. Cross the street.”", "“Somebody people looking for him. I wouldn’t stand next to him.”"] },
+  "won-fight": { said: ["“That’s him. The one that was fighting. He got hands.”"], crew: ["“He caught him slipping, that’s all that was.”"], elder: ["“All that fighting, and for what? Wasn’t a dollar in it.”"], nextDay: ["“I heard it was two of them and he ain’t even take his jacket off.”", "“One punch, they told me. ONE.”"] },
+  "lost-fight": { said: ["“Ain’t that the one who got dropped? ...Don’t look, don’t look.”"], crew: ["“We had to show him where he was at.”"], elder: ["“You all right, baby? Put some ice on that.”"], nextDay: ["“They said he was asleep on the sidewalk ten minutes.”", "“He took it, though. He ain’t run.”"] },
+  jumped: { said: ["“Two on one. That ain’t no win.”"], crew: ["“It wasn’t no two on one. Who said two?”"], elder: ["“It used to be one on one, and then you shook hands.”"], nextDay: ["“I heard it was six of them. Six! And he still standing here.”"] },
+  "gave-it-up": { said: ["“He took that rag right off and gave it to them.”"], crew: ["“He know what it is. He gave it up.”"], elder: ["“It’s a piece of cloth. You went home. That’s the smart one.”"], nextDay: ["“They said he gave up the rag, his phone, all that.”"] },
+  "kept-it": { said: ["“They told him give it here. He said no, and said it nice.”"], crew: ["“He was respectful about it. I can’t even be mad.”"], elder: ["“See, he talked. Nobody talks no more.”"], nextDay: ["“I heard he talked four of them down. Just talking.”"] },
+  claimed: { said: ["“That’s one of them Back Street boys, I heard.”"], crew: ["“You said Back Street. So if something happen over there, I’m asking you.”"], elder: ["“You told them what? Baby, why would you tell them that?”"], nextDay: ["“They saying Back Street moving people over here now.”"] },
+  "tired-out": { said: ["“They got tired! Both of them! Just standing there breathing.”"], nextDay: ["“Who won? Nobody won. That was sad.”"] },
+  ran: { said: ["“That’s the one that ran! I never seen shoes move like that.”"], elder: ["“Running’s free. Funerals cost.”"], nextDay: ["“They said he ran clear to Downtown.”"] },
+  "broken-up": { said: ["“They pulled him off somebody the other day.”"], nextDay: ["“If they ain’t stop it, somebody was going to the hospital. That’s what I heard.”"] },
+  "pressed-elder": { said: ["“That’s who was messing with old folks. I seen it.”"], elder: ["“I know your face now. We all do.”"], nextDay: ["“Whole block know what you did. Fix that.”"] },
+  "stood-ground": { said: ["“They asked him where he from and he ain’t blink.”"], nextDay: ["“I heard he laughed in they face.”"] },
+  jokes: { said: ["“He funny. He got jokes, that one.”"] },
+  "showed-love": { said: ["“He speaks. Nobody speaks no more.”"] },
 };
+export function telling(deed: Deed, by: "crew" | "elder" | null, grown: boolean): Lines {
+  const t = TALK[deed]!;
+  // The old folks and the crew stick to their own version. Everybody else passes on what they heard.
+  return (by && t[by]) || (grown && t.nextDay) || t.said;
+}
+
+/** The name the block gives you, off what you keep doing. */
+export const NICKNAMES: Record<Nickname, string> = { winner: "Two Piece", runner: "Track Meet", funny: "Showtime" };
+
+/** What they call you before you have a name of your own. */
+export const CALLS_YOU: Partial<Record<StreetPersonKind | "anybody", Lines>> = { anybody: ["homie", "bro", "slime"], blocks: ["cuz", "homie", "bro"], angels: ["foo", "homie"] };
 
 /** What to call somebody whose name you don’t know. */
 export const CALLED: Partial<Record<StreetPersonKind, readonly [man: string, woman: string]>> = {

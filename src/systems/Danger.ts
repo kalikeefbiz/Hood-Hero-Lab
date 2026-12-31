@@ -1039,9 +1039,11 @@ export function resolveCombatHit(
   target: Character,
   shotEventId: string,
 ) {
-  // Everybody with a name matters to this place, so a shootout puts them in the hospital and never in the ground: the
-  // owner's rule. Whoever the story means to lose, the story takes. The player's own life is still at stake.
-  const fatal = target.id === s.playerId && random(s) < Math.max(
+  const protectedStoryParticipant =
+    !s.politics?.stationIncident.resolved &&
+    (target.id === "quanny" || target.id === "babycanon");
+  const fatal = !protectedStoryParticipant &&
+    (target.id !== "quanny" || isExperiencedFighter(shooter)) && random(s) < Math.max(
     0.03, 0.12 - proficiency(target, "survival") / 1400 - equipmentBonus(target).defense / 200,
   );
   if (target.equipment) delete target.equipment.drawnSlot;

@@ -502,6 +502,8 @@ body.working #pad { display: none; }
 @media (pointer: coarse) { .switch-view .box kbd { display: none; } }
 @media (max-height: 620px) { .switch-view canvas { height: 128px; } .switch-view .box button { height: 72px; } }
 body.on-switches .story-say { z-index: 31; bottom: auto; top: calc(142px + env(safe-area-inset-top)); }
+/* While there is something to press, what they say goes above it, not over it. */
+body:has(.street-card:not([hidden])) .story-say, body.in-fists .story-say { bottom: auto; top: calc(158px + env(safe-area-inset-top)); }
 
 /* ?phonetest (phoneTest.ts) */
 #phonetest { position: fixed; left: 12px; right: 12px; top: 50%; transform: translateY(-50%); z-index: 20; padding: 16px;
@@ -575,6 +577,7 @@ body.fly-clean #fly, body.fly-clean .hud, body.fly-clean #fps, body.fly-clean .d
 .street-card { position: fixed; z-index: 4; right: 14px; bottom: calc(24px + env(safe-area-inset-bottom)); width: min(236px, calc(100vw - 172px)); touch-action: manipulation; }
 .street-card[hidden], .fist-pad[hidden], .fist-bars[hidden] { display: none; }
 .street-card > strong { display: block; margin: 0 2px 6px; font: 700 13px/1.2 system-ui; color: #f0c24b; text-shadow: 0 1px 3px #000; text-align: right; }
+.street-card > em { display: block; margin: 0 2px 8px; font: italic 500 13px/1.2 system-ui; color: #e8e4d8; text-shadow: 0 1px 3px #000; text-align: right; }
 .street-card .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .street-card .row.one { grid-template-columns: 1fr; }
 .street-card button { min-height: 52px; padding: 8px 10px; border-radius: 14px; border: 1px solid #f0c24b; background: #16130bf0; color: #f6e7b8; font: 700 14px/1.2 system-ui; }

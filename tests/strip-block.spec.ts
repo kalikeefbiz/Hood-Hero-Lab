@@ -5,7 +5,7 @@ import { test, expect } from "@playwright/test";
 
 test("the block: asked where you're from, then hands, and the block remembers", async ({ page }) => {
   test.setTimeout(240_000);
-  await page.goto("strip.html?sandbox&block&crowd=8");
+  await page.goto("strip.html?sandbox&block&came=fight&crowd=8");
   await page.waitForFunction(() => (window as any).__app?.phase === "playing", null, { timeout: 180_000 });
   const street = <T>(fn: (s: any) => T) => page.evaluate(`(${fn})(window.__strip)`) as Promise<T>;
   const mode = () => street((s) => s.street.mode);
@@ -16,7 +16,9 @@ test("the block: asked where you're from, then hands, and the block remembers", 
   await street((s) => s.street.askNow());
   await expect.poll(mode, { timeout: 60_000 }).toBe("waiting");
   await page.evaluate(() => { Math.random = () => 0.9; });
-  await page.getByRole("button", { name: "Who’s asking?" }).click();
+  // They came to fight, and it shows. Saying where you’re from never talks them out of it.
+  await expect(page.locator(".street-card em")).toHaveText("Hands already out");
+  await page.getByRole("button", { name: /Back Street/ }).click();
   await page.getByRole("button", { name: "Put your hands up" }).click({ timeout: 20_000 });
   await expect(page.locator(".fist-pad")).toBeVisible();
   await expect(page.locator("#prompt")).toBeHidden();
@@ -26,7 +28,9 @@ test("the block: asked where you're from, then hands, and the block remembers", 
   await expect.poll(mode, { timeout: 30_000 }).toBe("idle");
   const after = await street((s) => ({ street: s.session.state.neighbors.street, ap: s.session.state.ap, status: s.session.player.status }));
   expect(after.street.known).toContain("reservoir");
-  expect(["lost-fight", "broken-up"]).toContain(after.street.deeds.at(-1).deed);
-  expect(after.status).toBe("active");
-  expect(after.ap).toBe(ap);
+  expect(["lost-fight", "broken-up", "jumped", "tired-out"]).toContain(after.street.deeds.at(-1).deed);
+  // Two on one can end in the hospital.
+  if (after.status === "active") expect(after.ap).toBe(ap);
+  // They came to fight, not to rob: nothing is taken.
+  expect(after.street.flag ?? "worn").toBe("worn");
 });
