@@ -92,6 +92,15 @@ function intent(
   });
 }
 
+/** Everybody already shot up in this encounter, so the next round to the body puts them down. */
+function hurt(s: ReturnType<typeof setup>, encounterId: string, on: string, by: string) {
+  const e = s.combat!.encounters.find((x) => x.id === encounterId)!;
+  const event = record(s, "risk", "Fixture hit", [by, on], [], { world: { kind: "violence", sourceEventId: e.id } });
+  e.actions.push({ id: "fixture-hit", actorId: by, kind: "fire", at: e.startedAt, eventId: event.id, hit: { on, zone: "head", damage: 90 } });
+  s.cycleElapsedMs += 400;
+  return s;
+}
+
 /** Pick saved Danger state so the first roll hits and the second hospitals/kills. */
 function fixedHit(s: ReturnType<typeof setup>, fatal = false) {
   for (let seed = 0; ; seed++) {
@@ -182,6 +191,7 @@ describe("CCJ-01A combat authority", () => {
     );
     const state = ok(opened);
     const id = opened.ok ? opened.encounterId! : "";
+    hurt(state, id, npc, player);
     const outcome = ok(
       intent(state, id, player, "objective-shot", "fire", npc),
     );
@@ -256,10 +266,10 @@ describe("CCJ-01A combat authority", () => {
     const s = setup();
     s.cycleElapsedMs = CYCLE_MS - 500;
     const { state, id } = start(s);
-    expect(queryCombat(advanceActiveTime(state, 11_999), id)?.active).toBe(
+    expect(queryCombat(advanceActiveTime(state, 29_999), id)?.active).toBe(
       true,
     );
-    const after = advanceActiveTime(state, 12_000);
+    const after = advanceActiveTime(state, 30_000);
     expect(after.day).toBe(s.day + 1);
     expect(queryCombat(after, id)?.encounter.outcome?.reason).toBe("expired");
   });
@@ -269,6 +279,7 @@ describe("CCJ-01A combat authority", () => {
     s = ok(prepareCombatFirearm(s, player, "prepare"));
     fixedHit(s);
     const { state, id } = start(s);
+    hurt(state, id, npc, player);
     const shot = ok(intent(state, id, player, "injury", "fire", npc));
     const restored = deserialize(serialize(shot));
     expect(queryCombat(restored, id)?.encounter.outcome).toMatchObject({
@@ -298,6 +309,7 @@ describe("CCJ-01A combat authority", () => {
       );
       fixedHit(s, fatal);
       const { state, id } = start(s, defend);
+      hurt(state, id, player, npc);
       const shot = deserialize(
         serialize(ok(intent(state, id, npc, "injury", "fire", player))),
       );

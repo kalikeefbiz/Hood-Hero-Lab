@@ -88,6 +88,8 @@ export class PlayerController implements PlayerView {
   motion: Motion = "idle";
   nearby: CityAnchor[] = [];
   crouched = false;
+  /** What the host has the player's hands doing: a fistfight (story/street.ts). */
+  street: StreetAct | null = null;
   /** Set while both hands are full: no jumping, climbing or crouching, and no full run. */
   private load: CarriedBox | null = null;
   get carrying() { return this.load; }

@@ -4,6 +4,7 @@ import { cash, type GameState, type ZoneId } from "../core/GameState";
 import { eventCause, eventPlace } from "../core/WorldEvents";
 import { locationById } from "../board/locations";
 import { isProtectedByTyTy } from "./AutonomousActions";
+import { GUNS, burst, damage, steadiness, type HitZone } from "./Ballistics";
 import { worldCharacterStatus } from "./CharacterAvailability";
 import { addExposure } from "./CriminalExposure";
 import { resolveCombatHit, rollCombatHit, streetConversation } from "./Danger";
@@ -14,6 +15,7 @@ import {
   equip,
   equipError,
   equippedFirearm,
+  equipmentBonus,
   equipmentOf,
   firearmState,
   type EquipmentId,
@@ -37,6 +39,7 @@ import {
   COMBAT_MS,
   combatEngaged,
   combatTime,
+  healthIn,
   type CombatEncounter,
 } from "./CombatState";
 
@@ -44,6 +47,7 @@ export { combatTime } from "./CombatState";
 export { firearmState } from "./Equipment";
 
 const AP_COST = 1;
+/** Reloading, and the least between it and a shot. A gun's own pace is in Ballistics.ts. */
 const ACTION_INTERVAL_MS = 400;
 
 /** Produced by the trusted BHWE host against the current campaign snapshot. */
@@ -76,11 +80,18 @@ export interface CombatAim {
   actorId: string;
   targetId: string | null;
   quality: number;
+  /** What they are aiming at; the body when it isn't said. */
+  zone?: HitZone;
+  /** Metres to the target; point blank when it isn't said. */
+  distance?: number;
 }
+
+/** What came of a round: null when it hit nobody. */
+export type Shot = { on: string; zone: HitZone; damage: number; down: boolean } | null;
 
 export type CombatResult =
   | { ok: false; state: GameState; reason: string }
-  | { ok: true; state: GameState; encounterId?: string; eventId?: string };
+  | { ok: true; state: GameState; encounterId?: string; eventId?: string; shot?: Shot };
 
 const deny = (state: GameState, reason: string): CombatResult => ({
   ok: false,
@@ -167,7 +178,7 @@ export function combatStartError(
     durationMs < COMBAT_MS.min ||
     durationMs > COMBAT_MS.max
   )
-    return "Combat duration must be 10–15 seconds.";
+    return "Combat duration must be 10–45 seconds.";
   if (!frameValid(s, frame) || ids.some((id) => !frame.present.includes(id)))
     return "Combat requires current verified co-presence.";
   if (ids.some((id) => !available(s, id) || combatEngaged(s, id)))
@@ -462,11 +473,9 @@ export function submitCombatIntent(
     !frame.present.includes(actorId)
   )
     return deny(state, "Actor is unavailable or outside this encounter.");
-  if (
-    e.actions.some(
-      (a) => a.actorId === actorId && frame.at - a.at < ACTION_INTERVAL_MS,
-    )
-  )
+  const gun = GUNS[firearmState(state.characters[actorId]).equipped ?? "law-19"];
+  const last = e.actions.filter((a) => a.actorId === actorId).at(-1);
+  if (last && frame.at - last.at < (intent.kind === "fire" && last.kind === "fire" ? gun.every : ACTION_INTERVAL_MS))
     return deny(state, "The previous combat action is still settling.");
   const actor = state.characters[actorId],
     firearm = firearmState(actor);
@@ -483,6 +492,7 @@ export function submitCombatIntent(
       !Number.isFinite(aim.quality) ||
       aim.quality < 0 ||
       aim.quality > 1 ||
+      (aim.distance !== undefined && !(aim.distance >= 0)) ||
       (target !== null &&
         (!target ||
           !opponents.includes(target) ||
@@ -503,9 +513,16 @@ export function submitCombatIntent(
   const encounter = s.combat!.encounters.find((item) => item.id === e.id)!;
   const weapon = equippedFirearm(character)!;
   let hit = false;
+  let shot: Shot = null;
+  const zone = aim?.zone ?? "body";
   if (firing) {
     weapon.loaded = firearm.loaded - 1;
-    hit = !!target && rollCombatHit(s, character, aim!.quality);
+    const before = burst(e.actions.filter((a) => a.actorId === actorId && a.kind === "fire").map((a) => a.at), frame.at);
+    hit = !!target && rollCombatHit(s, character, aim!.quality * steadiness(gun, aim!.distance ?? 0, before, zone));
+    if (hit && target) {
+      const taken = Math.min(healthIn(e, target), damage(gun, zone, equipmentBonus(s.characters[target]).defense));
+      shot = { on: target, zone, damage: taken, down: healthIn(e, target) - taken <= 0 };
+    }
   } else {
     loadFirearm(s, actorId);
   }
@@ -517,7 +534,7 @@ export function submitCombatIntent(
     "risk",
     firing
       ? hit
-        ? "A shot hit a combat participant."
+        ? zone === "head" ? "A shot hit a combat participant in the head." : "A shot hit a combat participant."
         : "A shot missed."
       : "A combat participant reloaded.",
     [actorId, ...(hit && target ? [target] : [])],
@@ -537,8 +554,10 @@ export function submitCombatIntent(
     kind: intent.kind,
     at: frame.at,
     eventId: event.id,
+    ...(shot ? { hit: { on: shot.on, zone: shot.zone, damage: shot.damage } } : {}),
   });
-  if (hit && target) {
+  // Hurt is not out of it: they go down when they have nothing left.
+  if (shot?.down && target) {
     resolveCombatHit(s, character, s.characters[target], event.id);
     awardCombat(
       s,
@@ -554,7 +573,7 @@ export function submitCombatIntent(
       finish(s, encounter, "objective", true);
   }
   settleCombatClock(s, true);
-  return { ok: true, state: s, encounterId: e.id, eventId: event.id };
+  return { ok: true, state: s, encounterId: e.id, eventId: event.id, ...(firing ? { shot } : {}) };
 }
 
 export function queryCombat(s: GameState, encounterId: string) {

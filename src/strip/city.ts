@@ -30,6 +30,7 @@ import { hospitalize } from "../systems/Danger";
 import { finalizeEnding } from "../systems/EndConditions";
 import { record } from "../core/EventLog";
 import { startPreview } from "./preview";
+import { mountStreet } from "./story/street";
 import { startWalk } from "./walk";
 import { bystander, startLiving } from "./living";
 import { startLineup, startReviewFixture, type ReviewFixture } from "./reviewFixture";
@@ -513,6 +514,9 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // ?sandbox&cruise: outside No Refund Auto (story/cruise.ts).
     const cruiseReview = session.mode === "sandbox" && params.has("cruise");
     if (cruiseReview) session.setupCruise();
+    // ?sandbox&block: Lil Bit Lane once people are up, with nothing to do but walk up on them (story/street.ts).
+    const blockReview = session.mode === "sandbox" && params.has("block");
+    if (blockReview) session.skip(150);
     // ?sandbox&wall: by the memorial in the Nawf (story/wall.ts).
     const wallReview = session.mode === "sandbox" && params.has("wall");
     if (wallReview) session.setupWall();
@@ -682,6 +686,14 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       intro: (session.mode === "sandbox" && !moveReview && !stockReview && !cutsReview && !cruiseReview && !wallReview) || session.origin === "fresh",
     }) : null;
     if (opening) { sceneLamps = () => opening.lamps; cleanups.push(() => opening.dispose()); }
+    // The block with no mission: strangers you can walk up on, and hands (story/street.ts).
+    const street = walk && !hood && (session.mode === "campaign" || blockReview) ? mountStreet({
+      session, living, walk, sound: streetSound,
+      busy: () => (opening?.paused() ?? false) || walk!.api.working() || walk!.combat.active || walk!.api.combat.outcomeOpen() || walk!.api.people.open || preview.api.panel.open || gear.open
+        || Boolean(workshop?.inside || fly?.on || interiors?.inside || condition?.shown() || session.state.end || policePanel?.visible()
+        || session.state.police?.calls.some((c) => c.contact)),
+    }) : null;
+    if (street) cleanups.push(() => street.dispose());
     const workshop = walk ? mountWorkshop({
       session, scene, camera, walk: walk.api, environment: envTex, attach: sharedTextures.attach,
       onInside: (inside) => {
@@ -730,10 +742,11 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       endDay: opening ? () => opening.askEndDay() : undefined,
       launchScenario: walk ? (kind, opts) => { walk!.combat.launchScenario(kind, opts); } : undefined,
     });
-    // Reproducible sandbox combat scenarios (?sandbox&scenario=offensive|defensive[&unarmed=1]).
+    // Reproducible sandbox combat scenarios (?sandbox&scenario=offensive|defensive[&unarmed=1][&gun=law-19-switch|arp]).
     const scenarioParam = params.get("scenario");
     if (walk && session.mode === "sandbox" && (scenarioParam === "offensive" || scenarioParam === "defensive")) {
-      walk.combat.launchScenario(scenarioParam, { unarmed: params.has("unarmed") });
+      const gun = params.get("gun");
+      walk.combat.launchScenario(scenarioParam, { unarmed: params.has("unarmed"), ...(gun === "law-19-switch" || gun === "arp" || gun === "law-19" ? { gun } : {}) });
     }
 
     // ------------------------------------------------------------ stage: characters
@@ -834,7 +847,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       frameAt = now;
       if (notePaused) return;
       if (walk) {
-        walk.api.hold(!!policePanel?.blocking() || (opening?.paused() ?? false) || (workshop?.holding() ?? false) || (fly?.on ?? false));
+        walk.api.hold(!!policePanel?.blocking() || (opening?.paused() ?? false) || (workshop?.holding() ?? false) || (street?.holding() ?? false) || (fly?.on ?? false));
         walk.update(dt);
         workshop?.frameCamera(dt);
         opening?.craneCamera();
@@ -872,6 +885,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       detail.update(camera, fly?.on);
       sky.position.copy(camera.position);   // keep the dome inside the far plane anywhere in the city
       opening?.stage(dt);
+      street?.update(dt);
       living.update(dt, here, camera);
       review?.update(dt);
       lineup?.update(dt);
@@ -1020,7 +1034,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
 
     api = {
       scene, camera, controls, renderer: r, view, preview: preview.api, walk: walk?.api ?? null, workshop, sim: living.sim,
-      session, living, interiors, fly, save, sharpness, phoneTest, combat: walk?.combat ?? null, gear, condition, opening, get review() { return review; }, get lineup() { return lineup; }, setMode: (m: Mode) => { mode = m; applyMode(); },
+      session, living, interiors, fly, save, sharpness, phoneTest, combat: walk?.combat ?? null, gear, condition, opening, street, get review() { return review; }, get lineup() { return lineup; }, setMode: (m: Mode) => { mode = m; applyMode(); },
       /** Sandbox clock speed (the campaign always runs at 1×). */
       setSpeed: (n: number) => { if (session.mode === "sandbox") speed.value = n; },
       dev: dev ? levers : null,

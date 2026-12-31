@@ -1,0 +1,32 @@
+import { test, expect } from "@playwright/test";
+
+// Lil Bit Lane with no mission, on strip.html?sandbox&block: somebody asks where you're from, you say something back,
+// and a fistfight runs to its end and is remembered.
+
+test("the block: asked where you're from, then hands, and the block remembers", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("strip.html?sandbox&block&crowd=8");
+  await page.waitForFunction(() => (window as any).__app?.phase === "playing", null, { timeout: 180_000 });
+  const street = <T>(fn: (s: any) => T) => page.evaluate(`(${fn})(window.__strip)`) as Promise<T>;
+  const mode = () => street((s) => s.street.mode);
+  // Nobody looks at the picture here, and software drawing would stretch a ten-second fight past a minute.
+  await street((s) => { s.renderer.render = () => {}; });
+  const ap = await street((s) => s.session.state.ap);
+
+  await street((s) => s.street.askNow());
+  await expect.poll(mode, { timeout: 60_000 }).toBe("waiting");
+  await page.evaluate(() => { Math.random = () => 0.9; });
+  await page.getByRole("button", { name: "Who’s asking?" }).click();
+  await page.getByRole("button", { name: "Put your hands up" }).click({ timeout: 20_000 });
+  await expect(page.locator(".fist-pad")).toBeVisible();
+  await expect(page.locator("#prompt")).toBeHidden();
+  // Hands stay down: they lose.
+  await expect.poll(mode, { timeout: 120_000 }).not.toBe("fighting");
+  await expect(page.locator(".fist-pad")).toBeHidden();
+  await expect.poll(mode, { timeout: 30_000 }).toBe("idle");
+  const after = await street((s) => ({ street: s.session.state.neighbors.street, ap: s.session.state.ap, status: s.session.player.status }));
+  expect(after.street.known).toContain("reservoir");
+  expect(["lost-fight", "broken-up"]).toContain(after.street.deeds.at(-1).deed);
+  expect(after.status).toBe("active");
+  expect(after.ap).toBe(ap);
+});

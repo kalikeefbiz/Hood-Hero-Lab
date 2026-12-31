@@ -7,6 +7,7 @@ import { eventPlace } from "../core/WorldEvents";
 import { registerReservoirResidents } from "../core/Simulation";
 import { movingItem } from "../systems/MovingJob";
 import { stockDamaged, stockSchema } from "../systems/MissingStock";
+import { streetNameSchema } from "../systems/StreetName";
 import { cutsDamaged, cutsSchema } from "../systems/SidewalkCuts";
 import { cruiseDamaged, cruiseSchema } from "../systems/CruiseNight";
 import { wallDamaged, wallSchema } from "../systems/MemorialWall";
@@ -240,7 +241,7 @@ const schema = z.object({
   residences: record(residenceSchema),
   housing: housingSchema,
   workshop: workshopSchema.optional(),
-  neighbors: z.object({ stock: stockSchema.optional(), cuts: cutsSchema.optional(), cruise: cruiseSchema.optional(), wall: wallSchema.optional() }).optional(),
+  neighbors: z.object({ stock: stockSchema.optional(), cuts: cutsSchema.optional(), cruise: cruiseSchema.optional(), wall: wallSchema.optional(), street: streetNameSchema.optional() }).optional(),
   presence: presenceSchema.optional(),
   quanny: quannySchema,
   combat: combatSchema.optional(),

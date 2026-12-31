@@ -4,7 +4,7 @@
 // Everyone with a name is drawn by living.ts.
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import type { StreetBall, StreetCrowdContext, StreetPerson } from "../sim/streetTypes";
+import type { StreetBall, StreetCrowdContext, StreetPerson, StreetPersonKind } from "../sim/streetTypes";
 import { SEAT_HEIGHT, seatsNear } from "./benches";
 import { dress, hoodAt } from "./crowdLooks";
 import { AstraAvatar, castSpec } from "./player/astraAvatar";
@@ -22,11 +22,11 @@ const TWINS = 45;
 /** How far back somebody's hips go as they sit down, in metres, and how fast they back up to the seat before that. */
 const SIT_BACK = 0.42, BACK_UP = 0.62;
 /** Acts where somebody faces one thing and moves another way. */
-const FACING: ReadonlySet<string> = new Set(["backoff", "ball", "kick"]);
+const FACING: ReadonlySet<string> = new Set(["backoff", "ball", "kick", "fists"]);
 const LOW: ReadonlySet<string> = new Set(["dice", "duck"]);
 
 export interface Body { x: number; z: number }
-interface Walker { avatar: AstraAvatar; file: string; look: number; x: number; z: number; heading: number; speed: number; act: StreetAct | null; seat: Perch | null; /** Backed up to the seat, 0 to 1. */ near: number; stepping: number; fresh: boolean; /** Which way they move when they aren't facing it. */ travel: number | null; low: boolean; /** Where the simulation had them last. */ at: Body }
+export interface Walker { id: string; kind: StreetPersonKind; avatar: AstraAvatar; file: string; look: number; x: number; z: number; heading: number; speed: number; act: StreetAct | null; seat: Perch | null; /** Backed up to the seat, 0 to 1. */ near: number; stepping: number; fresh: boolean; /** Which way they move when they aren't facing it. */ travel: number | null; low: boolean; /** Where the simulation had them last. */ at: Body }
 /** A bench, a step, a chess stool or a wall: how far they walk to it from where the simulation has them, and slide back as they sit. */
 interface Perch { dx: number; dz: number; walk: number; facing: number; height: number; foot: number }
 const PHONE: Doing = { kind: "phone" };
@@ -54,7 +54,7 @@ export function startCrowd(
     avatar.ready.catch(() => {});
     scene.add(avatar.root);
     avatar.place();
-    const w = { avatar, file, look: p.look, x: p.x, z: p.z, heading: p.heading, speed: p.speed, act: null, seat: null, near: 0, stepping: 0, fresh: true, travel: null, low: false, at: { x: p.x, z: p.z } };
+    const w = { id: p.id, kind: p.kind, avatar, file, look: p.look, x: p.x, z: p.z, heading: p.heading, speed: p.speed, act: null, seat: null, near: 0, stepping: 0, fresh: true, travel: null, low: false, at: { x: p.x, z: p.z } };
     drawn.set(p.id, w);
     return w;
   }
