@@ -40,7 +40,10 @@ export type StreetPersonActivity =
 /** What somebody's body is doing while `doing` says "wait", "post_up", "talk" or "sit". Drawn by streetPose.ts. */
 export type StreetActKind =
   | "talk" | "listen" | "phone" | "smoke" | "lean" | "sit" | "chess" | "dice" | "warm" | "sweep" | "vend" | "vigil"
-  | "ball" | "kick" | "watch" | "backoff" | "duck";
+  | "ball" | "kick" | "watch" | "backoff" | "duck" | "fists";
+
+/** What a pair of hands is doing in a fistfight (systems/Fists.ts). */
+export type FistMove = "guard" | "swing" | "slip" | "shove" | "hit" | "done";
 
 /** Something to sit on or lean against: the body is drawn here, stepping back from where the simulation has them. */
 export interface StreetSeat {
@@ -61,6 +64,21 @@ export interface StreetAct {
   shot?: number;
   /** Their turn to speak. */
   speaks?: boolean;
+  /** In a fistfight: the move, how far through it (0 to 1), and which hand. */
+  fist?: { move: FistMove; at: number; side: 1 | -1 };
+}
+
+/**
+ * Where the host has somebody while the player talks to them or fights them: the simulation leaves them alone until
+ * they are let go. Held people are never taken off the street.
+ */
+export interface HeldPerson {
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  /** Null leaves them doing what they were doing (sitting on the steps, say). */
+  act: StreetAct | null;
 }
 
 /** A ball in play, in metres; y is above the ground. */

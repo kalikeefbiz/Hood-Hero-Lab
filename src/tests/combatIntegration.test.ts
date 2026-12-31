@@ -124,7 +124,7 @@ describe("CCJ-01 combat integration", () => {
       { id: "quanny", x: -3, z: 5 },
     ]);
     expect(clear.blockedByWall).toBe(false);
-    expect(clear.aim).toEqual({ actorId: "player", targetId: "quanny", quality: 1 });
+    expect(clear.aim).toEqual({ actorId: "player", targetId: "quanny", quality: 1, distance: 7 });
 
     // Blocked by Lil Jay's Market footprint (x: -4.04..4.79, z: -10.05..0.95)
     const walled = computeSpatialAim("player", 0, 5, 0, -14, "quanny", [
@@ -195,7 +195,7 @@ describe("CCJ-01 combat integration", () => {
     expect(session.firearmOf().loaded).toBe(6);
 
     // Silent expiry via advance() fires "combat-end"
-    session.advance(12_500);
+    session.advance(30_500);
     expect(session.activeCombat()).toBeNull();
     expect(reasons).toContain("combat-end");
 

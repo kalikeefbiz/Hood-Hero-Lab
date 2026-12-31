@@ -71,7 +71,7 @@ import {
   type StreetObstacleIndex,
 } from "./streetObstacles";
 import type { NavEdge, NavMap, NavNode } from "./types";
-import type {
+import type { HeldPerson,
   StreetAct,
   StreetBall,
   StreetBody,
@@ -649,7 +649,7 @@ export class StreetCrowdSim {
         this.removeWalkerAt(i);
         continue;
       }
-      if (fight && (fight.ids[0] === w.id || fight.ids[1] === w.id)) continue;
+      if (this.held.has(w.id) || (fight && (fight.ids[0] === w.id || fight.ids[1] === w.id))) continue;
       const d = Math.hypot(w.x - ctx.player.x, w.z - ctx.player.z);
       if (w.phase === "indoors") {
         // Keep tracked indoor people while player is within the neighborhood so they emerge from the same door!
@@ -692,7 +692,7 @@ export class StreetCrowdSim {
       for (let i = 0; i < this.walkers.length; i++) {
         const w = this.walkers[i]!;
         if (w.phase === "indoors") continue;
-        if (fight && (fight.ids[0] === w.id || fight.ids[1] === w.id)) continue;
+        if (this.held.has(w.id) || (fight && (fight.ids[0] === w.id || fight.ids[1] === w.id))) continue;
         const d = Math.hypot(w.x - ctx.player.x, w.z - ctx.player.z);
         if (d > farthest && !ctx.seen(w.x, w.z)) {
           farthest = d;
@@ -768,6 +768,11 @@ export class StreetCrowdSim {
       const clampedDt = Math.min(dt, 0.1);
       for (let i = 0; i < this.walkers.length; i++) {
         const w = this.walkers[i]!;
+        const held = this.held.get(w.id);
+        if (held) {
+          this.stepHeld(w, held);
+          continue;
+        }
         const side = fight ? fight.ids.indexOf(w.id) : -1;
         const opponent = side >= 0 && fight ? this.findWalker(fight.ids[1 - side]!) : undefined;
         if (
@@ -796,6 +801,86 @@ export class StreetCrowdSim {
     }
 
     return this.getStreetPeople();
+  }
+
+  /** People the host has hold of: whoever the player is talking to or fighting. */
+  private readonly held = new Map<string, HeldPerson & { fromX: number; fromZ: number }>();
+
+  /** Whether the player can stop this person: out on the street, and not on their way through a door or onto a train. */
+  canHold(id: string): boolean {
+    const w = this.findWalker(id);
+    return !!w && (w.phase === "walking" || (w.phase === "scene" && w.sceneStep === "there") || (w.phase === "using_spot" && w.useActivity !== "board" && w.seat !== "rising" && w.seat !== "leaving"))
+      && w.fleeSec <= 0 && !w.scene?.game;
+  }
+
+  /**
+   * Somebody of this kind comes round the corner: onto the sidewalk near the player, out of sight, with nothing between
+   * them. A quiet block at six in the morning may have nobody from the crew on it. Null when there is no such spot.
+   */
+  summon(kind: StreetPersonKind, player: { x: number; z: number }, seen: (x: number, z: number) => boolean, hourOfDay: number): StreetPerson | null {
+    const spots = this.spawnNodes
+      .filter((n) => {
+        const d = Math.hypot(n.x - player.x, n.z - player.z);
+        return d > 9 && d < 26 && !seen(n.x, n.z) && !edgeBlocked(n.x, n.z, player.x, player.z, 0.3);
+      })
+      .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z));
+    for (const n of spots) if (this.spawnWalkerOrPair(n, player, hourOfDay, false, false, kind) > 0) return this.walkers[this.walkers.length - 1]!.snapshot;
+    return null;
+  }
+
+  /** Take somebody over, or say where they are now. False when they can't be stopped, or have gone. */
+  hold(id: string, at: HeldPerson): boolean {
+    const now = this.held.get(id);
+    if (now) {
+      Object.assign(now, at);
+      return true;
+    }
+    if (!this.canHold(id)) return false;
+    const w = this.findWalker(id)!;
+    this.held.set(id, { ...at, fromX: w.x, fromZ: w.z });
+    return true;
+  }
+
+  /** Back to what they were doing, or away from `from` when they have had enough of it. */
+  letGo(id: string, from: { x: number; z: number } | null = null): void {
+    const held = this.held.get(id);
+    if (!held) return;
+    this.held.delete(id);
+    const w = this.findWalker(id);
+    if (!w) return;
+    w.snapshot.act = undefined;
+    const moved = Math.hypot(w.x - held.fromX, w.z - held.fromZ) > 0.4;
+    if (!from && !moved) return;
+    // Off their spot: they give it up and walk.
+    if (w.phase !== "walking") {
+      if (w.activePlace) this.smartRegistry.leave(w.id, w.activePlace.id);
+      this.leaveScene(w);
+      w.phase = "walking";
+      w.resting = false;
+      w.seat = null;
+    }
+    w.stand = null;
+    w.pauseSec = 0;
+    w.postUpSec = 0;
+    w.useSec = 0;
+    w.jaywalkTarget = null;
+    w.doing = "walk";
+    this.planAwayRoute(w, from ?? { x: held.fromX, z: held.fromZ }, from ? 40 : 24, from ? 12 : 0, from ? "walking off from an argument" : "heading on");
+  }
+
+  private stepHeld(w: StreetWalker, at: HeldPerson): void {
+    w.prevX = w.x;
+    w.prevZ = w.z;
+    w.x = at.x;
+    w.z = at.z;
+    w.heading = at.heading;
+    w.speed = at.speed;
+    w.snapshot.strike = undefined;
+    if (at.act) {
+      w.doing = at.speed > 0.1 ? "walk" : "talk";
+      w.snapshot.act = at.act;
+    }
+    this.syncSnapshot(w);
   }
 
   private findWalker(id: string): StreetWalker | undefined {

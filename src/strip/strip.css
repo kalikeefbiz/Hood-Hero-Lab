@@ -270,7 +270,7 @@ body.in-combat #waiting { display: none !important; }
   display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: auto; touch-action: none; z-index: 8; }
 .combat-ammo { padding: 5px 10px; border-radius: 999px; background: #101216e6; border: 1px solid #ffffff26;
   font: 700 12px/1.2 ui-monospace, monospace; color: #f6e7b8; text-shadow: 0 1px 3px #000; }
-.combat-subrow { display: flex; gap: 8px; }
+.combat-subrow { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: calc(100vw - 156px); }
 .cbtn { pointer-events: auto; touch-action: none; min-width: 56px; min-height: 52px; padding: 10px 14px; border-radius: 14px;
   border: 1px solid #ffffff30; background: #14171ee8; color: #f4f2ec; font: 700 13px/1.15 system-ui;
   box-shadow: 0 4px 14px #0009; }
@@ -591,3 +591,37 @@ body.fly-clean #fly, body.fly-clean .hud, body.fly-clean #fps, body.fly-clean .d
   color: #ffe29d; background: #20251afa; border: 1px solid #c09c50; font: bold 15px system-ui;
 }
 .roof-kit[hidden], .off-street .roof-kit { display: none; }
+
+/* The block (story/street.ts): what you can say to somebody, and a fistfight's buttons. The street keeps moving. */
+.street-card { position: fixed; z-index: 4; right: 14px; bottom: calc(24px + env(safe-area-inset-bottom)); width: min(236px, calc(100vw - 172px)); touch-action: manipulation; }
+.street-card[hidden], .fist-pad[hidden], .fist-bars[hidden] { display: none; }
+.street-card > strong { display: block; margin: 0 2px 6px; font: 700 13px/1.2 system-ui; color: #f0c24b; text-shadow: 0 1px 3px #000; text-align: right; }
+.street-card .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.street-card .row.one { grid-template-columns: 1fr; }
+.street-card button { min-height: 52px; padding: 8px 10px; border-radius: 14px; border: 1px solid #f0c24b; background: #16130bf0; color: #f6e7b8; font: 700 14px/1.2 system-ui; }
+.street-card button.quiet { border-color: #ffffff44; background: #101215f0; color: #f2f1ed; }
+.street-card.wait button { opacity: 0.5; }
+body:has(.street-card:not([hidden])) :is(#moves, #prompt, #prompt-door, .hint), body.in-fists :is(#moves, #prompt, #prompt-door, .hint) { display: none; }
+.fist-pad { position: fixed; z-index: 4; right: 14px; bottom: calc(26px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 74px 92px; gap: 10px; align-items: end; touch-action: none; user-select: none; -webkit-user-select: none; }
+.fist-pad button { min-height: 62px; border-radius: 18px; border: 1px solid #ffffff44; background: #101215f0; color: #f2f1ed; font: 800 15px/1.1 system-ui; touch-action: none; }
+.fist-pad .slip { grid-column: 2; grid-row: 1; }
+.fist-pad .shove { grid-column: 1; grid-row: 2; }
+.fist-pad .swing { grid-column: 2; grid-row: 2; min-height: 84px; border: 2px solid #ff7a64; background: linear-gradient(180deg, #b83226f2, #7a1c14f5); }
+.fist-pad .spent { opacity: 0.6; }
+.fist-pad[data-now="slip"] .slip { border: 2px solid #f0c24b; background: #4a3a10f5; color: #ffe7a3; opacity: 1; transform: scale(1.06); }
+.fist-pad[data-now="open"] .swing { box-shadow: 0 0 0 3px #f0c24b; }
+.fist-bars { position: fixed; z-index: 4; left: 16px; right: 16px; top: calc(112px + env(safe-area-inset-top)); display: grid; grid-template-columns: 1fr 1fr; gap: 18px; pointer-events: none; }
+.fist-bars .who:last-child { direction: rtl; }
+.fist-bars strong { display: block; margin-bottom: 4px; font: 700 13px/1.2 system-ui; color: #f4f2ec; text-shadow: 0 1px 3px #000; }
+.fist-bars span { display: block; height: 9px; border-radius: 5px; background: #000a; border: 1px solid #ffffff26; overflow: hidden; }
+.fist-bars .wind { height: 4px; margin-top: 3px; border: 0; }
+.fist-bars i, .fist-bars b { display: block; height: 100%; background: #e0675a; }
+.fist-bars b { background: #d8d6cf; }
+body.took-one::after { content: ""; position: fixed; inset: 0; z-index: 3; pointer-events: none; box-shadow: inset 0 0 90px 24px #a01810; animation: took-one 0.4s ease-out both; }
+@keyframes took-one { from { opacity: 0.85; } to { opacity: 0; } }
+
+/* A shootout: how much everybody has left, and the reticle up on the head. */
+.cpill[data-health] { background-image: linear-gradient(90deg, #e0675a66 var(--left), transparent var(--left)); }
+.cpill.side-ally[data-health] { background-image: linear-gradient(90deg, #5fd0c055 var(--left), transparent var(--left)); }
+.combat-reticle[data-zone="head"] { min-width: 30px; min-height: 30px; }
+.cbtn-aim.urgent { border-color: #f0c24b; color: #ffe7a3; }

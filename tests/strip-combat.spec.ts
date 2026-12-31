@@ -117,7 +117,7 @@ test("Scenario A (Offensive): free-roam carry, gear panel, 1 AP engage, fire/rel
       expect(reloaded.reserve).toBeLessThan(12);
     }
     // Fast-forward remaining window via authoritative World Clock V3 advance.
-    await page.evaluate(() => (window as any).__strip.session.advance(13_000));
+    await page.evaluate(() => (window as any).__strip.session.advance(31_000));
   }
 
   // Outcome overlay appears and dismisses back to normal city exploration.

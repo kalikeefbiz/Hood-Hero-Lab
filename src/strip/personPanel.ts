@@ -189,7 +189,7 @@ export class PersonPanel {
         engage.dataset.command = "startCombat";
         engage.dataset.target = id;
         engage.append(el("span", "name", `Engage ${who?.name ?? id} (Offensive)`));
-        engage.append(el("span", "cost", "1 AP · 12s window"));
+        engage.append(el("span", "cost", "1 AP"));
         if (cErr) {
           engage.disabled = true;
           engage.append(el("span", "why", cErr));

@@ -117,7 +117,7 @@ export class CombatRange {
       requestId: this.id("drill"), mode: "offensive", attackers: [this.playerId], defenders: [opponent],
     }, this.frame());
     if (r.ok && r.encounterId) this.encounterId = r.encounterId;
-    return this.commit(r, "Drill started: 12 s authorization.");
+    return this.commit(r, "Drill started.");
   }
 
   /** Reload: a reload intention in a live encounter, otherwise CCJ's between-encounter load. */

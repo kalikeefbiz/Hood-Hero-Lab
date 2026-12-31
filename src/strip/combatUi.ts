@@ -1,7 +1,7 @@
 // Mobile-first combat HUD, right-side touch controls, screen-space target reticle,
 // and encounter / hospital / death outcome overlays (CCJ-01).
 // All controls are DOM buttons with touch-action: none and >= 52 px targets so they never
-// accidentally orbit the follow camera. Zero health bars; displays only authoritative engine data.
+// accidentally orbit the follow camera. Everybody's name fills with what they have left; displays only authoritative engine data.
 import type { CombatEncounter } from "../systems/CombatState";
 import { el } from "./placePanel";
 import { uiRoot } from "./uiRoot";
@@ -19,7 +19,9 @@ export interface CombatHudSnapshot {
   targetClear: boolean;
   targetScreen: { x: number; y: number; visible: boolean } | null;
   canCycleTarget: boolean;
-  participants: { id: string; name: string; side: "ally" | "foe"; status: string }[];
+  aimZone: "body" | "head";
+  /** `health`: 100 to 0, in this shootout. */
+  participants: { id: string; name: string; side: "ally" | "foe"; status: string; health: number }[];
 }
 
 export interface CombatOutcomeView {
@@ -33,6 +35,10 @@ export interface CombatOutcomeView {
 
 export interface CombatUiCallbacks {
   onFire(): void;
+  /** Their finger went down on the trigger, or came off it. */
+  onTrigger(down: boolean): void;
+  /** Body or head. */
+  onAim(): void;
   onReload(): void;
   onToggleDraw(): void;
   onCycleTarget(): void;
@@ -55,6 +61,7 @@ export class CombatUi {
   private readonly drawBtn: HTMLButtonElement;
   private readonly reloadBtn: HTMLButtonElement;
   private readonly targetBtn: HTMLButtonElement;
+  private readonly aimBtn: HTMLButtonElement;
   private readonly outcomeEl: HTMLElement;
   private feedbackTimer = 0;
 
@@ -103,10 +110,24 @@ export class CombatUi {
     this.fireBtn = el("button", "cbtn cbtn-fire", "FIRE") as HTMLButtonElement;
     this.fireBtn.type = "button";
     this.fireBtn.dataset.combat = "fire";
-    this.bindTouchButton(this.fireBtn, () => this.cb.onFire());
+    // The round goes when the finger lands. A keyboard or assistive tap has no pointer behind it.
+    this.fireBtn.addEventListener("pointerdown", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (this.fireBtn.disabled) return;
+      this.fireBtn.setPointerCapture(e.pointerId);
+      this.cb.onFire();
+      this.cb.onTrigger(true);
+    });
+    for (const up of ["pointerup", "pointercancel", "lostpointercapture"]) this.fireBtn.addEventListener(up, () => this.cb.onTrigger(false));
+    this.fireBtn.addEventListener("click", (e) => { e.stopPropagation(); if (e.detail === 0) this.cb.onFire(); });
+
+    this.aimBtn = el("button", "cbtn cbtn-aim", "Aim: body") as HTMLButtonElement;
+    this.aimBtn.type = "button";
+    this.aimBtn.dataset.combat = "aim";
+    this.bindTouchButton(this.aimBtn, () => this.cb.onAim());
 
     const row = el("div", "combat-subrow");
-    row.append(this.drawBtn, this.reloadBtn, this.targetBtn);
+    row.append(this.drawBtn, this.reloadBtn, this.targetBtn, this.aimBtn);
     this.controlsEl.append(this.ammoEl, row, this.fireBtn);
 
     this.root.append(this.topBar, this.feedbackEl, this.reticleEl, this.controlsEl);
@@ -129,6 +150,13 @@ export class CombatUi {
     });
   }
 
+  /** The player was hit. */
+  showHurt() {
+    document.body.classList.remove("took-one");
+    void document.body.offsetWidth;
+    document.body.classList.add("took-one");
+  }
+
   showFeedback(text: string, tone: "info" | "hit" | "bad" = "info", durationSec = 2.0) {
     this.feedbackEl.textContent = text;
     this.feedbackEl.dataset.tone = tone;
@@ -144,7 +172,7 @@ export class CombatUi {
 
     document.body.classList.toggle("in-combat", snap.active);
     this.root.hidden = !snap.active;
-    if (!snap.active) return;
+    if (!snap.active) { this.cb.onTrigger(false); return; }
 
     this.modeBadge.textContent = snap.mode === "defensive" ? "AMBUSH · DEFEND" : "OFFENSE";
     this.modeBadge.dataset.mode = snap.mode;
@@ -155,6 +183,8 @@ export class CombatUi {
     this.rosterEl.replaceChildren(
       ...snap.participants.map((p) => {
         const chip = el("span", `cpill side-${p.side} st-${p.status}`, p.name);
+        chip.dataset.health = String(p.health);
+        chip.style.setProperty("--left", `${p.health}%`);
         return chip;
       }),
     );
@@ -165,11 +195,15 @@ export class CombatUi {
       this.fireBtn.hidden = true;
       this.drawBtn.hidden = true;
       this.reloadBtn.hidden = true;
+      this.aimBtn.hidden = true;
       this.targetBtn.hidden = true;
     } else {
       this.fireBtn.hidden = false;
       this.drawBtn.hidden = false;
       this.reloadBtn.hidden = false;
+      this.aimBtn.hidden = false;
+      this.aimBtn.textContent = `Aim: ${snap.aimZone}`;
+      this.aimBtn.classList.toggle("urgent", snap.aimZone === "head");
       this.targetBtn.hidden = !snap.canCycleTarget;
 
       this.ammoEl.textContent = `${snap.equippedName} · ${snap.loaded}/${snap.capacity} · ${snap.reserve} rds`;
@@ -195,6 +229,7 @@ export class CombatUi {
       this.reticleEl.hidden = false;
       this.reticleEl.style.left = `${snap.targetScreen.x.toFixed(1)}px`;
       this.reticleEl.style.top = `${snap.targetScreen.y.toFixed(1)}px`;
+      this.reticleEl.dataset.zone = snap.aimZone;
       this.reticleEl.dataset.clear = snap.targetClear ? "1" : "0";
       this.reticleLabel.textContent = snap.targetClear
         ? snap.targetName
