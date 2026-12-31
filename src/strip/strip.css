@@ -326,7 +326,7 @@ body.in-combat #waiting { display: none !important; }
 .condition-card .act { flex: 1 1 auto; min-height: 48px; padding: 10px 16px; border-radius: 12px; border: 1px solid #f0c24b;
   background: #f0c24b; color: #15120a; font: 700 15px system-ui; }
 .condition-card .act.ghost { background: transparent; color: #f2f1ed; border-color: #ffffff3a; }
-body.off-street #pad, body.off-street .hint, body.off-street #prompt { visibility: hidden; }
+body.off-street #pad, body.off-street #moves, body.off-street .hint, body.off-street #prompt { visibility: hidden; }
 .hud small.hurt { color: #e8a39b; }
 .hud small.hurt[hidden] { display: none; }
 

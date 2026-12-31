@@ -128,7 +128,8 @@ for (const scenario of ["player-stop", "robbery-stop"]) {
     await page.waitForFunction(() => {
       const { walk, scene } = (window as any).__strip;
       const p = walk.player();
-      return Math.hypot(p.x - 126, p.z - 38.6) < 0.35 &&
+      return scene.children.some((o: any) => o.userData.file === "assets/downtown/downtown-3-1.glb" && o.visible) &&
+        Math.hypot(p.x - 126, p.z - 38.6) < 0.35 &&
         !scene.getObjectByName("Central Precinct transport").visible;
     }, null, { timeout: 120_000 });
     await info.attach("holding", {
