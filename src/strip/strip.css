@@ -590,6 +590,8 @@ body:has(.street-card:not([hidden])) :is(#moves, #prompt, #prompt-door, .hint), 
 .fist-pad { position: fixed; z-index: 4; right: 14px; bottom: calc(26px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 74px 92px; gap: 10px; align-items: end; touch-action: none; user-select: none; -webkit-user-select: none; }
 .fist-pad button { min-height: 62px; border-radius: 18px; border: 1px solid #ffffff44; background: #101215f0; color: #f2f1ed; font: 800 15px/1.1 system-ui; touch-action: none; }
 .fist-pad .slip { grid-column: 2; grid-row: 1; }
+.fist-pad .strap { grid-column: 1; grid-row: 1; border-color: #ff7a64; }
+.fist-pad .strap[hidden] { display: none; }
 .fist-pad .shove { grid-column: 1; grid-row: 2; }
 .fist-pad .swing { grid-column: 2; grid-row: 2; min-height: 84px; border: 2px solid #ff7a64; background: linear-gradient(180deg, #b83226f2, #7a1c14f5); }
 .fist-pad .spent { opacity: 0.6; }

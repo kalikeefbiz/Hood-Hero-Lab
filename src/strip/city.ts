@@ -516,7 +516,11 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     if (cruiseReview) session.setupCruise();
     // ?sandbox&block: Lil Bit Lane once people are up, with nothing to do but walk up on them (story/street.ts).
     const blockReview = session.mode === "sandbox" && params.has("block");
-    if (blockReview) session.skip(150);
+    if (blockReview) {
+      session.skip(150);
+      const gun = (["law-19", "law-19-switch", "arp"] as const).find((g) => g === params.get("gun"));
+      if (gun) session.setupGun(gun);
+    }
     // ?sandbox&wall: by the memorial in the Nawf (story/wall.ts).
     const wallReview = session.mode === "sandbox" && params.has("wall");
     if (wallReview) session.setupWall();
@@ -691,9 +695,9 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       session, living, walk, camera, sound: streetSound,
       // ?sandbox&block&came=check|take|fight: what whoever stops you came to do.
       came: blockReview ? (["check", "take", "fight"] as const).find((c) => c === params.get("came")) : null,
-      busy: () => (opening?.paused() ?? false) || walk!.api.working() || walk!.combat.active || walk!.api.combat.outcomeOpen() || walk!.api.people.open || preview.api.panel.open || gear.open
+      busy: (inIt = false) => (opening?.paused() ?? false) || walk!.api.working() || walk!.combat.active || walk!.api.combat.outcomeOpen() || walk!.api.people.open || preview.api.panel.open || gear.open
         || Boolean(workshop?.inside || fly?.on || interiors?.inside || condition?.shown() || session.state.end || policePanel?.visible()
-        || session.state.police?.calls.some((c) => c.contact)),
+        || session.state.police?.calls.some((c) => c.contact && !(inIt && c.contact.phase === "pending"))),
     }) : null;
     if (street) cleanups.push(() => street.dispose());
     const workshop = walk ? mountWorkshop({

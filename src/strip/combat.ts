@@ -139,6 +139,16 @@ export function computeSpatialAim(
   };
 }
 
+/** A gun out on somebody who isn't in the story (story/street.ts): the same buttons, somebody else's rules. */
+export interface StreetGunSource {
+  id: string; name: string;
+  /** Where they are drawn, and what each of you has left. */
+  at(): { x: number; z: number }; you(): number; them(): number;
+  remainingMs(): number;
+  fire(zone: HitZone): void;
+  putAway(): void;
+}
+
 interface EncounterArea {
   encounterId: string;
   centerX: number;
@@ -180,17 +190,19 @@ export function startCombatHost(deps: CombatHostDeps) {
   let shownTerminalFor: string | null = null;
   let lastScenario: { kind: "offensive" | "defensive"; unarmed?: boolean; gun?: EquipmentId } | null = null;
 
+  let street: StreetGunSource | null = null;
+
   const npcSchedules = new Map<string, NpcAiSchedule>();
   const ambushCooldown = new Map<string, number>();
   const muzzleTmp = new THREE.Vector3();
   const projTmp = new THREE.Vector3();
 
   const ui = new CombatUi({
-    onFire: () => void firePlayer(),
+    onFire: () => { if (street) street.fire(aimZone); else firePlayer(); },
     onTrigger: (down) => { trigger = down; },
     onAim: () => { aimZone = aimZone === "body" ? "head" : "body"; },
     onReload: () => void reloadPlayer(),
-    onToggleDraw: () => void togglePlayerDraw(),
+    onToggleDraw: () => { if (street) street.putAway(); else togglePlayerDraw(); },
     onCycleTarget: () => cycleTarget(),
     onDismissOutcome: () => {
       // Allow ordinary play again when player is active.
@@ -499,6 +511,13 @@ export function startCombatHost(deps: CombatHostDeps) {
 
   function reloadPlayer() {
     const active = session.activeCombat();
+    if (street && !active) {
+      const res = session.combatPrepare(session.state.playerId, `street-${combatTime(session.state)}-${++cmdSeq}`);
+      if (!res.ok) { ui.showFeedback(res.reason, "bad"); return; }
+      avatar.triggerReload();
+      ui.showFeedback("Reloaded!", "info", 1.2);
+      return;
+    }
     if (!active) return;
     const pid = session.state.playerId;
     const frame = buildFrame();
@@ -939,9 +958,9 @@ export function startCombatHost(deps: CombatHostDeps) {
   function update(dt: number) {
     vfx.update(dt);
     // A switch keeps going while the trigger is held.
-    if (dt > 0 && trigger && session.activeCombat()) {
+    if (dt > 0 && trigger && (street || session.activeCombat())) {
       const held = firearmState(session.state.characters[session.state.playerId]);
-      if (held.equipped && GUNS[held.equipped].auto && held.drawn && held.loaded > 0) firePlayer();
+      if (held.equipped && GUNS[held.equipped].auto && held.drawn && held.loaded > 0) { if (street) street.fire(aimZone); else firePlayer(); }
     }
 
     const st = session.state;
@@ -952,7 +971,7 @@ export function startCombatHost(deps: CombatHostDeps) {
 
     // Sync protagonist's visible handgun & upper-body stance from authoritative state.
     avatar.setWeaponDrawn(pFs.drawn);
-    avatar.setCombatPose(pFs.drawn ? (active ? "aim" : "carry") : "none");
+    avatar.setCombatPose(pFs.drawn ? (active || street ? "aim" : "carry") : "none");
     // Standing with the gun out in a fight, the player squares up to the target, so the held aim
     // points at them (presentation only; the engine resolves the shot from the host's aim query).
     if (active && pFs.drawn && player.speed < 0.4) {
@@ -994,6 +1013,19 @@ export function startCombatHost(deps: CombatHostDeps) {
 
     // Build HUD snapshot for CombatUi.
     const liveNow = session.activeCombat();
+    if (!liveNow && street) {
+      const at = street.at(), fs = session.firearmOf(pid);
+      projTmp.set(at.x, aimZone === "head" ? 1.62 : 1.35, at.z).project(camera);
+      ui.update(dt, {
+        active: true, mode: "offensive", remainingMs: street.remainingMs(),
+        equippedName: fs.equipped ? EQUIPMENT[fs.equipped].name : null, drawn: fs.drawn, loaded: fs.loaded, capacity: fs.capacity, reserve: fs.reserve,
+        targetName: street.name, targetClear: firstWallHit(player.x, player.z, at.x, at.z, WALLS) >= 0.999,
+        targetScreen: { x: (projTmp.x * 0.5 + 0.5) * (innerWidth || 390), y: (-projTmp.y * 0.5 + 0.5) * (innerHeight || 800), visible: projTmp.z <= 1 && Math.abs(projTmp.x) <= 1.05 && Math.abs(projTmp.y) <= 1.05 },
+        aimZone, canCycleTarget: false,
+        participants: [{ id: pid, name: "You", side: "ally", status: "active", health: street.you() }, { id: street.id, name: street.name, side: "foe", status: "active", health: street.them() }],
+      });
+      return;
+    }
     if (!liveNow) {
       ui.update(dt, {
         active: false,
@@ -1074,6 +1106,18 @@ export function startCombatHost(deps: CombatHostDeps) {
 
   return {
     update,
+    /** A gun out on a stranger: these buttons work for `source` until it is set to null. */
+    setStreet(source: StreetGunSource | null) { if (street && !source) { trigger = false; aimZone = "body"; } street = source; },
+    /** Show a round of theirs or the player's: flash, tracer, sound, and what it did. */
+    streetShot(by: "you" | "them", muzzle: { x: number; y: number; z: number } | null, to: { x: number; z: number }, shot: { hit: HitZone | null; blocked: boolean }, name: string) {
+      const from = by === "you" ? muzzleOf(session.state.playerId) : muzzle!;
+      if (by === "you") avatar.triggerRecoil();
+      deps.onShot?.(from, by === "you" ? firearmState(session.state.characters[session.state.playerId]).equipped : "law-19");
+      vfx.spawnShot(from, { x: to.x, y: shot.hit === "head" ? 1.62 : 1.2, z: to.z }, shot.hit !== null);
+      if (by === "them") { if (shot.hit) ui.showHurt(); return; }
+      ui.showFeedback(shot.blocked ? "BLOCKED BY COVER" : shot.hit === "head" ? "HEADSHOT" : shot.hit ? `HIT · ${name}` : "MISS", shot.hit ? "hit" : "info", 0.9);
+    },
+    streetFallen(x: number, z: number, heading: number, name: string, died: boolean) { vfx.spawnFallen(x, z, heading, name, died ? "death" : "hospital"); },
     /** The encounter's outcome card is open (the condition card waits for it). */
     outcomeOpen: () => ui.outcomeOpen,
     buildFrame,

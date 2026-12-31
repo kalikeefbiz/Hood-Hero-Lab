@@ -389,6 +389,9 @@ export function startLiving(host: LivingHost) {
   /** The player's own fistfight (story/street.ts), for people nearby to watch or walk round. */
   let playerFight: StreetFight | null = null;
   const setFight = (f: StreetFight | null) => { playerFight = f; };
+  /** Shots in a street encounter that isn't one of gameplay's shootouts (story/street.ts): people get away from here. */
+  let gunfire: Body | null = null;
+  const setGunfire = (at: Body | null) => { gunfire = at; sim.gunsOut = at !== null; };
   const crowd = host.crowd === undefined ? null : startCrowd(host.scene, host.loader, host.url, (dt, at) => sim.stepStreetCrowd(dt, { ...at, fight: playerFight }), host.crowd, () => sim.getStreetCrowd().getBalls());
 
   // ------------------------------------------------------------ who is drawn, and how well
@@ -496,7 +499,7 @@ export function startLiving(host: LivingHost) {
       if (pose.id !== driver) poses.push(pose);
     standApart(staged.size ? poses.filter((p) => !staged.has(p.id)) : poses);
     const eye = camera.position;
-    let danger: Body | null = state.playerId && combatEngaged(state, state.playerId) ? { x: player.x, z: player.z } : null;
+    let danger: Body | null = state.playerId && combatEngaged(state, state.playerId) ? { x: player.x, z: player.z } : gunfire;
     const unitsPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / (innerHeight || 800);
     live.clear();
     tagCandidates.length = 0;
@@ -621,5 +624,5 @@ export function startLiving(host: LivingHost) {
   const officer = (who: string) => [...beat.values()].map((o) => ({ x: o.x, z: o.z, facing: o.heading, look: o.appearance, unit: o.unit.toLowerCase(), name: officerName(o).toLowerCase() }))
     .find((o) => o.look === who || o.unit === who || o.name === who || o.name.endsWith(` ${who}`));
 
-  return { setFight, inView: seen, officers, officer, sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, stage, wear, handsOf, goOver, reloading, figures, assets, withCheckpoint, sync };
+  return { setFight, setGunfire, inView: seen, officers, officer, sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, stage, wear, handsOf, goOver, reloading, figures, assets, withCheckpoint, sync };
 }

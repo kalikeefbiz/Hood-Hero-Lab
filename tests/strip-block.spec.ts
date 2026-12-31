@@ -63,3 +63,26 @@ test("the block: swing on somebody, get pulled apart, go back in, and find them 
   await expect.poll(mode, { timeout: 20_000 }).toBe("fighting");
   expect((await street((s) => s.street.person)).id).toBe(who);
 });
+
+test("the block: a gun comes out, they have one too, and it ends", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("strip.html?sandbox&block&came=fight&crowd=8&gun=law-19");
+  await page.waitForFunction(() => (window as any).__app?.phase === "playing", null, { timeout: 180_000 });
+  const street = <T>(fn: (s: any) => T) => page.evaluate(`(${fn})(window.__strip)`) as Promise<T>;
+  const mode = () => street((s) => s.street.mode);
+  await street((s) => { s.renderer.render = () => {}; });
+  await street((s) => s.street.askNow());
+  await expect.poll(mode, { timeout: 60_000 }).toBe("waiting");
+  await page.getByRole("button", { name: "Pull your gun" }).click();
+  await expect.poll(mode).toBe("gun");
+  await street((s) => { s.street.gunpoint = "reaches"; });
+  const had = await street((s) => s.session.firearmOf().loaded);
+  await page.locator('[data-combat="fire"]').click();
+  await expect.poll(() => street((s) => s.session.firearmOf().loaded)).toBeLessThan(had);
+  // Left alone it ends by itself: somebody drops, runs out, or runs.
+  await expect.poll(mode, { timeout: 150_000 }).not.toBe("gun");
+  const after = await street((s) => ({ drawn: s.session.firearmOf().drawn, deeds: s.session.state.neighbors.street.deeds.map((d: any) => d.deed), calls: s.session.state.police?.calls.filter((c: any) => c.closed === null).length ?? 0 }));
+  expect(after.drawn).toBe(false);
+  expect(after.deeds).toContain("pulled-gun");
+  expect(after.calls).toBeLessThanOrEqual(3);
+});
