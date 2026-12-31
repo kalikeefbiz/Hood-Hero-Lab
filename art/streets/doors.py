@@ -14,6 +14,7 @@ from math import atan2, cos, hypot, pi, sin
 from pathlib import Path
 
 import architecture
+import central
 import downtown
 import elevated
 import green_lots
@@ -345,6 +346,8 @@ def main():
                 sys.exit(f"{name}.py no longer matches {name}.json: run it first, then this.")
     walls = [w for m in streets.values() for w in m.walls]
     surfaces = [s for m in streets.values() for s in m.surfaces]
+    # Keep existing outdoor seat IDs stable when adding Central's interior.
+    benches.extend(dict(x=x, z=z, facing=0) for x, z in central.LOBBY_BENCHES)
     count = {}
     for group, tag in [(doors, "door"), (spots, "spot"), (benches, "bench")]:
         for k, d in enumerate(group):

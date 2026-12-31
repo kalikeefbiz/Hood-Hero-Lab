@@ -5,6 +5,10 @@ from mesh import WHITE
 OLIVE, BRASS, STONE, IRON = "41472c", "d7af60", "d5cbb5", "33393b"
 
 
+# Padded waiting benches face the counters (+Z). Shared with the seating index.
+LOBBY_BENCHES = ((126, 23), (132, 23))
+
+
 def station(m):
     def wall(x, z, w, d, exterior=False):
         m.box(x, 0, z, w, 4, d, STONE, "Stone")
@@ -97,17 +101,17 @@ def station(m):
             m.box(x, 3.749, z, 1.64, 0.035, 0.038, IRON)
 
     # Records counter, waiting benches, chief's office and filing cabinets.
-    for x in [126, 132]:
+    for x, z in LOBBY_BENCHES:
         desk(x, 26)
-        m.solid("bench", x, 23, 2.2, 0.55, 1.05)
+        m.solid("bench", x, z, 2.2, 0.55, 1.05)
         for offset in [-0.84, 0.84]:
-            m.box(x + offset, 0, 23, 0.15, 0.46, 0.47, IRON)
-        m.box(x, 0.35, 23, 2.2, 0.087, 0.48, IRON)
+            m.box(x + offset, 0, z, 0.15, 0.46, 0.47, IRON)
+        m.box(x, 0.35, z, 2.2, 0.087, 0.48, IRON)
         for offset in [-0.72, 0, 0.72]:
-            m.box(x + offset, 0.43, 23, 0.69, 0.1, 0.52, OLIVE)
-            m.box(x + offset, 0.51, 22.77, 0.69, 0.52, 0.078, OLIVE)
+            m.box(x + offset, 0.43, z, 0.69, 0.1, 0.52, OLIVE)
+            m.box(x + offset, 0.51, z - 0.23, 0.69, 0.52, 0.078, OLIVE)
         for offset in [-1.09, 1.09]:
-            m.box(x + offset, 0.38, 23, 0.065, 0.33, 0.38, IRON)
+            m.box(x + offset, 0.38, z, 0.065, 0.33, 0.38, IRON)
         # Service window, pass-through opening and acoustic strip.
         for dx in [-1.21, 1.21]:
             m.box(x + dx, 1.04, 25.6, 0.065, 2.9, 0.09, IRON)

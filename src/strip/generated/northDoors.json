@@ -699,6 +699,8 @@
     {"id": "downtown-5-2-bench-1", "hood": "downtown", "block": "downtown-5-2", "x": 124.0, "z": 107.0, "facing": 3.1416},
     {"id": "downtown-5-2-bench-2", "hood": "downtown", "block": "downtown-5-2", "x": 134.0, "z": 107.0, "facing": 3.1416},
     {"id": "downtown-5-3-bench-0", "hood": "downtown", "block": "downtown-5-3", "x": 165.35, "z": 107.0, "facing": 3.1416},
-    {"id": "downtown-5-3-bench-1", "hood": "downtown", "block": "downtown-5-3", "x": 175.35, "z": 107.0, "facing": 3.1416}
+    {"id": "downtown-5-3-bench-1", "hood": "downtown", "block": "downtown-5-3", "x": 175.35, "z": 107.0, "facing": 3.1416},
+    {"id": "downtown-3-2-bench-0", "hood": "downtown", "block": "downtown-3-2", "x": 126, "z": 23, "facing": 0},
+    {"id": "downtown-3-2-bench-1", "hood": "downtown", "block": "downtown-3-2", "x": 132, "z": 23, "facing": 0}
   ]
 }
