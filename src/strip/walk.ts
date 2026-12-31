@@ -3,7 +3,7 @@
 // engine-backed card as the developer selector, after the engine's normal arrival there). Walking
 // up to a person, standing or mid-walk, offers whatever gameplay says you can do with them
 // (Greet, Talk, Talk business, Continue conversation) through the street-conversation API.
-import { booking, cells } from "./interiors/central";
+import { booking, cells, inCentral } from "./interiors/central";
 import { precinct } from "../sim/precinctRoute";
 import { streetHeight } from "./centralMap";
 import { uiRoot } from "./uiRoot";
@@ -526,7 +526,6 @@ export function startWalk(host: WalkHost) {
         player.place(at.x, at.z, at.heading);
       }
       inCustody = condition?.kind === "custody";
-      avatar.root.visible = !offStreet || inCustody;
     }
     if (inCustody && intakeUntil && performance.now() >= intakeUntil) {
       intakeUntil = 0;
@@ -555,6 +554,10 @@ export function startWalk(host: WalkHost) {
     inAir = !!player.action;
     avatar.root.position.y += streetHeight(player.x, player.z);
     cam.update(dt, player);
+    // A wall directly behind the player in the interview rooms can push the
+    // camera into their head. Keep the room in view until the boom clears it.
+    const closeWall = cam.shown < 1.45 && inCentral(player.x, player.z);
+    avatar.root.visible = !riding && (inCustody || (!offStreet && !closeWall));
     talkCamera(dt);
     if (inCustody) {
       if (intakeUntil) {

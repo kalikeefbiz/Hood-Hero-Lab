@@ -79,7 +79,7 @@ test("walk through Central, change the cruiser roof kit and return after streami
     { timeout: 180000 },
   );
   await page.keyboard.up("w");
-  await stand(122, 19.92, -2.15);
+  await stand(118.3, 15.6, 0.5);
   const kit = page.locator(".roof-kit");
   await expect(kit).toBeVisible({ timeout: 120000 });
   const roof = () =>
@@ -90,6 +90,14 @@ test("walk through Central, change the cruiser roof kit and return after streami
           ?.getObjectByName("Removable light bar"),
     );
   expect(await roof()).toBe(false);
+  expect(await kit.evaluate((button) => {
+    const b = button.getBoundingClientRect();
+    return [b.left + 5, b.right - 5].every(x => document.elementFromPoint(x, b.top + b.height / 2) === button)
+      && [...document.querySelectorAll("#moves button")].every(move => {
+        const m = move.getBoundingClientRect();
+        return m.bottom <= b.top || m.top >= b.bottom || m.left >= b.right || m.right <= b.left;
+      });
+  })).toBe(true);
   await kit.evaluate((b: HTMLButtonElement) => b.click());
   expect(await roof()).toBe(true);
   await shot("Equipped");

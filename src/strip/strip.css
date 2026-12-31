@@ -586,11 +586,14 @@ body.fly-clean #fly, body.fly-clean .hud, body.fly-clean #fps, body.fly-clean .d
 
 .roof-kit {
   position: fixed; left: 50%; transform: translateX(-50%); z-index: 4;
-  bottom: calc(155px + env(safe-area-inset-bottom)); min-height: 46px;
+  bottom: calc(24px + env(safe-area-inset-bottom)); min-height: 46px;
   padding: 8px 15px; white-space: nowrap; border-radius: 10px;
   color: #ffe29d; background: #20251afa; border: 1px solid #c09c50; font: bold 15px system-ui;
 }
-.roof-kit[hidden], .off-street .roof-kit { display: none; }
+.roof-kit[hidden], body:is(.off-street, .in-combat, .in-fists, .place-open, .talking, .flying) .roof-kit { display: none; }
+@media (max-width: 520px) {
+  .roof-kit { bottom: calc(240px + env(safe-area-inset-bottom)); }
+}
 
 /* The block (story/street.ts): what you can say to somebody, and a fistfight's buttons. The street keeps moving. */
 .street-card { position: fixed; z-index: 4; right: 14px; bottom: calc(24px + env(safe-area-inset-bottom)); width: min(236px, calc(100vw - 172px)); touch-action: manipulation; }
