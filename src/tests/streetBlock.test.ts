@@ -5,7 +5,7 @@ import { cash } from "../core/GameState";
 import { deserialize, serialize } from "../persistence/SaveSystem";
 import { REACH, jumpIn, newFight, stepFight, throwMove, type Fight, type FightEnd } from "../systems/Fists";
 import { GROWN, HEARD, TWICE, WORD, broughtUp, answerFor, flagOf, knownIn, nickname, seenDoing, standing, streetName, talkOf } from "../systems/StreetName";
-import { RISK, answer, approach, friendDoes, yieldFlag, type Stranger } from "../systems/StreetTalk";
+import { RISK, answer, approach, friendDoes, learnTalking, wayWithWords, yieldFlag, type Stranger } from "../systems/StreetTalk";
 import { settleFight, type Fought } from "../systems/StreetFights";
 import { skillsOf } from "../systems/Skills";
 import { REPLIES, TALK, telling } from "../strip/story/streetLines";
@@ -169,6 +169,23 @@ describe("what the block makes of you", () => {
     expect(once).toBeGreaterThan(0);
     settleFight(s, lost(), () => 0.5);
     expect(xp()).toBe(once);
+  });
+  it("runs on the Social skill: it helps you talk, never makes you safe, and talking teaches it once a day", () => {
+    const s = newGame("Cousin", "south"), me = s.characters[s.playerId], xp = () => skillsOf(me).xp.social;
+    expect(wayWithWords(me)).toBe(0);
+    const at = (r: number, words: number) => answer("dont-bang", "fight", false, () => r, words).then;
+    expect([at(0.4, 0), at(0.4, 1)]).toEqual(["squares", "leaves"]);
+    expect(at(0.2, 1)).toBe("squares");
+    expect(answer("claim", "fight", false, () => 0.99, 1).then).toBe("squares");
+    const good = answer("dont-bang", "take", false, () => 0.99), had = xp();
+    learnTalking(s, good, "check");
+    expect(xp()).toBe(had);
+    learnTalking(s, good, "take");
+    expect(xp()).toBe(had + 100);
+    learnTalking(s, good, "fight");
+    expect(xp()).toBe(had + 100);
+    me.skills.social = 100;
+    expect(wayWithWords(me)).toBe(1);
   });
   it("survives a save", () => {
     const s = newGame("Cousin", "south");

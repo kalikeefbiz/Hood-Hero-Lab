@@ -1,5 +1,7 @@
 // Walking up on somebody who isn't in the story: what comes of showing love, cracking on them, pressing them or
 // asking them something, and of the answer to "Where you from?". The words are in story/streetLines.ts.
+import { player, type Character, type GameState } from "../core/GameState";
+import { awardSkill, proficiency } from "./Skills";
 import type { Deed } from "./StreetName";
 import type { StreetPersonKind } from "../sim/streetTypes";
 import type { GeoDistrictId } from "../strip/cityGeography";
@@ -22,6 +24,9 @@ export const crew = (p: Stranger) => ["blocks", "backstreet", "angels", "blips",
 /** 0 to 1, the same for the same person. */
 export const nerve = (p: Stranger) => Math.max(0, Math.min(1, ((p.look >>> 3) % 100) / 130 + (crew(p) ? 0.35 : p.kind === "hustler" ? 0.25 : p.kind === "youth" ? 0.1 : p.kind === "elder" ? -0.35 : 0)));
 
+/** The Social skill (Skills.ts) in the player's mouth: 0 for how the MC starts out, 1 for a Power Broker. */
+export const wayWithWords = (c: Character) => Math.max(0, Math.min(1, (proficiency(c, "social") - 45) / 55));
+
 export interface Outcome {
   /** Which lines answer (story/streetLines.ts). */
   says: `${Play}-${string}` | `from-${string}` | `flag-${string}`;
@@ -30,7 +35,7 @@ export interface Outcome {
   then: "talk" | "leaves" | "squares" | "steps-in" | "wants";
 }
 
-export function approach(p: Stranger, play: Play, at: Standing, round: number, roll: () => number): Outcome {
+export function approach(p: Stranger, play: Play, at: Standing, round: number, roll: () => number, words = 0): Outcome {
   const n = nerve(p);
   if (play === "love") return at.foul >= 3 ? { says: "love-cold", then: "leaves" } : round > 1 ? { says: "love-enough", then: "leaves" }
     : { says: at.love >= 3 ? "love-known" : crew(p) ? "love-crew" : "love-warm", deed: round ? undefined : "showed-love", then: "talk" };
@@ -38,7 +43,7 @@ export function approach(p: Stranger, play: Play, at: Standing, round: number, r
   if (play === "crack") {
     if (p.kind === "elder") return { says: "crack-elder", then: "talk" };
     const r = roll();
-    if (r < 0.45 + Math.min(0.2, at.love * 0.05)) return { says: "crack-laugh", deed: "jokes", then: "talk" };
+    if (r < 0.45 + Math.min(0.2, at.love * 0.05) + 0.15 * words) return { says: "crack-laugh", deed: "jokes", then: "talk" };
     if (n < 0.3 && r > 0.8) return { says: "crack-flat", then: "leaves" };
     if (r < 0.8 || n < 0.5) return { says: "crack-back", then: "talk" };
     return { says: "crack-wrong", then: "squares" };
@@ -81,20 +86,33 @@ export const FLAG_RISK: Record<Yield, Record<CameFor, number>> = {
   refuse: { check: 0.6, take: 0.85, fight: 1 },
 };
 
+/** Talking softens the answers that are talking. It never makes one safe, and pride, silence and refusing aren't talking. */
+const eased = (risk: number, words: number) => risk * (1 - 0.4 * words);
+
 /** Somebody from the block has stopped the player and asked. `flag`: the player's bandana is showing. */
-export function answer(a: Answer, came: CameFor, flag: boolean, roll: () => number): Outcome {
+export function answer(a: Answer, came: CameFor, flag: boolean, roll: () => number, words = 0): Outcome {
   const deed = a === "claim" ? "claimed" : a === "walk-off" ? "kept-walking" : "gave-name";
-  if (roll() < RISK[a][came]) return { says: a === "claim" ? "from-claim-wrong" : a === "walk-off" ? "from-walked-wrong" : "from-dont-believe", deed, then: "squares" };
+  if (roll() < (a === "dont-bang" || a === "explain" ? eased(RISK[a][came], words) : RISK[a][came])) return { says: a === "claim" ? "from-claim-wrong" : a === "walk-off" ? "from-walked-wrong" : "from-dont-believe", deed, then: "squares" };
   if (a === "walk-off") return { says: "from-walked", deed, then: "leaves" };
   if (flag) return { says: "flag-wants", deed, then: "wants" };
   return { says: a === "claim" ? "from-family" : a === "explain" ? "from-explained" : came === "check" ? "from-civilian" : "from-cold", deed, then: "leaves" };
 }
 
 /** They told the player to take the bandana off and give it here. */
-export function yieldFlag(y: Yield, came: CameFor, roll: () => number): Outcome {
+export function yieldFlag(y: Yield, came: CameFor, roll: () => number, words = 0): Outcome {
   if (y === "give") return { says: "flag-taken", deed: "gave-it-up", then: "leaves" };
-  if (roll() < FLAG_RISK[y][came]) return { says: "flag-squares", then: "squares" };
+  if (roll() < (y === "keep" ? eased(FLAG_RISK[y][came], words) : FLAG_RISK[y][came])) return { says: "flag-squares", then: "squares" };
   return y === "keep" ? { says: "flag-respect", deed: "kept-it", then: "leaves" } : { says: "flag-heart", deed: "stood-ground", then: "leaves" };
+}
+
+/**
+ * What an encounter teaches, on the same Social skill as everything else in the game: getting past somebody who came for
+ * something by talking, and making people laugh or speaking to them. Once a day each, like the fights.
+ */
+export function learnTalking(s: GameState, o: Outcome, came: CameFor | null) {
+  const me = player(s).id;
+  if (o.deed === "showed-love" || o.deed === "jokes") awardSkill(s, me, "social", 25, `street-love:${s.day}`);
+  else if (o.then === "leaves" && came && came !== "check" && (o.deed === "gave-name" || o.deed === "kept-it")) awardSkill(s, me, "social", 100, `street-talk:${s.day}`);
 }
 
 /** What a friend of whoever you are fighting does, once it has gone on a bit. Most people just watch. */

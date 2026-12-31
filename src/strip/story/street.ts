@@ -4,7 +4,7 @@
 // shows it, and puts the buttons up.
 //
 // One block for now, Lil Bit Lane, until the owner has played it.
-import { answer, approach, cameFor, crew, friendDoes, knowsFamily, nerve, wontListen, yieldFlag, type Answer, type CameFor, type Outcome, type Play, type Stranger, type Yield } from "../../systems/StreetTalk";
+import { answer, approach, cameFor, crew, friendDoes, knowsFamily, nerve, wayWithWords, wontListen, yieldFlag, type Answer, type CameFor, type Outcome, type Play, type Stranger, type Yield } from "../../systems/StreetTalk";
 import { jumpIn, newFight, progress, ready, stepFight, throwMove, type Fight, type FightBeat, type FightEnd, type FightMove } from "../../systems/Fists";
 import { handsOf, targeting } from "../../systems/StreetFights";
 import { answerFor, flagOf, nickname, standing, streetName, talkOf, type Deed } from "../../systems/StreetName";
@@ -159,13 +159,13 @@ export function mountStreet({ session, living, walk, sound, busy, came: set }: S
   }
   function doPlay(play: Play) {
     if (mode.is !== "talking" || !who || mode.hush > 0) return;
-    const o = approach(who, play, standing(session.state, HOOD), mode.round, roll);
+    const o = approach(who, play, standing(session.state, HOOD), mode.round, roll, wayWithWords(session.player));
     mode.round++;
     react(o);
   }
   function react(o: Outcome) {
     speak(o.says as Reply);
-    if (o.deed) saw(o.deed);
+    if (o.deed) session.streetTalk(o, stopped ? came : null, HOOD);
     if (o.then === "talk") { if (mode.is === "talking") mode.hush = 0.7; return; }
     clear();
     if (o.then === "wants") { mode = { is: "after", time: 0.4, done: () => ask("flag", false) }; return; }
@@ -205,12 +205,12 @@ export function mountStreet({ session, living, walk, sound, busy, came: set }: S
   function answered(a: Answer) {
     if (mode.is !== "waiting" || !who) return;
     session.street({ known: HOOD });
-    const o = answer(a, came, flagOf(session.state) === "worn", roll);
+    const o = answer(a, came, flagOf(session.state) === "worn", roll, wayWithWords(session.player));
     react(o.says === "from-explained" && knowsFamily(who, HOOD) ? { ...o, says: "from-explained-family" } : o);
   }
   function yielded(y: Yield) {
     if (mode.is !== "waiting" || !who) return;
-    react(yieldFlag(y, came, roll));
+    react(yieldFlag(y, came, roll, wayWithWords(session.player)));
   }
 
   // ------------------------------------------------------------ hands

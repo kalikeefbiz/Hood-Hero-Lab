@@ -9,6 +9,7 @@
 //   in this tab's memory. Nothing here reads or writes localStorage.
 import { broughtUp, knownIn, seenDoing, type Deed } from "../systems/StreetName";
 import { settleFight, type Fought } from "../systems/StreetFights";
+import { learnTalking, type CameFor, type Outcome } from "../systems/StreetTalk";
 import type { GeoDistrictId } from "./cityGeography";
 import { resolveStop, type PoliceChoice, type PolicePhase } from "../systems/PoliceContact";
 import { newCampaign } from "../core/Simulation";
@@ -596,6 +597,13 @@ export class PreviewSession {
     if ("deed" in what) seenDoing(next, what.deed, what.hood);
     else if ("told" in what) broughtUp(next, what.told);
     else knownIn(next, what.known);
+    this.commit(next, "action");
+  }
+  /** Somebody on the street answered: what the block saw, and what the player learned from it. `came`: what they stopped the player for. */
+  streetTalk(o: Outcome, came: CameFor | null, hood: GeoDistrictId) {
+    const next = structuredClone(this.state);
+    if (o.deed) seenDoing(next, o.deed, hood);
+    learnTalking(next, o, came);
     this.commit(next, "action");
   }
   /** A fistfight is over: everything that comes of it (systems/StreetFights.ts). */
