@@ -3354,7 +3354,7 @@ export class LivingBlockSim {
         extras.push(ctx.extraBodies[i]!);
       }
     }
-    return crowd.step(dt, { ...ctx, extraBodies: extras, fight: this.police?.fight });
+    return crowd.step(dt, { ...ctx, extraBodies: extras, fight: ctx.fight ?? this.police?.fight });
   }
 
   /** Returns active unnamed street people only (never includes canonical named NPCs). */

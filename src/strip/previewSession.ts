@@ -7,6 +7,8 @@
 //   existing SaveSystem keys with the NPC simulation checkpoint attached.
 // - "sandbox" (?sandbox, and the ?select developer selector): a throwaway campaign that lives only
 //   in this tab's memory. Nothing here reads or writes localStorage.
+import { broughtUp, knownIn, seenDoing, type Deed } from "../systems/StreetName";
+import type { GeoDistrictId } from "./cityGeography";
 import { resolveStop, type PoliceChoice, type PolicePhase } from "../systems/PoliceContact";
 import { newCampaign } from "../core/Simulation";
 import { advanceActiveTime, advanceDay, advanceWorldTime, recoverInHospital, serveSentence, worldTime } from "../core/TimeSystem";
@@ -584,6 +586,17 @@ export class PreviewSession {
     else if ("passed" in what) walkedBy(next, what.passed.saw, what.passed.tag);
     else answerZaire(next, what.zaire);
     this.commit(next, "action");
+  }
+  // ------------------------------------------------------------ the block (story/street.ts)
+  /** Something the block saw, somebody brought up, or learned about the player. Returns what a lost fight cost. */
+  street(what: { deed: Deed; hood: GeoDistrictId } | { told: number } | { known: GeoDistrictId }): number {
+    const next = structuredClone(this.state);
+    let took = 0;
+    if ("deed" in what) took = seenDoing(next, what.deed, what.hood);
+    else if ("told" in what) broughtUp(next, what.told);
+    else knownIn(next, what.known);
+    this.commit(next, "action");
+    return took;
   }
   /** ?sandbox&wall: the morning after the lowrider, across the street from the memorial. */
   setupWall() {

@@ -3,6 +3,7 @@
 // Claude's character asset registry. This file only connects things: it makes no NPC decisions.
 // Who exists, where they are, what they're doing and whether they're out in public all come from
 // LivingBlockSim, which reads Codex's authoritative queryGangWorld projection.
+import type { StreetFight } from "../sim/streetTypes";
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { LivingBlockSim, extractSimSnapshot, reconcileSimFromCampaign, type CampaignRestoreResult } from "../sim";
@@ -385,7 +386,10 @@ export function startLiving(host: LivingHost) {
       })),
     ];
   };
-  const crowd = host.crowd === undefined ? null : startCrowd(host.scene, host.loader, host.url, (dt, at) => sim.stepStreetCrowd(dt, at), host.crowd, () => sim.getStreetCrowd().getBalls());
+  /** The player's own fistfight (story/street.ts), for people nearby to watch or walk round. */
+  let playerFight: StreetFight | null = null;
+  const setFight = (f: StreetFight | null) => { playerFight = f; };
+  const crowd = host.crowd === undefined ? null : startCrowd(host.scene, host.loader, host.url, (dt, at) => sim.stepStreetCrowd(dt, { ...at, fight: playerFight }), host.crowd, () => sim.getStreetCrowd().getBalls());
 
   // ------------------------------------------------------------ who is drawn, and how well
   const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 1.6);
@@ -617,5 +621,5 @@ export function startLiving(host: LivingHost) {
   const officer = (who: string) => [...beat.values()].map((o) => ({ x: o.x, z: o.z, facing: o.heading, look: o.appearance, unit: o.unit.toLowerCase(), name: officerName(o).toLowerCase() }))
     .find((o) => o.look === who || o.unit === who || o.name === who || o.name.endsWith(` ${who}`));
 
-  return { officers, officer, sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, stage, wear, handsOf, goOver, reloading, figures, assets, withCheckpoint, sync };
+  return { setFight, inView: seen, officers, officer, sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, stage, wear, handsOf, goOver, reloading, figures, assets, withCheckpoint, sync };
 }

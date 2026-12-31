@@ -21,6 +21,7 @@ import { WARDROBE_CATALOG, wardrobeOf } from "../systems/Wardrobe";
 import { FollowCamera } from "./player/followCamera";
 import type { startPreview } from "./preview";
 import type { startLiving } from "./living";
+import type { Doing } from "./player/streetGesture";
 import { PersonPanel } from "./personPanel";
 import { homePromptText } from "./placePanel";
 import { startCombatHost } from "./combat";
@@ -216,7 +217,10 @@ export function startWalk(host: WalkHost) {
   let offered: CityAnchor | null = null;
   let offerKey = "";
   let offeredPerson: string | null = null;
-  let personPress: { id: string; text: string; input: number | string } | null = null;
+  let personPress: { id: string; text: string; input: number | string; act?: () => void } | null = null;
+  /** Somebody on the street who isn't in the story, and what the button does about them (story/street.ts). */
+  let strangerOffer: (() => { text: string; act: () => void } | null) | null = null;
+  let strangerAct: (() => void) | null = null;
   const nameOf = (a: CityAnchor) => a.label.split(" · ").pop()!;
   /** How close counts as "talking distance" (a bit more than the offer radius, so a card stays open). */
   const TALK_RADIUS = 1.9, KEEP_RADIUS = 3.2;
@@ -382,8 +386,12 @@ export function startWalk(host: WalkHost) {
         isEngage = true;
       }
     }
-    const targetId = press?.id ?? person?.characterId ?? (isEngage ? hostileNear?.characterId : undefined) ?? null;
-    const key = `${pick?.id ?? ""}|${targetId ?? ""}|${text}|${disabled}|${isEngage}`;
+    // Nobody the story knows: whoever else is standing there. A door still gets its own button.
+    const stranger = press || person || isEngage || people.open ? null : strangerOffer?.() ?? null;
+    strangerAct = press?.act ?? stranger?.act ?? null;
+    if (stranger) { text = stranger.text; disabled = false; }
+    const targetId = strangerAct ? null : press?.id ?? person?.characterId ?? (isEngage ? hostileNear?.characterId : undefined) ?? null;
+    const key = `${strangerAct ? "stranger" : ""}|${pick?.id ?? ""}|${targetId ?? ""}|${text}|${disabled}|${isEngage}`;
     if (key === offerKey) return;
     offerKey = key;
     offered = pick;
@@ -393,15 +401,16 @@ export function startWalk(host: WalkHost) {
     prompt.disabled = disabled;
     prompt.textContent = text;
     prompt.classList.toggle("engage", isEngage);
-    if (pick && !targetId) prompt.dataset.anchor = pick.id; else delete prompt.dataset.anchor;
+    if (pick && !targetId && !strangerAct) prompt.dataset.anchor = pick.id; else delete prompt.dataset.anchor;
     if (offeredPerson) prompt.dataset.person = offeredPerson; else delete prompt.dataset.person;
     if (engagePerson) prompt.dataset.engage = engagePerson; else delete prompt.dataset.engage;
-    doorPrompt.hidden = !(targetId && pick);
+    doorPrompt.hidden = !((targetId || strangerAct) && pick);
     doorPrompt.textContent = doorText;
-    if (targetId && pick) doorPrompt.dataset.anchor = pick.id; else delete doorPrompt.dataset.anchor;
+    if ((targetId || strangerAct) && pick) doorPrompt.dataset.anchor = pick.id; else delete doorPrompt.dataset.anchor;
   }
   function pressPerson(input: number | string) {
-    if (offeredPerson && !prompt.disabled) personPress = { id: offeredPerson, text: prompt.textContent ?? "", input };
+    if (strangerAct) personPress = { id: "", text: prompt.textContent ?? "", input, act: strangerAct };
+    else if (offeredPerson && !prompt.disabled) personPress = { id: offeredPerson, text: prompt.textContent ?? "", input };
   }
   function releasePerson(input: number | string) {
     const press = personPress;
@@ -428,6 +437,8 @@ export function startWalk(host: WalkHost) {
   prompt.onclick = () => {
     if (combat.active) return;
     if (taskAct) { personPress = null; taskAct(); offerKey = ""; return; }
+    const speakTo = personPress?.act ?? strangerAct;
+    if (speakTo) { personPress = null; strangerAct = null; offerKey = ""; prompt.hidden = true; speakTo(); return; }
     if (engagePerson) {
       personPress = null;
       combat.startOffensiveEncounter(engagePerson);
@@ -599,6 +610,17 @@ export function startWalk(host: WalkHost) {
         avatar.root.visible = !riding && !offStreet;
       },
       hold: (on: boolean) => { held = on; },
+      /** Who else the main button could speak to when nobody from the story is near; null for nobody. */
+      setStranger: (fn: typeof strangerOffer) => { strangerOffer = fn; },
+      /** What the player's hands are doing, over the walk (a fistfight); null gives them back. */
+      pose: (does: Doing | null) => { player.street = does && { does }; },
+      /** Bring the camera round to the side of somebody the player is squared up with, whichever side is nearer, so neither hides the other. */
+      besideOf: (x: number, z: number, dt: number) => {
+        const line = Math.atan2(x - player.x, z - player.z), off = Math.atan2(Math.sin(cam.yaw - line), Math.cos(cam.yaw - line)), want = off < 0 ? -1.05 : 1.05;
+        cam.yaw += (want - off) * (1 - Math.exp(-dt * 3.5));
+      },
+      /** Face somebody on the spot, leaving the camera where it is. */
+      square: (heading: number) => { player.heading = heading; },
       /** Take the player into a room drawn as its own scene, or (null) back out to the street, at a spot. */
       indoors: (room: { scene: THREE.Scene; solids: Solids } | null, at: { x: number; z: number; heading: number }) => {
         indoors = room !== null;
