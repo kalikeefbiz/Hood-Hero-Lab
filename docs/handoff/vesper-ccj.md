@@ -1,5 +1,5 @@
 # Hood Hero Season 1 · Codex Vesper · CCJ
-December 27, 2026 | Handoff prepared | Implementation pending
+December 27, 2026 | 02A to 02C are live (December 30). What is next: [astra-next.md](astra-next.md)
 
 ## Resume here
 
