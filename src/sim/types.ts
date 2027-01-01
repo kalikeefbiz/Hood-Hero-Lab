@@ -467,6 +467,8 @@ export interface SimSnapshotV1 {
   factionPolitics?: import("./agency/types").FactionPoliticsSnapshot;
   /** Event-driven 3-channel information propagation state (optional for backward compatibility). */
   informationPropagation?: import("./informationPropagation").InformationPropagationSnapshot;
+  /** Durable ground-truth records of recent emergent street situations (for detectives & word-of-mouth). */
+  situationRecords?: import("./streetSituations").SituationRecord[];
 }
 
 export interface SimNavHealthStats {
@@ -499,4 +501,6 @@ export interface SimInspectorSnapshot {
   regionalTensionByZone?: Partial<Record<ZoneId, number>>;
   factionPolitics?: import("./agency/types").FactionPoliticsSnapshot;
   informationPropagation?: import("./informationPropagation").InformationPropagationSnapshot;
+  activeSituation?: import("./streetSituations").ActiveSituationView | null;
+  situationRecords?: import("./streetSituations").SituationRecord[];
 }

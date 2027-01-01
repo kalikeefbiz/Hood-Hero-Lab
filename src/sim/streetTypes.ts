@@ -168,6 +168,10 @@ export interface StreetCrowdContext {
   targetCount: number;
   /** Current hour of day in [0, 24) from World Clock V3. */
   hourOfDay: number;
+  /** Optional campaign day number (for situation witness & word-of-mouth timestamps). */
+  day?: number;
+  /** Optional campaign minuteOfDay in [0, 1440) (defaults to hourOfDay * 60). */
+  minuteOfDay?: number;
   /** Active combat / gunfire / threat position, if any. */
   danger?: { x: number; z: number } | null;
   /** Active street fight (PR #283 / CCJ-02 seam); nearby crowd watches or steers clear. */

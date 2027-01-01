@@ -66,6 +66,23 @@ import {
 import { PickupGame, type Move } from "./pickupGame";
 import { buildStreetScenes, sceneGoing, sceneSize, type StreetScene } from "./streetScenes";
 import {
+  chooseSituationOutcome,
+  createActiveSituation,
+  findSituationTrigger,
+  isPointOnCityRoad,
+  nextSituationCooldownSec,
+  recordSituationObservations,
+  snapshotSituationRecord,
+  stepSituationFistChoreography,
+  toActiveSituationView,
+  type ActiveSituationState,
+  type ActiveSituationView,
+  type SituationCandidateActor,
+  type SituationObserverInput,
+  type SituationRecord,
+  type WitnessResponse,
+} from "./streetSituations";
+import {
   DEFAULT_STREET_OBSTACLE_INDEX,
   touchesStreetObstacle,
   type StreetObstacleIndex,
@@ -469,6 +486,20 @@ export class StreetCrowdSim {
   private speakClock = 0;
   private readonly balls: StreetBall[] = [];
 
+  // Stage 5: Emergent street situations (real causes -> build -> turn -> settle + ground-truth witnesses).
+  private readonly enableSituations: boolean;
+  private readonly sitRng: SeededRng;
+  private activeSituation: ActiveSituationState | null = null;
+  private readonly situationRecords: SituationRecord[] = [];
+  private readonly recentSceneSituations = new Map<string, number>();
+  private situationCooldownSec = 8.0;
+  private situationPollSec = 1.0;
+  private nextSituationSeq = 1;
+  /** Optional listener notified whenever a situation resolves (used by LivingBlockSim / Stage 5 PR 2). */
+  onSituationResolved?: (record: SituationRecord) => void;
+  /** Optional extra pair-tension lookup (used by Stage 5 PR 2 fallout memory). */
+  extraPairTension?: (a: SituationCandidateActor, b: SituationCandidateActor) => number;
+
   constructor(options?: {
     navMap?: NavMap;
     seed?: number;
@@ -481,6 +512,8 @@ export class StreetCrowdSim {
     excludeDowntown?: boolean;
     /** Where people stay put (streetScenes.ts). Pass [] for a street where everybody is on their way somewhere. */
     scenes?: readonly StreetScene[];
+    /** Stage 5 emergent situations (default true). */
+    enableSituations?: boolean;
   }) {
     this.navMap = options?.navMap ?? PASSERSBY_NAV_MAP;
     this.navIndex = buildNavGraphIndex(this.navMap);
@@ -497,8 +530,11 @@ export class StreetCrowdSim {
       this.ownsDangerField = true;
     }
     this.rng = new SeededRng(options?.seed ?? 20261226);
+    this.sitRng = new SeededRng(((options?.seed ?? 20261226) ^ 0x517a7e05) >>> 0);
 
     this.excludeDowntown = options?.excludeDowntown ?? false;
+    this.enableSituations = options?.enableSituations ?? true;
+    this.situationCooldownSec = this.sitRng.range(6.5, 13.5);
     this.scenes = options?.scenes ?? (this.placeIndex === DEFAULT_CITY_PLACE_INDEX ? (DEFAULT_SCENES ??= buildStreetScenes(this.placeIndex)) : []);
     const downtown = DISTRICT_FRAMES.downtown.bounds;
 
@@ -607,6 +643,93 @@ export class StreetCrowdSim {
     }));
   }
 
+  /** Read-only live view of the currently active street situation, if any. */
+  getActiveSituation(): ActiveSituationView | null {
+    return this.activeSituation ? toActiveSituationView(this.activeSituation) : null;
+  }
+
+  /** Returns the fighting pair when an active situation is in a live `hands` climax (for police/named NPCs). */
+  getActiveHandsFight(): StreetFight | null {
+    const sit = this.activeSituation;
+    if (!sit || sit.phase !== "climax" || sit.outcome !== "hands") return null;
+    return { ids: [sit.instigatorId, sit.targetId], x: sit.x, z: sit.z };
+  }
+
+  /** Read-only ground-truth witness & presence records for finished situations (for Astra's CCJ-02D). */
+  getSituationRecords(): readonly SituationRecord[] {
+    return this.situationRecords;
+  }
+
+  /** Restores persisted situation records on load without duplicating existing IDs. */
+  restoreSituationRecords(records: readonly SituationRecord[] | undefined): void {
+    if (!records || records.length === 0) return;
+    const seen = new Set(this.situationRecords.map((r) => r.id));
+    for (const r of records) {
+      if (seen.has(r.id)) continue;
+      seen.add(r.id);
+      this.situationRecords.push({
+        ...r,
+        presentIds: [...r.presentIds],
+        participants: r.participants.map((p) => ({ ...p })),
+        witnesses: r.witnesses.map((w) => ({ ...w })),
+      });
+    }
+    if (this.situationRecords.length > 32) {
+      this.situationRecords.splice(0, this.situationRecords.length - 32);
+    }
+    this.nextSituationSeq = Math.max(this.nextSituationSeq, this.situationRecords.length + 1);
+  }
+
+  /** True if `id` is currently a principal, peacemaker, or backer in the active situation. */
+  isInActiveSituation(id: string): boolean {
+    const sit = this.activeSituation;
+    if (!sit) return false;
+    return (
+      sit.instigatorId === id ||
+      sit.targetId === id ||
+      sit.peacemakerIds.includes(id) ||
+      sit.backerIds.includes(id)
+    );
+  }
+
+  /** True if any unnamed walker is currently sitting at or walking to bench front `(x, z)`. */
+  isSeatTakenByCrowd(x: number, z: number): boolean {
+    for (let i = 0; i < this.walkers.length; i++) {
+      const o = this.walkers[i]!;
+      if (o.phase === "indoors") continue;
+      if (o.stand && Math.hypot(o.stand.x - x, o.stand.z - z) < 0.35) return true;
+    }
+    return false;
+  }
+
+  /** Registers an external (e.g. named NPC) witness or peacemaker observation on the active situation. */
+  recordExternalWitness(obs: SituationObserverInput, dtSec: number, hourOfDay: number): void {
+    const sit = this.activeSituation;
+    if (!sit) return;
+    recordSituationObservations(sit, [obs], dtSec, hourOfDay);
+    if (obs.response === "held_back" && !sit.peacemakerIds.includes(obs.id) && sit.peacemakerIds.length < 2) {
+      sit.peacemakerIds.push(obs.id);
+      sit.participantsById.set(obs.id, {
+        id: obs.id,
+        isNamed: obs.isNamed,
+        kind: obs.kind,
+        affiliation: obs.affiliation,
+        role: "peacemaker",
+      });
+      sit.tension = Math.max(0.1, sit.tension - 0.16);
+    } else if (obs.response === "stepped_in" && !sit.backerIds.includes(obs.id) && sit.backerIds.length < 2) {
+      sit.backerIds.push(obs.id);
+      sit.participantsById.set(obs.id, {
+        id: obs.id,
+        isNamed: obs.isNamed,
+        kind: obs.kind,
+        affiliation: obs.affiliation,
+        role: "backer",
+      });
+      sit.tension = Math.min(0.95, sit.tension + 0.12);
+    }
+  }
+
   /** Advances the unnamed street crowd by `dt` seconds. */
   step(dt: number, ctx: StreetCrowdContext): readonly StreetPerson[] {
     const rawTarget = Math.max(0, Math.round(ctx.targetCount));
@@ -649,7 +772,7 @@ export class StreetCrowdSim {
         this.removeWalkerAt(i);
         continue;
       }
-      if (w.id === this.kept || this.held.has(w.id) || (fight && (fight.ids[0] === w.id || fight.ids[1] === w.id))) continue;
+      if (w.id === this.kept || this.held.has(w.id) || this.isInActiveSituation(w.id) || (fight && (fight.ids[0] === w.id || fight.ids[1] === w.id))) continue;
       const d = Math.hypot(w.x - ctx.player.x, w.z - ctx.player.z);
       if (w.phase === "indoors") {
         // Keep tracked indoor people while player is within the neighborhood so they emerge from the same door!
@@ -692,7 +815,7 @@ export class StreetCrowdSim {
       for (let i = 0; i < this.walkers.length; i++) {
         const w = this.walkers[i]!;
         if (w.phase === "indoors") continue;
-        if (w.id === this.kept || this.held.has(w.id) || (fight && (fight.ids[0] === w.id || fight.ids[1] === w.id))) continue;
+        if (w.id === this.kept || this.held.has(w.id) || this.isInActiveSituation(w.id) || (fight && (fight.ids[0] === w.id || fight.ids[1] === w.id))) continue;
         const d = Math.hypot(w.x - ctx.player.x, w.z - ctx.player.z);
         if (d > farthest && !ctx.seen(w.x, w.z)) {
           farthest = d;
@@ -763,14 +886,45 @@ export class StreetCrowdSim {
       this.rebuildBodyGrid(ctx.player, ctx.extraBodies);
     }
 
+    // 3c. Stage 5 emergent street situations: start from real causes, advance, and record witnesses.
+    if (dt > 0 && this.enableSituations) {
+      const sitDt = Math.min(dt, 0.1);
+      for (const [sid, rem] of this.recentSceneSituations) {
+        if (rem - sitDt <= 0) this.recentSceneSituations.delete(sid);
+        else this.recentSceneSituations.set(sid, rem - sitDt);
+      }
+      if (this.activeSituation) {
+        if (danger && Math.hypot(danger.x - this.activeSituation.x, danger.z - this.activeSituation.z) < SCARED_RADIUS) {
+          // Gunfire breaks up any street argument immediately.
+          this.resolveActiveSituation(ctx, true);
+        } else {
+          this.stepActiveSituation(sitDt, ctx);
+        }
+      } else if (!danger && !fight) {
+        this.situationCooldownSec = Math.max(0, this.situationCooldownSec - sitDt);
+        this.situationPollSec -= sitDt;
+        if (this.situationCooldownSec <= 0 && this.situationPollSec <= 0) {
+          this.situationPollSec = 1.5;
+          this.tryStartSituation(ctx);
+        }
+      }
+    }
+
+    const effectiveFight: StreetFight | null = fight ?? this.getSituationFightFocus();
+
     // 4. Advance every walker (outdoor locomotion + door entry/indoor dwell/same-door exit + city use + train).
     if (dt > 0) {
       const clampedDt = Math.min(dt, 0.1);
+      const sit = this.activeSituation;
       for (let i = 0; i < this.walkers.length; i++) {
         const w = this.walkers[i]!;
         const held = this.held.get(w.id);
         if (held) {
           this.stepHeld(w, held);
+          continue;
+        }
+        if (sit && this.isInActiveSituation(w.id) && w.phase !== "indoors") {
+          this.stepSituationParticipant(w, clampedDt, sit, ctx.hourOfDay);
           continue;
         }
         const side = fight ? fight.ids.indexOf(w.id) : -1;
@@ -790,7 +944,7 @@ export class StreetCrowdSim {
           w.snapshot.strike = side;
         } else {
           w.snapshot.strike = undefined;
-          this.stepWalker(w, clampedDt, ctx.hourOfDay, danger, fight);
+          this.stepWalker(w, clampedDt, ctx.hourOfDay, danger, effectiveFight);
         }
       }
       this.stepGames(clampedDt);
@@ -813,7 +967,18 @@ export class StreetCrowdSim {
   /** Whether the player can stop this person: out on the street, and not on their way through a door or onto a train. */
   canHold(id: string): boolean {
     const w = this.findWalker(id);
-    return !!w && (w.phase === "walking" || (w.phase === "scene" && w.sceneStep === "there") || (w.phase === "using_spot" && w.useActivity !== "board" && w.seat !== "rising" && w.seat !== "leaving"))
+    if (!w) return false;
+    // Never let a player encounter grab a principal in the middle of throwing shoves/hands.
+    const sit = this.activeSituation;
+    if (
+      sit &&
+      sit.phase === "climax" &&
+      (sit.outcome === "shoving" || sit.outcome === "hands") &&
+      (sit.instigatorId === id || sit.targetId === id)
+    ) {
+      return false;
+    }
+    return (w.phase === "walking" || (w.phase === "scene" && w.sceneStep === "there") || (w.phase === "using_spot" && w.useActivity !== "board" && w.seat !== "rising" && w.seat !== "leaving"))
       && w.fleeSec <= 0 && !w.scene?.game;
   }
 
@@ -840,6 +1005,7 @@ export class StreetCrowdSim {
       return true;
     }
     if (!this.canHold(id)) return false;
+    this.detachFromSituation(id);
     const w = this.findWalker(id)!;
     this.held.set(id, { ...at, fromX: w.x, fromZ: w.z });
     return true;
@@ -904,8 +1070,9 @@ export class StreetCrowdSim {
   }
 
   private removeWalkerAt(index: number): void {
-    this.leaveScene(this.walkers[index]!);
     const w = this.walkers[index]!;
+    this.detachFromSituation(w.id);
+    this.leaveScene(w);
     this.smartRegistry.leave(w.id);
     if (w.partnerId) {
       const partner = this.findWalker(w.partnerId);
@@ -1998,8 +2165,33 @@ export class StreetCrowdSim {
     minClearance: number,
     reason: string,
   ): void {
+    const crossesRoad = (x0: number, z0: number, x1: number, z1: number): boolean =>
+      isPointOnCityRoad(x0 + (x1 - x0) * 0.25, z0 + (z1 - z0) * 0.25, 0.05) ||
+      isPointOnCityRoad((x0 + x1) * 0.5, (z0 + z1) * 0.5, 0.05) ||
+      isPointOnCityRoad(x0 + (x1 - x0) * 0.75, z0 + (z1 - z0) * 0.75, 0.05);
+
+    let startNode: NavNode | undefined;
     const currentId = w.path[Math.min(w.pathIndex, w.path.length - 1)] ?? w.originNodeId;
-    const startNode = this.navIndex.nodeById.get(currentId);
+    const existing = this.navIndex.nodeById.get(currentId);
+    if (
+      existing &&
+      Math.hypot(existing.x - w.x, existing.z - w.z) <= 6.0 &&
+      !crossesRoad(w.x, w.z, existing.x, existing.z)
+    ) {
+      startNode = existing;
+    }
+    if (!startNode) {
+      let bestStartDist = Infinity;
+      for (let i = 0; i < this.spawnNodes.length; i++) {
+        const n = this.spawnNodes[i]!;
+        const d = Math.hypot(n.x - w.x, n.z - w.z);
+        if (d >= bestStartDist) continue;
+        if (d > 1.0 && crossesRoad(w.x, w.z, n.x, n.z)) continue;
+        bestStartDist = d;
+        startNode = n;
+      }
+      if (!startNode) startNode = existing;
+    }
     if (!startNode) return;
     const startComp = this.navIndex.componentByNodeId.get(startNode.id);
     if (startComp === undefined) return;
@@ -2030,7 +2222,11 @@ export class StreetCrowdSim {
     const path = findNavPath(this.navIndex, startNode.id, best.id, undefined, routeGuard);
     if (path && path.length >= 2) {
       w.path = path;
-      w.pathIndex = 1;
+      // Start at path[0] when not already on startNode so we reach the sidewalk corner before crossing.
+      const distToStart = Math.hypot(startNode.x - w.x, startNode.z - w.z);
+      const nextNode = this.navIndex.nodeById.get(path[1]!);
+      w.pathIndex =
+        distToStart > 1.2 || (nextNode && crossesRoad(w.x, w.z, nextNode.x, nextNode.z)) ? 0 : 1;
       w.jaywalkTarget = null;
       w.activePlace = null;
       w.destinationNodeId = best.id;
@@ -2507,39 +2703,68 @@ export class StreetCrowdSim {
       if (fd < FIGHT_REACT_RADIUS) {
         if (w.activeFightKey !== fightKey) {
           w.activeFightKey = fightKey;
-          const willWatch =
-            w.kind !== "elder" &&
-            w.kind !== "shopper" &&
-            (w.affiliation !== null || w.kind === "hustler" || w.kind === "youth" || w.boldness >= 0.62);
+          const mate = w.partnerId ? this.findWalker(w.partnerId) : undefined;
+          let willWatch: boolean;
+          if (mate && mate.activeFightKey === fightKey && mate.fightReaction !== "none") {
+            willWatch = mate.fightReaction === "watch";
+          } else {
+            const selfCanWatch =
+              w.kind !== "elder" &&
+              w.kind !== "shopper" &&
+              (w.affiliation !== null || w.kind === "hustler" || w.kind === "youth" || w.boldness >= 0.62);
+            const mateCanWatch =
+              !mate ||
+              (mate.kind !== "elder" &&
+                mate.kind !== "shopper" &&
+                (mate.affiliation !== null || mate.kind === "hustler" || mate.kind === "youth" || mate.boldness >= 0.62));
+            willWatch = selfCanWatch && mateCanWatch;
+          }
           w.fightReaction = willWatch ? "watch" : "avoid";
           w.pauseSec = 0;
           w.postUpSec = 0;
           if (!willWatch) {
-            // A step or two backwards with their eyes on it, then they turn and go.
-            if (fd < 9 && !w.partnerId) w.backSec = this.rng.range(0.9, 1.7);
-            this.planAwayRoute(w, fight, 36, FIGHT_REACT_RADIUS + 8, "steering clear of a street fight");
+            const closeToDoor =
+              w.activePlace?.canEnter &&
+              fd > 5.0 &&
+              Math.hypot(w.x - w.activePlace.x, w.z - w.activePlace.z) < 10.0;
+            if (!closeToDoor) {
+              // A step or two backwards with their eyes on it, then they turn and go.
+              if (fd < 9 && !w.partnerId) w.backSec = this.rng.range(0.9, 1.7);
+              this.planAwayRoute(w, fight, 36, FIGHT_REACT_RADIUS + 8, "steering clear of a street fight");
+              if (mate && mate.activeFightKey !== fightKey) {
+                mate.activeFightKey = fightKey;
+                mate.fightReaction = "avoid";
+                mate.pauseSec = 0;
+                mate.postUpSec = 0;
+                mate.path = [...w.path];
+                mate.pathIndex = w.pathIndex;
+                mate.jaywalkTarget = null;
+                mate.activePlace = null;
+                mate.destinationNodeId = w.destinationNodeId;
+                mate.destinationLabel = w.destinationLabel;
+                mate.reason = "steering clear of a street fight";
+              }
+            }
           } else {
             w.reason = "watching a street fight";
+            if (mate && mate.activeFightKey !== fightKey) {
+              mate.activeFightKey = fightKey;
+              mate.fightReaction = "watch";
+              mate.pauseSec = 0;
+              mate.postUpSec = 0;
+              mate.reason = "watching a street fight";
+            }
           }
         }
         if (w.fightReaction === "watch") {
           const toFightHeading = Math.atan2(fight.x - w.x, fight.z - w.z);
           w.heading = turnAngleToward(w.heading, toFightHeading, 5.5 * dt);
           if (fd < FIGHT_WATCH_MIN_DIST) {
-            // Gently step back out of the fighters' swing radius using full wall/furniture collision.
+            // Gently step back out of the fighters' swing radius using full wall/furniture collision (staying off roads).
             const awayX = (w.x - fight.x) / (fd || 1);
             const awayZ = (w.z - fight.z) / (fd || 1);
             const step = Math.min(FIGHT_WATCH_MIN_DIST - fd, w.walkSpeed * 0.75 * dt);
-            const resolved = resolveFullCollision(
-              w.x,
-              w.z,
-              w.x + awayX * step,
-              w.z + awayZ * step,
-              this.navMap,
-              0.38,
-              FURNITURE_BODY_RADIUS,
-              this.obstacleIndex,
-            );
+            const resolved = this.resolveOffRoadStep(w.x, w.z, w.x + awayX * step, w.z + awayZ * step);
             w.x = resolved.x;
             w.z = resolved.z;
             w.speed = dt > 0 ? Math.hypot(w.x - w.prevX, w.z - w.prevZ) / dt : 0;
@@ -3084,13 +3309,61 @@ export class StreetCrowdSim {
     return false;
   }
 
+  /** Resolves wall/fence/furniture collision while refusing to step off a sidewalk curb onto a roadbed. */
+  private resolveOffRoadStep(fromX: number, fromZ: number, toX: number, toZ: number): { x: number; z: number } {
+    const startOnRoad = isPointOnCityRoad(fromX, fromZ, 0.1);
+    const full = resolveFullCollision(
+      fromX,
+      fromZ,
+      toX,
+      toZ,
+      this.navMap,
+      0.38,
+      FURNITURE_BODY_RADIUS,
+      this.obstacleIndex,
+    );
+    if (startOnRoad || !isPointOnCityRoad(full.x, full.z, 0.18)) {
+      return full;
+    }
+    // Slide along the sidewalk axis instead of stepping into traffic.
+    const tryX = resolveFullCollision(
+      fromX,
+      fromZ,
+      toX,
+      fromZ,
+      this.navMap,
+      0.38,
+      FURNITURE_BODY_RADIUS,
+      this.obstacleIndex,
+    );
+    if (!isPointOnCityRoad(tryX.x, tryX.z, 0.18) && Math.hypot(tryX.x - fromX, tryX.z - fromZ) > 1e-4) {
+      return tryX;
+    }
+    const tryZ = resolveFullCollision(
+      fromX,
+      fromZ,
+      fromX,
+      toZ,
+      this.navMap,
+      0.38,
+      FURNITURE_BODY_RADIUS,
+      this.obstacleIndex,
+    );
+    if (!isPointOnCityRoad(tryZ.x, tryZ.z, 0.18) && Math.hypot(tryZ.x - fromX, tryZ.z - fromZ) > 1e-4) {
+      return tryZ;
+    }
+    return { x: fromX, z: fromZ };
+  }
+
   /** Backwards from something, facing it. */
   private backAway(w: StreetWalker, from: { x: number; z: number }, speed: number, dt: number): void {
     const d = Math.hypot(w.x - from.x, w.z - from.z) || 1;
-    w.heading = turnAngleToward(w.heading, Math.atan2(from.x - w.x, from.z - w.z), 6 * dt);
-    const to = resolveFullCollision(
-      w.x, w.z, w.x + ((w.x - from.x) / d) * speed * dt, w.z + ((w.z - from.z) / d) * speed * dt,
-      this.navMap, 0.38, FURNITURE_BODY_RADIUS, this.obstacleIndex,
+    w.heading = turnAngleToward(w.heading, Math.atan2(from.x - w.x, from.z - w.z), 4.5 * dt);
+    const to = this.resolveOffRoadStep(
+      w.x,
+      w.z,
+      w.x + ((w.x - from.x) / d) * speed * dt,
+      w.z + ((w.z - from.z) / d) * speed * dt,
     );
     w.x = to.x;
     w.z = to.z;
@@ -3194,11 +3467,592 @@ export class StreetCrowdSim {
     this.balls.length = 0;
     for (const live of this.live.values()) {
       if (!live.game) continue;
-      const players = live.people.filter((w): w is StreetWalker => w !== null && w.phase === "scene" && w.sceneStep === "there");
+      const players = live.people.filter(
+        (w): w is StreetWalker =>
+          w !== null &&
+          w.phase === "scene" &&
+          w.sceneStep === "there" &&
+          !this.isInActiveSituation(w.id),
+      );
       if (!players.length) continue;
       live.game.step(dt, players, live.moves);
       this.balls.push(live.game.ball);
     }
+  }
+
+  // ------------------------------------------------------------------ Stage 5: Emergent street situations
+
+  /** Exposes an active escalating/climax situation as a StreetFight focus so nearby bystanders watch or steer clear. */
+  private getSituationFightFocus(): StreetFight | null {
+    const sit = this.activeSituation;
+    if (!sit) return null;
+    if (sit.phase === "climax" && (sit.outcome === "shoving" || sit.outcome === "hands")) {
+      return { ids: [sit.instigatorId, sit.targetId], x: sit.x, z: sit.z };
+    }
+    return null;
+  }
+
+  private isWalkerEligibleForSituation(w: StreetWalker): boolean {
+    if (w.phase === "indoors" || w.phase === "entering_door" || w.phase === "exiting_door" || w.phase === "boarding_train" || w.phase === "queueing") {
+      return false;
+    }
+    if (w.partnerId) return false;
+    if (w.fleeSec > 0 || w.pendingDepart || w.id === this.kept || this.held.has(w.id)) return false;
+    if (w.phase === "walking" && w.activePlace?.canEnter) {
+      return false;
+    }
+    if (isPointOnCityRoad(w.x, w.z, 0.2)) return false;
+    if (w.scene?.scene.staff) return false;
+    if (w.phase === "scene" && w.sceneStep !== "there") return false;
+    if (w.phase === "using_spot" && (w.useActivity === "board" || w.seat !== null)) return false;
+    // Skip fixed-post chess/fenced spots that can't walk off cleanly.
+    if (w.scene) {
+      const idx = w.scene.people.indexOf(w);
+      if (idx >= 0 && w.scene.usable[idx] !== "walk") return false;
+    }
+    return true;
+  }
+
+  private tryStartSituation(ctx: StreetCrowdContext): void {
+    const actors: SituationCandidateActor[] = [];
+    for (let i = 0; i < this.walkers.length; i++) {
+      const w = this.walkers[i]!;
+      if (!this.isWalkerEligibleForSituation(w)) continue;
+      actors.push({
+        id: w.id,
+        isNamed: false,
+        kind: w.kind,
+        affiliation: w.affiliation,
+        look: w.look,
+        boldness: w.boldness,
+        x: w.x,
+        z: w.z,
+        heading: w.heading,
+        sceneId: w.scene?.scene.id ?? null,
+        sceneKind: w.scene?.scene.kind ?? null,
+        sceneLabel: w.scene?.scene.label ?? null,
+        placeId: w.scene?.scene.place.id ?? w.activePlace?.id ?? null,
+        withIds: w.snapshot.withIds,
+        eligible: true,
+      });
+    }
+
+    if (actors.length < 2) return;
+
+    const cand = findSituationTrigger(actors, this.dangerField, ctx.hourOfDay, ctx.player, {
+      hasPoliceNear: (x, z, r) => this.nearestPolice(x, z, r) !== null,
+      extraPairTension: this.extraPairTension,
+      recentSceneCooldown: (sid) => this.recentSceneSituations.has(sid),
+    });
+    if (!cand) return;
+
+    const a = this.findWalker(cand.instigator.id);
+    const b = this.findWalker(cand.target.id);
+    if (!a || !b) return;
+
+    const day = ctx.day ?? Math.max(1, this.sceneDay + 1);
+    const minuteOfDay = ctx.minuteOfDay ?? ctx.hourOfDay * 60;
+    const sitId = `sit:${day}:${this.nextSituationSeq++}`;
+    const sit = createActiveSituation(sitId, cand, this.dangerField, day, minuteOfDay, this.sitRng);
+
+    // Ensure the anchor point itself is strictly walkable, off any roadbed, and clear of walls/furniture.
+    const safeCenter = this.resolveOffRoadStep(a.x, a.z, sit.x, sit.z);
+    if (isPointOnCityRoad(safeCenter.x, safeCenter.z, 0.2)) {
+      sit.x = a.x;
+      sit.z = a.z;
+    } else {
+      sit.x = safeCenter.x;
+      sit.z = safeCenter.z;
+    }
+
+    // Prepare principals cleanly (rise smoothly if seated on a stoop; never teleport).
+    for (const p of [a, b]) {
+      p.pauseSec = 0;
+      p.postUpSec = 0;
+      p.useSec = 0;
+      p.jaywalkTarget = null;
+      p.fightWatchSec = 0;
+      p.sceneRise = p.phase === "scene" && p.act.seat ? RISE_SEC * 0.75 : 0;
+      p.reason = sit.causeDetail;
+    }
+
+    this.activeSituation = sit;
+    if (sit.sceneId) {
+      this.recentSceneSituations.set(sit.sceneId, 95);
+    }
+  }
+
+  private stepActiveSituation(dt: number, ctx: StreetCrowdContext): void {
+    const sit = this.activeSituation;
+    if (!sit) return;
+
+    const a = this.findWalker(sit.instigatorId);
+    const b = this.findWalker(sit.targetId);
+    const playerDist = Math.hypot(sit.x - ctx.player.x, sit.z - ctx.player.z);
+
+    // Walk-away or missing principal safety: wind down cleanly so nobody gets stuck.
+    if (!a || !b || a.phase === "indoors" || b.phase === "indoors" || playerDist > 64) {
+      this.resolveActiveSituation(ctx, true);
+      return;
+    }
+
+    sit.ageSec += dt;
+    sit.phaseSec += dt;
+
+    const policeNear = this.nearestPolice(sit.x, sit.z, 17) !== null;
+    if (policeNear && !sit.policeCooled) {
+      sit.policeCooled = true;
+      sit.tension = Math.max(0.1, sit.tension - 0.35);
+      // If police arrive mid-hands, wrap up quickly.
+      if (sit.phase === "climax" && sit.outcome === "hands") {
+        sit.phaseDuration = Math.min(sit.phaseDuration, sit.phaseSec + 2.4);
+      }
+    }
+
+    // Poll responders & true witnesses at ~2 Hz (framerate-independent, avoids per-frame LOS raycasts).
+    sit.witnessPollSec -= dt;
+    if (sit.witnessPollSec <= 0) {
+      const pollDt = 0.5;
+      sit.witnessPollSec = pollDt;
+      if (sit.phase === "escalating" || (sit.phase === "climax" && sit.outcome === "shoving")) {
+        this.recruitSituationResponders(sit, a, b);
+      }
+      const observers: SituationObserverInput[] = [];
+      for (let i = 0; i < this.walkers.length; i++) {
+        const w = this.walkers[i]!;
+        if (w.phase === "indoors") continue;
+        if (Math.hypot(w.x - sit.x, w.z - sit.z) > 24) continue;
+        let response: WitnessResponse = "ignored";
+        if (sit.peacemakerIds.includes(w.id)) response = "held_back";
+        else if (sit.backerIds.includes(w.id)) response = "stepped_in";
+        else if (w.fightReaction === "watch" || w.snapshot.act?.kind === "watch") response = "watched";
+        else if (w.fightReaction === "avoid" || w.fleeSec > 0) response = "left";
+        observers.push({
+          id: w.id,
+          isNamed: false,
+          kind: w.kind,
+          affiliation: w.affiliation,
+          x: w.x,
+          z: w.z,
+          heading: w.heading,
+          response,
+        });
+      }
+      if (ctx.extraBodies) {
+        for (let i = 0; i < ctx.extraBodies.length; i++) {
+          const eb = ctx.extraBodies[i]!;
+          if (!eb.id || eb.id === "__player__" || isPoliceBody(eb)) continue;
+          if (Math.hypot(eb.x - sit.x, eb.z - sit.z) > 24) continue;
+          const kind: StreetPersonKind = eb.kind ?? "named";
+          observers.push({
+            id: eb.id,
+            isNamed: true,
+            kind,
+            affiliation: factionOfStreetKind(kind),
+            x: eb.x,
+            z: eb.z,
+            response: "watched",
+          });
+        }
+      }
+      recordSituationObservations(sit, observers, pollDt, ctx.hourOfDay);
+    }
+
+    // Advance fist/shove choreography during physical climaxes.
+    if (sit.phase === "climax" && (sit.outcome === "shoving" || sit.outcome === "hands")) {
+      stepSituationFistChoreography(sit, dt, this.sitRng);
+    }
+
+    // Phase transitions: brewing -> escalating -> climax -> settling -> resolved.
+    if (sit.phaseSec >= sit.phaseDuration) {
+      if (sit.phase === "brewing") {
+        if (policeNear) {
+          sit.phase = "climax";
+          sit.outcome = "talked_down";
+          sit.phaseSec = 0;
+          sit.phaseDuration = this.sitRng.range(2.5, 4.0);
+        } else {
+          sit.phase = "escalating";
+          sit.phaseSec = 0;
+          sit.phaseDuration = this.sitRng.range(4.2, 7.0);
+        }
+      } else if (sit.phase === "escalating") {
+        const reading = this.dangerField.evaluateAt(sit.x, sit.z, ctx.hourOfDay);
+        const stance =
+          a.affiliation && b.affiliation && a.affiliation !== b.affiliation
+            ? this.dangerField.getStance(a.affiliation, b.affiliation)
+            : null;
+        sit.outcome = chooseSituationOutcome(
+          sit,
+          {
+            roughness: reading.roughness,
+            hourOfDay: ctx.hourOfDay,
+            instigatorBoldness: a.boldness,
+            targetBoldness: b.boldness,
+            factionStance: stance,
+            policeNearby: policeNear,
+          },
+          this.sitRng,
+        );
+        sit.phase = "climax";
+        sit.phaseSec = 0;
+        if (sit.outcome === "talked_down") {
+          sit.phaseDuration = this.sitRng.range(3.4, 5.2);
+        } else if (sit.outcome === "walked_off") {
+          sit.phaseDuration = this.sitRng.range(2.6, 3.8);
+          // Less bold principal backs down and walks off.
+          const aWalks = a.boldness + this.sitRng.range(-0.15, 0.15) < b.boldness;
+          sit.loserId = aWalks ? a.id : b.id;
+          sit.winnerId = aWalks ? b.id : a.id;
+        } else if (sit.outcome === "shoving") {
+          sit.phaseDuration = this.sitRng.range(5.2, 7.6);
+          const aBacksOff = this.sitRng.next() < 0.5;
+          sit.loserId = aBacksOff ? a.id : b.id;
+          sit.winnerId = aBacksOff ? b.id : a.id;
+        } else {
+          // Full hands
+          sit.phaseDuration = this.sitRng.range(8.5, 13.5);
+          const aScore = a.boldness + (a.affiliation ? 0.12 : 0) + this.sitRng.range(-0.25, 0.25);
+          const bScore = b.boldness + (b.affiliation ? 0.12 : 0) + this.sitRng.range(-0.25, 0.25);
+          sit.winnerId = aScore >= bScore ? a.id : b.id;
+          sit.loserId = aScore >= bScore ? b.id : a.id;
+          this.dangerField.recordIncident(sit.x, sit.z, "low", `street fight on ${sit.blockLabel}`);
+        }
+      } else if (sit.phase === "climax") {
+        sit.phase = "settling";
+        sit.phaseSec = 0;
+        sit.phaseDuration = this.sitRng.range(1.8, 2.8);
+      } else if (sit.phase === "settling") {
+        this.resolveActiveSituation(ctx, false);
+      }
+    }
+  }
+
+  private recruitSituationResponders(
+    sit: ActiveSituationState,
+    a: StreetWalker,
+    b: StreetWalker,
+  ): void {
+    if (sit.peacemakerIds.length >= 2 && sit.backerIds.length >= 2) return;
+
+    for (let i = 0; i < this.walkers.length; i++) {
+      const w = this.walkers[i]!;
+      if (this.isInActiveSituation(w.id)) continue;
+      if (!this.isWalkerEligibleForSituation(w)) continue;
+      const d = Math.hypot(w.x - sit.x, w.z - sit.z);
+      if (d > 11.0) continue;
+      if (edgeBlocked(w.x, w.z, sit.x, sit.z, 0.04)) continue;
+
+      const sameCompany =
+        (sit.sceneId !== null && w.scene?.scene.id === sit.sceneId) ||
+        w.snapshot.withIds?.includes(a.id) ||
+        w.snapshot.withIds?.includes(b.id);
+      const sameCrewA = a.affiliation !== null && w.affiliation === a.affiliation;
+      const sameCrewB = b.affiliation !== null && w.affiliation === b.affiliation;
+
+      // Calm friend, crewmate, or nearby elder/neighbor steps in to hold someone back.
+      if (
+        sit.peacemakerIds.length < 2 &&
+        (sameCompany ||
+          ((sameCrewA || sameCrewB) && w.boldness < 0.58) ||
+          ((w.kind === "elder" || w.kind === "resident" || w.kind === "worker") && d < 7.5 && w.boldness < 0.52))
+      ) {
+        if (sameCompany || this.sitRng.next() < 0.45) {
+          sit.peacemakerIds.push(w.id);
+          sit.participantsById.set(w.id, {
+            id: w.id,
+            isNamed: false,
+            kind: w.kind,
+            affiliation: w.affiliation,
+            role: "peacemaker",
+            look: w.look,
+          });
+          sit.tension = Math.max(0.1, sit.tension - 0.16);
+          w.sceneRise = w.phase === "scene" && w.act.seat ? RISE_SEC * 0.75 : 0;
+          w.reason = "stepping in to hold someone back";
+          continue;
+        }
+      }
+
+      // Bold crewmate or friend steps in to back their side.
+      if (
+        sit.backerIds.length < 2 &&
+        w.kind !== "elder" &&
+        w.kind !== "shopper" &&
+        ((sameCrewA || sameCrewB) || (sameCompany && w.boldness >= 0.62)) &&
+        w.boldness >= 0.58
+      ) {
+        sit.backerIds.push(w.id);
+        sit.participantsById.set(w.id, {
+          id: w.id,
+          isNamed: false,
+          kind: w.kind,
+          affiliation: w.affiliation,
+          role: "backer",
+          look: w.look,
+        });
+        sit.tension = Math.min(0.95, sit.tension + 0.12);
+        w.sceneRise = w.phase === "scene" && w.act.seat ? RISE_SEC * 0.75 : 0;
+        w.reason = "backing up their side";
+      }
+    }
+  }
+
+  private stepSituationParticipant(
+    w: StreetWalker,
+    dt: number,
+    sit: ActiveSituationState,
+    _hourOfDay: number,
+  ): void {
+    w.prevX = w.x;
+    w.prevZ = w.z;
+    w.snapshot.act = undefined;
+    w.snapshot.strike = undefined;
+
+    // Wait cleanly while getting up from a stoop/seat before stepping forward.
+    if (w.sceneRise > 0) {
+      w.sceneRise = Math.max(0, w.sceneRise - dt);
+      w.speed = Math.max(0, w.speed - dt * 5);
+      w.doing = "wait";
+      w.act = { kind: "talk", speaks: false };
+      w.snapshot.act = w.act;
+      this.syncSnapshot(w);
+      return;
+    }
+
+    const ax = Math.sin(sit.axisAngle);
+    const az = Math.cos(sit.axisAngle);
+    const px = -az;
+    const pz = ax;
+
+    const isInstigator = w.id === sit.instigatorId;
+    const isTarget = w.id === sit.targetId;
+    const peaceIdx = sit.peacemakerIds.indexOf(w.id);
+    const backIdx = sit.backerIds.indexOf(w.id);
+
+    let goalX = w.x;
+    let goalZ = w.z;
+    let faceX = sit.x;
+    let faceZ = sit.z;
+
+    if (isInstigator || isTarget) {
+      const sideSign = isInstigator ? -1 : 1;
+      const spacing =
+        sit.phase === "brewing"
+          ? 0.88
+          : sit.phase === "climax" && (sit.outcome === "shoving" || sit.outcome === "hands")
+            ? 0.62
+            : 0.74;
+      goalX = sit.x + ax * sideSign * spacing;
+      goalZ = sit.z + az * sideSign * spacing;
+      const other = this.findWalker(isInstigator ? sit.targetId : sit.instigatorId);
+      if (other) {
+        faceX = other.x;
+        faceZ = other.z;
+      }
+
+      // If walking off during climax/settling, back up facing the other person first.
+      if (
+        (sit.outcome === "walked_off" || (sit.phase === "settling" && sit.loserId === w.id)) &&
+        sit.loserId === w.id
+      ) {
+        this.backAway(w, { x: faceX, z: faceZ }, w.walkSpeed * 0.58, dt);
+        w.doing = "wait";
+        w.act = { kind: "backoff" };
+        w.snapshot.act = w.act;
+        this.syncSnapshot(w);
+        return;
+      }
+    } else if (peaceIdx >= 0) {
+      const sideSign = peaceIdx % 2 === 0 ? 1 : -1;
+      const targetPrincipal = this.findWalker(peaceIdx % 2 === 0 ? sit.instigatorId : sit.targetId);
+      goalX = sit.x + px * sideSign * 1.15 - ax * (peaceIdx % 2 === 0 ? 0.35 : -0.35);
+      goalZ = sit.z + pz * sideSign * 1.15 - az * (peaceIdx % 2 === 0 ? 0.35 : -0.35);
+      if (targetPrincipal) {
+        faceX = targetPrincipal.x;
+        faceZ = targetPrincipal.z;
+      }
+    } else if (backIdx >= 0) {
+      const a = this.findWalker(sit.instigatorId);
+      const backsA = a && a.affiliation !== null && w.affiliation === a.affiliation;
+      const sideSign = backsA ? -1 : 1;
+      const latSign = backIdx % 2 === 0 ? 1 : -1;
+      goalX = sit.x + ax * sideSign * 2.0 + px * latSign * 0.95;
+      goalZ = sit.z + az * sideSign * 2.0 + pz * latSign * 0.95;
+      faceX = sit.x - ax * sideSign * 0.8;
+      faceZ = sit.z - az * sideSign * 0.8;
+    }
+
+    // Move smoothly toward the stance spot using full collision (never clip walls/furniture/poles or step off curb).
+    const dx = goalX - w.x;
+    const dz = goalZ - w.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.14) {
+      const pace = w.walkSpeed * 0.78;
+      const step = Math.min(dist, pace * dt);
+      const to = this.resolveOffRoadStep(
+        w.x,
+        w.z,
+        w.x + (dx / dist) * step,
+        w.z + (dz / dist) * step,
+      );
+      const moved = Math.hypot(to.x - w.x, to.z - w.z);
+      w.x = to.x;
+      w.z = to.z;
+      w.speed = dt > 0 ? Math.min(pace, moved / dt) : 0;
+    } else {
+      w.speed = Math.max(0, w.speed - dt * 5);
+    }
+
+    const desiredFace = Math.atan2(faceX - w.x, faceZ - w.z);
+    w.heading = turnAngleToward(w.heading, desiredFace, 4.5 * dt);
+
+    // Choose observable doing + StreetAct for Claude's renderer.
+    // Preserve Stage 3 invariant: only crews, hustlers, and youth use `doing: "post_up"`.
+    const standDoing =
+      w.affiliation !== null || w.kind === "hustler" || w.kind === "youth" ? "post_up" : "wait";
+    if (isInstigator || isTarget) {
+      if (sit.phase === "climax" && (sit.outcome === "shoving" || sit.outcome === "hands")) {
+        const move = isInstigator ? sit.fistMoveA : sit.fistMoveB;
+        const at = isInstigator ? sit.fistAtA : sit.fistAtB;
+        const side = isInstigator ? sit.fistSide : (sit.fistSide === 1 ? -1 : 1);
+        w.doing = standDoing;
+        w.act = { kind: "fists", fist: { move, at, side } };
+        w.snapshot.act = w.act;
+        if (sit.outcome === "hands") {
+          w.snapshot.strike = isInstigator ? 0 : 1;
+        }
+      } else if (sit.phase === "escalating" && sit.tension >= 0.62 && sit.phaseSec > sit.phaseDuration * 0.55) {
+        w.doing = standDoing;
+        w.act = { kind: "fists", fist: { move: "guard", at: 0, side: isInstigator ? 1 : -1 } };
+        w.snapshot.act = w.act;
+      } else {
+        const turnA = Math.floor(sit.ageSec / 1.9) % 2 === 0;
+        const speaks = sit.phase === "settling" ? false : isInstigator ? turnA : !turnA;
+        w.doing = w.speed > 0.15 ? "walk" : "talk";
+        w.act = { kind: "talk", speaks };
+        w.snapshot.act = w.act;
+      }
+    } else if (peaceIdx >= 0) {
+      const palmsOut = sit.phase === "climax" && (sit.outcome === "shoving" || sit.outcome === "hands");
+      w.doing = w.speed > 0.15 ? "walk" : "talk";
+      w.act = palmsOut ? { kind: "backoff" } : { kind: "talk", speaks: true };
+      w.snapshot.act = w.act;
+    } else {
+      // Backer
+      const readyHands = sit.phase === "climax" && (sit.outcome === "shoving" || sit.outcome === "hands");
+      w.doing = w.speed > 0.15 ? "walk" : standDoing;
+      w.act = readyHands
+        ? { kind: "fists", fist: { move: "guard", at: 0, side: 1 } }
+        : { kind: "talk", speaks: Math.floor(sit.ageSec / 2.4) % 2 === 0 };
+      w.snapshot.act = w.act;
+    }
+
+    this.syncSnapshot(w);
+  }
+
+  private resolveActiveSituation(ctx: StreetCrowdContext, aborted: boolean): void {
+    const sit = this.activeSituation;
+    if (!sit) return;
+    this.activeSituation = null;
+
+    if (!sit.outcome) {
+      sit.outcome = aborted ? "walked_off" : "talked_down";
+    }
+    sit.phase = "resolved";
+
+    const day = ctx.day ?? Math.max(1, this.sceneDay + 1);
+    const minuteOfDay = ctx.minuteOfDay ?? ctx.hourOfDay * 60;
+    const record = snapshotSituationRecord(sit, day, minuteOfDay);
+    this.situationRecords.push(record);
+    if (this.situationRecords.length > 32) {
+      this.situationRecords.shift();
+    }
+
+    const reading = this.dangerField.evaluateAt(sit.x, sit.z, ctx.hourOfDay);
+    this.situationCooldownSec = nextSituationCooldownSec(
+      sit.hood,
+      reading.roughness,
+      ctx.hourOfDay,
+      this.sitRng,
+    );
+
+    // Release every participant cleanly into normal walking or away routes so nobody ever gets stuck.
+    const allIds = [sit.instigatorId, sit.targetId, ...sit.peacemakerIds, ...sit.backerIds];
+    const physicalOrSplit = sit.outcome === "hands" || sit.outcome === "shoving" || sit.outcome === "walked_off";
+    for (const id of allIds) {
+      const w = this.findWalker(id);
+      if (!w || w.phase === "indoors" || this.held.has(id)) continue;
+      w.snapshot.strike = undefined;
+      w.snapshot.act = undefined;
+      const post = w.scene ? w.scene.scene.posts[w.scene.people.indexOf(w)] : undefined;
+      const canStepBackToPost = Boolean(post && this.walksStraight(w, post));
+      const shouldLeaveSpot =
+        aborted ||
+        w.id === sit.loserId ||
+        (physicalOrSplit && (w.id === sit.instigatorId || w.id === sit.targetId)) ||
+        w.phase !== "scene" ||
+        !canStepBackToPost;
+
+      if (shouldLeaveSpot) {
+        if (w.activePlace) this.smartRegistry.leave(w.id, w.activePlace.id);
+        this.leaveScene(w);
+        w.phase = "walking";
+        w.resting = false;
+        w.seat = null;
+        w.stand = null;
+        w.doing = "walk";
+        const reason =
+          sit.outcome === "hands"
+            ? "clearing off after a street fight"
+            : sit.outcome === "shoving"
+              ? "walking off heated"
+              : "walking off from an argument";
+        this.planAwayRoute(w, { x: sit.x, z: sit.z }, 34, 14, reason);
+      } else if (w.scene && post) {
+        // Talked down in a scene with clear line back to their post: step cleanly back.
+        w.stand = { x: post.x, z: post.z };
+        w.sceneStep = "coming";
+        w.act = { kind: this.sitRng.pick(post.acts), ...(post.seat ? { seat: post.seat } : {}) };
+        w.reason = w.scene.scene.reason;
+      }
+      this.syncSnapshot(w);
+    }
+
+    this.onSituationResolved?.(record);
+  }
+
+  private detachFromSituation(id: string): void {
+    const sit = this.activeSituation;
+    if (!sit) return;
+    if (sit.instigatorId === id || sit.targetId === id) {
+      // A principal left or was taken over by the player: dissolve cleanly without losing the record.
+      const day = Math.max(1, this.sceneDay + 1);
+      const minuteOfDay = Math.max(0, this.sceneHour) * 60;
+      if (!sit.outcome) sit.outcome = "walked_off";
+      sit.phase = "resolved";
+      this.situationRecords.push(snapshotSituationRecord(sit, day, minuteOfDay));
+      if (this.situationRecords.length > 32) this.situationRecords.shift();
+      const otherIds = [sit.instigatorId, sit.targetId, ...sit.peacemakerIds, ...sit.backerIds].filter((x) => x !== id);
+      this.activeSituation = null;
+      this.situationCooldownSec = this.sitRng.range(18, 32);
+      for (const oid of otherIds) {
+        const w = this.findWalker(oid);
+        if (!w || w.phase === "indoors") continue;
+        w.snapshot.strike = undefined;
+        w.snapshot.act = undefined;
+        if (w.phase !== "scene") {
+          w.phase = "walking";
+          w.doing = "walk";
+          this.planAwayRoute(w, { x: sit.x, z: sit.z }, 28, 10, "walking on");
+        }
+      }
+      return;
+    }
+    const pi = sit.peacemakerIds.indexOf(id);
+    if (pi >= 0) sit.peacemakerIds.splice(pi, 1);
+    const bi = sit.backerIds.indexOf(id);
+    if (bi >= 0) sit.backerIds.splice(bi, 1);
   }
 
   private syncSnapshot(w: StreetWalker): void {

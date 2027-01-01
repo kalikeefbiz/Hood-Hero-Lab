@@ -22,7 +22,7 @@
 
 | ID | Agent | Status | Where | What done looks like |
 | --- | --- | --- | --- | --- |
-| **G6 Stage 5** Things happen without the player | Gemini | released | [Brief](handoff/gemini-stage-5.md) | Situations start between people, the block reacts, word travels, and it changes what people do for hours or days |
+| **G6 Stage 5** Things happen without the player | Gemini | in review (PR 1: `gemini/g6-stage5-situations`; PR 2 next) | [Brief](handoff/gemini-stage-5.md), [Report](handoff/gemini-living-stixx-report.md) | PR 1: situations start from real causes, build, turn (`talked_down` / `walked_off` / `shoving` / `hands`), and end; bystanders step in, hold back, watch, or leave; named NPCs react to fights and use benches/food; ground-truth presence vs LOS witnesses recorded for CCJ-02D. PR 2: word travels, lasts hours/days, and restores shop visits |
 | **SCPD** Central Precinct, cruiser and officer badge | Astra | on hold for the owner | [#313](https://github.com/kalikeefbiz/Hood-Hero-Lab/pull/313), [BHLab #67](https://github.com/kalikeefbiz/BHLab/pull/67); [brief, job 1](handoff/astra-next.md) | The baked-down cruiser is out, #311's file check is in, the owner's list is fixed, and the owner says yes. #311 then closes; #306 is already inside #313 |
 | **Sound, stage 1** Clean music | Astra | released, after SCPD | [Brief, job 2](handoff/astra-next.md) | Only music plays with City and Chatter at 0, and no world sound lines up with a song |
 | **CCJ-02D** Investigations and detectives | Astra | released, after sound stage 1 | [Brief, job 3](handoff/astra-next.md) | What people witnessed comes back to the player later; what nobody saw doesn't |

@@ -123,12 +123,17 @@ export function mountDevInspector(
       .map((s) => `${s.label.split(" ")[0]}:${s.occupants}/${s.visitsToday}`)
       .join(" · ");
     const trainStats = sim.getStreetCrowd().getTrainStats();
+    const activeSit = snap.activeSituation;
+    const sitSummary = activeSit
+      ? `${activeSit.cause} (${activeSit.phase}${activeSit.outcome ? ` -> ${activeSit.outcome}` : ""}) @ ${activeSit.blockLabel}`
+      : `none (${snap.situationRecords?.length ?? 0} recorded)`;
     presenceEl.innerHTML = `
       <div class="inspector-subhead">Nav Health</div>
       <div class="inspector-kv" data-testid="inspector-nav-health"><span>Routes:</span><code>${navHealthSummary}</code></div>
       ${districtSummary ? `<div class="inspector-kv"><span>Districts:</span><code>${districtSummary}</code></div>` : ""}
       <div class="inspector-kv"><span>Hero Shops (in/today):</span><code>${heroShopSummary}</code></div>
       <div class="inspector-kv"><span>Trains (off/on):</span><code>+${trainStats.arrived} / -${trainStats.departed}</code></div>
+      <div class="inspector-kv"><span>Situation:</span><code>${sitSummary}</code></div>
       <div class="inspector-subhead">Active GroupSessions (${snap.groupSessions.length}) · Proposals (${proposalCount})</div>
       <div class="inspector-presence-list" data-testid="inspector-group-sessions">
         ${
