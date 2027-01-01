@@ -41,6 +41,9 @@ export function blockAt(at: Listener, bodies: (Point & { scared?: number })[]) {
   const district = districtAt(at.x, at.z).id;
   const traffic = { downtown: 1, nawf: 0.86, rio: 0.55, reservoir: 0.27, south: 0.42, southwest: 0.24, southeast: 0.34 }[district];
   const people = bodies.filter((p) => !p.scared && distance(at, p) < 25 && !interiorAt(p.x, p.z));
+  const grill = nearest(at, food, 13), garage = nearest(at, shops, 19);
+  const cooking = !!grill && grill.amount > 0.2 && people.some(p => distance(p, grill.point) < 5);
+  const working = !!garage && garage.amount > 0.25 && people.some(p => distance(p, garage.point) < 7);
   const talker = nearest(at, people, 16);
   // A conversation fades faster than a crowd. A lone passerby doesn't make a crowd.
   const group = people.reduce((n, p) => n + 1 - distance(at, p) / 25, 0);
@@ -48,9 +51,9 @@ export function blockAt(at: Listener, bodies: (Point & { scared?: number })[]) {
   return {
     district, traffic, crowd,
     talker: people.length >= 2 ? talker : null,
-    court: nearest(at, courts, 24), garage: nearest(at, shops, 19),
+    court: nearest(at, courts, 24), garage, working,
     church: nearest(at, bells, 48), train: nearest(at, rail, 27),
-    port: nearest(at, cranes, 66), fountain: nearest(at, fountains, 24), grill: nearest(at, food, 13),
+    port: nearest(at, cranes, 66), fountain: nearest(at, fountains, 24), grill, cooking,
     avenue: (0.39 - 0.25 * traffic) * (at.night ? 0.64 : 1),
     junction: (0.04 + 0.34 * traffic) * (at.night ? 0.57 : 1),
     night: at.night ? 0.34 - 0.25 * traffic : 0,
