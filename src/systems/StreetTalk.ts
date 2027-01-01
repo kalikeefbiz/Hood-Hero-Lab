@@ -32,7 +32,7 @@ export const wayWithWords = (c: Character) => Math.max(0, Math.min(1, (proficien
 
 export interface Outcome {
   /** Which lines answer (story/streetLines.ts). */
-  says: `${Play}-${string}` | `from-${string}` | `flag-${string}` | `fade-${string}` | `squash-${string}`;
+  says: `${Play}-${string}` | `from-${string}` | `flag-${string}` | `fade-${string}` | `squash-${string}` | `owes-${string}`;
   deed?: Deed;
   /** talk: they are still there. leaves: done with you. squares: hands. steps-in: somebody else comes over about it. wants: the bandana. */
   then: "talk" | "leaves" | "squares" | "steps-in" | "wants";
@@ -64,6 +64,10 @@ export const standsUp = (p: Stranger, hurt = 0) => p.kind !== "elder" && nerve(p
 export function fade(p: Stranger, roll: () => number, beef = false, hurt = 0): Outcome {
   if (p.kind === "elder") return { says: "fade-elder", then: "talk" };
   return nerve(p) + (beef ? 0.3 : 0) - hurt * 0.4 + roll() * 0.6 > 0.5 ? { says: beef ? "fade-again" : "fade-yes", then: "squares" } : { says: beef ? "fade-enough" : "fade-no", then: beef ? "leaves" : "talk" };
+}
+/** "Run my pack back", to somebody who robbed you and just got caught. Most hand it over. The ones with nerve make you take it. */
+export function demand(p: Stranger, roll: () => number, hurt = 0): Outcome {
+  return nerve(p) - hurt * 0.4 + roll() * 0.6 > 0.72 ? { says: "owes-no", then: "squares" } : { says: "owes-gives", then: "leaves" };
 }
 /** Letting it go. The one with more nerve is harder to talk down. */
 export function squash(p: Stranger, roll: () => number, words = 0): Outcome {

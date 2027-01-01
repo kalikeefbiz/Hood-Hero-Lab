@@ -82,6 +82,7 @@ export const streetSchema = z.object({
       crewPaid: n,
       crewLoss: n,
       outcome: z.enum(["sale", "partial", "none", "money-loss", "goods-loss"]),
+      recovered: n.optional(),
       eventId: id,
     }),
   ),

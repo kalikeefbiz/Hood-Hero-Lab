@@ -518,7 +518,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     if (stockReview) session.setupStock();
     // ?sandbox&trap: at the Lot with a pack to sell (story/trapping.ts).
     const trapReview = session.mode === "sandbox" && params.has("trap");
-    if (trapReview) session.setupTrap();
+    if (trapReview) { session.setupTrap(); if (params.has("robbed")) session.rigged = params.get("robbed") === "money" ? "money" : "goods"; }
     // ?sandbox&cuts: outside Unc Ray's barber shop (story/cuts.ts).
     const cutsReview = session.mode === "sandbox" && params.has("cuts");
     if (cutsReview) session.setupCuts();
@@ -711,7 +711,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     }) : null;
     if (opening) { sceneLamps = () => opening.lamps; cleanups.push(() => opening.dispose()); }
     // The city with no mission: strangers you can walk up on, and hands (story/street.ts).
-    const street = walk && !hood && (session.mode === "campaign" || blockReview) ? mountStreet({
+    const street = walk && !hood && (session.mode === "campaign" || blockReview || trapReview) ? mountStreet({
       session, living, walk, camera, sound: streetSound,
       // ?sandbox&block&came=check|take|fight: what whoever stops you came to do.
       came: blockReview ? (["check", "take", "fight"] as const).find((c) => c === params.get("came")) : null,
@@ -722,7 +722,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     if (street) cleanups.push(() => street.dispose());
     // Trapping at a spot: buyers walk up, and you serve them (story/trapping.ts).
     const trapping = walk && !hood ? mountTrapping({
-      session, living, walk, panel: preview.api.panel,
+      session, living, walk, panel: preview.api.panel, street,
       // Police still on their way (a pending contact) stop nobody: buyers keep coming until somebody is on you.
       reading: () => gear.open,
       busy: () => (opening?.paused() ?? false) || walk!.combat.active || walk!.api.combat.outcomeOpen() || walk!.api.people.open || living.sim.gunsOut

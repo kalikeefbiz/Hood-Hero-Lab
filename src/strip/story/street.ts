@@ -5,10 +5,11 @@
 //
 // The whole city (owner, 2026-12-31). What is different from hood to hood is systems/StreetHoods.ts.
 import * as THREE from "three";
-import { answer, approach, cameFor, crew, friendDoes, fade, knowsFamily, nerve, sameSide, squash, standsUp, wayWithWords, wontListen, yieldFlag, type Answer, type CameFor, type Outcome, type Play, type Stranger, type Yield } from "../../systems/StreetTalk";
+import { answer, approach, cameFor, crew, demand, friendDoes, fade, knowsFamily, nerve, sameSide, squash, standsUp, wayWithWords, wontListen, yieldFlag, type Answer, type CameFor, type Outcome, type Play, type Stranger, type Yield } from "../../systems/StreetTalk";
 import { carryOver, jumpIn, newFight, progress, ready, stepFight, swingFirst, throwMove, type Fight, type FightBeat, type FightEnd, type FightMove } from "../../systems/Fists";
 import { handsOf, targeting } from "../../systems/StreetFights";
 import { atGunpoint, newGunfight, shootsBack, type AtGunpoint, type Gunfight } from "../../systems/StreetGuns";
+import { stolen } from "../../systems/StreetPayback";
 import { answerFor, flagOf, nickname, standing, streetName, talkOf, type Deed } from "../../systems/StreetName";
 import { mindsBandana, reason, type Ground, type Why } from "../../systems/StreetHoods";
 import { geoDistrictToZoneId } from "../../sim/blockDanger";
@@ -28,7 +29,7 @@ import { uiRoot } from "../uiRoot";
 import type { startWalk } from "../walk";
 import { mountBackup } from "./backup";
 import { speech } from "./scene";
-import { AGAIN, ANSWERS, BY_CREW, CALLS_YOU, CLAIMED_HOME, EXPLAIN, HANDS, NICKNAMES, PLAYS, READ, REPLIES, TIPS, YIELDS, calledFor, telling, type Reply } from "./streetLines";
+import { AGAIN, ANSWERS, BY_CREW, CALLS_YOU, CLAIMED_HOME, EXPLAIN, HANDS, NICKNAMES, OWES, PLAYS, READ, REPLIES, TIPS, YIELDS, calledFor, telling, type Reply } from "./streetLines";
 
 export function groundAt(x: number, z: number): Ground {
   const b = findTurfBlock(x, z);
@@ -39,7 +40,7 @@ const REACH = 1.9, LEFT = 3.6, TALKING = 1.25, FIGHTING = 1.05;
 /** Seconds. */
 const ASK_AGAIN = 150, ANSWER = 11, NOTICE = 40, FRIENDS = 5, BEEF = 300, SPLIT = 8, SPLIT_AGAIN = 2.5;
 /** Metres and seconds: how far off is out of it, how long a gun stays out, and how long behind a wall ends it. */
-const CLEAR = 26, GUN_OUT = 45, HID = 6, WALK_DOWN = 11;
+const CLEAR = 26, GUN_OUT = 45, HID = 6, WALK_DOWN = 11, HEAD_START = 1.4;
 const WOMEN: ReadonlySet<string> = new Set(["f1", "f2", "denise", "rochelle", "viv", "tonya", "shay"]);
 const womanIn = (file: string) => WOMEN.has(PASSERSBY[file]?.kin ?? "");
 const turnTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -48,7 +49,7 @@ interface Someone extends Stranger { id: string; x: number; z: number; heading: 
 /** How it starts: both hands up, the player's first punch, or a fade they agreed to. */
 type How = "square" | "swing" | "fade";
 /** Whoever the player last had hands with. They are still out here, and still them, for BEEF seconds. */
-interface Beef { id: string; name: string; you: number; them: number; heart: number; ago: number; came: CameFor | null; /** An officer split it. */ police: boolean }
+interface Beef { id: string; name: string; you: number; them: number; heart: number; ago: number; came: CameFor | null; /** An officer split it. */ police: boolean; /** They robbed the player at a spot: the sale they ran off with. */ owes: string | null }
 type Mode =
   | { is: "idle" }
   | { is: "talking"; round: number; hush: number }
@@ -135,10 +136,24 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     if (!w || tag.hidden) return;
     over.set(w.x, 2.15, w.z).project(camera);
     const behind = over.z > 1, x = behind ? -over.x : over.x, off = behind || Math.abs(x) > 0.86;
-    tag.style.top = `${off ? 42 : Math.max(24, Math.min(62, 50 - 50 * over.y))}%`;
+    tag.style.top = `${off ? 42 : Math.max(document.body.classList.contains("trapping") ? 40 : 24, Math.min(62, 50 - 50 * over.y))}%`;
     tag.textContent = `${off && x < 0 ? "‹ " : ""}${beef.name} · ${Math.round(gap(w))} m${off && x >= 0 ? " ›" : ""}`;
     const edge = tag.offsetWidth / 2 + 10;
     tag.style.left = `${Math.max(edge, Math.min(innerWidth - edge, (innerWidth * (1 + (off ? Math.sign(x) : x))) / 2))}px`;
+  }
+  /** Whoever robbed the player while they were trapping (story/trapping.ts): gone at a run, and not forgotten. */
+  function owe(w: { id: string; name: string }, sale: string) {
+    if (mode.is !== "idle") return;
+    beef = { id: w.id, name: w.name, you: 0, them: 0, heart: 80, ago: 0, came: null, police: false, owes: sale };
+    crowd().keep(w.id);
+  }
+  const owed = () => (beef?.owes && beef.id === who?.id ? stolen(session.state, beef.owes) : null);
+  /** What they took is back in your pocket. */
+  function getBack() {
+    if (!owed()) return false;
+    const got = session.streetTakeBack(beef!.owes!);
+    if (got) beef!.owes = null;
+    return got;
   }
   function drop() { beef = null; tag.hidden = call.hidden = true; crowd().keep(null); }
 
@@ -215,7 +230,9 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
   // ------------------------------------------------------------ talking
   function near(): Drawn | null {
     if (mode.is !== "idle" || busy()) return null;
-    // Whoever you aren't done with comes first, wherever they got to.
+    // Whoever you aren't done with comes first, wherever they got to. Somebody who just robbed you has a step on you.
+    const gone = beef?.owes && beef.ago < HEAD_START;
+    if (gone) return null;
     const them = beef && about(REACH + (upon ? 1.5 : 0.4)).find((w) => w.id === beef!.id && crowd().canHold(w.id) && sees(w));
     // Right up on them stays right up on them while they keep walking: the button must not turn into a gun under a thumb.
     upon = Boolean(them);
@@ -231,14 +248,15 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     const w = near();
     spoke = w?.id ?? "";
     if (!w) return null;
-    if (beef?.id === w.id && !upon) return { first: true, text: `Walk them down · ${beef.name}`, act: () => { if (mode.is === "idle" && take(w)) { started = true; stopped = warned = false; mode = { is: "talking", round: 0, hush: 0 }; pullOut(); } } };
-    return { first: beef?.id === w.id, text: `${beef?.id === w.id ? "Finish it" : "Say something"} · ${calledFor(w.kind, womanIn(w.file))}`, act: () => { if (mode.is === "idle" && gap(w) < LEFT && take(w)) { started = true; stopped = false; warned = false; mode = { is: "talking", round: 0, hush: 0 }; plays(); } } };
+    if (beef?.id === w.id && !upon) return { first: true, text: `Walk them down · ${beef.name}`, act: () => { if (mode.is === "idle" && take(w)) { started = !beef?.owes; stopped = warned = false; mode = { is: "talking", round: 0, hush: 0 }; pullOut(); } } };
+    return { first: beef?.id === w.id, text: `${beef?.id === w.id ? (beef.owes ? "Stop them" : "Finish it") : "Say something"} · ${calledFor(w.kind, womanIn(w.file))}`, act: () => { if (mode.is === "idle" && gap(w) < LEFT && take(w)) { started = !(beef?.id === w.id && beef.owes); stopped = false; warned = false; mode = { is: "talking", round: 0, hush: 0 }; plays(); } } };
   });
   function plays() {
     if (beef?.id === who!.id) {
       // What they came for the first time is still what they want.
       if (beef.came) { came = beef.came; stopped = true; }
-      buttons(who!.name, [{ text: AGAIN.fade, act: callFade }, { text: AGAIN.swing, act: swingOn, hot: true }, ...strap(), { text: AGAIN.squash, act: letItGo, quiet: true }], true);
+      const has = owed();
+      buttons(who!.name, [...(has ? [{ text: has.goods ? OWES.goods : OWES.money, act: runIt }] : [{ text: AGAIN.fade, act: callFade }]), { text: AGAIN.swing, act: swingOn, hot: true }, ...strap(), { text: AGAIN.squash, act: letItGo, quiet: true }], true);
       return;
     }
     buttons(who!.name, [...(Object.keys(PLAYS) as Play[]).map((play) => ({ text: PLAYS[play], act: () => doPlay(play) })), { text: HANDS.fade, act: callFade, hot: true }, { text: HANDS.swing, act: swingOn, hot: true }, ...strap()]);
@@ -247,8 +265,17 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
   const sore = () => (beef && beef.id === who?.id ? (Math.max(0, 1 - beef.ago / 150) * beef.them) / beef.heart : 0);
   function swingOn() {
     if ((mode.is !== "talking" && mode.is !== "waiting") || !who) return;
-    started = true;
+    // Hands on somebody who robbed you isn't you going looking for it.
+    started = !owed();
     clear(); begin("swing");
+  }
+  function runIt() {
+    if (mode.is !== "talking" || !who || mode.hush > 0) return;
+    const o = demand(who, roll, sore());
+    speak(o.says as Reply); clear();
+    if (o.then === "squares") { mode = { is: "after", time: 1.3, done: handsUp }; return; }
+    getBack(); drop();
+    mode = { is: "after", time: 1.3, done: () => letGo(true) };
   }
   function callFade() {
     if (mode.is !== "talking" || !who || mode.hush > 0) return;
@@ -256,7 +283,7 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     speak(o.says as Reply);
     if (o.then === "talk") { mode.hush = 0.7; return; }
     clear();
-    if (o.then === "leaves") { drop(); mode = { is: "after", time: 1.3, done: () => letGo(true) }; return; }
+    if (o.then === "leaves") { getBack(); drop(); mode = { is: "after", time: 1.3, done: () => letGo(true) }; return; }
     mode = { is: "after", time: 1.1, done: () => begin("fade") };
   }
   function letItGo() {
@@ -371,6 +398,8 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     const { took } = session.streetFight({ who: who!, started, came: stopped ? came : null, end, jumped, hood: here.hood, fair: mode.is === "fighting" && mode.how === "fade" && !set.length, warned, set }, roll);
     const aimed = targeting({ who: who!, started });
     if (mode.is === "fighting") remember(mode.fight, by === "police");
+    // Beat, or running from it: either way it is yours again.
+    const back = (end === "won" || end === "bolted") && getBack();
     if (by === "police") warned = true;
     if (set.length) fought = true;
     bars.hidden = pad.hidden = true;
@@ -380,6 +409,7 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     else if (end === "broken-up") speak("fight-broken", "Somebody on the steps");
     else if (took) say(who!.name, `${REPLIES["fight-robbed"][0]} (They took ${took === "bandana" ? "your bandana" : `$${took}`}.)`);
     else speak(end === "won" ? "fight-won" : end === "tired-out" ? "fight-tired" : end === "lost" ? "fight-lost" : end === "bolted" ? "fight-bolted" : "fight-ran");
+    if (back) say(who!.name, "owes-drops");
     if (end === "lost") down = 3;
     const f = mode.is === "fighting" ? mode.fight : null;
     if (end !== "lost") walk.api.pose(null);
@@ -429,6 +459,7 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     if (mode.is !== "gun" || !who) return;
     const { g } = mode, p = who;
     if (how === "down") {
+      getBack();
       walk.api.combat.streetFallen(p.x, p.z, p.heading, p.name, g.over === "they-died");
       drop();
       crowd().remove(p.id);
@@ -442,7 +473,7 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
   /** Somebody the player isn't done with. */
   function remember(f: Fight | null, police: boolean) {
     const last = beef?.id === who!.id ? beef : null;
-    beef = { id: who!.id, name: who!.name, you: f?.you.hurt ?? last?.you ?? 0, them: f?.them.hurt ?? last?.them ?? 0, heart: f?.heart ?? last?.heart ?? 80, ago: 0, came: stopped ? came : null, police };
+    beef = { id: who!.id, name: who!.name, you: f?.you.hurt ?? last?.you ?? 0, them: f?.them.hurt ?? last?.them ?? 0, heart: f?.heart ?? last?.heart ?? 80, ago: 0, came: stopped ? came : null, police, owes: last?.owes ?? null };
     crowd().keep(who!.id);
   }
   function shoot(zone: "body" | "head") {
@@ -469,6 +500,7 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
       const backed = crew(p) ? about(9).filter((o) => sameSide(p, as(o))).length : 0;
       m.does = atGunpoint(p, { came: stopped ? came : null, backed, hurt: sore(), watched: watched() }, roll);
       speak(`gun-${m.does}`);
+      if ((m.does === "folds" || m.does === "runs") && getBack()) say(p.name, "owes-drops");
       if (m.does === "reaches") living.setGunfire({ x: p.x, z: p.z });
       m.next = 0.9;
       return;
@@ -670,7 +702,11 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
   }
 
   return {
-    update,
+    update, owe,
+    /** Nothing going on between the player and anybody. */
+    idle: () => mode.is === "idle",
+    /** Whoever still has something of the player's. */
+    get owing() { return beef?.owes ? beef.id : null; },
     /** On the ground catching their breath. */
     holding: () => down > 0,
     get mode() { return mode.is; },

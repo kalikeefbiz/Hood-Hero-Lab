@@ -25,8 +25,8 @@ import { TRAPPING, calledFor } from "./streetLines";
 export const TRAP_START = { x: 98.4, z: 256.6, heading: 0 };
 /** Metres: how far from the spot is leaving it, how near a passerby can be called over from, and where they stop. */
 const LEAVES = 24, NEAR = 24, TALKING = 1.05;
-/** Seconds: a hand-to-hand, how long a buyer waits on the player, how long one may take to get here, how long the last word stays. */
-const DEAL = 2.2, PATIENCE = 14, WALK_UP = 40, LAST_WORD = 8;
+/** Seconds: a hand-to-hand, how long the spot holds while you decide whether to go after somebody, how long a buyer waits on the player, how long one may take to get here, how long the last word stays. */
+const DEAL = 2.2, CHASE = 12, PATIENCE = 14, WALK_UP = 40, LAST_WORD = 8;
 /** Grown people with somewhere to be. Never a kid, and never anybody's crew. */
 const BUYERS: readonly StreetPersonKind[] = ["unhoused", "resident", "worker", "shopper", "commuter"];
 
@@ -34,6 +34,8 @@ interface Buyer { id: string; kind: StreetPersonKind; name: string; x: number; z
 type Mode =
   | { is: "waiting"; time: number; tries: number }
   | { is: "coming" | "here"; time: number }
+  /** Somebody just ran off with something: the player is free to go after them. */
+  | { is: "robbed"; time: number; what: string }
   | { is: "deal"; time: number; settled: boolean; sale: StreetTransaction | null };
 
 export interface TrappingHost {
@@ -42,9 +44,11 @@ export interface TrappingHost {
   busy: () => boolean;
   /** The player is looking in their pockets: everybody holds on. */
   reading: () => boolean;
+  /** Who the player isn't done with (story/street.ts). Null where there is no street, as in some sandboxes. */
+  street: { owe(who: { id: string; name: string }, sale: string): void; idle(): boolean; readonly owing: string | null } | null;
 }
 
-export function mountTrapping({ session, living, walk, panel, busy, reading }: TrappingHost) {
+export function mountTrapping({ session, living, walk, panel, busy, reading, street }: TrappingHost) {
   const crowd = () => living.sim.getStreetCrowd();
   const { say, dispose: hush } = speech(TRAPPING);
   /** The session on screen, which outlives the engine's by a last word. */
@@ -83,7 +87,7 @@ export function mountTrapping({ session, living, walk, panel, busy, reading }: T
   /** Somebody already out here who can get to the player, or somebody who comes round the corner. */
   function find(): Buyer | null {
     const at = you(), spot = anchorById(session.state.activeSession!.location) ?? at;
-    const out = (living.crowd?.walkers ?? []).filter((w) => BUYERS.includes(w.kind) && !served.has(w.id) && !w.seat && dist(w.at, at) < NEAR && dist(w.at, at) > 2 && crowd().canHold(w.id))
+    const out = (living.crowd?.walkers ?? []).filter((w) => BUYERS.includes(w.kind) && !served.has(w.id) && w.id !== street?.owing && !w.seat && dist(w.at, at) < NEAR && dist(w.at, at) > 2 && crowd().canHold(w.id))
       .sort((a, b) => dist(a.at, at) - dist(b.at, at));
     for (const w of out) {
       const way = wayTo(w.at, at);
@@ -136,7 +140,15 @@ export function mountTrapping({ session, living, walk, panel, busy, reading }: T
       served.add(b.id);
       say(b.name, word(m.sale));
       // Gone with it before your hand is back.
-      if (m.sale && !m.sale.sold && (m.sale.lost || m.sale.loss)) { letGo(true); mode = wait(3.5); return; }
+      if (m.sale && !m.sale.sold && (m.sale.lost || m.sale.loss)) {
+        letGo(true);
+        mode = wait(3.5);
+        if (!street) return;
+        street.owe(b, m.sale.id);
+        mode = { is: "robbed", time: 0, what: m.sale.lost ? "your product" : `$${m.sale.loss}` };
+        walk.api.setTask("trapping", null);
+        return;
+      }
     }
     const sold = Boolean(m.sale?.sold);
     const deal = (shows: "goods" | "cash" | null): StreetAct => ({ kind: "deal", deal: { at: k, shows } });
@@ -153,7 +165,10 @@ export function mountTrapping({ session, living, walk, panel, busy, reading }: T
     if (panel.open) panel.hide();
     strip.hidden = false;
     document.body.classList.add("trapping");
-    // The spot is the job now: doors, strangers and conversations keep until it is over.
+    work();
+  }
+  /** The spot is the job: doors, strangers and conversations keep until it is over. */
+  function work() {
     walk.api.setTask("trapping", { prompt: () => (mode.is === "here" ? { text: "Serve them", act: serve } : "nothing"), hands: () => null });
   }
   function over() {
@@ -191,8 +206,17 @@ export function mountTrapping({ session, living, walk, panel, busy, reading }: T
       return;
     }
     const spot = anchorById(a.location), at = you();
-    if (spot && dist(spot, at) > LEAVES) { session.trap({ end: "You left the spot." }); return; }
+    if (spot && dist(spot, at) > LEAVES) { session.trap({ end: mode.is === "robbed" ? "You went after them." : "You left the spot." }); return; }
     if (dt <= 0 || reading()) return;
+    if (mode.is === "robbed") {
+      const owes = street!.owing;
+      draw(owes ? `They ran off with ${mode.what}. Go get it, or stay and keep working.` : "Back to it.");
+      if (busy() || !street!.idle()) return;
+      mode.time += dt;
+      // Settled, or let go: once you are standing at the spot again, people come back.
+      if ((!owes || mode.time > CHASE) && (!spot || dist(spot, at) < 9)) { work(); mode = wait(2); }
+      return;
+    }
     if (busy()) { if (who) letGo(); mode = wait(2.5); return; }
     // Somebody else took them off the street.
     if (who && !crowd().hold(who.id, stand(who, null))) { who = null; walk.api.pose(null); mode = wait(1); }
