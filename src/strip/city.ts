@@ -36,10 +36,13 @@ import { bystander, startLiving } from "./living";
 import { startLineup, startReviewFixture, type ReviewFixture } from "./reviewFixture";
 import { SHOW_START, startMovesShow } from "./movesShow";
 import { mountNewsPanel } from "./newsPanel";
+import { centralDetails } from "./interiors/centralDetails";
+import { motorPool, inCentral, cells } from "./interiors/central";
 import { createPrecinctRide } from "./precinctRide";
 import { caseReview } from "./caseReview";
 import { mountPolicePanel } from "./policePanel";
 import { mountConditionPanel } from "./conditionPanel";
+import { playerCondition } from "./playerCondition";
 import { LABEL_LAYER } from "./pins";
 import { mountOpening } from "./story/opening";
 import type { CitySound } from "./sound/mixer";
@@ -505,7 +508,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     if (moveReview) session.setupMove();
     // ?sandbox&store: on the sidewalk outside Lil Jay's, an hour or two into the day.
     const storeReview = session.mode === "sandbox" && params.has("store");
-    if (storeReview) session.skip(150);
+    const precinctReview = session.mode === "sandbox" && params.has("precinct");
+    if (storeReview || precinctReview) session.skip(150);
     // ?sandbox&stock: outside Ms. Tonya's beauty supply (story/stock.ts).
     const stockReview = session.mode === "sandbox" && params.has("stock");
     if (stockReview) session.setupStock();
@@ -527,7 +531,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // ?sandbox&wall: by the memorial in the Nawf (story/wall.ts).
     const wallReview = session.mode === "sandbox" && params.has("wall");
     if (wallReview) session.setupWall();
-    const start = blockAt ? blockAt : openCity && params.get("scenario")==="patrol" ? {x:6,z:3.1,heading:-Math.PI/2} : workshopReview ? APPROACH : storeReview ? { x: 1.2, z: 5.2, heading: Math.PI + 0.25 } : moveReview ? MOVE_START : stockReview ? STOCK_START : cutsReview ? CUTS_START : cruiseReview ? CRUISE_START : wallReview ? WALL_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
+    const start = precinctReview ? { x: 129, z: 10.4, heading: 0, pitch: 0.12 } : blockAt ? blockAt : openCity && params.get("scenario")==="patrol" ? {x:6,z:3.1,heading:-Math.PI/2} : workshopReview ? APPROACH : storeReview ? { x: 1.2, z: 5.2, heading: Math.PI + 0.25 } : moveReview ? MOVE_START : stockReview ? STOCK_START : cutsReview ? CUTS_START : cruiseReview ? CRUISE_START : wallReview ? WALL_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
       : districtStart && Object.hasOwn(arrivals, districtStart)
       ? arrivals[districtStart]
       : at && session.mode === "campaign"
@@ -539,7 +543,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
 
     // ------------------------------------------------------------ stage: environment
     // The district you start in loads before play; the rest of the city follows in the background.
-    const plan = planStreets(streets, startPoint);
+    const plan = planStreets(streets, view === "walk" && playerCondition(session.state)?.kind === "custody" ? cells[0] : startPoint);
     const requiredFiles = new Set(filesOf(plan.required));
     let filesDone = 0;
     const envDetail = plan.district?.title ?? hoodName;
@@ -682,7 +686,11 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       onMenu: () => opts.onMenu(),
     }) : null;
     if (condition) cleanups.push(() => condition.dispose());
-    const ride = walk ? createPrecinctRide(scene, camera, loader, url, signal) : null;
+    const ride = walk ? createPrecinctRide(scene, camera, loader, url, signal,
+      walk.api.player, present => walk.api.setObstacles("motor-pool", present ? [{
+        id: "parked-cruiser", x0: motorPool.x - 2.38, x1: motorPool.x + 2.38,
+        z0: motorPool.z - .97, z1: motorPool.z + .97, top: 1.85,
+      }] : [])) : null;
     const policePanel = walk ? mountPolicePanel(session) : null;
     if (policePanel) cleanups.push(policePanel.dispose);
     // Season 1's opening (story/opening.ts): in the player's campaign, or ?sandbox&opening to look at it
@@ -715,6 +723,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     }) : null;
     if (workshop) cleanups.push(() => workshop.dispose());
     // The shops you walk into off the street (interiors/registry.ts).
+    const station = centralDetails(scene, url);
+    cleanups.push(station.dispose);
     const interiors = walk ? mountInteriors({
       scene, loader, url,
       compile: (o) => r.compileAsync(o, camera, scene),
@@ -740,7 +750,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
             return;
           }
         },
-        loaded: () => ({ standing: loadedStreets.size - (streaming ? 1 : 0), total: loadedStreets.size + [...waiting.keys()].filter((s) => !loadedStreets.has(s)).length }),
+        loaded: () => ({ standing: loadedStreets.size, total: loadedStreets.size + [...waiting.keys()].filter((s) => !loadedStreets.has(s)).length }),
         onChange: (on) => { clearAir(on); followSun(true); void stream(); },
       });
       cleanups.push(() => fly?.dispose());
@@ -879,17 +889,25 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       // Foreground play time moves the campaign clock (World Clock V3); the simulation follows it.
       if (!opening?.paused() && (!policePanel?.blocking() || policePanel.riding())) session.advance(dt * 1000 * (session.mode === "sandbox" ? speed.value : 1));
       if (walk && ride) walk.api.passenger(ride(session.state, dt));
+      // A skipped ride can cross the whole map in one frame. Fetch Central
+      // during the stop, even if a large residential street is still loading.
+      if (centralBlock && waiting.has(centralBlock) && needsCentral()) void loadStreet(centralBlock);
       // Lighting follows the clock at dawn and dusk (the Dusk / Night button still overrides between).
       const daytime = session.time.isDaytime;
       if (daytime !== wasDaytime) { wasDaytime = daytime; mode = daytime ? "dusk" : "night"; applyMode(); }
       // In the workshop the player is far from the map; the city carries on around its door.
       const here = fly?.on ? fly.focus : workshop?.inside ? workshopDoor : walk ? walk.focus() : controls!.target;
       placeLampLights(here, dt);
+      station.update(here.x, here.z, dt);
       interiors?.update(dt);
       // After dark in a shop, one of the street's lamps comes in to light whoever is there.
       const shop = interiors?.inside, bulb = lampLights[lampLights.length - 1];
       if (bulb) bulb.intensity = shop ? 9 : 70;
       if (bulb && shop) bulb.position.set((shop.room.x0 + shop.room.x1) / 2, shop.room.ceiling - 0.4, (shop.room.z0 + shop.room.z1) / 2);
+      if (bulb && inCentral(here.x, here.z)) {
+        bulb.intensity = 12;
+        bulb.position.set(here.x, 3.3, here.z);
+      }
       updateDistrict(here, dt);
       detail.update(camera, fly?.on);
       sky.position.copy(camera.position);   // keep the dome inside the far plane anywhere in the city
@@ -955,6 +973,22 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     const reach = params.has("full") ? Infinity : STREAM_RADIUS;
     const mayLeave = !hood && !params.has("full");
     const loadedStreets = new Set(plan.required);
+    const centralBlock = streets.find(s => s.assets.some(a => a.file === "assets/downtown/downtown-3-1.glb"));
+    const needsCentral = () => !!walk && (playerCondition(session.state)?.kind === "custody" ||
+      session.state.police?.calls.some(c => c.contact != null));
+    // The usual street queue and the one priority request share lifetime,
+    // retry and eviction bookkeeping. An in-flight block can't be placed twice.
+    const loadStreet = async (street: Street) => {
+      const job = waiting.get(street);
+      if (!job || job.at > performance.now()) return;
+      job.at = Infinity;
+      const missing = await runQueue(job.assets, 4);
+      if (disposed) return;
+      loadedStreets.add(street);
+      applyMode();
+      if (missing.length && job.tries < 4) waiting.set(street, { assets: missing, tries: job.tries + 1, at: performance.now() + 4000 * 2 ** job.tries });
+      else waiting.delete(street);
+    };
     let streaming = false;
     const stream = async () => {
       if (streaming || disposed) return;
@@ -963,21 +997,15 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       const [street] = streetsInReach([...waiting.keys()].filter((s) => waiting.get(s)!.at <= performance.now()), at, fly?.on ? Infinity : reach);
       if (!street) {
         progress.remove();
-        const [behind] = mayLeave && !fly?.on ? streetsLeftBehind(loadedStreets, workshop?.inside ? [at] : [at, camera.position]) : [];
+        const behind = mayLeave && !fly?.on ? streetsLeftBehind(loadedStreets, workshop?.inside ? [at] : [at, camera.position])
+          .find(s => s !== centralBlock || !needsCentral()) : undefined;
         if (behind) { takeDown(behind); loadedStreets.delete(behind); waiting.set(behind, { assets: behind.assets, tries: 0, at: 0 }); }
         return;
       }
       streaming = true;
-      const job = waiting.get(street)!;
       progress.textContent = `Loading ${street.name}…`;
-      loadedStreets.add(street);
-      const missing = await runQueue(job.assets, 4);
+      await loadStreet(street);
       streaming = false;
-      if (disposed) return;
-      applyMode();
-      // A file that didn't arrive (a phone between signals) is asked for again a little later.
-      if (missing.length && job.tries < 4) waiting.set(street, { assets: missing, tries: job.tries + 1, at: performance.now() + 4000 * 2 ** job.tries });
-      else waiting.delete(street);
       void stream();
     };
     const streamTimer = setInterval(() => void stream(), 700);

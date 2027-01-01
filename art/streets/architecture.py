@@ -14,7 +14,9 @@ def bays(m, w, d):
                 yield span, turn
 
 
-def entrance(m, x, y, z, w=2.3, h=2.87, frame=BRONZE):
+def entrance(m, x, y, z, w=2.3, h=2.87, frame=BRONZE, *, walk_in=False):
+    if walk_in:  # dynamic doors, still indexed by doors.py
+        return
     with m.local(x, z):
         m.panel(0, y, 0.018, w + 0.25, h + 0.15, "191e23")
         for s in [-1, 1]:

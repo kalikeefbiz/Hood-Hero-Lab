@@ -83,7 +83,7 @@ How the agents share this repository. Current as of **2026-12-31 (Pacific)**. Wh
 7. **Claude reviews and merges.** No confirmation from the owner is needed once a change is reviewed and safe, unless the owner has put it on hold. Merged does not mean approved: the owner judges by playing.
 8. Say plainly what is merged, what is live and what is waiting. An emulated iPhone is not an iPhone.
 
-**On hold, don't merge until the owner says so:** Hood-Hero-Lab #313 and #311, and BHLab #67 (police visuals, precinct, cruiser). Whenever they do go in, the cruiser is the owner's full quality file, `police-cruiser-214.glb`. The baked-down copy must not enter the game from any PR.
+**The police cruiser:** the owner lifted the hold on the precinct and cruiser on 2027-01-01. The city uses `police-cruiser-214.glb`, a lighter build of the owner's file with no visible drop (`art/scpd/lighten.mjs`); the original stays in the BHLab vehicle section. A baked-down copy must not enter the game from any PR, and any further slimming waits for the owner's iPhone playtest.
 
 ## Old section numbers
 

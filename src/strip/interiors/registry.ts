@@ -65,7 +65,11 @@ export const INTERIORS: readonly Interior[] = [
 ];
 
 export const INTERIOR_WALLS: Rect[] = INTERIORS.flatMap((i) => i.walls);
-export const OVERHANGS: readonly Overhang[] = INTERIORS.flatMap((i) => i.overhangs);
+export const OVERHANGS: readonly Overhang[] = [
+  ...INTERIORS.flatMap((i) => i.overhangs),
+  { id: "central-canopy", x0: 123, x1: 135, z0: 17.36, z1: 21, from: 3.52, top: 5.25 },
+  { id: "central-lintel", x0: 126, x1: 132, z0: 20.2, z1: 21.1, from: 3.24, top: 13 },
+];
 export const interiorOf = (locationId: string | null) => INTERIORS.find((i) => i.locationId === locationId);
 
 /** The shop whose room or doorway (x, z) is in. */

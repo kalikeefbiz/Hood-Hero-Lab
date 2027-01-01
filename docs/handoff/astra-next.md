@@ -4,6 +4,8 @@ From the owner's orders and Vesper's audit, 2026-12-31. Three jobs, in this orde
 
 ## 1. Finish the precinct PR (#313), then stop for the owner
 
+**Done.** The owner lifted the hold on 2027-01-01. Claude merged it with a lighter cruiser ([how](../../art/scpd/README.md)). The notes below are history.
+
 Hood-Hero-Lab [#313](https://github.com/kalikeefbiz/Hood-Hero-Lab/pull/313) and its wardrobe half, BHLab [#67](https://github.com/kalikeefbiz/BHLab/pull/67), are on hold. The owner saw problems in the work log and wants to settle them before anything is merged.
 
 - **The baked-down cruiser comes out.** The owner does not want it in the game from any PR. #313 replaces `public/assets/models/police-cruiser.glb` with a reduced copy for the old board. Put that file back as it is on `main`, and take the step that makes it (`board_lod.py`) out of the cruiser build. The board is frozen.

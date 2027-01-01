@@ -39,8 +39,20 @@ async function dress({ id, model: file, type: typeId, look, outfit, own: whole =
   const closet = new Closet(model, draw, { fit: fitTo(type), swap: !whole })
   if (whole) await closet.outfit(OUTFITS[outfit])
   else if (!await closet.change(clothes(look || lookOf(id)))) throw Error('the clothes did not go on')
+  const meshes = [...own, ...closet.meshes].filter(m => m.visible)
+  // Wardrobe makers (caps and pendants) return TextureLoader placeholders
+  // synchronously. A cold bake would permanently paint those parts white.
+  const prints = meshes.filter(m => m.material.map && !m.material.map.image)
+  const deadline = performance.now() + 30000
+  while (prints.some(m => !m.material.map.image)) {
+    if (performance.now() >= deadline) {
+      const missing = prints.filter(m => !m.material.map.image).map(m => m.userData.piece || m.name)
+      throw Error(`Missing wardrobe prints for ${id}: ${missing.join(', ')}`)
+    }
+    await new Promise(resolve => setTimeout(resolve, 16))
+  }
   const root = new T.Group(); root.add(model); scene.add(root)
-  return { type, model, root, rig, pose, palette, closet, meshes: [...own, ...closet.meshes].filter(m => m.visible) }
+  return { type, model, root, rig, pose, palette, closet, meshes }
 }
 
 const partOf = mesh => ITEMS[mesh.userData.piece]?.slot ?? (/Head/.test(mesh.name + mesh.parent?.name) ? 'head' : /Hands/.test(mesh.name + mesh.parent?.name) ? 'hands' : 'ink')
