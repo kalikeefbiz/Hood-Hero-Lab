@@ -918,10 +918,14 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         const matrix = camera.matrixWorld.elements;
         const reading = opening?.paused() || walk?.api.people.open || preview.api.panel.open || condition?.shown()
           || gear.open || root.querySelector(".story-say, .news:not([hidden]), .simsheet:not([hidden])");
+        const crowd = living.sim.getStreetCrowd();
+        const train = crowd.getTrainStats();
         streetSound.update({
           x: here.x, z: here.z, rightX: matrix[0], rightZ: matrix[2], night: mode === "night",
           room: shop ? "store" : workshop?.inside ? "workshop" : null,
           scene: opening?.arriving ? "arrival" : walk?.combat.active ? "combat" : reading ? "reading" : "street",
+        }, {
+          minute: session.time.minuteOfDay, riders: train.arrived + train.departed, balls: crowd.getBalls(),
         });
       }
       followSun();

@@ -2,6 +2,7 @@ import { describe, expect, it, vi, afterEach } from "vitest";
 import { readFileSync, statSync } from "node:fs";
 import { blockAt, chatter, pan, type Listener } from "../strip/sound/block";
 import { leadIn } from "../strip/sound/clips";
+import { STATIONS } from "../strip/stations";
 import cues from "../strip/sound/cues.json";
 import { createScore } from "../strip/sound/score";
 import { readLevels, SOUND_KEY } from "../strip/sound/settings";
@@ -25,6 +26,10 @@ describe("Stixx City sound", () => {
     expect(block(158, -101).port).toBeTruthy();
     expect(block(83, 34).fountain).toBeTruthy();
     expect(block(83, 34).port).toBeNull();
+  });
+
+  it("has a train to hear at every stop in the city", () => {
+    for (const s of STATIONS) expect(block(s.x, s.z).train, s.name).toBeTruthy();
   });
 
   it("shifts from homes to traffic and cools off with the lighting", () => {
