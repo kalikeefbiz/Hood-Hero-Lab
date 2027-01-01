@@ -9,12 +9,13 @@ import { uiRoot } from "./uiRoot";
 import { playerCondition } from "./playerCondition";
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { PLAYER_START, type Rect } from "./cityMap";
+import { WALLS, PLAYER_START, type Rect } from "./cityMap";
 import { edgeBlocked } from "./navMap";
 import { anchorById, atCounter, isInteractive, type CityAnchor } from "./anchors";
 import { interiorAt } from "./interiors/registry";
 import { PlayerController, type CarriedBox } from "./player/controller";
-import { MAP_SOLIDS, type Circle, type Solids } from "./player/collision";
+import { localWalls } from "./wallIndex";
+import { MAP_SOLIDS, firstWallHit, type Circle, type Solids } from "./player/collision";
 import { AstraAvatar, astraMC } from "./player/astraAvatar";
 import { flagOf } from "../systems/StreetName";
 import { bandana } from "./player/bandana";
@@ -625,9 +626,16 @@ export function startWalk(host: WalkHost) {
       setStranger: (fn: typeof strangerOffer) => { strangerOffer = fn; },
       /** What the player's hands are doing, over the walk (a fistfight); null gives them back. */
       pose: (does: Doing | null) => { player.street = does && { does }; },
-      /** Bring the camera round to the side of somebody the player is squared up with, whichever side is nearer, so neither hides the other. */
+      /** Bring the camera round to the side of somebody the player is squared up with, whichever side is nearer, so neither hides the other, unless that side is a wall. */
       besideOf: (x: number, z: number, dt: number) => {
-        const line = Math.atan2(x - player.x, z - player.z), off = Math.atan2(Math.sin(cam.yaw - line), Math.cos(cam.yaw - line)), want = off < 0 ? -1.05 : 1.05;
+        const line = Math.atan2(x - player.x, z - player.z), off = Math.atan2(Math.sin(cam.yaw - line), Math.cos(cam.yaw - line)), walls = localWalls(WALLS, player.x, player.z, 5);
+        let want = off < 0 ? -1.05 : 1.05, best = Infinity;
+        for (const a of [-1.05, 1.05, -0.7, 0.7, -1.5, 1.5, -2, 2]) {
+          const room = firstWallHit(player.x, player.z, player.x - Math.sin(line + a) * 4.5, player.z - Math.cos(line + a) * 4.5, walls);
+          // Room behind the camera first, then square to the two of them, then the least turning.
+          const cost = (1 - room) * 8 + Math.abs(Math.abs(a) - 1.05) * 2 + Math.abs(a - off) * 0.5;
+          if (cost < best) { best = cost; want = a; }
+        }
         cam.yaw += (want - off) * (1 - Math.exp(-dt * 3.5));
       },
       /** Face somebody on the spot, leaving the camera where it is. */

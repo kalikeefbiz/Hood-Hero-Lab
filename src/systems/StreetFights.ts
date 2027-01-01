@@ -52,9 +52,9 @@ export const handsOf = (c: Character) => ({
 
 /** Whoever in the hood is family to this stranger, or as good as. The same stranger always has the same people. */
 export function peopleOf(s: GameState, who: Stranger, zone: ZoneId): Character | null {
-  const near = Object.values(s.characters).filter((c) => c.id !== s.playerId && c.home === zone && c.status === "active").sort((a, b) => (a.id < b.id ? -1 : 1));
-  // Somebody who runs with a crew has a crew behind them.
-  const own = crew(who) ? near.filter((c) => c.affiliation) : [], from = own.length ? own : near;
+  const all = Object.values(s.characters).filter((c) => c.id !== s.playerId && c.status === "active").sort((a, b) => (a.id < b.id ? -1 : 1));
+  // Somebody who runs with a crew has that crew behind them, whatever part of town it happened in.
+  const own = crew(who) ? all.filter((c) => c.affiliation === who.kind) : [], from = own.length ? own : all.filter((c) => c.home === zone);
   return from.length ? from[(who.look >>> 5) % from.length] : null;
 }
 

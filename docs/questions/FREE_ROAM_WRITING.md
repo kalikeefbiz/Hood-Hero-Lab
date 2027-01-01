@@ -23,3 +23,5 @@ Voice notes are fine: rough, out of order, names changed. Any agent can turn the
 - Strangers say homie, foo, bro, cuz, slime.
 - Anybody can die in a shootout, decided by the skill system that was already there (`resolveCombatHit` in `src/systems/Danger.ts`: Survival and armor).
 - The names for strangers stay.
+
+**Every hood (2026-12-31).** Each crew now has a few lines of its own (`BY_CREW`), and each hood its own tips (`TIPS`), all Claude's stand-ins. Worth the owner's ear first: how the Southside greets somebody who grew up there and left (`from-home`), how the Angels talk, and how people in the Nawf talk in the middle of a war.

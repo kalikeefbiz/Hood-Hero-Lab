@@ -2,6 +2,7 @@
 // asking them something, and of the answer to "Where you from?". The words are in story/streetLines.ts.
 import { player, type Character, type GameState } from "../core/GameState";
 import { awardSkill, proficiency } from "./Skills";
+import { CLAIM_RISK } from "./StreetHoods";
 import type { Deed } from "./StreetName";
 import type { StreetPersonKind } from "../sim/streetTypes";
 import type { GeoDistrictId } from "../strip/cityGeography";
@@ -21,6 +22,8 @@ export interface Standing { known: boolean; love: number; hard: number; foul: nu
  */
 export const lookedAfter = (p: Stranger) => p.kind === "elder" || p.kind === "youth" || p.woman;
 export const crew = (p: Stranger) => ["blocks", "backstreet", "angels", "blips", "muds"].includes(p.kind);
+/** Whether one of them makes the other's trouble their own: the same crew, or nobody in one. */
+export const sameSide = (a: Stranger, b: Stranger) => (crew(a) ? a.kind === b.kind : !crew(b));
 /** 0 to 1, the same for the same person. */
 export const nerve = (p: Stranger) => Math.max(0, Math.min(1, ((p.look >>> 3) % 100) / 130 + (crew(p) ? 0.35 : p.kind === "hustler" ? 0.25 : p.kind === "youth" ? 0.1 : p.kind === "elder" ? -0.35 : 0)));
 
@@ -101,10 +104,11 @@ export const FLAG_RISK: Record<Yield, Record<CameFor, number>> = {
 /** Talking softens the answers that are talking. It never makes one safe, and pride, silence and refusing aren't talking. */
 const eased = (risk: number, words: number) => risk * (1 - 0.4 * words);
 
-/** Somebody from the block has stopped the player and asked. `flag`: the player's bandana is showing. */
-export function answer(a: Answer, came: CameFor, flag: boolean, roll: () => number, words = 0): Outcome {
+/** Somebody from the block has stopped the player and asked. `flag`: the player's bandana is showing, and means something to them. `by`: whose block. */
+export function answer(a: Answer, came: CameFor, flag: boolean, roll: () => number, words = 0, by: StreetPersonKind = "blocks"): Outcome {
   const deed = a === "claim" ? "claimed" : a === "walk-off" ? "kept-walking" : "gave-name";
-  if (roll() < (a === "dont-bang" || a === "explain" ? eased(RISK[a][came], words) : RISK[a][came])) return { says: a === "claim" ? "from-claim-wrong" : a === "walk-off" ? "from-walked-wrong" : "from-dont-believe", deed, then: "squares" };
+  const risk = (a === "claim" && CLAIM_RISK[by]?.[came]) || RISK[a][came];
+  if (roll() < (a === "dont-bang" || a === "explain" ? eased(risk, words) : risk)) return { says: a === "claim" ? "from-claim-wrong" : a === "walk-off" ? "from-walked-wrong" : "from-dont-believe", deed, then: "squares" };
   if (a === "walk-off") return { says: "from-walked", deed, then: "leaves" };
   if (flag) return { says: "flag-wants", deed, then: "wants" };
   return { says: a === "claim" ? "from-family" : a === "explain" ? "from-explained" : came === "check" ? "from-civilian" : "from-cold", deed, then: "leaves" };
