@@ -303,8 +303,11 @@ export function findSituationTrigger(
     hasPoliceNear?: (x: number, z: number, radius: number) => boolean;
     extraPairTension?: (a: SituationCandidateActor, b: SituationCandidateActor) => number;
     recentSceneCooldown?: (sceneId: string) => boolean;
+    /** 0 to 1: how long the block has been quiet. A thin crowd rarely puts two people face to face, so words start from farther. */
+    quiet?: number;
   },
 ): SituationTriggerCandidate | null {
+  const quiet = options?.quiet ?? 0;
   const minPlayerDist = options?.minPlayerDist ?? 4.0;
   const maxPlayerDist = options?.maxPlayerDist ?? 42.0;
   const night = nightRoughnessFactor(hourOfDay);
@@ -330,11 +333,11 @@ export function findSituationTrigger(
       const dx = a.x - b.x;
       const dz = a.z - b.z;
       const distSq = dx * dx + dz * dz;
-      if (distSq < 0.2025 || distSq > 72.25) continue;
+      if (distSq < 0.2025 || distSq > 110) continue;
 
       const sameScene = a.sceneId !== null && a.sceneId === b.sceneId;
       // Outside a shared scene, actors must be within direct conversational/walk-up range.
-      if (!sameScene && distSq > 42.25) continue;
+      if (!sameScene && distSq > (6.5 + quiet * 3.9) ** 2) continue;
       if (sameScene && a.sceneId && options?.recentSceneCooldown?.(a.sceneId)) continue;
 
       const dist = Math.sqrt(distSq);
@@ -437,7 +440,7 @@ export function findSituationTrigger(
       }
 
       // 6. Old personal beef / fallout meeting on a corner, stoop, or sidewalk
-      if (!cause && !areFriends && dist <= 4.4 && (history < -0.55 || dynamicTension >= 0.35)) {
+      if (!cause && !areFriends && dist <= 4.4 + quiet * 5 && (history < -0.55 || dynamicTension >= 0.35)) {
         if (fa && fa === fb && dynamicTension < 0.35) continue; // same crew rarely beefs randomly
         cause = "old_beef";
         causeDetail = `old beef flaring up on ${reading.block.label}`;
@@ -459,7 +462,7 @@ export function findSituationTrigger(
       ) {
         // Only flare in a shared scene if there's real friction (history, rough corner, evening, or bold personalities)
         const boldPair = (a.boldness + b.boldness) * 0.5;
-        if (history < -0.15 || reading.roughness >= 0.22 || boldPair >= 0.52 || night >= 0.3) {
+        if (history < -0.15 || reading.roughness >= 0.22 || boldPair >= 0.52 - quiet * 0.14 || night >= 0.3) {
           cause = a.sceneKind === "wall" || a.sceneKind === "break" ? "storefront_tension" : "street_words";
           causeDetail = `heated argument outside ${a.sceneLabel ?? reading.block.label}`;
           score = 32 + reading.roughness * 22 + night * 10 + boldPair * 14 + Math.max(0, -history) * 20;
@@ -468,9 +471,9 @@ export function findSituationTrigger(
       }
 
       // 8. Sidewalk words on busy/tense blocks (including Downtown daytime verbal disputes so every hood is alive)
-      if (!cause && !areFriends && dist <= 3.2 && !(fa && fa === fb)) {
+      if (!cause && !areFriends && dist <= 3.2 + quiet * 7 && !(fa && fa === fb)) {
         const boldPair = (a.boldness + b.boldness) * 0.5;
-        if (reading.danger >= 0.42 || night >= 0.45 || boldPair >= 0.62) {
+        if (reading.danger >= 0.42 || night >= 0.45 || boldPair >= 0.62 - quiet * 0.16) {
           cause = "street_words";
           causeDetail =
             reading.hood === "downtown"
@@ -494,6 +497,8 @@ export function findSituationTrigger(
       if (best && finalScore <= best.score) continue;
       if (options?.hasPoliceNear?.(mx, mz, 15)) continue;
       if (edgeBlocked(a.x, a.z, b.x, b.z, 0.04)) continue;
+      // From far apart they both walk up, so not with a road between them.
+      if (dist > 6.5 && [0.25, 0.5, 0.75].some((t) => isPointOnCityRoad(a.x + dx * -t, a.z + dz * -t, 0.2))) continue;
 
       // Bolder person is slightly more likely to be the instigator unless walk-up already chose.
       if (instigator === a && target === b && b.boldness > a.boldness + 0.12) {

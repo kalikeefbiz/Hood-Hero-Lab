@@ -723,3 +723,5 @@ Both pull requests are in, joined with the fixes below. The causes, the block an
 - The police don't answer a situation's fistfight. They only cool one down within 17 m. `getActiveHandsFight` is there for it and unused. That side is Astra's.
 - Fewer people stay put than before (41%, was 50%) in exchange for the shop visits.
 - Not tested on a real iPhone.
+
+**Small crowds (Claude, 2027-01-01).** An old iPhone draws about 20 people, and situations were rare there. `findSituationTrigger` now takes `quiet` (0 to 1): once a block has been ready for 15 seconds with nothing starting, words can start from up to 10 m apart (never across a road) and between slightly less bold people. At 20 people, Nawf Ave went from 0.5 to 1.2 per five minutes and Rio Gabriel from 0.3 to 0.8. Downtown stays calm at about 0.3.
