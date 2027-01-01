@@ -588,3 +588,138 @@ The owner: "There should be a stop in every hood." Six are new; Nawf Ave stays a
 - **Leaving:** `takeTrain` takes a person off the street and remembers kind and look in `riders` (40 at most, 4 minutes). If the player is at that person's stop after the ride, the same person walks out.
 - About 17 to 22 people arrive in 4 minutes at 08:00, and 0 to 10 leave. Fewer leave than arrive: people walk off elsewhere too. The weight for `transit` places is in `pickDestinationFor`, yours to tune.
 - The train itself is still a model that doesn't move, and the player can't ride. Not checked on a real iPhone.
+
+---
+
+## 9. Stage 5 — PR 1 ("A situation starts, and the block answers")
+
+**Branch:** `gemini/g6-stage5-situations` (from `main` `fd511cc`)  
+**Brief:** `docs/handoff/gemini-stage-5.md`
+
+### What changed for the player
+1. **Emergent street situations from real causes (`src/sim/streetSituations.ts`, `src/sim/streetCrowd.ts`):**
+   - Situations start from real local conditions already in the city: rival crew walk-ups (`crew_walkup` driven by `BlockDangerField` faction stances), dice game disputes (`dice_argument`), rough corner turf disputes (`corner_dispute`), pickup ball/kick fouls (`court_dispute`), personal history (`old_beef`), storefront/stoop friction (`storefront_tension`), and busy-sidewalk words (`street_words`).
+   - Each situation builds (`brewing` → `escalating`), turns one of four ways (`talked_down`, `walked_off`, `shoving`, or full `hands`) depending on block roughness, hour, faction stance, personal boldness, peacemakers, backers, and nearby police, then settles and releases everyone cleanly.
+   - Never grabs a person held/kept by Claude's player encounters (`canHold` / `hold` / `letGo` / `keep` preserved), never splits a walking pair (`partnerId`), never interrupts a shopper heading into a shop door, and dissolves cleanly if gunfire erupts or the player walks > 64 m away.
+   - Uses a dedicated seeded `sitRng` so situations remain 100% deterministic without perturbing the crowd's main trip/spawn RNG.
+2. **The block answers by who they are:**
+   - Friends, scene company, calm crewmates, and nearby elders/neighbors step in as **peacemakers** (cooling tension and standing between/beside principals).
+   - Bold crewmates and scene companions step in as **backers** (raising tension, squaring up on their side).
+   - When a situation turns physical (`shoving` or `hands`), bold onlookers gather at a distance (`watch`), people inside swing radius step back facing it (`backoff`, guarded against stepping off the curb into traffic), cautious pedestrians steer clear together (walking pairs agree instead of splitting), and nearby police cool situations down.
+3. **Named people react to fights and use the city (`src/sim/engine.ts`, `src/render/AvatarAdapter.ts`, minimal bridge in `src/strip/living.ts`):**
+   - Named NPCs now react to nearby fights — Claude's player fistfights (`ctx.fight`), Astra's police disputes (`police.fight`), and emergent situations — by watching, backing out of swing radius, steering clear, or stepping in as peacemakers on non-player situations, instead of walking straight through the punch radius.
+   - Named NPCs sit on free real benches (`seatsNear` from `src/strip/benches.ts`, checking crowd and named occupancy) during downtime/post-up and leave food/market errands carrying (`carry`) or eating (`eat`).
+   - **Minimal cross-lane edit (`src/strip/living.ts`, ~20 lines):** forwards `AvatarPose.doing` (`eat`/`carry`) and `AvatarPose.act` (`sit`, `watch`, `backoff`, `talk`) into `AstraAvatar`'s existing `PlayerView.street` pose path and slides seated named NPCs onto their bench seat.
+4. **Ground-truth presence vs. unobstructed LOS witnesses (`SituationRecord` for Astra's CCJ-02D):**
+   - Every situation persists a read-only `SituationRecord` in `SimSnapshotV1` (bounded at 32, deduplicated on reload) storing `presentIds` separately from `witnesses` (verified unobstructed line of sight via `edgeBlocked`, facing cone, `minDist`, `observedSec`, `clarity`: `"clear" | "partial" | "glimpse"`, `sawInitiator`, `sawOutcome`, and `response`).
+   - Never prints raw event text, intent, or witness lists to players (`?dev` inspector only shows a one-line `Situation` summary).
+
+### Fast playtest link & where to stand
+- **Fastest place to watch situations build and turn (ordinary rules, no script):**  
+  `https://kalikeefbiz.github.io/Hood-Hero-Lab/strip.html?sandbox&block&at=nawf&night` (or without `&night` for daytime)
+- **Where to stand:** stay on the Mason St sidewalk near the spawn (`(79.1, -219.1)`) looking along the block (or walk 15–25 m toward the corner hangouts / dice spots). Under ordinary rules the first situation begins in ~11 s and resolves in ~25–35 s; wait 2–3 minutes to see multiple causes and outcomes (`talked_down`, `walked_off`, `shoving`, `hands`) and bystander reactions.
+- **Named NPC fight reaction check:** `strip.html?sandbox&block` on Lil Bit Lane — start a fistfight near Quanny or a Reservoir regular and watch them back off / watch instead of walking through it.
+
+### Frequency & tuning numbers (10-minute headless sweep, seed `20261226`, `targetCount: 45`)
+
+| Hood / Block | Situations / 10 min | First starts | Outcomes (`talked_down` / `walked_off` / `shoving` / `hands`) | Dominant causes | Avg present / LOS witnesses |
+| --- | --- | --- | --- | --- | --- |
+| **The Nawf — Mason St Frontline (19:00)** | `8` | `11.3 s` | `2 / 1 / 2 / 3` | `crew_walkup (4)`, `street_words (3)`, `storefront_tension (1)` | `13.5 / 9.9` |
+| **The Nawf — Mason St Frontline (14:00)** | `6` | `11.3 s` | `2 / 2 / 1 / 1` | `crew_walkup (3)`, `dice_argument (2)`, `storefront_tension (1)` | `9.7 / 4.7` |
+| **The Reservoir — Lil Bit Lane (19:00)** | `8` | `11.3 s` | `4 / 0 / 0 / 4` | `corner_dispute (3)`, `storefront_tension (2)`, `street_words (2)`, `dice_argument (1)` | `17.0 / 8.3` |
+| **The Reservoir — Lil Bit Lane (14:00)** | `8` | `11.3 s` | `2 / 4 / 0 / 2` | `street_words (5)`, `crew_walkup (2)`, `dice_argument (1)` | `18.5 / 9.4` |
+| **Southside — Back Street Blvd (19:00)** | `6` | `11.3 s` | `0 / 0 / 5 / 1` | `street_words (3)`, `crew_walkup (2)`, `corner_dispute (1)` | `6.2 / 2.8` |
+| **Rio Gabriel — Cerveza Blvd (17:00)** | `6` | `11.3 s` | `0 / 3 / 0 / 3` | `street_words (4)`, `corner_dispute (1)`, `crew_walkup (1)` | `18.2 / 13.2` |
+| **Downtown — Civic Plaza (14:00)** | `2` | `11.3 s` | `0 / 2 / 0 / 0` | `street_words (1)`, `old_beef (1)` | `15.0 / 10.5` |
+
+*(Tunable in one place: `nextSituationCooldownSec` in `src/sim/streetSituations.ts` and `situationCooldownSec` in `src/sim/streetCrowd.ts`.)*
+
+### Audit & performance comparison vs. untouched `main` (`fd511cc`)
+- **`scripts/sim/patrol-audit.ts` (3 laps):** `cpuMsPerFrame: 0.62–0.93 ms`, `median: 0.37–0.43 ms`, `p95: 1.53–1.73 ms` (vs. `main` `0.79–1.03 ms`, `median 0.42–0.43 ms`, `p95 1.72–1.85 ms`).
+- **`scripts/sim/street-audit.ts` (8 streets × 4 hours + fleeing + night + named):**
+  - `insideWall / shoulderInWall / throughFence / throughFurniture`: **`0 / 0 / 0 / 0`** across all 32 street-time runs, fleeing stress check, night check, and named NPCs.
+  - `onRoadMidBlock` / `midBlockCrossings`: **`0 / 0`** everywhere.
+  - **60 fps smoothness:** `headingFlipPct: 0%` all 9 scopes; `snapJumps: 0` all 9 scopes; `microWobblePct: 0–0.02%` unnamed / `0.19%` named; `maxTurnDeg: <= 9.3°` unnamed / `28.1°` named (matches `main`).
+  - **Named NPCs (42, 1 day):** `averageStepMs: 0.108 ms`, `inALine: 1%`, `overlapping: 0.7%`, `standingNoReason: 0`, `withProvenance: 100%`.
+
+### Poses requested from Claude (non-blocking — uses existing `talk` / `backoff` / `fists` today)
+1. **Hold-back / separating arms pose** for peacemakers stepping between two heated people (currently reuses `talk` during verbal buildup and palms-out `backoff` during `shoving`/`hands`).
+2. **Heated argument / finger-point / chest-out idle** to distinguish `escalating` words from friendly `talk` at a glance before hands go up.
+3. **Seated eating blend** if a named or unnamed person sits on a bench while carrying food (currently `sit` takes precedence over `eat` while seated).
+
+### Honest limitations & what was NOT tested
+- **Not tested on a real iPhone** (or WebKit Safari).
+- **Word-of-mouth propagation, multi-hour/multi-day corner/shop/fallout aftermath, and shop customer recovery** are delivered in **Stage 5 PR 2** below.
+
+---
+
+## 10. Stage 5 — PR 2 ("It travels, and it lasts")
+
+**Branch:** `gemini/g6-stage5-word-and-aftermath` (stacked cleanly on PR 1 `#325` `gemini/g6-stage5-situations`)  
+**Brief:** `docs/handoff/gemini-stage-5.md`
+
+### What changed for the player
+1. **Word moves from person to person (`src/sim/streetWord.ts`, `src/sim/streetCrowd.ts`, `src/sim/informationPropagation.ts`):**
+   - Only real unobstructed LOS witnesses of a situation or gunfire start as hop-0 carriers.
+   - At 1 Hz, carriers pass word to companions in active scenes (`stoop`, `hang`, `wall`, `barrel`, `chess`), walking partners, shop queues, nearby neighbors (`< 3.5 m`), and nearby named NPCs (`< 5.5 m`). Confidence decays and the account subtly distorts at hop 2+.
+   - Named NPCs bridge street word into `InformationPropagationEngine` strictly in `streetWordOnly` mode: word moves between named NPCs via `GroupSession`s, trust, and family ties **without ever pushing unseen street situations into `activityFeed` or `news`** (`AGENTS.md §5`).
+2. **It lasts for hours or days (persisted in `SimSnapshotV1` on World Clock V3 campaign minutes):**
+   - **Corners empty & detours last hours:** `hands` fights (`7–10 h`), crew shoving clashes (`4.5 h`), and gunfire (`14 h`) create decaying `BlockAftermathRecord` entries wired directly into `BlockDangerField.evaluateAt` (so unaffiliated civilians without ties take the long way around) AND suppress casual `hang`/`dice`/`stoop`/`barrel` scene sizes on that exact corner until it cools down.
+   - **Regulars stop coming to a shop:** physical trouble outside a shop door (`8–16 h`, `24 h` for shots) OR hustlers / outside-turf crews / large crowds posting up outside a doorway deters elders, shoppers, cautious residents, and named NPCs (`shop_errand` redirects cleanly to another open neighborhood shop). Home-turf locals (`1–2` Blocc Boys outside Lil Jay's) do not empty their own store.
+   - **People who fell out remember it for 1–3 days:** cautious or losing sides (`mode: "avoid"`) refuse to join a scene where the other person is sitting and steer clear when crossing paths; bold/hot-headed rivals (`mode: "confront"`) feed `+0.38..+0.52` extra tension into `findSituationTrigger`, flaring `old_beef` right back up if they run into each other again. Never settles authoritative `GameState` relationships, injuries, deaths, or money.
+3. **Shops get their customers back (`src/sim/streetCrowd.ts`):**
+   - Walkers actively heading into a `shop`/`food`/`service` door finish stepping inside instead of getting sidetracked into a storefront `wall`/`hang` scene outside (`joinScene` skipped on active shop errands).
+   - Tuned `SCENE_SHARE` (`0.48 → 0.38`), `SCENE_STAY_SEC` (`[70, 200] → [50, 130]`), daytime `smartTripChance` (`0.78 → 0.90`), shop errand score (`+4.5 → +8.5`, `+3.5` for shoppers/elders), and post-scene shop transitions (`65%` when leaving daytime `wall`/`hang`/`break` scenes, leaving residential stoops natural).
+
+### Shop customer recovery (5-minute sweep, seed `4040`, `targetCount: 55`)
+
+| Spot | Stage 4 (`scenes: []`) | Pre-PR 2 (`with-scenes`) | **PR 2 (`with-scenes`)** | Recovery vs. `no-scenes` |
+| --- | --- | --- | --- | --- |
+| **Lil Jay's Market area (12:00)** | `69` | `42` (`-39%`) | **`60`** (`lil-jays: 8`) | **`87%`** |
+| **Blocc Boy Blvd Hero shops (13:00)** | `66` | `48` (`-27%`) | **`61`** (`pawn 12, barber 7, beauty 17`) | **`92%`** |
+| **Cerveza Blvd shops/food (14:00)** | `62` | `39` (`-37%`) | **`48`** | **`77%`** |
+| **Nawf Ave shops (14:00)** | `45` | `20` (`-56%`) | **`40`** | **`89%`** |
+| **Total (all 4 spots)** | `242` | `149` (`-38%`) | **`209`** (`+40.3%` vs pre-PR 2) | **`86.4%`** |
+
+### Fast playtest links & where to stand (ordinary rules, no script)
+- **Watch a situation start, word travel, and the corner quiet down:**  
+  `https://kalikeefbiz.github.io/Hood-Hero-Lab/strip.html?sandbox&block&at=nawf&night` — stand on Mason St (`(79.1, -219.1)`). Open `?dev` (`&dev`) to watch the `Street Word` counter grow (`pkts · hops · hot · shops · fallout`) as witnesses walk off and talk to neighbors, and watch casual hangouts thin on the hot block.
+- **Check shop traffic & door-trouble deterrence:**  
+  `https://kalikeefbiz.github.io/Hood-Hero-Lab/strip.html?sandbox&block` — stand outside Lil Jay's Market (`(0, 6)`) or walk to Blocc Boy Blvd (`(-14, 49)`) to watch steady customer turnover at Lil Jay's, Unc Ray's, Ms. Tonya's, and Reservoir Pawn alongside active street scenes.
+
+### Audit & performance comparison vs. `main` (`fd511cc`)
+- **`scripts/sim/patrol-audit.ts` (3 laps):** `cpuMsPerFrame: 0.66–1.01 ms`, `median: 0.38–0.46 ms`, `p95: 1.61–1.93 ms` (vs `main` `0.79–1.03 ms`, `median 0.42–0.43 ms`, `p95 1.72–1.85 ms`).
+- **`scripts/sim/street-audit.ts` (8 streets × 4 hours + fleeing + night + named):**
+  - `insideWall / shoulderInWall / throughFence / throughFurniture`: **`0 / 0 / 0 / 0`** everywhere.
+  - `onRoadMidBlock` / `midBlockCrossings`: **`0 / 0`** everywhere.
+  - **Night & rough-block check (23:00):** `unaffiliatedOnDangerNoReason: 0 / 0 / 0` across Mason St Frontline, Lil Bit Lane, and Downtown.
+  - **60 fps smoothness:** `headingFlipPct: 0%`, `snapJumps: 0`, `microWobblePct: 0–0.02%` unnamed / `0.19%` named, `maxTurnDeg: <= 9.3°` unnamed / `28.1°` named.
+  - **Named NPCs (42, 1 day):** `averageStepMs: 0.100 ms`, `inALine: 1%`, `overlapping: 0.7%`, `standingNoReason: 0`, `withProvenance: 100%`.
+
+### Honest limitations & what was NOT tested
+- **Not tested on a real iPhone** (or WebKit Safari).
+- **Playwright browser specs** were not run in this headless VM (no Playwright Chromium cache installed).
+- **Cross-day live playtesting** was verified via deterministic multi-hour/multi-day clock jumps and save/reload unit tests (`g6Stage5WordAndAftermath.test.ts`), not by sitting for 20+ real minutes in a live browser session.
+
+
+
+---
+
+## Claude's review of Stage 5 (2027-01-01)
+
+Both pull requests are in, joined with the fixes below. The causes, the block answering and the lasting aftermath are good work.
+
+**Fixed in review** (tests: `src/tests/stage5Review.test.ts`)
+- **Word never left the people who saw it.** 0 of 262 witnesses told anybody, because a witness was stored under a key the live crowd never looks up. The unit test passed with a made-up speaker. Witnesses now carry their `look`, and 100 simulated minutes give 673 retellings.
+- **Ids restarted after a reload**, so new situations and shootings were skipped as already heard.
+- **Taking one person out of an argument froze the others** in their stance. `detachFromSituation` now ends the situation the normal way.
+- **Named people witnessed things behind their backs**, and time was counted twice for outside witnesses.
+- **People stood inside each other** around an argument. Stances now make room, which took frames with an overlap within 9 m from 11.2% to 5.0%.
+- Street word is dropped before real rumors when the rumor list is full, and the random dispute doesn't start while a situation is running.
+
+**About the audit:** `unaffiliatedOnDangerNoReason` reads high (984 in PR 326, 2 on main) because the audit holds the clock still, so heat never fades. With the clock running over six streets it is 751, against 1,523 on main. Let the audit's clock run before using that column again.
+
+**Still open**
+- The police don't answer a situation's fistfight. They only cool one down within 17 m. `getActiveHandsFight` is there for it and unused. That side is Astra's.
+- Fewer people stay put than before (41%, was 50%) in exchange for the shop visits.
+- Not tested on a real iPhone.

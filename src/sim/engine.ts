@@ -4,6 +4,7 @@ import { MINUTES_PER_DAY, WORLD_CLOCK } from "../content/worldClock";
 import type { GameState, ZoneId } from "../core/GameState";
 import type { GangWorldView } from "../systems/gang";
 import { isPointWalkable, NPC_COLLISION_RADIUS, resolveWorldCollision } from "./derivedNavMap";
+import { SEAT_HEIGHT, seatsNear } from "../strip/benches";
 import { edgeBlocked, RESERVOIR_NAV_MAP } from "../strip/navMap";
 import {
   buildNavGraphIndex,
@@ -21,12 +22,16 @@ import { DEFAULT_STREET_OBSTACLE_INDEX } from "./streetObstacles";
 import { BlockDangerField, selectStreetDisputePair, type BlockDangerReading } from "./blockDanger";
 import { HERO_BUSINESSES, SmartPlaceRegistry } from "./citySmartObjects";
 import { StreetCrowdSim } from "./streetCrowd";
+import type { ActiveSituationView, SituationRecord } from "./streetSituations";
 import type {
+  StreetAct,
   StreetBody,
   StreetCrowdContext,
+  StreetFight,
   StreetPerson,
   StreetPersonActivity,
   StreetPersonKind,
+  StreetSeat,
 } from "./streetTypes";
 import { GroupSessionManager } from "./groupSessions";
 import { hydratePopulationFromGangWorld } from "./population";
@@ -40,6 +45,11 @@ import {
   type PlayerRelevanceContext,
   type StructuredSimWorldEvent,
 } from "./informationPropagation";
+import {
+  StreetWordLedger,
+  toCampaignMinutes,
+  type StreetWordPacket,
+} from "./streetWord";
 import {
   ClassificationRouter,
   FactionPoliticsEngine,
@@ -215,6 +225,33 @@ export function formatSimClock(minuteOfDay: number): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+interface NpcStreetBehavior {
+  fightKey: string | null;
+  fightRole: "none" | "watch" | "avoid" | "hold_back" | "step_in";
+  fightBackSec: number;
+  fightLingerSec: number;
+  seatPhase: "none" | "to_seat" | "sitting" | "rising" | "leaving_seat";
+  seat: StreetSeat | null;
+  seatFront: { x: number; z: number } | null;
+  seatFrom: { x: number; z: number } | null;
+  seatSec: number;
+  seatCooldownSec: number;
+  carryKind: "eat" | "carry" | null;
+  carrySec: number;
+  lastErrandNodeId: string | null;
+  act: StreetAct | null;
+}
+
+interface LiveStreetFight {
+  key: string;
+  x: number;
+  z: number;
+  ids: readonly [string, string];
+  isPlayerFight: boolean;
+  isHands: boolean;
+  situationId: string | null;
+}
+
 export class LivingBlockSim {
   readonly navMap: NavMap;
   readonly navIndex: NavGraphIndex;
@@ -227,6 +264,7 @@ export class LivingBlockSim {
   readonly heroController: HeroNpcController;
   readonly factionPolitics: FactionPoliticsEngine;
   readonly informationPropagation: InformationPropagationEngine;
+  readonly streetWord: StreetWordLedger;
 
   private clockMode: ClockMode;
   private readonly seed: number;
@@ -267,6 +305,10 @@ export class LivingBlockSim {
   };
   private readonly edgeLookup = new Map<string, NavEdge>();
   private readonly npcLaneState = new Map<string, { preferred: number; current: number; turnRate: number }>();
+  private readonly npcStreetBehavior = new Map<string, NpcStreetBehavior>();
+  private activeStreetFight: LiveStreetFight | null = null;
+  private activeStreetFightTtl = 0;
+  private restoredSituationRecords: SituationRecord[] = [];
   readonly blockDanger: BlockDangerField;
   readonly smartPlaces: SmartPlaceRegistry;
   private streetCrowd: StreetCrowdSim | null = null;
@@ -333,6 +375,17 @@ export class LivingBlockSim {
       },
     });
     this.informationPropagation = new InformationPropagationEngine();
+    this.streetWord = new StreetWordLedger();
+    this.blockDanger.setAftermathHeatResolver((x, z) =>
+      this.streetWord.evaluateAftermathHeatAt(
+        x,
+        z,
+        toCampaignMinutes(this.clock.engineDay, this.clock.minuteOfDay),
+      ),
+    );
+    this.streetWord.onNamedNpcHeard = (npcId, packet, hops) => {
+      this.bridgeNamedStreetWord(npcId, packet, hops);
+    };
     this.lastPlayerRelevance = {
       playerHood: this.navMap.hood,
       playerFaction: null,
@@ -782,6 +835,29 @@ export class LivingBlockSim {
     if (snapshot.informationPropagation) {
       sim.informationPropagation.restore(snapshot.informationPropagation);
     }
+    if (Array.isArray(snapshot.situationRecords) && snapshot.situationRecords.length > 0) {
+      const seenIds = new Set<string>();
+      sim.restoredSituationRecords = [];
+      for (const r of snapshot.situationRecords) {
+        if (!r || typeof r.id !== "string" || seenIds.has(r.id)) continue;
+        seenIds.add(r.id);
+        sim.restoredSituationRecords.push({
+          ...r,
+          presentIds: Array.isArray(r.presentIds) ? [...r.presentIds] : [],
+          participants: Array.isArray(r.participants) ? r.participants.map((p) => ({ ...p })) : [],
+          witnesses: Array.isArray(r.witnesses) ? r.witnesses.map((w) => ({ ...w })) : [],
+        });
+      }
+      if (sim.restoredSituationRecords.length > 32) {
+        sim.restoredSituationRecords.splice(0, sim.restoredSituationRecords.length - 32);
+      }
+    }
+    if (snapshot.streetWord) {
+      sim.streetWord.restore(snapshot.streetWord);
+      sim.streetWord.pruneExpired(
+        toCampaignMinutes(sim.clock.engineDay, sim.clock.minuteOfDay),
+      );
+    }
     return sim;
   }
 
@@ -832,6 +908,13 @@ export class LivingBlockSim {
       regionalTensionByZone: { ...this.regionalTensionByZone },
       factionPolitics: this.factionPolitics.serialize(),
       informationPropagation: this.informationPropagation.serialize(),
+      situationRecords: this.getSituationRecords().map((r) => ({
+        ...r,
+        presentIds: [...r.presentIds],
+        participants: r.participants.map((p) => ({ ...p })),
+        witnesses: r.witnesses.map((w) => ({ ...w })),
+      })),
+      streetWord: this.streetWord.serialize(),
     };
   }
 
@@ -840,6 +923,9 @@ export class LivingBlockSim {
     if (engineDay !== this.clock.engineDay) {
       this.clock.engineDay = engineDay;
       this.clock.dayWrapPending = false;
+      this.streetWord.pruneExpired(
+        toCampaignMinutes(this.clock.engineDay, this.clock.minuteOfDay),
+      );
     }
   }
 
@@ -1765,8 +1851,14 @@ export class LivingBlockSim {
       this.clock.dayWrapPending = false;
     }
 
-    // 2. Decay disturbances & local block danger spikes.
+    // 2. Decay disturbances, live street fight focus, & local block danger spikes.
     this.blockDanger.advanceClock(dt);
+    if (this.activeStreetFightTtl > 0) {
+      this.activeStreetFightTtl = Math.max(0, this.activeStreetFightTtl - dt);
+      if (this.activeStreetFightTtl <= 0) {
+        this.activeStreetFight = null;
+      }
+    }
     for (let i = this.disturbances.length - 1; i >= 0; i--) {
       this.disturbances[i]!.remainingSec -= dt;
       if (this.disturbances[i]!.remainingSec <= 0) {
@@ -1849,6 +1941,7 @@ export class LivingBlockSim {
         vx: Math.sin(n.facing) * n.speed,
         vz: Math.cos(n.facing) * n.speed,
         radius: 0.34,
+        heading: n.facing,
       });
     }
     if (this.streetCrowd) {
@@ -2192,15 +2285,35 @@ export class LivingBlockSim {
     const startId = startNode?.id ?? npc.currentNodeId;
     npc.currentNodeId = startId;
 
-    // Stage 4: if a named NPC has a poor relationship with a Hero shop owner, take casual
-    // shop errands to another open neighborhood shop instead (never overrides story obligations).
+    // Stage 4 + Stage 5 PR 2: if a named NPC has poor affinity with a Hero shop owner OR
+    // heard/saw trouble or rough loiterers at a shop door, take casual shop errands elsewhere.
     if (
       goal.activity === "shop_errand" &&
-      goal.priority < BEHAVIOR_PRIORITY.narrativeObligation &&
-      HERO_BUSINESSES[goal.targetNodeId]
+      goal.priority < BEHAVIOR_PRIORITY.narrativeObligation
     ) {
-      const hero = HERO_BUSINESSES[goal.targetNodeId]!;
-      if (hero.ownerId !== npc.id && this.relationships.getAffinity(npc.id, hero.ownerId) < -25) {
+      const hero = HERO_BUSINESSES[goal.targetNodeId];
+      const badAffinity =
+        hero !== undefined &&
+        hero.ownerId !== npc.id &&
+        this.relationships.getAffinity(npc.id, hero.ownerId) < -25;
+      const nowMin = toCampaignMinutes(this.clock.engineDay, this.clock.minuteOfDay);
+      const profileForShop = this.profiles.get(npc.id);
+      const bpForShop = this.behavioralProfiles.get(npc.id);
+      const doorAvoid =
+        hero?.ownerId !== npc.id
+          ? this.streetWord.shopAvoidanceFor(
+              goal.targetNodeId,
+              {
+                id: npc.id,
+                isNamed: true,
+                kind: "named",
+                affiliation: profileForShop?.affiliation ?? null,
+                boldness: bpForShop ? Math.min(1, bpForShop.traits.risk / 100) : 0.45,
+              },
+              nowMin,
+            )
+          : 0;
+      if (badAffinity || doorAvoid >= 0.52) {
         const alts: [string, string, string][] = [
           ["door:res-store-liquor-deli", "res-store-liquor-deli", "Reservoir Liquor & Deli"],
           ["door:reservoir.lil-jays", "reservoir.lil-jays", "Lil Jay's Market"],
@@ -2210,12 +2323,26 @@ export class LivingBlockSim {
           if (altNodeId === goal.targetNodeId || !this.navIndex.nodeById.has(altNodeId)) continue;
           const altHero = HERO_BUSINESSES[altNodeId];
           if (altHero && this.relationships.getAffinity(npc.id, altHero.ownerId) < -25) continue;
+          const altAvoid = this.streetWord.shopAvoidanceFor(
+            altNodeId,
+            {
+              id: npc.id,
+              isNamed: true,
+              kind: "named",
+              affiliation: profileForShop?.affiliation ?? null,
+              boldness: bpForShop ? Math.min(1, bpForShop.traits.risk / 100) : 0.45,
+            },
+            nowMin,
+          );
+          if (altAvoid >= 0.52) continue;
           goal = {
             ...goal,
             targetNodeId: altNodeId,
             destinationId: altDestId,
             destinationLabel: altLabel,
-            reason: `Taking business to ${altLabel} instead`,
+            reason: badAffinity
+              ? `Taking business to ${altLabel} instead`
+              : `Steering clear of trouble outside ${goal.destinationLabel}`,
           };
           break;
         }
@@ -2547,6 +2674,7 @@ export class LivingBlockSim {
 
     // Stationary player conversation pause: hold position and smoothly face the player.
     if (npc.goal.activity === "player_talk") {
+      this.clearNamedStreetAction(npc.id);
       npc.speed = 0;
       npc.locomotion = "interact";
       const targetPos = this.conversationTargets.get(npc.id) ?? this.playerContext;
@@ -2560,10 +2688,32 @@ export class LivingBlockSim {
       return;
     }
 
+    const beh = this.getOrCreateNpcStreetBehavior(npc.id);
+    if (beh.seatCooldownSec > 0) beh.seatCooldownSec = Math.max(0, beh.seatCooldownSec - dt);
+    if (beh.carrySec > 0) {
+      beh.carrySec = Math.max(0, beh.carrySec - dt);
+      if (beh.carrySec <= 0) beh.carryKind = null;
+    }
+    beh.act = null;
+
+    // Stage 5: Named NPCs react to live street fights (player's fistfights, police disputes,
+    // and emergent situations) instead of walking straight through them.
+    if (!npc.isIndoors && this.stepNamedFightReaction(npc, profile, beh, dt)) {
+      return;
+    }
+
+    // Stage 5: Active bench-sitting cycle for named NPCs (to_seat -> sitting -> rising -> leaving_seat).
+    if (!npc.isIndoors && beh.seatPhase !== "none") {
+      if (this.stepNamedBenchSeat(npc, profile, beh, dt)) {
+        return;
+      }
+    }
+
     // Stationary social / yield / watching states.
     if (npc.goal.activity === "social_chat") {
       npc.speed = 0;
       npc.locomotion = "interact";
+      beh.act = { kind: "talk", speaks: Math.floor(this.clock.tickCount / 40) % 2 === 0 };
       if (npc.goal.partnerId) {
         const partner = this.npcs.find((p) => p.id === npc.goal.partnerId);
         if (partner) {
@@ -2600,6 +2750,10 @@ export class LivingBlockSim {
       if (exitNode?.facing !== undefined) {
         npc.facing = exitNode.facing;
       }
+      // Emerging from a food/market/shop door: carry groceries or eat food like everyone else.
+      if (exitNode) {
+        this.maybeGrantNamedFoodOrBag(npc, beh, exitNode.id);
+      }
     }
 
     // If at destination, settle into idle / interact / wait pose — or step indoors through the door.
@@ -2631,6 +2785,12 @@ export class LivingBlockSim {
           if (targetNode.facing !== undefined) {
             npc.facing = targetNode.facing;
           }
+          this.maybeGrantNamedFoodOrBag(npc, beh, targetNode.id);
+        }
+
+        // Stage 5: Named NPCs use nearby free benches when settled on casual downtime/post-up slots.
+        if (this.maybeStartNamedBenchSeat(npc, profile, beh)) {
+          return;
         }
 
         // People sharing a destination stand side by side, not on one point: step to this
@@ -2676,9 +2836,21 @@ export class LivingBlockSim {
         npc.goal.activity === "visit_neighbor"
       ) {
         npc.locomotion = "interact";
+        if (npc.goal.activity === "shop_errand" && targetNode) {
+          this.maybeGrantNamedFoodOrBag(npc, beh, targetNode.id);
+        }
       } else {
         npc.locomotion = "idle";
       }
+      return;
+    }
+
+    // While strolling past a free bench on a casual trip, named NPCs may stop to sit for a spell.
+    if (
+      npc.goal.activity === "stroll" &&
+      npc.goal.priority < BEHAVIOR_PRIORITY.narrativeObligation &&
+      this.maybeStartNamedBenchSeat(npc, profile, beh)
+    ) {
       return;
     }
 
@@ -3278,6 +3450,15 @@ export class LivingBlockSim {
       regionalTensionByZone: { ...this.regionalTensionByZone },
       factionPolitics: this.factionPolitics.serialize(),
       informationPropagation: this.informationPropagation.serialize(),
+      activeSituation: this.getActiveSituation(),
+      situationRecords: [...this.getSituationRecords()],
+      streetWord: {
+        packets: this.streetWord.getPackets().length,
+        hops: this.streetWord.getPackets().reduce((sum, p) => sum + p.hopCount, 0),
+        hotBlocks: this.streetWord.getBlockAftermath().length,
+        avoidedShops: this.streetWord.getShopAvoidance().length,
+        falloutPairs: this.streetWord.getFalloutRecords().length,
+      },
     };
   }
 
@@ -3286,8 +3467,627 @@ export class LivingBlockSim {
     return this.blockDanger.evaluateAt(x, z, hourOfDay ?? this.clock.minuteOfDay / 60);
   }
 
+  /** Returns the currently active emergent street situation, if any. */
+  getActiveSituation(): ActiveSituationView | null {
+    return this.streetCrowd ? this.streetCrowd.getActiveSituation() : null;
+  }
+
+  /** Returns ground-truth witness & presence records for finished street situations (for Astra's detectives). */
+  getSituationRecords(): readonly SituationRecord[] {
+    return this.streetCrowd ? this.streetCrowd.getSituationRecords() : this.restoredSituationRecords;
+  }
+
+  /** Returns the shared Stage 5 PR 2 street-word & aftermath ledger. */
+  getStreetWordLedger(): StreetWordLedger {
+    return this.streetWord;
+  }
+
   /**
-   * Lazily initialized unified simulation for unnamed street pedestrians (G6 Stages 1–3).
+   * Bridges a street-word packet heard by a named NPC into `InformationPropagationEngine`
+   * strictly in `streetWordOnly` mode so it spreads between named NPCs via GroupSessions,
+   * family ties, and trust WITHOUT pushing unseen street situations into activityFeed or news.
+   */
+  private bridgeNamedStreetWord(npcId: string, packet: StreetWordPacket, hops: number): void {
+    if (!this.behavioralProfiles.has(npcId)) return;
+    const added = this.informationPropagation.addHolderToRumor(
+      packet.sourceSituationId,
+      npcId,
+      this.clock.engineDay,
+      this.clock.minuteOfDay,
+      hops,
+      hops === 0 ? 0.92 : Math.max(0.5, 0.85 - hops * 0.1),
+      hops === 0 ? "witness" : "street_word",
+    );
+    if (added) return;
+    const factions: import("../core/GameState").FactionId[] = [];
+    if (packet.instigatorFaction) factions.push(packet.instigatorFaction);
+    if (packet.targetFaction && packet.targetFaction !== packet.instigatorFaction) {
+      factions.push(packet.targetFaction);
+    }
+    const structured: StructuredSimWorldEvent = {
+      id: `sw:${packet.sourceSituationId}`,
+      sourceEventId: packet.sourceSituationId,
+      day: packet.originDay,
+      minuteOfDay: packet.originMinute,
+      kind: packet.severity === "shots" || packet.severity === "fight" ? "violence" : "disturbance",
+      zone: packet.zone,
+      locationId: packet.placeId ?? undefined,
+      title: `Street word on ${packet.blockLabel}`,
+      summary: hops >= 2 ? packet.distortedAccount : packet.baseAccount,
+      actorIds: packet.actorIds,
+      factionIds: factions,
+      visibility: "local_witnesses",
+      severity: packet.severity === "shots" ? "significant" : "minor",
+      streetWordOnly: true,
+      initialHolderIds: [npcId],
+    };
+    this.informationPropagation.ingestEvent(structured, this.behavioralProfiles, this.lastPlayerRelevance);
+  }
+
+  /**
+   * Sets or clears a live street fight focus so named NPCs react (watch, back away, hold back,
+   * or steer clear) instead of walking straight through it. Refreshed automatically by
+   * `stepStreetCrowd` from the player's fight, police disputes, and emergent situations.
+   */
+  setActiveStreetFight(
+    fight: StreetFight | null,
+    options?: { isPlayerFight?: boolean; isHands?: boolean; situationId?: string | null; ttlSec?: number },
+  ): void {
+    if (!fight) {
+      this.activeStreetFight = null;
+      this.activeStreetFightTtl = 0;
+      return;
+    }
+    const key = `${fight.ids[0]}|${fight.ids[1]}`;
+    this.activeStreetFight = {
+      key,
+      x: fight.x,
+      z: fight.z,
+      ids: fight.ids,
+      isPlayerFight: options?.isPlayerFight ?? false,
+      isHands: options?.isHands ?? true,
+      situationId: options?.situationId ?? null,
+    };
+    this.activeStreetFightTtl = options?.ttlSec ?? 0.65;
+  }
+
+  /** Returns observable street activity (`doing`) and body gesture (`act`) for a named NPC. */
+  getNpcStreetState(npcId: string): { doing: StreetPersonActivity; act?: StreetAct; look: number } | null {
+    const npc = this.npcs.find((n) => n.id === npcId);
+    if (!npc || npc.isIndoors) return null;
+    const beh = this.npcStreetBehavior.get(npcId);
+    let look = 0x811c9dc5;
+    for (let k = 0; k < npc.id.length; k++) {
+      look = Math.imul(look ^ npc.id.charCodeAt(k), 16777619) >>> 0;
+    }
+    const doing = mapNpcActivityToStreetDoing(npc, beh);
+    return {
+      doing,
+      ...(beh?.act ? { act: beh.act } : {}),
+      look,
+    };
+  }
+
+  private getOrCreateNpcStreetBehavior(npcId: string): NpcStreetBehavior {
+    let beh = this.npcStreetBehavior.get(npcId);
+    if (!beh) {
+      beh = {
+        fightKey: null,
+        fightRole: "none",
+        fightBackSec: 0,
+        fightLingerSec: 0,
+        seatPhase: "none",
+        seat: null,
+        seatFront: null,
+        seatFrom: null,
+        seatSec: 0,
+        seatCooldownSec: 6,
+        carryKind: null,
+        carrySec: 0,
+        lastErrandNodeId: null,
+        act: null,
+      };
+      this.npcStreetBehavior.set(npcId, beh);
+    }
+    return beh;
+  }
+
+  private clearNamedStreetAction(npcId: string): void {
+    const beh = this.npcStreetBehavior.get(npcId);
+    if (!beh) return;
+    beh.seatPhase = "none";
+    beh.seat = null;
+    beh.seatFront = null;
+    beh.seatFrom = null;
+    beh.seatSec = 0;
+    beh.fightKey = null;
+    beh.fightRole = "none";
+    beh.fightBackSec = 0;
+    beh.fightLingerSec = 0;
+    beh.act = null;
+  }
+
+  private isNamedBenchTaken(x: number, z: number, selfId: string): boolean {
+    if (this.streetCrowd?.isSeatTakenByCrowd(x, z)) return true;
+    for (const [id, b] of this.npcStreetBehavior) {
+      if (id === selfId || b.seatPhase === "none" || !b.seatFront) continue;
+      if (Math.hypot(b.seatFront.x - x, b.seatFront.z - z) < 0.35) return true;
+    }
+    return false;
+  }
+
+  private namedWalksStraight(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
+    let { x, z } = a;
+    for (let i = 0; i < 60; i++) {
+      const d = Math.hypot(b.x - x, b.z - z);
+      if (d < 0.1) return true;
+      const step = Math.min(d, 0.15);
+      const to = resolveFullCollision(
+        x,
+        z,
+        x + ((b.x - x) / d) * step,
+        z + ((b.z - z) / d) * step,
+        this.navMap,
+        NPC_COLLISION_RADIUS,
+        FURNITURE_BODY_RADIUS,
+        DEFAULT_STREET_OBSTACLE_INDEX,
+      );
+      if (Math.hypot(to.x - x, to.z - z) < step * 0.4) return false;
+      x = to.x;
+      z = to.z;
+    }
+    return false;
+  }
+
+  private maybeGrantNamedFoodOrBag(
+    npc: SimNpcState,
+    beh: NpcStreetBehavior,
+    nodeId: string,
+  ): void {
+    if (beh.lastErrandNodeId === nodeId && beh.carrySec > 0) return;
+    const offer = this.smartPlaces.getOfferByNavNode(nodeId);
+    const lower = `${nodeId} ${offer?.place.label ?? ""}`.toLowerCase();
+    let kind: "eat" | "carry" | null = offer?.postExitCarry ?? null;
+    if (!kind) {
+      if (
+        lower.includes("taqueria") ||
+        lower.includes("deli") ||
+        lower.includes("food") ||
+        lower.includes("fish") ||
+        lower.includes("cafe")
+      ) {
+        kind = "eat";
+      } else if (
+        lower.includes("lil-jays") ||
+        lower.includes("market") ||
+        lower.includes("bodega") ||
+        lower.includes("laundry") ||
+        lower.includes("beauty") ||
+        lower.includes("pawn") ||
+        lower.includes("liquor")
+      ) {
+        kind = "carry";
+      }
+    }
+    if (!kind) return;
+    beh.lastErrandNodeId = nodeId;
+    beh.carryKind = kind;
+    beh.carrySec = this.rng.range(22, 36);
+  }
+
+  private maybeStartNamedBenchSeat(
+    npc: SimNpcState,
+    profile: SimNpcProfile,
+    beh: NpcStreetBehavior,
+  ): boolean {
+    if (beh.seatPhase !== "none" || beh.seatCooldownSec > 0) return false;
+    if (this.activeStreetFight && Math.hypot(npc.x - this.activeStreetFight.x, npc.z - this.activeStreetFight.z) < 18) {
+      return false;
+    }
+    if (npc.goal.priority >= BEHAVIOR_PRIORITY.narrativeObligation) return false;
+    if (
+      npc.goal.activity === "work_shift" ||
+      npc.goal.activity === "combat_engage" ||
+      npc.goal.activity === "player_talk" ||
+      npc.goal.activity === "react_disturbance" ||
+      npc.goal.activity === "recover_route"
+    ) {
+      return false;
+    }
+    const nearby = seatsNear(npc.x, npc.z, 4.8);
+    if (nearby.length === 0) {
+      beh.seatCooldownSec = 4.0;
+      return false;
+    }
+    beh.seatCooldownSec = 18;
+    // Higher chance for residents/elders/post-food breaks; keeps benches lived-in without emptying posts.
+    const baseChance = beh.carryKind === "eat" ? 0.55 : profile.affiliation ? 0.22 : 0.35;
+    if (this.rng.next() >= baseChance) return false;
+
+    for (const s of nearby) {
+      if (this.isNamedBenchTaken(s.front.x, s.front.z, npc.id)) continue;
+      if (!this.namedWalksStraight(npc, s.front) || !this.namedWalksStraight(s.front, npc)) continue;
+      beh.seatPhase = "to_seat";
+      beh.seat = { x: s.x, z: s.z, facing: s.facing, height: SEAT_HEIGHT, foot: 0 };
+      beh.seatFront = { x: s.front.x, z: s.front.z };
+      beh.seatFrom = { x: npc.x, z: npc.z };
+      beh.seatSec = this.rng.range(24, 52);
+      // Midday / evening bench break: occasionally bring a snack along so named NPCs eat on benches too.
+      const hour = this.clock.minuteOfDay / 60;
+      if (!beh.carryKind && hour >= 11 && hour < 21 && this.rng.next() < 0.32) {
+        beh.carryKind = "eat";
+        beh.carrySec = beh.seatSec;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  private stepNamedBenchSeat(
+    npc: SimNpcState,
+    profile: SimNpcProfile,
+    beh: NpcStreetBehavior,
+    dt: number,
+  ): boolean {
+    // Immediately abandon sitting if an emergency, combat, or narrative obligation kicks in.
+    if (
+      npc.goal.activity === "react_disturbance" ||
+      npc.goal.activity === "combat_engage" ||
+      npc.goal.activity === "work_shift" ||
+      npc.goal.priority >= BEHAVIOR_PRIORITY.narrativeObligation
+    ) {
+      beh.seatPhase = "none";
+      beh.seat = null;
+      beh.seatFront = null;
+      beh.seatFrom = null;
+      return false;
+    }
+
+    if (beh.seatPhase === "to_seat" && beh.seatFront && beh.seat) {
+      const dx = beh.seatFront.x - npc.x;
+      const dz = beh.seatFront.z - npc.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.08) {
+        const pace = profile.walkSpeed * 0.72;
+        const step = Math.min(d, pace * dt);
+        const to = resolveFullCollision(
+          npc.x,
+          npc.z,
+          npc.x + (dx / d) * step,
+          npc.z + (dz / d) * step,
+          this.navMap,
+          NPC_COLLISION_RADIUS,
+          FURNITURE_BODY_RADIUS,
+          DEFAULT_STREET_OBSTACLE_INDEX,
+        );
+        const moved = Math.hypot(to.x - npc.x, to.z - npc.z);
+        if (moved < step * 0.15) {
+          beh.seatPhase = "none";
+          beh.seat = null;
+          return false;
+        }
+        npc.x = to.x;
+        npc.z = to.z;
+        npc.speed = dt > 0 ? Math.min(pace, moved / dt) : 0;
+        npc.facing = turnToward(npc.facing, Math.atan2(dx, dz), 4.5 * dt);
+        npc.locomotion = "walk";
+        return true;
+      }
+      beh.seatPhase = "sitting";
+    }
+
+    if (beh.seatPhase === "sitting" && beh.seat) {
+      beh.seatSec -= dt;
+      npc.speed = 0;
+      npc.facing = turnToward(npc.facing, beh.seat.facing, 4.5 * dt);
+      npc.locomotion = "idle";
+      beh.act = { kind: "sit", seat: beh.seat };
+      if (beh.seatSec <= 0) {
+        beh.seatPhase = "rising";
+        beh.seatSec = 1.6;
+      }
+      return true;
+    }
+
+    if (beh.seatPhase === "rising") {
+      beh.seatSec -= dt;
+      npc.speed = 0;
+      npc.locomotion = "wait";
+      beh.act = null;
+      if (beh.seatSec <= 0) {
+        beh.seatPhase = "leaving_seat";
+        beh.seatSec = 10;
+      }
+      return true;
+    }
+
+    if (beh.seatPhase === "leaving_seat" && beh.seatFrom) {
+      beh.seatSec -= dt;
+      const dx = beh.seatFrom.x - npc.x;
+      const dz = beh.seatFrom.z - npc.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.12 && beh.seatSec > 0) {
+        const pace = profile.walkSpeed * 0.72;
+        const step = Math.min(d, pace * dt);
+        const to = resolveFullCollision(
+          npc.x,
+          npc.z,
+          npc.x + (dx / d) * step,
+          npc.z + (dz / d) * step,
+          this.navMap,
+          NPC_COLLISION_RADIUS,
+          FURNITURE_BODY_RADIUS,
+          DEFAULT_STREET_OBSTACLE_INDEX,
+        );
+        const moved = Math.hypot(to.x - npc.x, to.z - npc.z);
+        if (moved >= step * 0.15) {
+          npc.x = to.x;
+          npc.z = to.z;
+          npc.speed = dt > 0 ? Math.min(pace, moved / dt) : 0;
+          npc.facing = turnToward(npc.facing, Math.atan2(dx, dz), 4.5 * dt);
+          npc.locomotion = "walk";
+          return true;
+        }
+      }
+      beh.seatPhase = "none";
+      beh.seat = null;
+      beh.seatFront = null;
+      beh.seatFrom = null;
+      beh.seatCooldownSec = 45;
+      return false;
+    }
+
+    beh.seatPhase = "none";
+    return false;
+  }
+
+  private stepNamedFightReaction(
+    npc: SimNpcState,
+    profile: SimNpcProfile,
+    beh: NpcStreetBehavior,
+    dt: number,
+  ): boolean {
+    const fight = this.activeStreetFight;
+    if (!fight || fight.ids[0] === npc.id || fight.ids[1] === npc.id) {
+      if (beh.fightKey) {
+        beh.fightKey = null;
+        if (beh.fightRole === "watch" || beh.fightRole === "hold_back" || beh.fightRole === "step_in") {
+          beh.fightLingerSec = this.rng.range(1.2, 2.6);
+        }
+        beh.fightRole = "none";
+      }
+      if (beh.fightLingerSec > 0) {
+        beh.fightLingerSec = Math.max(0, beh.fightLingerSec - dt);
+        npc.speed = 0;
+        npc.locomotion = "wait";
+        beh.act = { kind: "watch" };
+        return true;
+      }
+      return false;
+    }
+
+    const fd = Math.hypot(npc.x - fight.x, npc.z - fight.z);
+    if (fd > 16.5) {
+      if (beh.fightKey === fight.key) {
+        beh.fightKey = null;
+        beh.fightRole = "none";
+      }
+      return false;
+    }
+
+    // Abort bench sitting cleanly if a fight breaks out nearby.
+    if (beh.seatPhase !== "none") {
+      beh.seatPhase = "none";
+      beh.seat = null;
+      beh.seatFront = null;
+      beh.seatFrom = null;
+    }
+
+    if (beh.fightKey !== fight.key) {
+      beh.fightKey = fight.key;
+      const bp = this.behavioralProfiles.get(npc.id);
+      const isSteward = bp?.classification === "steward" || profile.classification === "steward";
+      const lawful = profile.canonicalTraits?.lawful ?? 50;
+      const cautious = isSteward || profile.traits.caution >= 62 || lawful >= 72;
+      const canStepIn =
+        !fight.isPlayerFight &&
+        fight.situationId !== null &&
+        fd < 8.5 &&
+        npc.goal.priority < BEHAVIOR_PRIORITY.narrativeObligation &&
+        npc.goal.activity !== "work_shift";
+
+      if (cautious && !canStepIn) {
+        beh.fightRole = "avoid";
+        beh.fightBackSec = fd < 8.0 ? this.rng.range(0.8, 1.5) : 0;
+      } else if (canStepIn && (profile.traits.sociability >= 68 || (profile.traits.caution >= 45 && lawful >= 52))) {
+        beh.fightRole = "hold_back";
+      } else if (cautious) {
+        beh.fightRole = "avoid";
+        beh.fightBackSec = fd < 8.0 ? this.rng.range(0.8, 1.5) : 0;
+      } else {
+        beh.fightRole = "watch";
+      }
+    }
+
+    // Report named NPC observation/intervention back to the active emergent situation (for Astra's detectives).
+    if (fight.situationId && this.streetCrowd) {
+      const response =
+        beh.fightRole === "hold_back"
+          ? "held_back"
+          : beh.fightRole === "step_in"
+            ? "stepped_in"
+            : beh.fightRole === "avoid"
+              ? "left"
+              : "watched";
+      this.streetCrowd.recordExternalWitness(
+        {
+          id: npc.id,
+          isNamed: true,
+          kind: npc.affiliation ?? "named",
+          affiliation: npc.affiliation,
+          x: npc.x,
+          z: npc.z,
+          heading: npc.facing,
+          response,
+        },
+        0, // The crowd already counts how long they have been looking.
+        this.clock.minuteOfDay / 60,
+      );
+    }
+
+    const toFight = Math.atan2(fight.x - npc.x, fight.z - npc.z);
+
+    // 1. Peacemaker named NPC stepping up to hold someone back in an emergent non-player situation.
+    if (beh.fightRole === "hold_back") {
+      const idealDist = 2.45;
+      npc.facing = turnToward(npc.facing, toFight, 4.5 * dt);
+      if (Math.abs(fd - idealDist) > 0.35) {
+        const sign = fd > idealDist ? 1 : -1;
+        const step = Math.min(Math.abs(fd - idealDist), profile.walkSpeed * 0.72 * dt);
+        const dirX = ((fight.x - npc.x) / (fd || 1)) * sign;
+        const dirZ = ((fight.z - npc.z) / (fd || 1)) * sign;
+        const to = resolveFullCollision(
+          npc.x,
+          npc.z,
+          npc.x + dirX * step,
+          npc.z + dirZ * step,
+          this.navMap,
+          NPC_COLLISION_RADIUS,
+          FURNITURE_BODY_RADIUS,
+          DEFAULT_STREET_OBSTACLE_INDEX,
+        );
+        const moved = Math.hypot(to.x - npc.x, to.z - npc.z);
+        npc.x = to.x;
+        npc.z = to.z;
+        npc.speed = dt > 0 ? Math.min(profile.walkSpeed * 0.72, moved / dt) : 0;
+        npc.locomotion = npc.speed > 0.15 ? "walk" : "interact";
+      } else {
+        npc.speed = 0;
+        npc.locomotion = "interact";
+      }
+      beh.act = fight.isHands ? { kind: "backoff" } : { kind: "talk", speaks: true };
+      return true;
+    }
+
+    // 2. Watching named NPC: keep safe 4.2..9.8 m ring, back away if too close, never walk through!
+    if (beh.fightRole === "watch") {
+      npc.facing = turnToward(npc.facing, toFight, 4.5 * dt);
+      if (fd < 4.2) {
+        const awayX = (npc.x - fight.x) / (fd || 1);
+        const awayZ = (npc.z - fight.z) / (fd || 1);
+        const step = Math.min(4.4 - fd, profile.walkSpeed * 0.72 * dt);
+        const to = resolveFullCollision(
+          npc.x,
+          npc.z,
+          npc.x + awayX * step,
+          npc.z + awayZ * step,
+          this.navMap,
+          NPC_COLLISION_RADIUS,
+          FURNITURE_BODY_RADIUS,
+          DEFAULT_STREET_OBSTACLE_INDEX,
+        );
+        const moved = Math.hypot(to.x - npc.x, to.z - npc.z);
+        npc.x = to.x;
+        npc.z = to.z;
+        npc.speed = dt > 0 ? Math.min(profile.walkSpeed * 0.72, moved / dt) : 0;
+        npc.locomotion = "wait";
+        beh.act = { kind: "backoff" };
+        return true;
+      }
+      if (fd <= 10.2) {
+        npc.speed = 0;
+        npc.locomotion = "wait";
+        beh.act = { kind: "watch" };
+        return true;
+      }
+      // Walking toward the fight from 10.2..16.5 m: pause at the edge instead of marching into it.
+      if (npc.pathIndex < npc.path.length) {
+        const nextWp = this.navIndex.nodeById.get(npc.path[npc.pathIndex]!);
+        if (nextWp && Math.hypot(nextWp.x - fight.x, nextWp.z - fight.z) < fd - 0.5) {
+          npc.speed = 0;
+          npc.locomotion = "wait";
+          beh.act = { kind: "watch" };
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // 3. Cautious / steward named NPC: back away briefly if close, then step clear to >= 11 m.
+    if (beh.fightRole === "avoid") {
+      if (beh.fightBackSec > 0) {
+        beh.fightBackSec = Math.max(0, beh.fightBackSec - dt);
+        npc.facing = turnToward(npc.facing, toFight, 4.5 * dt);
+        const awayX = (npc.x - fight.x) / (fd || 1);
+        const awayZ = (npc.z - fight.z) / (fd || 1);
+        const step = profile.walkSpeed * 0.65 * dt;
+        const to = resolveFullCollision(
+          npc.x,
+          npc.z,
+          npc.x + awayX * step,
+          npc.z + awayZ * step,
+          this.navMap,
+          NPC_COLLISION_RADIUS,
+          FURNITURE_BODY_RADIUS,
+          DEFAULT_STREET_OBSTACLE_INDEX,
+        );
+        const moved = Math.hypot(to.x - npc.x, to.z - npc.z);
+        npc.x = to.x;
+        npc.z = to.z;
+        npc.speed = dt > 0 ? Math.min(profile.walkSpeed * 0.65, moved / dt) : 0;
+        npc.locomotion = "wait";
+        beh.act = { kind: "backoff" };
+        return true;
+      }
+      if (fd < 11.2) {
+        const awayX = (npc.x - fight.x) / (fd || 1);
+        const awayZ = (npc.z - fight.z) / (fd || 1);
+        const pace = profile.walkSpeed * 1.15;
+        const step = Math.min(11.4 - fd, pace * dt);
+        const to = resolveFullCollision(
+          npc.x,
+          npc.z,
+          npc.x + awayX * step,
+          npc.z + awayZ * step,
+          this.navMap,
+          NPC_COLLISION_RADIUS,
+          FURNITURE_BODY_RADIUS,
+          DEFAULT_STREET_OBSTACLE_INDEX,
+        );
+        const moved = Math.hypot(to.x - npc.x, to.z - npc.z);
+        if (moved > 1e-3) {
+          npc.x = to.x;
+          npc.z = to.z;
+          npc.speed = dt > 0 ? Math.min(pace, moved / dt) : 0;
+          npc.facing = turnToward(npc.facing, Math.atan2(awayX, awayZ), 4.5 * dt);
+          npc.locomotion = "walk";
+          return true;
+        }
+        // Cornered against a wall: keep hands up and stay out of the fight.
+        npc.speed = 0;
+        npc.facing = turnToward(npc.facing, toFight, 4.5 * dt);
+        npc.locomotion = "wait";
+        beh.act = { kind: "backoff" };
+        return true;
+      }
+      // Safe distance >= 11.2 m: if normal path heads back into the fight, hold clear until it ends.
+      if (npc.pathIndex < npc.path.length) {
+        const nextWp = this.navIndex.nodeById.get(npc.path[npc.pathIndex]!);
+        if (nextWp && Math.hypot(nextWp.x - fight.x, nextWp.z - fight.z) < 10.5) {
+          npc.speed = 0;
+          npc.facing = turnToward(npc.facing, toFight, 4.5 * dt);
+          npc.locomotion = "wait";
+          beh.act = { kind: "watch" };
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Lazily initialized unified simulation for unnamed street pedestrians (G6 Stages 1–5).
    * Shares live `blockDanger` (faction diplomacy, regional tension, local incidents) with
    * named NPCs. Unnamed people never enter `peopleHere`, `peopleNear`, or saved checkpoints.
    */
@@ -3297,7 +4097,11 @@ export class LivingBlockSim {
         seed: (this.seed ^ 0x517cc1b7) >>> 0,
         dangerField: this.blockDanger,
         smartRegistry: this.smartPlaces,
+        wordLedger: this.streetWord,
       });
+      if (this.restoredSituationRecords.length > 0) {
+        this.streetCrowd.restoreSituationRecords(this.restoredSituationRecords);
+      }
     }
     return this.streetCrowd;
   }
@@ -3323,7 +4127,8 @@ export class LivingBlockSim {
     if (demonstrate || now>=p.nextFight) {
       // Two strangers with a reason (rivals, one corner, a rough block late), never friends out together. The distances and
       // `doing` are what streetDispute accepts.
-      const cause = demonstrate ? null : selectStreetDisputePair(walkers.filter(w=>w.doing==="walk"), this.blockDanger, this.clock.minuteOfDay/60, player,
+      // One fight at a time on a block: not while the crowd has its own going (Stage 5).
+      const cause = demonstrate || crowd.getActiveSituation() ? null : selectStreetDisputePair(walkers.filter(w=>w.doing==="walk"), this.blockDanger, this.clock.minuteOfDay/60, player,
         { minPairDist: 0.55, maxPairDist: 1.45, losCheck: (ax,az,bx,bz)=>!edgeBlocked(ax,az,bx,bz,0.04) });
       const pair = demonstrate ? crowd.stageDispute(player, 6) : cause ? [cause.a,cause.b] : [];
       streetDispute(state,p,pair,people,player,demonstrate);
@@ -3357,7 +4162,31 @@ export class LivingBlockSim {
         extras.push(ctx.extraBodies[i]!);
       }
     }
-    return crowd.step(dt, { ...ctx, extraBodies: extras, fight: ctx.fight ?? this.police?.fight });
+    const result = crowd.step(dt, {
+      ...ctx,
+      day: ctx.day ?? this.clock.engineDay,
+      minuteOfDay: ctx.minuteOfDay ?? this.clock.minuteOfDay,
+      extraBodies: extras,
+      fight: ctx.fight ?? this.police?.fight,
+    });
+
+    // Feed live player fistfights, police disputes, and emergent situations into named NPCs
+    // so named characters react instead of walking straight through a fight.
+    if (ctx.fight) {
+      this.setActiveStreetFight(ctx.fight, { isPlayerFight: true, isHands: true, situationId: null });
+    } else if (this.police?.fight) {
+      this.setActiveStreetFight(this.police.fight, { isPlayerFight: false, isHands: true, situationId: null });
+    } else {
+      const activeSit = crowd.getActiveSituation();
+      if (activeSit && (activeSit.phase === "escalating" || (activeSit.phase === "climax" && activeSit.outcome !== "talked_down"))) {
+        this.setActiveStreetFight(
+          { ids: [activeSit.instigatorId, activeSit.targetId], x: activeSit.x, z: activeSit.z },
+          { isPlayerFight: false, isHands: activeSit.isHands, situationId: activeSit.id },
+        );
+      }
+    }
+
+    return result;
   }
 
   /** Returns active unnamed street people only (never includes canonical named NPCs). */
@@ -3404,6 +4233,7 @@ export class LivingBlockSim {
         this.namedStreetSnapshots.set(npc.id, snap);
       }
 
+      const beh = this.npcStreetBehavior.get(npc.id);
       const x = npc.prevX + (npc.x - npc.prevX) * t;
       const z = npc.prevZ + (npc.z - npc.prevZ) * t;
       let diff = npc.facing - npc.prevFacing;
@@ -3414,7 +4244,8 @@ export class LivingBlockSim {
       snap.heading = npc.prevFacing + diff * t;
       snap.speed = npc.speed;
       snap.kind = npc.affiliation ?? "named";
-      snap.doing = mapNpcActivityToStreetDoing(npc);
+      snap.doing = mapNpcActivityToStreetDoing(npc, beh);
+      snap.act = beh?.act ?? undefined;
       snap.withIds = npc.goal.partnerId ? [npc.goal.partnerId] : undefined;
       if (snap.provenance) {
         snap.provenance.destinationLabel = npc.goal.destinationLabel;
@@ -3440,7 +4271,16 @@ export class LivingBlockSim {
   }
 }
 
-function mapNpcActivityToStreetDoing(npc: SimNpcState): StreetPersonActivity {
+function mapNpcActivityToStreetDoing(
+  npc: SimNpcState,
+  beh?: NpcStreetBehavior,
+): StreetPersonActivity {
+  if (beh?.seatPhase === "sitting") return "sit";
+  if (beh?.carryKind && beh.carrySec > 0 && npc.locomotion !== "run") {
+    return beh.carryKind;
+  }
+  if (beh?.act?.kind === "watch" || beh?.act?.kind === "backoff") return "wait";
+  if (beh?.act?.kind === "talk") return "talk";
   if (npc.locomotion === "run") {
     return npc.goal.activity === "react_disturbance" ? "flee" : "run";
   }

@@ -66,6 +66,12 @@ export interface AvatarPose {
   locomotion: LocomotionState;
   clip: AvatarClipName;
   activity: ActivityKind;
+  /** Observable street activity (sit, eat, carry, walk, wait, talk, etc.) for StreetPose. */
+  doing?: import("../sim/streetTypes").StreetPersonActivity;
+  /** Active body gesture or bench seat (watch, backoff, talk, sit) for StreetPose. */
+  act?: import("../sim/streetTypes").StreetAct;
+  /** Deterministic look seed for consistent sitting posture and bag/prop style. */
+  look?: number;
   destinationLabel: string;
   accentColor: string;
   inView: boolean;
@@ -203,6 +209,7 @@ export class AvatarAdapter {
       const pose = this.poseList[i]!;
       const statusRecord = sim.getStatusRecord(npc.id);
       const agency = sim.getAgencyState(npc.id);
+      const streetState = sim.getNpcStreetState(npc.id);
       pose.displayName = npc.displayName;
       pose.classification = statusRecord?.classification ?? sim.profiles.get(npc.id)?.classification;
       pose.controllerKind = sim.getControllerKind(npc.id);
@@ -216,6 +223,9 @@ export class AvatarAdapter {
       pose.locomotion = npc.locomotion;
       pose.clip = locomotionToClip(npc.locomotion);
       pose.activity = npc.goal.activity;
+      pose.doing = streetState?.doing;
+      pose.act = streetState?.act;
+      pose.look = streetState?.look;
       pose.destinationLabel = npc.goal.destinationLabel;
       pose.inView = npc.inView;
       pose.worldStatus = statusRecord?.worldStatus;
@@ -235,6 +245,7 @@ export class AvatarAdapter {
     const profile = sim.profiles.get(npc.id);
     const statusRecord = sim.getStatusRecord(npc.id);
     const agency = sim.getAgencyState(npc.id);
+    const streetState = sim.getNpcStreetState(npc.id);
     const assets = resolveAvatarAssets(profile?.modelId ?? npc.id, this.registry);
     const isTemporaryVisual = !assets.usesApprovedModel;
     const pose: AvatarPose = {
@@ -256,6 +267,9 @@ export class AvatarAdapter {
       locomotion: npc.locomotion,
       clip: locomotionToClip(npc.locomotion),
       activity: npc.goal.activity,
+      doing: streetState?.doing,
+      act: streetState?.act,
+      look: streetState?.look,
       destinationLabel: npc.goal.destinationLabel,
       accentColor: profile?.accentColor ?? "#94a3b8",
       inView: npc.inView,

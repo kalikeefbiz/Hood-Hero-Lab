@@ -152,6 +152,7 @@ export class BlockDangerField {
   private readonly roughAnchors: readonly RoughAnchor[];
   private stanceResolver: FactionStanceResolver;
   private regionalTensionResolver: (zone: ZoneId) => number;
+  private aftermathHeatResolver?: (x: number, z: number) => number;
   private readonly incidents: LocalDangerIncident[] = [];
   private nowSec = 0;
   private nextIncidentSeq = 1;
@@ -161,6 +162,11 @@ export class BlockDangerField {
     this.roughAnchors = options?.roughAnchors ?? DEFAULT_ROUGH_ANCHORS;
     this.stanceResolver = options?.stanceResolver ?? defaultCanonicalStance;
     this.regionalTensionResolver = options?.regionalTensionResolver ?? (() => 0);
+  }
+
+  /** Connects hours-long word-backed corner aftermath heat (Stage 5 PR 2) without duplicating danger logic. */
+  setAftermathHeatResolver(resolver: ((x: number, z: number) => number) | undefined): void {
+    this.aftermathHeatResolver = resolver;
   }
 
   /** Swaps the block-level turf table at runtime (e.g. when Keith/Vesper updates Nawf territories). */
@@ -328,6 +334,13 @@ export class BlockDangerField {
       if (h > localHeat) {
         localHeat = h;
         incidentReason = inc.reason;
+      }
+    }
+    if (this.aftermathHeatResolver) {
+      const afterHeat = this.aftermathHeatResolver(x, z);
+      if (afterHeat > localHeat) {
+        localHeat = afterHeat;
+        if (!incidentReason) incidentReason = "recent trouble on the block";
       }
     }
 
