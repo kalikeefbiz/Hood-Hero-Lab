@@ -127,6 +127,10 @@ export function mountDevInspector(
     const sitSummary = activeSit
       ? `${activeSit.cause} (${activeSit.phase}${activeSit.outcome ? ` -> ${activeSit.outcome}` : ""}) @ ${activeSit.blockLabel}`
       : `none (${snap.situationRecords?.length ?? 0} recorded)`;
+    const sw = snap.streetWord;
+    const wordSummary = sw
+      ? `${sw.packets} pkts · ${sw.hops} hops · ${sw.hotBlocks} hot · ${sw.avoidedShops} shops · ${sw.falloutPairs} fallout`
+      : "idle";
     presenceEl.innerHTML = `
       <div class="inspector-subhead">Nav Health</div>
       <div class="inspector-kv" data-testid="inspector-nav-health"><span>Routes:</span><code>${navHealthSummary}</code></div>
@@ -134,6 +138,7 @@ export function mountDevInspector(
       <div class="inspector-kv"><span>Hero Shops (in/today):</span><code>${heroShopSummary}</code></div>
       <div class="inspector-kv"><span>Trains (off/on):</span><code>+${trainStats.arrived} / -${trainStats.departed}</code></div>
       <div class="inspector-kv"><span>Situation:</span><code>${sitSummary}</code></div>
+      <div class="inspector-kv"><span>Street Word:</span><code>${wordSummary}</code></div>
       <div class="inspector-subhead">Active GroupSessions (${snap.groupSessions.length}) · Proposals (${proposalCount})</div>
       <div class="inspector-presence-list" data-testid="inspector-group-sessions">
         ${

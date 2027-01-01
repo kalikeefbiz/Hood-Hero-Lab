@@ -649,5 +649,56 @@ The owner: "There should be a stop in every hood." Six are new; Nawf Ave stays a
 
 ### Honest limitations & what was NOT tested
 - **Not tested on a real iPhone** (or WebKit Safari).
-- **Word-of-mouth propagation, multi-hour/multi-day corner/shop/fallout aftermath, and shop customer recovery** are intentionally scoped to **Stage 5 PR 2** (`gemini/g6-stage5-word-and-aftermath`).
+- **Word-of-mouth propagation, multi-hour/multi-day corner/shop/fallout aftermath, and shop customer recovery** are delivered in **Stage 5 PR 2** below.
+
+---
+
+## 10. Stage 5 — PR 2 ("It travels, and it lasts")
+
+**Branch:** `gemini/g6-stage5-word-and-aftermath` (stacked cleanly on PR 1 `#325` `gemini/g6-stage5-situations`)  
+**Brief:** `docs/handoff/gemini-stage-5.md`
+
+### What changed for the player
+1. **Word moves from person to person (`src/sim/streetWord.ts`, `src/sim/streetCrowd.ts`, `src/sim/informationPropagation.ts`):**
+   - Only real unobstructed LOS witnesses of a situation or gunfire start as hop-0 carriers.
+   - At 1 Hz, carriers pass word to companions in active scenes (`stoop`, `hang`, `wall`, `barrel`, `chess`), walking partners, shop queues, nearby neighbors (`< 3.5 m`), and nearby named NPCs (`< 5.5 m`). Confidence decays and the account subtly distorts at hop 2+.
+   - Named NPCs bridge street word into `InformationPropagationEngine` strictly in `streetWordOnly` mode: word moves between named NPCs via `GroupSession`s, trust, and family ties **without ever pushing unseen street situations into `activityFeed` or `news`** (`AGENTS.md §5`).
+2. **It lasts for hours or days (persisted in `SimSnapshotV1` on World Clock V3 campaign minutes):**
+   - **Corners empty & detours last hours:** `hands` fights (`7–10 h`), crew shoving clashes (`4.5 h`), and gunfire (`14 h`) create decaying `BlockAftermathRecord` entries wired directly into `BlockDangerField.evaluateAt` (so unaffiliated civilians without ties take the long way around) AND suppress casual `hang`/`dice`/`stoop`/`barrel` scene sizes on that exact corner until it cools down.
+   - **Regulars stop coming to a shop:** physical trouble outside a shop door (`8–16 h`, `24 h` for shots) OR hustlers / outside-turf crews / large crowds posting up outside a doorway deters elders, shoppers, cautious residents, and named NPCs (`shop_errand` redirects cleanly to another open neighborhood shop). Home-turf locals (`1–2` Blocc Boys outside Lil Jay's) do not empty their own store.
+   - **People who fell out remember it for 1–3 days:** cautious or losing sides (`mode: "avoid"`) refuse to join a scene where the other person is sitting and steer clear when crossing paths; bold/hot-headed rivals (`mode: "confront"`) feed `+0.38..+0.52` extra tension into `findSituationTrigger`, flaring `old_beef` right back up if they run into each other again. Never settles authoritative `GameState` relationships, injuries, deaths, or money.
+3. **Shops get their customers back (`src/sim/streetCrowd.ts`):**
+   - Walkers actively heading into a `shop`/`food`/`service` door finish stepping inside instead of getting sidetracked into a storefront `wall`/`hang` scene outside (`joinScene` skipped on active shop errands).
+   - Tuned `SCENE_SHARE` (`0.48 → 0.38`), `SCENE_STAY_SEC` (`[70, 200] → [50, 130]`), daytime `smartTripChance` (`0.78 → 0.90`), shop errand score (`+4.5 → +8.5`, `+3.5` for shoppers/elders), and post-scene shop transitions (`65%` when leaving daytime `wall`/`hang`/`break` scenes, leaving residential stoops natural).
+
+### Shop customer recovery (5-minute sweep, seed `4040`, `targetCount: 55`)
+
+| Spot | Stage 4 (`scenes: []`) | Pre-PR 2 (`with-scenes`) | **PR 2 (`with-scenes`)** | Recovery vs. `no-scenes` |
+| --- | --- | --- | --- | --- |
+| **Lil Jay's Market area (12:00)** | `69` | `42` (`-39%`) | **`60`** (`lil-jays: 8`) | **`87%`** |
+| **Blocc Boy Blvd Hero shops (13:00)** | `66` | `48` (`-27%`) | **`61`** (`pawn 12, barber 7, beauty 17`) | **`92%`** |
+| **Cerveza Blvd shops/food (14:00)** | `62` | `39` (`-37%`) | **`48`** | **`77%`** |
+| **Nawf Ave shops (14:00)** | `45` | `20` (`-56%`) | **`40`** | **`89%`** |
+| **Total (all 4 spots)** | `242` | `149` (`-38%`) | **`209`** (`+40.3%` vs pre-PR 2) | **`86.4%`** |
+
+### Fast playtest links & where to stand (ordinary rules, no script)
+- **Watch a situation start, word travel, and the corner quiet down:**  
+  `https://kalikeefbiz.github.io/Hood-Hero-Lab/strip.html?sandbox&block&at=nawf&night` — stand on Mason St (`(79.1, -219.1)`). Open `?dev` (`&dev`) to watch the `Street Word` counter grow (`pkts · hops · hot · shops · fallout`) as witnesses walk off and talk to neighbors, and watch casual hangouts thin on the hot block.
+- **Check shop traffic & door-trouble deterrence:**  
+  `https://kalikeefbiz.github.io/Hood-Hero-Lab/strip.html?sandbox&block` — stand outside Lil Jay's Market (`(0, 6)`) or walk to Blocc Boy Blvd (`(-14, 49)`) to watch steady customer turnover at Lil Jay's, Unc Ray's, Ms. Tonya's, and Reservoir Pawn alongside active street scenes.
+
+### Audit & performance comparison vs. `main` (`fd511cc`)
+- **`scripts/sim/patrol-audit.ts` (3 laps):** `cpuMsPerFrame: 0.66–1.01 ms`, `median: 0.38–0.46 ms`, `p95: 1.61–1.93 ms` (vs `main` `0.79–1.03 ms`, `median 0.42–0.43 ms`, `p95 1.72–1.85 ms`).
+- **`scripts/sim/street-audit.ts` (8 streets × 4 hours + fleeing + night + named):**
+  - `insideWall / shoulderInWall / throughFence / throughFurniture`: **`0 / 0 / 0 / 0`** everywhere.
+  - `onRoadMidBlock` / `midBlockCrossings`: **`0 / 0`** everywhere.
+  - **Night & rough-block check (23:00):** `unaffiliatedOnDangerNoReason: 0 / 0 / 0` across Mason St Frontline, Lil Bit Lane, and Downtown.
+  - **60 fps smoothness:** `headingFlipPct: 0%`, `snapJumps: 0`, `microWobblePct: 0–0.02%` unnamed / `0.19%` named, `maxTurnDeg: <= 9.3°` unnamed / `28.1°` named.
+  - **Named NPCs (42, 1 day):** `averageStepMs: 0.100 ms`, `inALine: 1%`, `overlapping: 0.7%`, `standingNoReason: 0`, `withProvenance: 100%`.
+
+### Honest limitations & what was NOT tested
+- **Not tested on a real iPhone** (or WebKit Safari).
+- **Playwright browser specs** were not run in this headless VM (no Playwright Chromium cache installed).
+- **Cross-day live playtesting** was verified via deterministic multi-hour/multi-day clock jumps and save/reload unit tests (`g6Stage5WordAndAftermath.test.ts`), not by sitting for 20+ real minutes in a live browser session.
+
 

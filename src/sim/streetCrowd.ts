@@ -27,6 +27,7 @@ import { STATIONS, stationOf, type Station } from "../strip/stations";
 import { edgeBlocked, PASSERSBY_NAV_MAP } from "../strip/navMap";
 import {
   BlockDangerField,
+  geoDistrictToZoneId,
   type PersonSafetyContext,
 } from "./blockDanger";
 import {
@@ -83,6 +84,11 @@ import {
   type WitnessResponse,
 } from "./streetSituations";
 import {
+  StreetWordLedger,
+  streetPersonMemoryKey,
+  toCampaignMinutes,
+} from "./streetWord";
+import {
   DEFAULT_STREET_OBSTACLE_INDEX,
   touchesStreetObstacle,
   type StreetObstacleIndex,
@@ -137,10 +143,10 @@ const REST_REACH = 4;
 const REST_CHANCE: Partial<Record<StreetPersonKind, number>> = { elder: 0.4, unhoused: 0.4, resident: 0.18, shopper: 0.18, youth: 0.12, worker: 0.1, commuter: 0.05 };
 
 /** Share of the people out who can be staying put in a scene (streetScenes.ts), and how often scenes are looked over. */
-const SCENE_SHARE = 0.48;
+const SCENE_SHARE = 0.38;
 const SCENE_EVERY_SEC = 0.4;
 const SCENE_RANGE = 58;
-const SCENE_STAY_SEC = [70, 200] as const;
+const SCENE_STAY_SEC = [50, 130] as const;
 /** Someone passing a scene with room in it may stop there: how near, and the chance, once a scene. */
 const JOIN_REACH = 5;
 const JOIN_CHANCE = 0.3;
@@ -489,6 +495,11 @@ export class StreetCrowdSim {
   // Stage 5: Emergent street situations (real causes -> build -> turn -> settle + ground-truth witnesses).
   private readonly enableSituations: boolean;
   private readonly sitRng: SeededRng;
+  readonly wordLedger: StreetWordLedger;
+  private nowCampaignMin = 0;
+  private wordSpreadSec = 1.0;
+  private gunfireWordCooldownSec = 0;
+  private nextGunfireWordSeq = 1;
   private activeSituation: ActiveSituationState | null = null;
   private readonly situationRecords: SituationRecord[] = [];
   private readonly recentSceneSituations = new Map<string, number>();
@@ -497,7 +508,7 @@ export class StreetCrowdSim {
   private nextSituationSeq = 1;
   /** Optional listener notified whenever a situation resolves (used by LivingBlockSim / Stage 5 PR 2). */
   onSituationResolved?: (record: SituationRecord) => void;
-  /** Optional extra pair-tension lookup (used by Stage 5 PR 2 fallout memory). */
+  /** Optional extra pair-tension lookup (defaults to Stage 5 PR 2 fallout memory). */
   extraPairTension?: (a: SituationCandidateActor, b: SituationCandidateActor) => number;
 
   constructor(options?: {
@@ -507,6 +518,7 @@ export class StreetCrowdSim {
     placeIndex?: CityPlaceIndex;
     smartRegistry?: SmartPlaceRegistry;
     dangerField?: BlockDangerField;
+    wordLedger?: StreetWordLedger;
     turfBlocks?: readonly TurfBlock[];
     /** Stage 2 populates Downtown by default (pass true only for legacy Stage 1 comparison). */
     excludeDowntown?: boolean;
@@ -522,6 +534,7 @@ export class StreetCrowdSim {
     this.smartRegistry =
       options?.smartRegistry ??
       new SmartPlaceRegistry({ placeIndex: this.placeIndex, obstacleIndex: this.obstacleIndex });
+    this.wordLedger = options?.wordLedger ?? new StreetWordLedger();
     if (options?.dangerField) {
       this.dangerField = options.dangerField;
       this.ownsDangerField = false;
@@ -529,12 +542,27 @@ export class StreetCrowdSim {
       this.dangerField = new BlockDangerField({ turfBlocks: options?.turfBlocks });
       this.ownsDangerField = true;
     }
+    if (this.ownsDangerField) {
+      this.dangerField.setAftermathHeatResolver((x, z) =>
+        this.wordLedger.evaluateAftermathHeatAt(x, z, this.nowCampaignMin),
+      );
+    }
     this.rng = new SeededRng(options?.seed ?? 20261226);
     this.sitRng = new SeededRng(((options?.seed ?? 20261226) ^ 0x517a7e05) >>> 0);
 
     this.excludeDowntown = options?.excludeDowntown ?? false;
     this.enableSituations = options?.enableSituations ?? true;
     this.situationCooldownSec = this.sitRng.range(6.5, 13.5);
+    this.extraPairTension = (a, b) =>
+      this.wordLedger.pairFalloutTension(
+        streetPersonMemoryKey(a.id, a.isNamed, a.look),
+        a.boldness,
+        a.affiliation,
+        streetPersonMemoryKey(b.id, b.isNamed, b.look),
+        b.boldness,
+        b.affiliation,
+        this.nowCampaignMin,
+      );
     this.scenes = options?.scenes ?? (this.placeIndex === DEFAULT_CITY_PLACE_INDEX ? (DEFAULT_SCENES ??= buildStreetScenes(this.placeIndex)) : []);
     const downtown = DISTRICT_FRAMES.downtown.bounds;
 
@@ -740,14 +768,24 @@ export class StreetCrowdSim {
     const opening = dt === 0;
     const danger = ctx.danger ?? null;
     const fight = ctx.fight ?? null;
+    const curDay = ctx.day ?? Math.max(1, this.sceneDay + 1);
+    const curMin = ctx.minuteOfDay ?? ctx.hourOfDay * 60;
+    this.nowCampaignMin = toCampaignMinutes(curDay, curMin);
 
     if (dt > 0 && this.ownsDangerField) {
       this.dangerField.advanceClock(Math.min(dt, 0.1));
+    }
+    if (dt > 0 && this.gunfireWordCooldownSec > 0) {
+      this.gunfireWordCooldownSec = Math.max(0, this.gunfireWordCooldownSec - Math.min(dt, 0.1));
     }
 
     // Stamp live local incident heat so gunfire or street fights make the exact block hot for hours.
     if (danger) {
       this.dangerField.recordIncident(danger.x, danger.z, "high", "recent gunfire / combat");
+      if (this.gunfireWordCooldownSec <= 0) {
+        this.gunfireWordCooldownSec = 30;
+        this.recordObservedGunfire(danger.x, danger.z, curDay, curMin, ctx.hourOfDay, ctx.extraBodies);
+      }
     }
     if (fight) {
       this.dangerField.recordIncident(fight.x, fight.z, "medium", "recent street fight");
@@ -907,6 +945,15 @@ export class StreetCrowdSim {
           this.situationPollSec = 1.5;
           this.tryStartSituation(ctx);
         }
+      }
+    }
+
+    // 3d. Stage 5 PR 2: person-to-person word spread, shop door pressure, and fallout avoidance (~1 Hz).
+    if (dt > 0) {
+      this.wordSpreadSec -= Math.min(dt, 0.1);
+      if (this.wordSpreadSec <= 0) {
+        this.wordSpreadSec = 1.0;
+        this.stepWordAndAftermath(ctx);
       }
     }
 
@@ -1335,6 +1382,7 @@ export class StreetCrowdSim {
       excludePlaceId?: string | null;
       actorId?: string;
       actorLook?: number;
+      preferShop?: boolean;
     },
     biasToward?: { x: number; z: number },
   ): { dest: NavNode; destPlace: CityPlace | null; path: string[] } | null {
@@ -1348,9 +1396,13 @@ export class StreetCrowdSim {
       ? (n: NavNode) => (inBounds(downtown, n.x, n.z) ? Infinity : 1)
       : undefined;
 
-    // 1. Prefer a real open smart-object CityPlace ~78% of the time so people actively
-    // shop, buy food, do laundry, get haircuts, sit in parks, and ride the Nawf Ave train.
-    if (this.rng.next() < 0.78) {
+    // 1. Prefer a real open smart-object CityPlace so people actively shop, buy food,
+    // do laundry, get haircuts, sit in parks, and ride the train.
+    // With scenes active, walking people are more often on real errands so shops keep their customers.
+    const hNow = ((hourOfDay % 24) + 24) % 24;
+    const smartTripChance =
+      anchors?.preferShop ? 0.96 : this.scenes.length && hNow >= 7 && hNow < 22 ? 0.90 : 0.78;
+    if (this.rng.next() < smartTripChance) {
       const originHood = districtAt(origin.x, origin.z).id;
       const desiredNeeds = desiredNeedsFor(kind, hourOfDay, originHood);
       const preferredRoles = preferredRolesForClock(hourOfDay, kind);
@@ -1397,7 +1449,7 @@ export class StreetCrowdSim {
       }
 
       // If walker just finished an errand and has a reachable homePlace, strongly favor returning home.
-      if (anchors?.homePlaceId && anchors.excludePlaceId && anchors.excludePlaceId !== anchors.homePlaceId) {
+      if (!anchors?.preferShop && anchors?.homePlaceId && anchors.excludePlaceId && anchors.excludePlaceId !== anchors.homePlaceId) {
         const home = this.placeIndex.byId.get(anchors.homePlaceId);
         if (home) {
           const homeNode = this.navIndex.nodeById.get(home.navNodeId);
@@ -1422,7 +1474,7 @@ export class StreetCrowdSim {
         let bestScore = -Infinity;
         const actorLook = anchors?.actorLook ?? this.rng.int(1, 0x7fffffff);
         const actorId = anchors?.actorId ?? `candidate:${actorLook}`;
-        const samples = Math.min(16, validPlaces.length);
+        const samples = Math.min(20, validPlaces.length);
         for (let s = 0; s < samples; s++) {
           const cand =
             s === 0 &&
@@ -1435,6 +1487,24 @@ export class StreetCrowdSim {
           const dist = Math.hypot(cand.x - origin.x, cand.z - origin.z);
           const reading = this.dangerField.evaluateAt(cand.x, cand.z, hourOfDay);
           let score = this.rng.range(0, 10);
+
+          const isShopLike = cand.role === "shop" || cand.role === "food" || cand.role === "service";
+          if (isShopLike) {
+            const shopAvoid = this.wordLedger.shopAvoidanceFor(
+              cand.id,
+              {
+                id: actorId,
+                isNamed: false,
+                kind,
+                affiliation: safetyCtx.affiliation,
+                boldness: safetyCtx.boldness ?? 0.5,
+              },
+              this.nowCampaignMin,
+            );
+            // Regulars stay away from a shop with heavy trouble or rough loiterers at the door.
+            if (shopAvoid >= 0.68) continue;
+            if (shopAvoid > 0.08) score -= shopAvoid * 28;
+          }
 
           if (offer) {
             const smartScore = this.smartRegistry.scoreOffer(offer, {
@@ -1463,8 +1533,13 @@ export class StreetCrowdSim {
             score += (kind === "commuter" || kind === "worker" ? 14 : 8) + (h >= 6 && h < 20 ? 5 : -2);
           }
           if (cand.canEnter && kind !== "hustler" && kind !== "unhoused") score += 2.5;
-          // With so many staying put (streetScenes.ts), whoever is walking is more often on an errand: shops stay busy.
-          if (this.scenes.length && (cand.role === "shop" || cand.role === "food" || cand.role === "service")) score += 4.5;
+          // Restore shop visits lost when streetScenes.ts started keeping ~38% of people put:
+          // people on foot (especially finishing a scene) run real shop/food/service errands.
+          if (this.scenes.length && kind !== "hustler" && kind !== "unhoused" && isShopLike) {
+            score += 8.5;
+            if (kind === "shopper" || kind === "elder") score += 3.5;
+            if (anchors?.preferShop) score += 10.0;
+          }
           if (kind === "hustler") {
             score += reading.roughness * 14;
             if (cand.role === "hangout") score += 6;
@@ -2337,7 +2412,12 @@ export class StreetCrowdSim {
     return true;
   }
 
-  private assignNextTrip(w: StreetWalker, hourOfDay: number, fromPlace: CityPlace | null = null): void {
+  private assignNextTrip(
+    w: StreetWalker,
+    hourOfDay: number,
+    fromPlace: CityPlace | null = null,
+    preferShop = false,
+  ): void {
     const curId = fromPlace?.navNodeId ?? w.path[Math.min(w.path.length - 1, w.pathIndex)] ?? w.destinationNodeId;
     const curNode = this.navIndex.nodeById.get(curId);
     if (!curNode) return;
@@ -2347,6 +2427,7 @@ export class StreetCrowdSim {
       excludePlaceId: fromPlace?.id ?? null,
       actorId: w.id,
       actorLook: w.look,
+      preferShop,
     });
     if (!trip) return;
     const destBlock = this.dangerField.getBlockAt(trip.dest.x, trip.dest.z);
@@ -3055,7 +3136,10 @@ export class StreetCrowdSim {
         }
       }
     }
-    if (!fleeing && !avoidingFight && !fight && !isCrosswalk && !w.partnerId && !w.hurryingThroughDanger && this.scenes.length) {
+    const onShopErrand =
+      w.activePlace !== null &&
+      (w.activePlace.role === "shop" || w.activePlace.role === "food" || w.activePlace.role === "service");
+    if (!fleeing && !avoidingFight && !fight && !isCrosswalk && !w.partnerId && !w.hurryingThroughDanger && !onShopErrand && this.scenes.length) {
       w.sceneLookSec -= dt;
       if (w.sceneLookSec <= 0) {
         w.sceneLookSec = 0.7;
@@ -3171,6 +3255,14 @@ export class StreetCrowdSim {
         this.live.set(scene.id, live);
       }
       live.want = sceneGoing(scene, ctx.hourOfDay, this.sceneDay) ? sceneSize(scene, ctx.hourOfDay, this.sceneDay) : 0;
+      if (
+        live.want > 0 &&
+        (scene.kind === "hang" || scene.kind === "dice" || scene.kind === "stoop" || scene.kind === "barrel")
+      ) {
+        const sup = this.wordLedger.cornerSuppressionAt(scene.x, scene.z, this.nowCampaignMin);
+        if (sup >= 0.68) live.want = 0;
+        else if (sup > 0.12) live.want = Math.max(0, Math.round(live.want * (1 - sup)));
+      }
       near.push({ live, d });
     }
     for (const { live } of near) {
@@ -3296,6 +3388,19 @@ export class StreetCrowdSim {
       w.sceneSeen = scene.id;
       const crew = live.people.map((o) => o?.affiliation).find(Boolean);
       if ((crew && w.affiliation && crew !== w.affiliation) || this.rng.next() >= JOIN_CHANCE) continue;
+      if (this.wordLedger.getFalloutRecords().length > 0) {
+        const wKey = streetPersonMemoryKey(w.id, false, w.look);
+        let avoidsSomeoneHere = false;
+        for (const o of live.people) {
+          if (!o) continue;
+          const oKey = streetPersonMemoryKey(o.id, false, o.look);
+          if (this.wordLedger.falloutReaction(wKey, oKey, w.boldness, w.affiliation, this.nowCampaignMin).mode === "avoid") {
+            avoidsSomeoneHere = true;
+            break;
+          }
+        }
+        if (avoidsSomeoneHere) continue;
+      }
       for (let i = 0; i < scene.posts.length; i++) {
         const post = scene.posts[i]!;
         if (live.people[i] || live.usable[i] !== "walk" || !this.isClearOfBodies(post.x, post.z, 0.5)) continue;
@@ -3386,7 +3491,17 @@ export class StreetCrowdSim {
       w.phase = "walking";
       w.stand = null;
       w.doing = "walk";
-      if (!w.sceneOnWay) this.assignNextTrip(w, hourOfDay, scene.place);
+      if (!w.sceneOnWay) {
+        const h = ((hourOfDay % 24) + 24) % 24;
+        const preferShop =
+          h >= 7 &&
+          h < 21 &&
+          w.kind !== "hustler" &&
+          w.kind !== "unhoused" &&
+          (scene.kind === "wall" || scene.kind === "hang" || scene.kind === "break") &&
+          this.rng.next() < 0.65;
+        this.assignNextTrip(w, hourOfDay, scene.place, preferShop);
+      }
       this.syncSnapshot(w);
       return;
     }
@@ -3443,8 +3558,10 @@ export class StreetCrowdSim {
     w.doing = kind === "sit" || kind === "chess" ? "sit" : kind === "talk" ? "talk" : kind === "sweep" || kind === "vend" ? "work" : holdsCorner(w.kind) ? "post_up" : "wait";
     if (watching) {
       w.doing = "wait";
+      w.reason = "watching a street fight";
       w.snapshot.act = WATCHING;
     } else {
+      if (w.reason === "watching a street fight") w.reason = scene.reason;
       w.snapshot.act = w.act;
       // One of them speaks at a time, a few seconds each.
       const here = live.people.filter((o) => o && o.sceneStep === "there" && (o.act.kind === "talk" || o.act.kind === "sit"));
@@ -4019,7 +4136,244 @@ export class StreetCrowdSim {
       this.syncSnapshot(w);
     }
 
+    const nearShopPlaceIds = this.findNearShopPlaceIds(sit.x, sit.z, 16);
+    this.wordLedger.ingestSituation(record, {
+      nearShopPlaceIds,
+      winnerId: sit.winnerId,
+      loserId: sit.loserId,
+    });
     this.onSituationResolved?.(record);
+  }
+
+  private findNearShopPlaceIds(x: number, z: number, radius: number): string[] {
+    const out: string[] = [];
+    const nearby = this.placeIndex.queryRadius(x, z, radius, this.placeQueryScratch);
+    for (let i = 0; i < nearby.length; i++) {
+      const p = nearby[i]!;
+      if (p.role === "shop" || p.role === "food" || p.role === "service") {
+        out.push(p.id);
+      }
+    }
+    return out;
+  }
+
+  private recordObservedGunfire(
+    x: number,
+    z: number,
+    day: number,
+    minuteOfDay: number,
+    hourOfDay: number,
+    extraBodies?: readonly StreetBody[],
+  ): void {
+    const reading = this.dangerField.evaluateAt(x, z, hourOfDay);
+    const witnesses: Array<{ id: string; isNamed: boolean; look?: number }> = [];
+    for (let i = 0; i < this.walkers.length; i++) {
+      const w = this.walkers[i]!;
+      if (w.phase === "indoors") continue;
+      if (Math.hypot(w.x - x, w.z - z) > 26) continue;
+      if (edgeBlocked(w.x, w.z, x, z, 0.04)) continue;
+      witnesses.push({ id: w.id, isNamed: false, look: w.look });
+    }
+    if (extraBodies) {
+      for (let i = 0; i < extraBodies.length; i++) {
+        const eb = extraBodies[i]!;
+        if (!eb.id || eb.id === "__player__" || isPoliceBody(eb)) continue;
+        if (Math.hypot(eb.x - x, eb.z - z) > 26) continue;
+        if (edgeBlocked(eb.x, eb.z, x, z, 0.04)) continue;
+        witnesses.push({ id: eb.id, isNamed: true });
+      }
+    }
+    const nearShopPlaceIds = this.findNearShopPlaceIds(x, z, 20);
+    this.wordLedger.ingestGunfire({
+      sourceId: `shots:${day}:${this.nextGunfireWordSeq++}`,
+      hood: reading.hood,
+      zone: geoDistrictToZoneId(reading.hood),
+      blockId: reading.block.id,
+      blockLabel: reading.block.label,
+      x,
+      z,
+      day,
+      minuteOfDay,
+      witnesses,
+      nearShopPlaceIds,
+    });
+  }
+
+  /**
+   * 1 Hz Stage 5 PR 2 pass:
+   * - Prunes expired word/aftermath/avoidance/fallout records against campaign minutes.
+   * - Samples live rough loiterers posted outside shop doors.
+   * - Spreads street word person-to-person across scenes, walking pairs, queues, and named neighbors.
+   * - Steers cautious people with active fallout away when they cross paths with the other side.
+   */
+  private stepWordAndAftermath(ctx: StreetCrowdContext): void {
+    const nowMin = this.nowCampaignMin;
+    this.wordLedger.pruneExpired(nowMin);
+
+    // 1. Sample live rough crew / hustler pressure outside open shop doors.
+    // Hustlers and outside/contested-turf crews deter doorway regulars strongly; home-turf locals
+    // only deter regulars when a crowd (3+) posts up right outside a small doorway.
+    const pressureByPlace = new Map<string, number>();
+    for (let i = 0; i < this.walkers.length; i++) {
+      const w = this.walkers[i]!;
+      if (w.phase === "indoors") continue;
+      if (w.kind !== "hustler" && w.affiliation === null) continue;
+      if (w.scene?.scene.staff) continue;
+      // Only standing/posted/hanging loiterers deter doorway regulars, not someone walking quickly past.
+      if (w.speed > 0.35 && w.phase !== "scene") continue;
+      const block = this.dangerField.getBlockAt(w.x, w.z);
+      const isHomeTurfLocal =
+        w.kind !== "hustler" &&
+        w.affiliation !== null &&
+        block.controller === w.affiliation &&
+        !block.contestedWith;
+      const add = w.kind === "hustler" ? 0.36 : isHomeTurfLocal ? 0.16 : 0.34;
+      const nearby = this.placeIndex.queryRadius(w.x, w.z, 9.5, this.placeQueryScratch);
+      for (let j = 0; j < nearby.length; j++) {
+        const p = nearby[j]!;
+        if (p.role !== "shop" && p.role !== "food" && p.role !== "service") continue;
+        pressureByPlace.set(p.id, Math.min(1, (pressureByPlace.get(p.id) ?? 0) + add));
+      }
+    }
+    this.wordLedger.updateLiveShopPressure(
+      pressureByPlace,
+      (placeId) => {
+        const p = this.placeIndex.byId.get(placeId);
+        return p ? this.dangerField.getBlockAt(p.x, p.z).id : "unknown";
+      },
+      nowMin,
+    );
+
+    // 2. Person-to-person word spread (only when packets exist).
+    if (this.wordLedger.getPackets().length > 0) {
+      // 2a. Within active scenes (talking on stoops, hangouts, walls, barrels, chess).
+      for (const live of this.live.values()) {
+        let speakerKey: string | null = null;
+        for (let i = 0; i < live.people.length; i++) {
+          const w = live.people[i];
+          if (!w || w.phase === "indoors") continue;
+          const key = streetPersonMemoryKey(w.id, false, w.look);
+          if (this.wordLedger.hasCarrier(key, nowMin)) {
+            speakerKey = key;
+            break;
+          }
+        }
+        if (!speakerKey) continue;
+        for (let i = 0; i < live.people.length; i++) {
+          const w = live.people[i];
+          if (!w || w.phase === "indoors") continue;
+          const key = streetPersonMemoryKey(w.id, false, w.look);
+          if (key !== speakerKey) {
+            this.wordLedger.spreadBetween(speakerKey, key, false, nowMin, 1);
+          }
+        }
+      }
+
+      // 2b. Walking friend pairs, shop queues, and nearby unnamed/named neighbors.
+      const queuedByPlace = new Map<string, StreetWalker[]>();
+      const carriersOut: Array<{ w: StreetWalker; key: string }> = [];
+      for (let i = 0; i < this.walkers.length; i++) {
+        const w = this.walkers[i]!;
+        if (w.phase === "indoors") continue;
+        const key = streetPersonMemoryKey(w.id, false, w.look);
+        if (w.phase === "queueing" && w.activePlace) {
+          let list = queuedByPlace.get(w.activePlace.id);
+          if (!list) {
+            list = [];
+            queuedByPlace.set(w.activePlace.id, list);
+          }
+          list.push(w);
+        }
+        if (this.wordLedger.hasCarrier(key, nowMin)) {
+          carriersOut.push({ w, key });
+          if (w.partnerId) {
+            const mate = this.findWalker(w.partnerId);
+            if (mate && mate.phase !== "indoors") {
+              this.wordLedger.spreadBetween(
+                key,
+                streetPersonMemoryKey(mate.id, false, mate.look),
+                false,
+                nowMin,
+                1,
+              );
+            }
+          }
+        }
+      }
+
+      for (const q of queuedByPlace.values()) {
+        if (q.length < 2) continue;
+        for (let i = 0; i < q.length; i++) {
+          const kA = streetPersonMemoryKey(q[i]!.id, false, q[i]!.look);
+          if (!this.wordLedger.hasCarrier(kA, nowMin)) continue;
+          for (let j = 0; j < q.length; j++) {
+            if (i === j) continue;
+            this.wordLedger.spreadBetween(
+              kA,
+              streetPersonMemoryKey(q[j]!.id, false, q[j]!.look),
+              false,
+              nowMin,
+              1,
+            );
+          }
+        }
+      }
+
+      // Spread from carriers to nearby unnamed walkers (< 3.5 m) and named NPCs (< 5.5 m).
+      for (let i = 0; i < carriersOut.length; i++) {
+        const { w, key } = carriersOut[i]!;
+        for (let j = 0; j < this.walkers.length; j++) {
+          const o = this.walkers[j]!;
+          if (o === w || o.phase === "indoors") continue;
+          const dx = o.x - w.x;
+          const dz = o.z - w.z;
+          if (dx * dx + dz * dz > 12.25) continue;
+          this.wordLedger.spreadBetween(key, streetPersonMemoryKey(o.id, false, o.look), false, nowMin, 1);
+        }
+        if (ctx.extraBodies) {
+          for (let j = 0; j < ctx.extraBodies.length; j++) {
+            const eb = ctx.extraBodies[j]!;
+            if (!eb.id || eb.id === "__player__" || isPoliceBody(eb)) continue;
+            const dx = eb.x - w.x;
+            const dz = eb.z - w.z;
+            if (dx * dx + dz * dz > 30.25) continue;
+            this.wordLedger.spreadBetween(key, eb.id, true, nowMin, 2);
+          }
+        }
+      }
+    }
+
+    // 3. Cautious fallout avoidance: someone walking past a person they fell out with steers clear.
+    if (this.wordLedger.getFalloutRecords().length > 0 && !this.activeSituation) {
+      for (let i = 0; i < this.walkers.length; i++) {
+        const a = this.walkers[i]!;
+        if (
+          a.phase !== "walking" ||
+          a.partnerId ||
+          a.fleeSec > 0 ||
+          a.activeFightKey ||
+          a.id === this.kept ||
+          this.held.has(a.id)
+        ) {
+          continue;
+        }
+        const keyA = streetPersonMemoryKey(a.id, false, a.look);
+        for (let j = 0; j < this.walkers.length; j++) {
+          if (i === j) continue;
+          const b = this.walkers[j]!;
+          if (b.phase === "indoors") continue;
+          const dx = b.x - a.x;
+          const dz = b.z - a.z;
+          if (dx * dx + dz * dz > 72.25) continue; // > 8.5 m
+          const keyB = streetPersonMemoryKey(b.id, false, b.look);
+          const rx = this.wordLedger.falloutReaction(keyA, keyB, a.boldness, a.affiliation, nowMin);
+          if (rx.mode === "avoid" && a.reason !== "keeping their distance after falling out") {
+            this.planAwayRoute(a, { x: b.x, z: b.z }, 28, 12, "keeping their distance after falling out");
+            break;
+          }
+        }
+      }
+    }
   }
 
   private detachFromSituation(id: string): void {

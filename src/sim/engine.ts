@@ -46,6 +46,11 @@ import {
   type StructuredSimWorldEvent,
 } from "./informationPropagation";
 import {
+  StreetWordLedger,
+  toCampaignMinutes,
+  type StreetWordPacket,
+} from "./streetWord";
+import {
   ClassificationRouter,
   FactionPoliticsEngine,
   HeroNpcController,
@@ -259,6 +264,7 @@ export class LivingBlockSim {
   readonly heroController: HeroNpcController;
   readonly factionPolitics: FactionPoliticsEngine;
   readonly informationPropagation: InformationPropagationEngine;
+  readonly streetWord: StreetWordLedger;
 
   private clockMode: ClockMode;
   private readonly seed: number;
@@ -369,6 +375,17 @@ export class LivingBlockSim {
       },
     });
     this.informationPropagation = new InformationPropagationEngine();
+    this.streetWord = new StreetWordLedger();
+    this.blockDanger.setAftermathHeatResolver((x, z) =>
+      this.streetWord.evaluateAftermathHeatAt(
+        x,
+        z,
+        toCampaignMinutes(this.clock.engineDay, this.clock.minuteOfDay),
+      ),
+    );
+    this.streetWord.onNamedNpcHeard = (npcId, packet, hops) => {
+      this.bridgeNamedStreetWord(npcId, packet, hops);
+    };
     this.lastPlayerRelevance = {
       playerHood: this.navMap.hood,
       playerFaction: null,
@@ -835,6 +852,12 @@ export class LivingBlockSim {
         sim.restoredSituationRecords.splice(0, sim.restoredSituationRecords.length - 32);
       }
     }
+    if (snapshot.streetWord) {
+      sim.streetWord.restore(snapshot.streetWord);
+      sim.streetWord.pruneExpired(
+        toCampaignMinutes(sim.clock.engineDay, sim.clock.minuteOfDay),
+      );
+    }
     return sim;
   }
 
@@ -891,6 +914,7 @@ export class LivingBlockSim {
         participants: r.participants.map((p) => ({ ...p })),
         witnesses: r.witnesses.map((w) => ({ ...w })),
       })),
+      streetWord: this.streetWord.serialize(),
     };
   }
 
@@ -899,6 +923,9 @@ export class LivingBlockSim {
     if (engineDay !== this.clock.engineDay) {
       this.clock.engineDay = engineDay;
       this.clock.dayWrapPending = false;
+      this.streetWord.pruneExpired(
+        toCampaignMinutes(this.clock.engineDay, this.clock.minuteOfDay),
+      );
     }
   }
 
@@ -2257,15 +2284,35 @@ export class LivingBlockSim {
     const startId = startNode?.id ?? npc.currentNodeId;
     npc.currentNodeId = startId;
 
-    // Stage 4: if a named NPC has a poor relationship with a Hero shop owner, take casual
-    // shop errands to another open neighborhood shop instead (never overrides story obligations).
+    // Stage 4 + Stage 5 PR 2: if a named NPC has poor affinity with a Hero shop owner OR
+    // heard/saw trouble or rough loiterers at a shop door, take casual shop errands elsewhere.
     if (
       goal.activity === "shop_errand" &&
-      goal.priority < BEHAVIOR_PRIORITY.narrativeObligation &&
-      HERO_BUSINESSES[goal.targetNodeId]
+      goal.priority < BEHAVIOR_PRIORITY.narrativeObligation
     ) {
-      const hero = HERO_BUSINESSES[goal.targetNodeId]!;
-      if (hero.ownerId !== npc.id && this.relationships.getAffinity(npc.id, hero.ownerId) < -25) {
+      const hero = HERO_BUSINESSES[goal.targetNodeId];
+      const badAffinity =
+        hero !== undefined &&
+        hero.ownerId !== npc.id &&
+        this.relationships.getAffinity(npc.id, hero.ownerId) < -25;
+      const nowMin = toCampaignMinutes(this.clock.engineDay, this.clock.minuteOfDay);
+      const profileForShop = this.profiles.get(npc.id);
+      const bpForShop = this.behavioralProfiles.get(npc.id);
+      const doorAvoid =
+        hero?.ownerId !== npc.id
+          ? this.streetWord.shopAvoidanceFor(
+              goal.targetNodeId,
+              {
+                id: npc.id,
+                isNamed: true,
+                kind: "named",
+                affiliation: profileForShop?.affiliation ?? null,
+                boldness: bpForShop ? Math.min(1, bpForShop.traits.risk / 100) : 0.45,
+              },
+              nowMin,
+            )
+          : 0;
+      if (badAffinity || doorAvoid >= 0.52) {
         const alts: [string, string, string][] = [
           ["door:res-store-liquor-deli", "res-store-liquor-deli", "Reservoir Liquor & Deli"],
           ["door:reservoir.lil-jays", "reservoir.lil-jays", "Lil Jay's Market"],
@@ -2275,12 +2322,26 @@ export class LivingBlockSim {
           if (altNodeId === goal.targetNodeId || !this.navIndex.nodeById.has(altNodeId)) continue;
           const altHero = HERO_BUSINESSES[altNodeId];
           if (altHero && this.relationships.getAffinity(npc.id, altHero.ownerId) < -25) continue;
+          const altAvoid = this.streetWord.shopAvoidanceFor(
+            altNodeId,
+            {
+              id: npc.id,
+              isNamed: true,
+              kind: "named",
+              affiliation: profileForShop?.affiliation ?? null,
+              boldness: bpForShop ? Math.min(1, bpForShop.traits.risk / 100) : 0.45,
+            },
+            nowMin,
+          );
+          if (altAvoid >= 0.52) continue;
           goal = {
             ...goal,
             targetNodeId: altNodeId,
             destinationId: altDestId,
             destinationLabel: altLabel,
-            reason: `Taking business to ${altLabel} instead`,
+            reason: badAffinity
+              ? `Taking business to ${altLabel} instead`
+              : `Steering clear of trouble outside ${goal.destinationLabel}`,
           };
           break;
         }
@@ -3390,6 +3451,13 @@ export class LivingBlockSim {
       informationPropagation: this.informationPropagation.serialize(),
       activeSituation: this.getActiveSituation(),
       situationRecords: [...this.getSituationRecords()],
+      streetWord: {
+        packets: this.streetWord.getPackets().length,
+        hops: this.streetWord.getPackets().reduce((sum, p) => sum + p.hopCount, 0),
+        hotBlocks: this.streetWord.getBlockAftermath().length,
+        avoidedShops: this.streetWord.getShopAvoidance().length,
+        falloutPairs: this.streetWord.getFalloutRecords().length,
+      },
     };
   }
 
@@ -3406,6 +3474,53 @@ export class LivingBlockSim {
   /** Returns ground-truth witness & presence records for finished street situations (for Astra's detectives). */
   getSituationRecords(): readonly SituationRecord[] {
     return this.streetCrowd ? this.streetCrowd.getSituationRecords() : this.restoredSituationRecords;
+  }
+
+  /** Returns the shared Stage 5 PR 2 street-word & aftermath ledger. */
+  getStreetWordLedger(): StreetWordLedger {
+    return this.streetWord;
+  }
+
+  /**
+   * Bridges a street-word packet heard by a named NPC into `InformationPropagationEngine`
+   * strictly in `streetWordOnly` mode so it spreads between named NPCs via GroupSessions,
+   * family ties, and trust WITHOUT pushing unseen street situations into activityFeed or news.
+   */
+  private bridgeNamedStreetWord(npcId: string, packet: StreetWordPacket, hops: number): void {
+    if (!this.behavioralProfiles.has(npcId)) return;
+    const added = this.informationPropagation.addHolderToRumor(
+      packet.sourceSituationId,
+      npcId,
+      this.clock.engineDay,
+      this.clock.minuteOfDay,
+      hops,
+      hops === 0 ? 0.92 : Math.max(0.5, 0.85 - hops * 0.1),
+      hops === 0 ? "witness" : "street_word",
+    );
+    if (added) return;
+    const factions: import("../core/GameState").FactionId[] = [];
+    if (packet.instigatorFaction) factions.push(packet.instigatorFaction);
+    if (packet.targetFaction && packet.targetFaction !== packet.instigatorFaction) {
+      factions.push(packet.targetFaction);
+    }
+    const structured: StructuredSimWorldEvent = {
+      id: `sw:${packet.sourceSituationId}`,
+      sourceEventId: packet.sourceSituationId,
+      day: packet.originDay,
+      minuteOfDay: packet.originMinute,
+      kind: packet.severity === "shots" || packet.severity === "fight" ? "violence" : "disturbance",
+      zone: packet.zone,
+      locationId: packet.placeId ?? undefined,
+      title: `Street word on ${packet.blockLabel}`,
+      summary: hops >= 2 ? packet.distortedAccount : packet.baseAccount,
+      actorIds: packet.actorIds,
+      factionIds: factions,
+      visibility: "local_witnesses",
+      severity: packet.severity === "shots" ? "significant" : "minor",
+      streetWordOnly: true,
+      initialHolderIds: [npcId],
+    };
+    this.informationPropagation.ingestEvent(structured, this.behavioralProfiles, this.lastPlayerRelevance);
   }
 
   /**
@@ -3981,6 +4096,7 @@ export class LivingBlockSim {
         seed: (this.seed ^ 0x517cc1b7) >>> 0,
         dangerField: this.blockDanger,
         smartRegistry: this.smartPlaces,
+        wordLedger: this.streetWord,
       });
       if (this.restoredSituationRecords.length > 0) {
         this.streetCrowd.restoreSituationRecords(this.restoredSituationRecords);
