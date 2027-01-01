@@ -207,3 +207,13 @@ export const CALLED: Partial<Record<StreetPersonKind, readonly [man: string, wom
   hustler: ["Dude on the corner", "Lady on the corner"], unhoused: ["Man outside", "Lady outside"], worker: ["Dude off work", "Lady off work"],
 };
 export const calledFor = (kind: StreetPersonKind, woman: boolean) => (CALLED[kind] ?? ["Dude from the block", "Lady from the block"])[woman ? 1 : 0];
+
+/** At a spot, selling: the buyer walks up, and how it goes. Placeholders until the owner writes them. */
+export const TRAPPING = {
+  "asks": ["“You good?”", "“Lemme get one.”", "“You still out here? Lemme get that.”", "“What you got for me?”"],
+  "bought": ["“’Preciate you.”", "“That’s what I’m talking about.”", "“I’ma be back.”", "“Good looking out.”"],
+  "passes": ["“Nah, I’m good.”", "“That’s too much. I’m straight.”"],
+  "snatched": ["“Good lookin’!” They took off with it."],
+  "robbed": ["They went in your pocket and took off."],
+  "left": ["“Man, I ain’t got all day.”"],
+} satisfies Record<string, Lines>;

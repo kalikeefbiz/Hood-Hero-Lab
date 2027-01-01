@@ -80,7 +80,7 @@ export function mountBag(host: BagHost) {
   function told(r: UseResult) {
     if (r.ok) host.onUsed(r.did);
     const text = r.ok ? r.text : playerText(session.state, r.reason);
-    if (sheet.hidden) { if (!r.ok || !["draw", "holster"].includes(r.did)) host.toast(text); }
+    if (sheet.hidden) { if (!r.ok || r.did === "load") host.toast(text); } // the exchange feed shows what was eaten
     else note = { text, bad: !r.ok };
     render();
   }
@@ -229,6 +229,8 @@ export function mountBag(host: BagHost) {
       if (lot?.owed) out.push(`Fronted by ${st.characters[lot.supplier]?.alias ?? st.characters[lot.supplier]?.name}: you owe $${lot.owed} by day ${lot.dueDay}.`);
     } else if (x.itemId === COMBAT_AMMO) out.push("Goes in whatever gun you have out.");
     else if (ITEMS[x.itemId as ItemId]) out.push(ITEMS[x.itemId as ItemId].description);
+    const item = ITEMS[x.itemId as ItemId];
+    if (item && "use" in item) out.push("Takes some stress off you.");
     if (x.provenance.startsWith("stolen")) out.push("Stolen.");
     out.push(`Weight ${+load.toFixed(1)}`);
     return out;

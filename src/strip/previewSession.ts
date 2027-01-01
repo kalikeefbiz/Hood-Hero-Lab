@@ -81,6 +81,9 @@ import { askForStock, blowTail, findStock, settleStock, takeCut, takeStockJob, t
 import { drive, finishCruise, finishRound, takeSwitches, type RoundResult } from "../systems/CruiseNight";
 import { answerZaire, finishWall, keepMarks, takeWall, walkedBy } from "../systems/MemorialWall";
 import { handOverChain } from "../systems/Chains";
+import { advanceStreetSession, endStreetSession, missStreetBuyer, pauseStreetSession, sessionRunning } from "../systems/StreetSessions";
+import { acquire } from "../systems/StreetEconomy";
+import { boardPeople } from "../board/people";
 import { resolveIncident } from "../systems/Incidents";
 import { chairTalk, finishCut, finishCuts, takeClippers, CUSTOMERS, type CustomerId } from "../systems/SidewalkCuts";
 import { takeFlaccoWork } from "../systems/StreetLife";
@@ -564,6 +567,28 @@ export class PreviewSession {
     for (const scene of next.danger.scenes) scene.status = "left";
     for (const e of next.encounters) if (e.dangerSceneId) e.status = "closed";
     this.commit(next, "dev");
+  }
+  // ------------------------------------------------------------ trapping (story/trapping.ts)
+  /**
+   * The player's session at a spot. "next" settles whoever is there now, "miss" lets a buyer leave unserved.
+   * Returns the sale the engine wrote, if there was one.
+   */
+  trap(what: "next" | "miss" | "resume" | { end: string }) {
+    const s = this.state, a = s.activeSession;
+    if (!a || !sessionRunning(s)) return null;
+    const next = what === "next" ? advanceStreetSession(s, a.id, a.cursor) : what === "miss" ? missStreetBuyer(s, a.id, a.cursor)
+      : what === "resume" ? pauseStreetSession(s, a.id, false) : endStreetSession(s, a.id, what.end);
+    if (next !== s) this.commit(next, "action");
+    return next.street.transactions.find((t) => t.sessionId === a.id && t.sessionCursor === a.cursor) ?? null;
+  }
+  /** ?sandbox&trap: the morning after the move, with Cuzzo's pack in your pocket. */
+  setupTrap() {
+    if (this.mode !== "sandbox") return;
+    this.setupStock();
+    const s = structuredClone(this.state), at = boardPeople(s).find((p) => p.id === "mega")?.placeId;
+    if (at) { s.presence = { ...presenceOf(s), location: at, zone: locationById(at)!.zone }; acquire(s, "mega", "cash"); }
+    for (const e of s.encounters) e.status = "closed";
+    this.commit(s, "dev");
   }
   // ------------------------------------------------------------ sidewalk cuts (story/cuts.ts)
   cuts(what: "take" | "finish" | { cut: CustomerId; score: number }) {

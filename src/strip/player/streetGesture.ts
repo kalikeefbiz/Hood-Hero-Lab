@@ -18,17 +18,19 @@ export interface Doing {
   ball?: { left: number; up: number; ahead: number };
   /** In a fistfight: the move, 0 to 1 through it (0.5 is where it lands), and which hand. */
   fist?: { move: FistMove; at: number; side: 1 | -1 };
+  /** Something changing hands: 0 to 1 through it, and what is in this hand right now. */
+  deal?: { at: number; shows: "goods" | "cash" | null };
 }
 
 const SIDES = [[1, ".L"], [-1, ".R"]] as const;
 const UP = V(0, 1, 0);
 const mat = (color: string, roughness = 0.7, glow = "#000000") => new THREE.MeshStandardMaterial({ color, roughness, emissive: glow });
-type PropName = "phone" | "smoke" | "broom";
+type PropName = "phone" | "smoke" | "broom" | "deal";
 let kit: Record<PropName, THREE.Group> | null = null;
 /** Shared by everybody. Each stands on its origin where the hand holds it, its top towards +Y and its front +Z. */
 function props() {
   if (kit) return kit;
-  const phone = new THREE.Group(), smoke = new THREE.Group(), broom = new THREE.Group();
+  const phone = new THREE.Group(), smoke = new THREE.Group(), broom = new THREE.Group(), deal = new THREE.Group();
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.148, 0.009), mat("#17181b", 0.35));
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.064, 0.136), mat("#0c1118", 0.3, "#7f93ad"));
   screen.position.z = 0.0052;
@@ -42,9 +44,15 @@ function props() {
   stick.position.y = -0.36; head.position.y = -1.1; head.scale.z = 0.35; head.rotation.y = Math.PI / 4;
   stick.castShadow = head.castShadow = true;
   broom.add(stick, head);
-  return (kit = { phone, smoke, broom });
+  // Both sides of a sale; deal() shows whichever this hand has. The bag is drawn a little big, to be seen from the camera.
+  const goods = new THREE.Group(), bag = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.1, 0.03), mat("#f39ac4", 0.25, "#5a1c3c")), seal = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.018, 0.012), mat("#ffffff", 0.4));
+  seal.position.y = 0.058; goods.name = "goods"; goods.add(bag, seal);
+  const cash = new THREE.Group(), bills = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.15, 0.01), mat("#6f9a6a", 0.85)), band = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.026, 0.012), mat("#e6e2cf", 0.8));
+  cash.name = "cash"; cash.add(bills, band);
+  deal.add(goods, cash);
+  return (kit = { phone, smoke, broom, deal });
 }
-const PROP: Partial<Record<StreetActKind, PropName>> = { phone: "phone", smoke: "smoke", sweep: "broom" };
+const PROP: Partial<Record<StreetActKind, PropName>> = { phone: "phone", smoke: "smoke", sweep: "broom", deal: "deal" };
 /** What they are holding for this, if anything. Some of those watching a fight film it. */
 export const propOf = (d: Doing, who: number): PropName | null => (d.kind === "watch" && who % 3 === 0 ? "phone" : PROP[d.kind] ?? null);
 export const propMesh = (name: PropName) => props()[name].clone();
@@ -254,6 +262,20 @@ function fists(b: Body, d: Doing) {
   }
 }
 
+/** One hand out of the pocket, across to the other person, and back. */
+function deal(b: Body, d: Doing) {
+  const { w, f } = b, { at, shows } = d.deal ?? { at: 0, shows: null };
+  const out = smooth(0.08, 0.34, at) * (1 - smooth(0.66, 0.95, at));
+  // A look at it going over, and up again.
+  turn(b, "chest", rot(0.06 * out * w, 0.14 * out * w)); turn(b, "neck", rot(0.14 * out * w)); turn(b, "head", rot(0.12 * out * w));
+  b.rig.fk();
+  hand(b, -1, [0.02 - 0.1 * out, -0.46 + 0.2 * out, 0.14 + 0.36 * out], [-0.15 * out, -0.7 * (1 - out) + 0.1, 0.2 + 0.8 * out], [0.6 - 0.3 * out, -0.5 * out, 0.3 * (1 - out)], w, 0.5, 0.35);
+  hand(b, 1, [-0.045, -0.46, 0.19], [-0.75, -0.6, 0.1], [0.25, 0.1, 1], w, 0.45, 0, 1.1);
+  b.rig.fk();
+  for (const side of b.prop.children[0]?.children ?? []) side.visible = side.name === shows && out > 0.2;
+  hold(b, -1, 1.5, 0.01, V().addScaledVector(UP, 0.9).addScaledVector(f, 0.45).normalize(), V().addScaledVector(f, -0.9).addScaledVector(UP, 0.45).normalize());
+}
+
 /** Lays what they are doing over the body, by `b.w`. `speaking` 0 to 1. */
 export function gesture(b: Body, d: Doing, speaking: number) {
   const { t, w, who } = b;
@@ -306,6 +328,7 @@ export function gesture(b: Body, d: Doing, speaking: number) {
       for (const [s] of SIDES) hand(b, s, [0.03, -0.12 + 0.015 * Math.sin(t * 5 + s), 0.33], [0.1, 1, 0.12], [0, 0.1, -1], w, 0.12);
       break;
     case "fists": fists(b, d); break;
+    case "deal": deal(b, d); break;
     case "duck":
       turn(b, "lumbar", rot(0.25 * w)); turn(b, "neck", rot(0.3 * w)); b.rig.fk();
       for (const [s] of SIDES) hand(b, s, [-0.08, 0.2, 0.2], [-0.5, 0.75, -0.25], [0.4, 0.9, 0.1], w, 0.35);

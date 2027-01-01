@@ -41,7 +41,7 @@ test("a phone: tap a thing into a quick slot, then eat and pull a gun from the s
   await page.locator(".bag .close").tap();
   await page.locator('[data-quick="2"]').tap();
   expect(await held(page, "necessities")).toBe(1);
-  await expect(page.locator(".toast")).toContainText("You ate");
+  await expect(page.locator(".exchange").first()).toContainText("Eaten");
   const drawn = () => page.evaluate(() => (window as any).__strip.session.firearmOf().drawn);
   const was = await drawn();
   await page.locator('[data-quick="1"]').tap();
