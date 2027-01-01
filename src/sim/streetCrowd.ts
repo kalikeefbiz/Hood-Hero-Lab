@@ -504,6 +504,8 @@ export class StreetCrowdSim {
   private readonly situationRecords: SituationRecord[] = [];
   private readonly recentSceneSituations = new Map<string, number>();
   private situationCooldownSec = 8.0;
+  /** How long the block has been ready for a situation without one starting. */
+  private quietSec = 0;
   private situationPollSec = 1.0;
   private nextSituationSeq = 1;
   /** Optional listener notified whenever a situation resolves (used by LivingBlockSim / Stage 5 PR 2). */
@@ -942,6 +944,7 @@ export class StreetCrowdSim {
       } else if (!danger && !fight) {
         this.situationCooldownSec = Math.max(0, this.situationCooldownSec - sitDt);
         this.situationPollSec -= sitDt;
+        this.quietSec = this.situationCooldownSec > 0 ? 0 : this.quietSec + sitDt;
         if (this.situationCooldownSec <= 0 && this.situationPollSec <= 0) {
           this.situationPollSec = 1.5;
           this.tryStartSituation(ctx);
@@ -3661,6 +3664,7 @@ export class StreetCrowdSim {
       hasPoliceNear: (x, z, r) => this.nearestPolice(x, z, r) !== null,
       extraPairTension: this.extraPairTension,
       recentSceneCooldown: (sid) => this.recentSceneSituations.has(sid),
+      quiet: Math.min(1, Math.max(0, (this.quietSec - 15) / 45)),
     });
     if (!cand) return;
 
