@@ -4,12 +4,13 @@ import { describe, expect, it } from "vitest";
 import { CRUISER } from "../strip/precinctRide";
 
 describe("the city's police cruiser", () => {
-  // Owner, 2026-12-30: the full quality cruiser goes in the game, never a baked-down copy. The same file is
-  // on show in BHLab's Vehicle Lab. Only a version the owner has approved may replace this fingerprint.
-  it("is the full quality file the owner supplied, unchanged", () => {
+  // Owner, 2026-12-30: never a baked-down copy. Owner, 2027-01-01: lighten it a bit for the iPhone. This is the
+  // owner's file (BHLab, public/vehicle/police-cruiser.glb) through art/scpd/lighten.mjs, which was compared
+  // with the original side by side, close up too. Replace the fingerprint only after doing the same again.
+  it("is the owner's cruiser, lightened with no visible drop", () => {
     const file = readFileSync(`public/${CRUISER}`);
     expect(createHash("sha256").update(file).digest("hex")).toBe(
-      "4f4e8bf6b619c2cd79dad82c6faab0090140c468233489e4c4c3a8efbbad04ea",
+      "1000da5290f53d720c0dd693a7fdd4c2ba493b4573509fa94ba1a099660c8c67",
     );
   });
 

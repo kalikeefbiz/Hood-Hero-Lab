@@ -8,6 +8,7 @@ import { transportPose } from "../sim/precinctRoute";
 import { policeTime } from "../systems/PoliceState";
 import type { GameState } from "../core/GameState";
 
+/** The owner's cruiser, lightened by art/scpd/lighten.mjs with no visible drop. */
 export const CRUISER = "assets/models/police-cruiser-214.glb";
 
 /** A single model for the passenger's car. Both the camera and streaming focus
@@ -54,7 +55,7 @@ export function createPrecinctRide(
     model.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.geometry.dispose();
-        o.material.map?.dispose();
+        for (const v of Object.values(o.material)) if (v instanceof THREE.Texture) v.dispose();
         o.material.dispose();
       }
     });

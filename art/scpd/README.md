@@ -10,7 +10,15 @@ Use Python 3 with NumPy and Pillow, the street pipeline’s `gltfpack` 0.22 on P
 python3 art/scpd/cruiser.py
 ```
 
-This writes `public/assets/models/police-cruiser-214.glb` and the cropped station crest `public/assets/models/scpd.png`. To also export a workshop GLB with individually selectable panels and mechanical assemblies, pass an output path as the last argument.
+This writes `public/assets/models/police-cruiser-214.glb` and the cropped station crest `public/assets/models/scpd.png`. The game file is then lightened from the owner's full quality cruiser, which is kept in BHLab at `public/vehicle/police-cruiser.glb` (the same bytes `cruiser.py` writes):
+
+```sh
+node art/scpd/lighten.mjs ../BHLab/public/vehicle/police-cruiser.glb public/assets/models/police-cruiser-214.glb
+```
+
+It drops what can't be seen from outside, simplifies the rest to within 2.5 mm and puts the plain finishes on one palette: 61,794 to 36,071 triangles and 31 to 14 draw calls. Compare it with the original close up before changing its limits; `src/tests/policeCruiser.test.ts` holds the result's fingerprint.
+
+To also export a workshop GLB with individually selectable panels and mechanical assemblies, pass an output path as the last argument.
 
 ```sh
 python3 art/scpd/cruiser.py ../SCPD-214-workshop.glb
