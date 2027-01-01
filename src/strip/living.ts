@@ -17,6 +17,7 @@ import { withSimulationSnapshot } from "../persistence/SimulationSnapshot";
 import { edgeBlocked, RESERVOIR_NAV_MAP } from "./navMap";
 import { LABEL_LAYER } from "./pins";
 import type { Doing } from "./player/streetGesture";
+import { numberOf, standing } from "./player/standing";
 import { Avatar, type AvatarSpec, type CombatPose } from "./player/avatar";
 import { onTheHunt } from "../systems/Chains";
 import { openingObjective } from "./story/chains";
@@ -475,6 +476,18 @@ export function startLiving(host: LivingHost) {
     }
   }
 
+  /** Everybody on their feet with nothing going on, and who each is standing with: the nearest within arm's reach or so. */
+  const around: { id: string; x: number; z: number; who: number }[] = [];
+  const mateOf = (id: string, x: number, z: number) => {
+    let best: (typeof around)[number] | null = null, near = 2.4;
+    for (const o of around) {
+      const d = o.id === id ? Infinity : Math.hypot(o.x - x, o.z - z);
+      if (d < near) { near = d; best = o; }
+    }
+    return best;
+  };
+  let clock = 0;
+
   const tmp = new THREE.Vector3();
   const live = new Set<string>();
   const tagCandidates: { f: Figure; d: number; x: number; z: number }[] = [];
@@ -520,6 +533,13 @@ export function startLiving(host: LivingHost) {
     const unitsPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / (innerHeight || 800);
     live.clear();
     tagCandidates.length = 0;
+    clock += dt;
+    around.length = 0;
+    for (const p of poses)
+      if (p.speed < 0.05 && !p.act && !p.doing?.match(/eat|carry|browse/) && !staged.has(p.id) && !station.has(p.id) && !p.id.startsWith("officer-")) {
+        const b = besides.get(p.id);
+        around.push({ id: p.id, x: p.x + (b?.x ?? 0), z: p.z + (b?.z ?? 0), who: numberOf(p.id) });
+      }
     for (const p of poses) {
       live.add(p.id);
       const d = Math.hypot(p.x - player.x, p.z - player.z);
@@ -564,12 +584,21 @@ export function startLiving(host: LivingHost) {
         }
         const hold = !engaged && !stagedDoes ? (p.doing === "eat" ? "food" as const : p.doing === "carry" ? "bag" as const : null) : null;
         const actDoes = !engaged && !stagedDoes && p.act && p.act.kind !== "gun" ? p.act : null;
+        // Nothing else going on: they stand around like anybody does.
+        const officer = station.has(p.id) || p.id.startsWith("officer-"), radio = f.draw instanceof AstraAvatar && f.draw.radio;
+        const idle = p.speed < 0.05 && !staged.has(p.id) && !engaged && !drawn && !seat && !hold && !actDoes && !radio && !jump;
+        const faced = Math.hypot(p.x - player.x, p.z - player.z) < 2.2;
+        const mate = idle && !officer && !faced ? mateOf(p.id, p.x + (beside?.x ?? 0), p.z + (beside?.z ?? 0)) : null;
+        const rests = idle ? standing(numberOf(p.id), clock, { officer, faced, mate: mate?.who ?? null }) : null;
+        const talking = rests?.kind === "talk" || rests?.kind === "listen";
         const namedStreet = stagedDoes
           ? { does: stagedDoes }
+          : rests ? { does: rests, look: numberOf(p.id) }
           : (seat || hold || actDoes) ? { seat: seat ? seat.height : null, foot: seat?.foot, hold, does: actDoes, look: p.look } : undefined;
         const backing = actDoes?.kind === "backoff" && p.speed > 0.1 && moved > 1e-4;
-        const pose: PlayerView = station.get(p.id) ?? jump ?? {
-          x, z, heading: engaged ? p.facing : beside?.facing ?? p.facing, speed: p.speed, motion: motionOf(p), nearby: [],
+        const post = station.get(p.id);
+        const pose: PlayerView = post ? { ...post, ...(rests && post.speed < 0.05 ? { street: { does: rests, look: numberOf(p.id) } } : {}) } : jump ?? {
+          x, z, heading: engaged ? p.facing : beside?.facing ?? (talking && mate ? Math.atan2(mate.x - p.x, mate.z - p.z) : p.facing), speed: p.speed, motion: motionOf(p), nearby: [],
           // In a fight people back off and sidestep while facing the other side.
           ...((engaged || backing || stagedDoes) && p.speed > 0.15 && moved > 1e-4 ? { travel: Math.atan2(p.x - f.last.x, p.z - f.last.z) } : {}),
           ...(staged.get(p.id)?.carrying ? { carrying: staged.get(p.id)!.carrying } : {}),

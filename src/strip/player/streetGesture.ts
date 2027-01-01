@@ -8,8 +8,12 @@ import { fingers } from "../../astra/grip.js";
 import type { Pose } from "../../astra/pose.js";
 import { V, clamp, palm, rot, smooth, type Rig } from "../../astra/rig.js";
 
+/** What the hands do while nothing is going on. */
+export type Ease = "folded" | "pockets" | "belt" | "clasped" | "neck" | "wrist" | "tug";
+
 export interface Doing {
-  kind: StreetActKind;
+  /** From the simulation, or one of the ways of standing around (standing.ts). */
+  kind: StreetActKind | Ease;
   speaks?: boolean;
   /** In a game: the ball is theirs, and seconds into a shot, a throw or a kick. */
   has?: boolean;
@@ -52,7 +56,7 @@ function props() {
   deal.add(goods, cash);
   return (kit = { phone, smoke, broom, deal });
 }
-const PROP: Partial<Record<StreetActKind, PropName>> = { phone: "phone", smoke: "smoke", sweep: "broom", deal: "deal" };
+const PROP: Partial<Record<Doing["kind"], PropName>> = { phone: "phone", smoke: "smoke", sweep: "broom", deal: "deal" };
 /** What they are holding for this, if anything. Some of those watching a fight film it. */
 export const propOf = (d: Doing, who: number): PropName | null => (d.kind === "watch" && who % 3 === 0 ? "phone" : PROP[d.kind] ?? null);
 export const propMesh = (name: PropName) => props()[name].clone();
@@ -102,6 +106,41 @@ function atEase(b: Body, w: number) {
   const how = b.who % 5;
   if (how < 2) crossed(b, w);
   else if (how < 4) pocketed(b, w);
+}
+
+/** Standing around: a look up and down the street, and something for the hands. */
+function ease(b: Body, kind: Ease) {
+  const { t, w, who } = b, look = Math.sin(t * 0.33) * Math.cos(t * 0.13 + who);
+  turn(b, "neck", rot(0, 0.14 * look * w)); turn(b, "head", rot(0, 0.24 * look * w));
+  b.rig.fk();
+  const sway = 0.006 * Math.sin(t * 1.3);
+  switch (kind) {
+    case "folded": crossed(b, w); break;
+    case "pockets": pocketed(b, w); break;
+    case "belt":
+      // Thumbs hooked over the front of the duty belt.
+      for (const [s] of SIDES) hand(b, s, [-0.03, -0.39 + sway, 0.19], [-0.8, -0.35, 0.3], [0.3, 0.35, 1], w, 0.55, 0, 1.3);
+      break;
+    case "clasped":
+      hand(b, 1, [-0.17, -0.47 + sway, 0.2], [-0.75, -0.6, 0.1], [0.1, 0.1, 1], w, 0.4);
+      hand(b, -1, [-0.18, -0.45 + sway, 0.245], [-0.85, -0.45, 0.05], [0.1, 0.2, 1], w, 0.5);
+      break;
+    case "neck": {
+      // A hand up to the back of the neck, and a roll of the head under it.
+      turn(b, "head", rot(0.1 * w, 0, 0.08 * Math.sin(t * 2.4) * w)); b.rig.fk();
+      hand(b, -1, [-0.13, 0.13 + 0.012 * Math.sin(t * 4.8), 0.02], [-0.75, 0.35, -0.55], [0.5, 0.5, 0.7], w, 0.35, 0, 1.3);
+      break;
+    }
+    case "wrist":
+      turn(b, "neck", rot(0.14 * w)); turn(b, "head", rot(0.2 * w, 0.12 * w)); b.rig.fk();
+      hand(b, 1, [-0.1, -0.2, 0.3], [-0.95, 0.15, 0.15], [0.05, 0.75, -0.6], w, 0.5);
+      break;
+    case "tug":
+      // Straightens the front of the shirt.
+      turn(b, "neck", rot(0.12 * w)); turn(b, "head", rot(0.14 * w)); b.rig.fk();
+      for (const [s] of SIDES) hand(b, s, [-0.08, -0.38 + 0.03 * Math.sin(t * 5), 0.25], [-0.6, -0.45, 0.2], [0.3, 0.2, 1], w, 0.7);
+      break;
+  }
 }
 
 function talk(b: Body, d: Doing, speaking: number) {
@@ -327,6 +366,7 @@ export function gesture(b: Body, d: Doing, speaking: number) {
       turn(b, "chest", rot(-0.05 * w)); b.rig.fk();
       for (const [s] of SIDES) hand(b, s, [0.03, -0.12 + 0.015 * Math.sin(t * 5 + s), 0.33], [0.1, 1, 0.12], [0, 0.1, -1], w, 0.12);
       break;
+    case "folded": case "pockets": case "belt": case "clasped": case "neck": case "wrist": case "tug": ease(b, d.kind); break;
     case "fists": fists(b, d); break;
     case "deal": deal(b, d); break;
     case "duck":
