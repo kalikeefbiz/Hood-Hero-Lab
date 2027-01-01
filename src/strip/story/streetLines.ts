@@ -19,6 +19,8 @@ export const EXPLAIN: Partial<Record<StreetPersonKind, string>> = { backstreet: 
 export const HANDS = { swing: "Swing on them", fade: "Call a fade" } as const;
 /** Somebody you have already been into it with. */
 export const AGAIN = { swing: "Swing on them", fade: "“Run it back.”", squash: "“We good. Let it go.”" } as const;
+/** To somebody who robbed you, once you have caught up with them. */
+export const OWES = { goods: "“Run my pack back.”", money: "“Run my money back.”" } as const;
 /** About the bandana. */
 export const YIELDS = { keep: "“I ain’t know. I’ll put it up. But it’s mine.”", give: "Hand it over", refuse: "“It’s staying right there.”" } as const;
 /** What you can read off somebody walking up on you, before they say anything. */
@@ -86,6 +88,9 @@ export const REPLIES = {
   "fade-no": ["“A fade over what? I don’t even know you.”", "“Nah, I’m straight.”"],
   "fade-elder": ["“Fade? Boy, I got a bus to catch.”"],
   "fade-again": ["“You ain’t get enough? Come on then.”", "“They ain’t here to save you now.”"],
+  "owes-gives": ["“Aight, aight! Here. Take it.”", "“My bad, man. Here. We good?”"],
+  "owes-no": ["“Come take it, then.”", "“What pack? I ain’t got nothing of yours.”"],
+  "owes-drops": ["They threw it down."],
   "fade-enough": ["“I’m done with it. Move.”"],
   "squash-yes": ["“...Aight. It’s squashed.”"],
   "squash-no": ["“Nah. I’ma see you.”"],

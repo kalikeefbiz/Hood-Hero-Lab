@@ -1030,7 +1030,8 @@ export class StreetCrowdSim {
       return false;
     }
     return (w.phase === "walking" || (w.phase === "scene" && w.sceneStep === "there") || (w.phase === "using_spot" && w.useActivity !== "board" && w.seat !== "rising" && w.seat !== "leaving"))
-      && w.fleeSec <= 0 && !w.scene?.game;
+      // Running only gets you away from somebody who isn't after you: whoever the player isn't done with can be caught.
+      && (w.fleeSec <= 0 || id === this.kept) && !w.scene?.game;
   }
 
   /**
@@ -1058,6 +1059,7 @@ export class StreetCrowdSim {
     if (!this.canHold(id)) return false;
     this.detachFromSituation(id);
     const w = this.findWalker(id)!;
+    w.fleeSec = 0;
     this.held.set(id, { ...at, fromX: w.x, fromZ: w.z });
     return true;
   }
