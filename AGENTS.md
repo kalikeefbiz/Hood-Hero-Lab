@@ -8,8 +8,8 @@ How the agents share this repository. Current as of **2026-12-31 (Pacific)**. Wh
 ## 1. Where the game is today
 
 - **The game is the walkable city**, `strip.html`, on `main`: https://kalikeefbiz.github.io/Hood-Hero-Lab/strip.html. Every push to `main` deploys it. It is three.js and Web Audio, TypeScript and Vite, with no backend.
-- **Built:** all five hoods (the Reservoir, Southside, Rio Gabriel, the Nawf, Downtown) plus South-West and South-East, a train stop in every hood, the Week 1 opening (The Chains), six hands-on activities (the moving job, Ms. Tonya's stock, sidewalk cuts, cruise night, the wall, the workshop), one walk-in shop, a street population with homes and reasons, working police through arrest and booking, street encounters in every hood (talk, fistfights, guns on health, the get-back), and city sound.
-- **Not finished:** Downtown has few places to go into; Weeks 2 to 4 of Season 1 are not playable from start to finish; police investigations don't exist yet; almost nothing has been checked on a real iPhone.
+- **Built:** all five hoods (the Reservoir, Southside, Rio Gabriel, the Nawf, Downtown) plus South-West and South-East, a train stop in every hood, the Week 1 opening (The Chains), six hands-on activities (the moving job, Ms. Tonya's stock, sidewalk cuts, cruise night, the wall, the workshop), one walk-in shop, a street population with homes and reasons, working police through arrest, booking and investigations, street encounters in every hood (talk, fistfights, guns on health, the get-back), and city sound.
+- **Not finished:** Downtown has few places to go into; Weeks 2 to 4 of Season 1 are not playable from start to finish; almost nothing has been checked on a real iPhone.
 
 ## 2. What we are working toward (owner, 2026-12-30)
 

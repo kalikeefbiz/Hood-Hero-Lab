@@ -24,7 +24,7 @@ export function stopView(stop: NonNullable<ReturnType<typeof currentStop>>) {
   const title = officerName(officer);
   const charge = stop.call.charges?.find((q) => q.target === contact.target);
   // The player hears the allegation, never the simulation's internal risk or exposure label.
-  const incident = charge?.cause.includes("robbery")
+  const incident = charge?.cause === "witnessed shooting" ? "a shooting" : charge?.cause.includes("robbery")
     ? "a robbery"
     : charge?.cause.includes("street work")
       ? "a street sale"
@@ -34,6 +34,15 @@ export function stopView(stop: NonNullable<ReturnType<typeof currentStop>>) {
   const card = (message: string, choices: [PoliceChoice, string][]) => ({ title, message, choices });
   switch (contact.phase) {
     case "question": {
+      const file = stop.call.investigation;
+      if (file?.phase === "contact") {
+        const event = file.shooting ? "shooting" : "assault";
+        const why = file.evidence.some(e => e.kind !== "observed" && e.target === contact.target)
+          ? "Someone gave a statement." : "An officer saw what happened.";
+        return card(`Detectives followed up on that ${event} earlier. ${why} What happened?`, [
+          ["answer", "Give your account"], ["silent", "Stay silent"], ["run", "Run"],
+        ]);
+      }
       return card(`Hold up. I need to ask you about ${incident}. What happened?`, [
         ["answer", "Give your account"],
         ["silent", "Stay silent"],
