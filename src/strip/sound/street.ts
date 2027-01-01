@@ -2,6 +2,7 @@ import type { EquipmentId } from "../../systems/Equipment";
 import { blockAt, chatter, distance, pan, type Block, type Listener, type Point } from "./block";
 import { districtAt } from "../districts";
 import { createClips, ease, gain, type Detail } from "./clips";
+import { streetEvents, type StreetActivity } from "./activity";
 import cues from "./cues.json";
 import type { CitySound, Outputs } from "./mixer";
 
@@ -32,23 +33,21 @@ function streetSounds({ ctx, city, chatter: voices }: Outputs, signal: AbortSign
   const remark = chatter();
   let lastRoom: Listener["room"] = null, talkFrom: Point | null = null;
   const start = ctx.currentTime;
-  let talkAt = start + between(2, 4), trafficAt = start + between(4, 8), birdsAt = start + between(2, 9);
-  let trainAt = start + 1, ballAt = start + 0.5, garageAt = start + 1, bellAt = start + 2;
-  let portAt = start + 2, grillAt = start + 0.8;
+  // Wide first waits: a song usually starts with the sound, and a short wait would put the same thing over its intro every time.
+  let talkAt = start + between(3, 18), trafficAt = start + between(3, 26), birdsAt = start + between(3, 24);
+  const events = streetEvents();
   let quietUntil = 0, lineEnds = 0;
   let lastStep: Detail | undefined;
 
-  function details(at: Listener, b: Block, t: number) {
+  function details(at: Listener, b: Block, t: number, event: ReturnType<typeof events>) {
     // Don't spend a long cooldown on an inaudible hit at the very edge of a landmark.
-    if (b.train && b.train.amount > 0.32 && t >= trainAt) {
+    if (event.train && b.train) {
       const side = coin() * 0.68;
       clips.play("train", wall, 0.32 * b.train.amount, side, between(0.96, 1.04), 0, -side);
-      trainAt = t + between(38, 66);
       trafficAt = t + 11;
     }
-    if (b.port && b.port.amount > 0.36 && t >= portAt) {
+    if (event.port && b.port) {
       clips.play("port", wall, 0.29 * b.port.amount, pan(at, b.port.point), between(0.91, 1));
-      portAt = t + between(52, 94);
       trafficAt = t + 8;
     }
     if (t >= trafficAt) {
@@ -58,35 +57,27 @@ function streetSounds({ ctx, city, chatter: voices }: Outputs, signal: AbortSign
         direction * 0.8, between(0.91, 1.06), 0, direction * (horn ? 0.55 : -0.8));
       trafficAt = t + between(15, 33) * (1.3 - b.traffic * 0.6) * (at.night ? 1.45 : 1);
     }
+    if (event.bounce) {
+      clips.play(variant("ball", 4), wall, between(0.33, 0.5) * event.bounce.amount,
+        pan(at, event.bounce.point), between(0.94, 1.06));
+    }
     if (at.night) return;
-    if (b.grill && b.grill.amount > 0.2 && t >= grillAt) {
+    if (event.grill && b.grill) {
       clips.play("grill", wall, 0.31 * b.grill.amount, pan(at, b.grill.point), between(0.95, 1.05));
-      grillAt = t + between(13, 26);
     }
     if (t >= birdsAt) {
       clips.play(variant("birds", 3), wall, 0.18 - 0.13 * b.traffic, between(-0.85, 0.85), between(0.87, 1.09));
       birdsAt = t + between(13, 31);
     }
-    if (b.church && b.church.amount > 0.4 && t >= bellAt) {
+    if (event.bell && b.church) {
       clips.play("bell", wall, 0.24 * b.church.amount, pan(at, b.church.point));
-      bellAt = t + between(86, 135);
     }
-    if (b.garage && b.garage.amount > 0.25 && t >= garageAt) {
+    if (event.garage && b.garage) {
       clips.play(Math.random() < 0.58 ? "tools" : "wrench", wall, 0.27 * b.garage.amount, pan(at, b.garage.point), between(0.96, 1.05));
-      garageAt = t + between(7, 19);
-    }
-    if (b.court && b.court.amount > 0.25 && t >= ballAt) {
-      const count = Math.floor(between(2, 6)), side = pan(at, b.court.point);
-      let delay = 0;
-      for (let i = 0; i < count; ++i) {
-        clips.play(variant("ball", 4), wall, between(0.33, 0.5) * b.court.amount, side, between(0.94, 1.06), delay);
-        delay += between(0.34, 0.56);
-      }
-      ballAt = t + delay + between(3, 8);
     }
   }
 
-  function update(at: Listener, b: Block, cruise: boolean) {
+  function update(at: Listener, b: Block, cruise: boolean, world: StreetActivity) {
     const t = ctx.currentTime;
     if (at.room !== lastRoom) {
       if (at.room === "store" || lastRoom === "store") clips.play("door", city, 0.38);
@@ -121,7 +112,9 @@ function streetSounds({ ctx, city, chatter: voices }: Outputs, signal: AbortSign
       ease(speaker.pan, pan(at, talkFrom), t, 0.06);
       ease(speech.frequency, Math.max(900, 6700 - 365 * d), t);
     }
-    if (street && t > quietUntil && clips.ready("details")) details(at, b, t);
+    const audible = street && t > quietUntil && clips.ready("details") && city.gain.value > 0.001;
+    const event = events(at, b, t, world, audible);
+    if (audible) details(at, b, t, event);
     return chatting && t < lineEnds && distanceGain.gain.value > 0.1;
   }
 
@@ -150,7 +143,7 @@ export function createStreetSound(sound: CitySound, nearby: (x: number, z: numbe
   let streets: ReturnType<typeof streetSounds> | undefined;
   let listener: Listener | undefined;
   return {
-    update(at: Listener) {
+    update(at: Listener, world: StreetActivity) {
       listener = at;
       const out = sound.outputs;
       if (!out || !out.ctx.createStereoPanner || typeof OfflineAudioContext === "undefined") {
@@ -158,12 +151,16 @@ export function createStreetSound(sound: CitySound, nearby: (x: number, z: numbe
         sound.music(districtAt(at.x, at.z).id, 0.42);
         return;
       }
-      const block = blockAt(at, nearby(at.x, at.z, 25));
-      streets ??= streetSounds(out, sound.signal);
-      const line = streets.update(at, block, sound.cruising);
+      // A score-only start needs no street buffers. Enabling either bus later
+      // joins the activity in progress without restarting the media element.
+      let line = false;
+      if (streets || out.city.gain.value > 0.001 || out.chatter.gain.value > 0.001) {
+        streets ??= streetSounds(out, sound.signal);
+        line = streets.update(at, blockAt(at, nearby(at.x, at.z, 25)), sound.cruising, world);
+      }
       const volume = at.scene === "arrival" ? 0.68 : at.scene === "reading" ? 0.19 :
         at.scene === "combat" ? 0.27 : line || at.room ? 0.31 : 0.42;
-      sound.music(block.district, volume);
+      sound.music(districtAt(at.x, at.z).id, volume);
     },
     footstep(strength: number) { if (sound.outputs) streets?.footstep(strength); },
     punch(strength: number) { if (sound.outputs) streets?.punch(strength); },

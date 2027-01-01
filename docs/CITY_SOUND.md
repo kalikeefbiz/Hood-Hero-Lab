@@ -32,3 +32,19 @@ The five original instrumentals, street sounds and incidental voices were genera
 - The menu loads no audio. Listening preferences use `blackhouse.hoodhero-lab.sound.v1` in local storage, written only when the listener changes a setting. Campaign data and the board are unchanged.
 
 Run `npm test -- src/tests/citySound.test.ts` for placement, rotation and memory checks. After building, run `npm run test:e2e -- tests/strip-sound.spec.ts --workers=1` for playback on both mobile profiles. Set `PLAYWRIGHT_BASE_PATH` to the build's `VITE_BASE_PATH` if using a subpath. For a manual regression check, play `strip.html?sandbox&cruise` once with sound and once muted.
+
+## Score isolation and world timing
+
+Start with Music up, City and Chatter at zero. Tap into the city and use Next to hear the five records. No street bank should even download on this route. Turn City back up in place. The same song should continue.
+
+- Near the elevated line a change in commuter counts cues a pass. Several passengers can share one train. A court needs an actual basketball reaching the bottom of a bounce.
+- Grill and tools need somebody near the corresponding fixture during working hours. The church strikes on a daytime hour crossing. Docks use the crane radius and a 06:00–22:00 work window. Workers and port activity are approximations. The sim has no cooking, repair or vessel audio events.
+- Pending cues expire away from the source. Start times and intervals vary independently of the player and score. An isolated coincidence remains possible.
+
+- Every train stop counts as a place to hear one: the El's piers and the station house in each hood.
+
+**The five songs are still open.** The owner hears world sounds in them at the same point every time. The mixes are unchanged, and nobody but the owner has listened to them. A YAMNet scan found no voices or street noise, but that doesn't clear them: with the game's own clips mixed into three of the songs as loud as the song itself, the scan still missed a voice, a car horn and a bouncing ball every time. What the spectrograms do rule out is a constant bed of street noise, because the sparse passages are silent between notes.
+
+`listen/` plays each file by itself in a plain audio player, with no game code, and keeps the times of anything tapped. Settle which songs to replace from the owner's list.
+
+Run `python scripts/sound/score_stems.py ../score-stems` with FFmpeg, NumPy and SciPy to render aligned 44.1 kHz stereo FLAC layers from the masters. Bass, harmony and percussion are separated estimates with some bleed. Sum all three at double gain for the original level. The exporter decodes and checks every sample against the master. Keep the files outside the mobile bundle.
