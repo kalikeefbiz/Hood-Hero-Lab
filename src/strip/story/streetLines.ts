@@ -1,9 +1,10 @@
-// PLACEHOLDER LINES. Everything strangers on Lil Bit Lane say to the player, in one place.
+// PLACEHOLDER LINES. Everything strangers in the city say to the player, in one place.
 //
 // Claude wrote all of these as stand-ins so the block could be played. How asking, answering and fighting go is the
 // owner's (December 2026); the wording and the jokes are still Claude's, for the owner to replace. Change the words freely; nothing else
 // depends on them, only on each list having at least one line. docs/questions/FREE_ROAM_WRITING.md says what is needed.
 import type { StreetPersonKind } from "../../sim/streetTypes";
+import type { FactionId, ZoneId } from "../../core/GameState";
 import type { Deed, Nickname } from "../../systems/StreetName";
 import type { CameFor } from "../../systems/StreetTalk";
 
@@ -12,6 +13,8 @@ type Lines = readonly [string, ...string[]];
 /** What the player says. */
 export const PLAYS = { love: "Show love", crack: "Crack on them", press: "Press them", ask: "Ask them something" } as const;
 export const ANSWERS = { "dont-bang": "“I don’t bang.”", explain: "“I just moved over here. No disrespect.”", claim: "“Back Street. Mega my cousin.”", "walk-off": "Keep walking" } as const;
+/** Explaining yourself depends on where you are standing. */
+export const EXPLAIN: Partial<Record<StreetPersonKind, string>> = { backstreet: "“I grew up over here. I stay on the Westside now.”", angels: "“I’m from the Westside. Just passing through.”", blips: "“I’m from the Westside. I ain’t in that.”", muds: "“I’m from the Westside. I ain’t in that.”" };
 /** With your hands. */
 export const HANDS = { swing: "Swing on them", fade: "Call a fade" } as const;
 /** Somebody you have already been into it with. */
@@ -51,6 +54,10 @@ export const REPLIES = {
   "from-ask-family": ["“Ain’t you Panic little brother? I know where HE from. Where you from?”"],
   "from-ask-take": ["“You bang?”", "“Aye, {you}, come here. Where you from, though?”"],
   "from-ask-fight": ["“You bang? Where you from?”", "“Where you from? Don’t think about it. Where you from?”"],
+  "from-ask-bandana": ["“Aye, {you}. That white in your pocket. Who gave you that?”", "“You ain’t from over here, and you got our color on. Where you from?”"],
+  "from-ask-war": ["“Who you with? You came from over there?”", "“Hold on. I don’t know you, and it ain’t the week for that. Where you from?”"],
+  // The Southside, where you came up.
+  "from-home": ["“Oh, that’s Panic little brother! Where you been at?”", "“Look who came home. They got you over on the Westside now?”", "“I remember you from when you was little. You got tall.”"],
   "from-heard": ["“You the one saying Back Street? Say it to me.”", "“They told me you claiming something. Where you from?”"],
   "from-dont-care": ["“You bang? ...I don’t even care.”"],
   "from-civilian": ["“Aight, {you}. Then just walk.”"],
@@ -113,6 +120,45 @@ export const REPLIES = {
 } as const satisfies Record<string, Lines>;
 export type Reply = keyof typeof REPLIES;
 
+/** The same moments in another crew's mouth, where the Reservoir's words would be wrong. */
+export const BY_CREW: Partial<Record<FactionId, Partial<Record<Reply, Lines>>>> = {
+  backstreet: {
+    "from-ask-family": ["“Ain’t you Panic little brother? They told me you moved. You still from over here, or what?”"],
+    "from-family": ["“Mega people? Then you home. But if you say it, be it.”"],
+    "from-claim-wrong": ["“Say who? I’m from here. I ain’t never seen you put in nothing.”"],
+    "from-explained": ["“What street? ...Aight. I think I remember y’all.”"],
+    "from-explained-family": ["“That’s right, you Panic little brother. Tell your people I said what up.”"],
+    "from-heard": ["“You been telling people you one of us. Who said that?”"],
+  },
+  angels: {
+    "from-family": ["“Mega. I know that name. It don’t do nothing for you over here.”"],
+    "from-claim-wrong": ["“You crossed the whole city to say that to me?”"],
+    "flag-wants": ["“That’s ours. You didn’t earn that. Take it off and give it here.”"],
+    "flag-respect": ["“...Okay. You didn’t know. Keep it in the house, foo.”"],
+    "flag-taken": ["“Good. Now you got no problem here.”"],
+    "flag-squares": ["“I didn’t ask you. That’s not yours.”"],
+  },
+  blips: {
+    "from-family": ["“I don’t know no Mega. That’s y’all business over there. Keep it moving.”"],
+    "from-claim-wrong": ["“So you came up here to pick a side?”"],
+    "from-explained": ["“Then go back to the Westside. People getting shot at out here.”"],
+    "from-civilian": ["“Then get off this block before somebody think you do.”"],
+  },
+  muds: {
+    "from-family": ["“Who? We got a war up here. Nobody checking for Back Street.”"],
+    "from-claim-wrong": ["“Anybody I don’t know is with them. That’s how I see it.”"],
+    "from-explained": ["“The Westside? You lost for real. Train’s that way.”"],
+    "from-civilian": ["“Aight. Don’t be standing around here, though.”"],
+  },
+};
+/** What people send you to, where they are. The Reservoir's are in REPLIES. */
+export const TIPS: Partial<Record<ZoneId, Lines>> = {
+  south: ["“The Food Mart’s cheaper than the liquor store. Same milk.”", "“Don’t stand by that barrel at night unless you know somebody.”"],
+  rio: ["“La Esquina. Get the tacos, and say please.”", "“The mercado’s better in the morning. By now it’s picked over.”"],
+  nawf: ["“The bodega knows everything. Buy something first.”", "“See that wall? Don’t take no pictures in front of it.”"],
+  downtown: ["“City Hall’s that way. Bring something to read.”", "“Police everywhere down here. Walk like you got a job.”"],
+};
+
 /**
  * What people bring up later. Who is telling it changes it: the crew tells it their way, the old folks tell it as what it
  * says about the block, and by the next day it has been through a few mouths and grown.
@@ -132,13 +178,15 @@ export const TALK: Partial<Record<Deed, Telling>> = {
   "kept-it": { said: ["“They told him give it here. He said no, and said it nice.”"], crew: ["“He was respectful about it. I can’t even be mad.”"], elder: ["“See, he talked. Nobody talks no more.”"], nextDay: ["“I heard he talked four of them down. Just talking.”"] },
   claimed: { said: ["“That’s one of them Back Street boys, I heard.”"], crew: ["“You said Back Street. So if something happen over there, I’m asking you.”"], elder: ["“You told them what? Baby, why would you tell them that?”"], nextDay: ["“They saying Back Street moving people over here now.”"] },
   "tired-out": { said: ["“They got tired! Both of them! Just standing there breathing.”"], nextDay: ["“Who won? Nobody won. That was sad.”"] },
-  ran: { said: ["“That’s the one that ran! I never seen shoes move like that.”"], elder: ["“Running’s free. Funerals cost.”"], nextDay: ["“They said he ran clear to Downtown.”"] },
+  ran: { said: ["“That’s the one that ran! I never seen shoes move like that.”"], elder: ["“Running’s free. Funerals cost.”"], nextDay: ["“They said he ran and left a shoe.”"] },
   "broken-up": { said: ["“They pulled him off somebody the other day.”"], nextDay: ["“If they ain’t stop it, somebody was going to the hospital. That’s what I heard.”"] },
   "pressed-elder": { said: ["“That’s who was messing with old folks. I seen it.”"], elder: ["“I know your face now. We all do.”"], nextDay: ["“Whole block know what you did. Fix that.”"] },
   "stood-ground": { said: ["“They asked him where he from and he ain’t blink.”"], nextDay: ["“I heard he laughed in they face.”"] },
   jokes: { said: ["“He funny. He got jokes, that one.”"] },
   "showed-love": { said: ["“He speaks. Nobody speaks no more.”"] },
 };
+/** Claiming Back Street, told on the Southside. */
+export const CLAIMED_HOME: Lines = ["“He said it with his chest. He from here, though.”", "“He said Back Street, and he don’t even stay here no more.”"];
 export function telling(deed: Deed, by: "crew" | "elder" | null, grown: boolean): Lines {
   const t = TALK[deed]!;
   // The old folks and the crew stick to their own version. Everybody else passes on what they heard.
@@ -149,11 +197,13 @@ export function telling(deed: Deed, by: "crew" | "elder" | null, grown: boolean)
 export const NICKNAMES: Record<Nickname, string> = { winner: "Two Piece", runner: "Track Meet", funny: "Showtime" };
 
 /** What they call you before you have a name of your own. */
-export const CALLS_YOU: Partial<Record<StreetPersonKind | "anybody", Lines>> = { anybody: ["homie", "bro", "slime"], blocks: ["cuz", "homie", "bro"], angels: ["foo", "homie"] };
+export const CALLS_YOU: Partial<Record<StreetPersonKind | "anybody", Lines>> = { anybody: ["homie", "bro", "slime"], blocks: ["cuz", "homie", "bro"], angels: ["foo", "homie"], backstreet: ["bro", "homie", "slime"] };
 
 /** What to call somebody whose name you don’t know. */
 export const CALLED: Partial<Record<StreetPersonKind, readonly [man: string, woman: string]>> = {
   elder: ["Old head", "Somebody’s grandmother"], youth: ["Kid from the block", "Kid from the block"], blocks: ["Blocc Boy", "Blocc Boy"],
+  backstreet: ["Dude from Back Street", "Lady from Back Street"], angels: ["One of the Angels", "One of the Angels"], blips: ["One of the Blips", "One of the Blips"], muds: ["Dude from Mudgang", "Lady from Mudgang"],
+  commuter: ["Dude in a rush", "Lady in a rush"], shopper: ["Dude with bags", "Lady with bags"],
   hustler: ["Dude on the corner", "Lady on the corner"], unhoused: ["Man outside", "Lady outside"], worker: ["Dude off work", "Lady off work"],
 };
 export const calledFor = (kind: StreetPersonKind, woman: boolean) => (CALLED[kind] ?? ["Dude from the block", "Lady from the block"])[woman ? 1 : 0];
