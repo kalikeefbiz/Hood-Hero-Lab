@@ -271,7 +271,7 @@ export class StreetWordLedger {
       for (const w of losWitnesses) {
         if (Object.keys(carriers).length >= MAX_CARRIERS_PER_PACKET) break;
         // Witnesses hold firsthand word (hop 0); confidence scales with visual clarity.
-        const key = streetPersonMemoryKey(w.id, w.isNamed);
+        const key = streetPersonMemoryKey(w.id, w.isNamed, w.look);
         const conf = w.clarity === "clear" ? 0.96 : w.clarity === "partial" ? 0.78 : 0.62;
         carriers[key] = {
           holderKey: key,
@@ -711,6 +711,11 @@ export class StreetWordLedger {
     return 0;
   }
 
+  /** Whether something with this id has been taken in already. */
+  hasSeen(sourceId: string): boolean {
+    return this.seenSourceIds.has(sourceId);
+  }
+
   hasCarrier(holderKey: string, nowMin: number): boolean {
     for (let i = 0; i < this.packets.length; i++) {
       const p = this.packets[i]!;
@@ -784,6 +789,7 @@ export class StreetWordLedger {
 
     const seenAfter = new Set<string>();
     for (const a of snapshot.blockAftermath ?? []) {
+      this.seenSourceIds.add(a.sourceId);
       if (seenAfter.has(a.id)) continue;
       seenAfter.add(a.id);
       this.blockAftermath.push({ ...a });

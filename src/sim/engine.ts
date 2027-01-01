@@ -1941,6 +1941,7 @@ export class LivingBlockSim {
         vx: Math.sin(n.facing) * n.speed,
         vz: Math.cos(n.facing) * n.speed,
         radius: 0.34,
+        heading: n.facing,
       });
     }
     if (this.streetCrowd) {
@@ -3929,7 +3930,7 @@ export class LivingBlockSim {
           heading: npc.facing,
           response,
         },
-        dt,
+        0, // The crowd already counts how long they have been looking.
         this.clock.minuteOfDay / 60,
       );
     }
@@ -4126,7 +4127,8 @@ export class LivingBlockSim {
     if (demonstrate || now>=p.nextFight) {
       // Two strangers with a reason (rivals, one corner, a rough block late), never friends out together. The distances and
       // `doing` are what streetDispute accepts.
-      const cause = demonstrate ? null : selectStreetDisputePair(walkers.filter(w=>w.doing==="walk"), this.blockDanger, this.clock.minuteOfDay/60, player,
+      // One fight at a time on a block: not while the crowd has its own going (Stage 5).
+      const cause = demonstrate || crowd.getActiveSituation() ? null : selectStreetDisputePair(walkers.filter(w=>w.doing==="walk"), this.blockDanger, this.clock.minuteOfDay/60, player,
         { minPairDist: 0.55, maxPairDist: 1.45, losCheck: (ax,az,bx,bz)=>!edgeBlocked(ax,az,bx,bz,0.04) });
       const pair = demonstrate ? crowd.stageDispute(player, 6) : cause ? [cause.a,cause.b] : [];
       streetDispute(state,p,pair,people,player,demonstrate);

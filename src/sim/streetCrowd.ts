@@ -705,7 +705,8 @@ export class StreetCrowdSim {
     if (this.situationRecords.length > 32) {
       this.situationRecords.splice(0, this.situationRecords.length - 32);
     }
-    this.nextSituationSeq = Math.max(this.nextSituationSeq, this.situationRecords.length + 1);
+    // Only the last 32 are kept, so count on from the highest number, not from how many there are.
+    for (const r of this.situationRecords) this.nextSituationSeq = Math.max(this.nextSituationSeq, (Number(r.id.split(":").at(-1)) || 0) + 1);
   }
 
   /** True if `id` is currently a principal, peacemaker, or backer in the active situation. */
@@ -3752,6 +3753,7 @@ export class StreetCrowdSim {
           x: w.x,
           z: w.z,
           heading: w.heading,
+          look: w.look,
           response,
         });
       }
@@ -3768,7 +3770,7 @@ export class StreetCrowdSim {
             affiliation: factionOfStreetKind(kind),
             x: eb.x,
             z: eb.z,
-            response: "watched",
+            heading: eb.heading,
           });
         }
       }
@@ -4000,6 +4002,16 @@ export class StreetCrowdSim {
       faceZ = sit.z - az * sideSign * 0.8;
     }
 
+    // Room for whoever is already standing there.
+    for (let i = 0; i < this.walkers.length; i++) {
+      const o = this.walkers[i]!;
+      if (o === w || o.phase === "indoors") continue;
+      const ox = goalX - o.x, oz = goalZ - o.z, near = Math.hypot(ox, oz);
+      if (near >= 0.8 || near < 1e-3) continue;
+      goalX += (ox / near) * (0.8 - near);
+      goalZ += (oz / near) * (0.8 - near);
+    }
+
     // Move smoothly toward the stance spot using full collision (never clip walls/furniture/poles or step off curb).
     const dx = goalX - w.x;
     const dz = goalZ - w.z;
@@ -4068,7 +4080,7 @@ export class StreetCrowdSim {
     this.syncSnapshot(w);
   }
 
-  private resolveActiveSituation(ctx: StreetCrowdContext, aborted: boolean): void {
+  private resolveActiveSituation(ctx: Pick<StreetCrowdContext, "day" | "minuteOfDay" | "hourOfDay">, aborted: boolean, gone = ""): void {
     const sit = this.activeSituation;
     if (!sit) return;
     this.activeSituation = null;
@@ -4099,7 +4111,7 @@ export class StreetCrowdSim {
     const physicalOrSplit = sit.outcome === "hands" || sit.outcome === "shoving" || sit.outcome === "walked_off";
     for (const id of allIds) {
       const w = this.findWalker(id);
-      if (!w || w.phase === "indoors" || this.held.has(id)) continue;
+      if (!w || id === gone || w.phase === "indoors" || this.held.has(id)) continue;
       w.snapshot.strike = undefined;
       w.snapshot.act = undefined;
       const post = w.scene ? w.scene.scene.posts[w.scene.people.indexOf(w)] : undefined;
@@ -4184,6 +4196,7 @@ export class StreetCrowdSim {
       }
     }
     const nearShopPlaceIds = this.findNearShopPlaceIds(x, z, 20);
+    while (this.wordLedger.hasSeen(`shots:${day}:${this.nextGunfireWordSeq}`)) this.nextGunfireWordSeq++;
     this.wordLedger.ingestGunfire({
       sourceId: `shots:${day}:${this.nextGunfireWordSeq++}`,
       hood: reading.hood,
@@ -4380,27 +4393,9 @@ export class StreetCrowdSim {
     const sit = this.activeSituation;
     if (!sit) return;
     if (sit.instigatorId === id || sit.targetId === id) {
-      // A principal left or was taken over by the player: dissolve cleanly without losing the record.
-      const day = Math.max(1, this.sceneDay + 1);
-      const minuteOfDay = Math.max(0, this.sceneHour) * 60;
-      if (!sit.outcome) sit.outcome = "walked_off";
-      sit.phase = "resolved";
-      this.situationRecords.push(snapshotSituationRecord(sit, day, minuteOfDay));
-      if (this.situationRecords.length > 32) this.situationRecords.shift();
-      const otherIds = [sit.instigatorId, sit.targetId, ...sit.peacemakerIds, ...sit.backerIds].filter((x) => x !== id);
-      this.activeSituation = null;
-      this.situationCooldownSec = this.sitRng.range(18, 32);
-      for (const oid of otherIds) {
-        const w = this.findWalker(oid);
-        if (!w || w.phase === "indoors") continue;
-        w.snapshot.strike = undefined;
-        w.snapshot.act = undefined;
-        if (w.phase !== "scene") {
-          w.phase = "walking";
-          w.doing = "walk";
-          this.planAwayRoute(w, { x: sit.x, z: sit.z }, 28, 10, "walking on");
-        }
-      }
+      // One of the two left, or the player took them over: it ends here, and everybody else is let go the usual way.
+      const min = this.nowCampaignMin;
+      this.resolveActiveSituation({ day: Math.floor(min / 1440) + 1, minuteOfDay: min % 1440, hourOfDay: (min % 1440) / 60 }, true, id);
       return;
     }
     const pi = sit.peacemakerIds.indexOf(id);

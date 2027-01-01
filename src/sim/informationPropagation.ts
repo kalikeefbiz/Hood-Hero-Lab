@@ -404,7 +404,9 @@ export class InformationPropagationEngine {
       };
       this.rumors.push(rumorCreated);
       if (this.rumors.length > MAX_RUMORS) {
-        this.rumors.splice(0, this.rumors.length - MAX_RUMORS);
+        // Talk about a street argument goes before news that matters to the story.
+        const talk = this.rumors.findIndex((r) => r.streetWordOnly);
+        this.rumors.splice(Math.max(0, talk), 1);
       }
     }
 

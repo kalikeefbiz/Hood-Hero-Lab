@@ -142,6 +142,8 @@ export interface StreetPersonProvenance {
 }
 
 export interface StreetBody {
+  /** Which way a named person looks, for who saw what. */
+  heading?: number;
   id?: string;
   kind?: StreetPersonKind;
   x: number;

@@ -92,6 +92,8 @@ export interface SituationParticipant {
 
 export interface SituationWitness {
   id: string;
+  /** Who an unnamed person is from one day to the next: their id changes, their look does not. */
+  look?: number;
   isNamed: boolean;
   kind: StreetPersonKind;
   affiliation: FactionId | null;
@@ -193,6 +195,7 @@ export interface SituationObserverInput {
   x: number;
   z: number;
   heading?: number;
+  look?: number;
   response?: WitnessResponse;
 }
 
@@ -630,6 +633,7 @@ export function recordSituationObservations(
     if (!w) {
       w = {
         id: obs.id,
+        ...(obs.look !== undefined ? { look: obs.look } : {}),
         isNamed: obs.isNamed,
         kind: obs.kind,
         affiliation: obs.affiliation,

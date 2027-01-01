@@ -702,3 +702,24 @@ The owner: "There should be a stop in every hood." Six are new; Nawf Ave stays a
 - **Cross-day live playtesting** was verified via deterministic multi-hour/multi-day clock jumps and save/reload unit tests (`g6Stage5WordAndAftermath.test.ts`), not by sitting for 20+ real minutes in a live browser session.
 
 
+
+---
+
+## Claude's review of Stage 5 (2027-01-01)
+
+Both pull requests are in, joined with the fixes below. The causes, the block answering and the lasting aftermath are good work.
+
+**Fixed in review** (tests: `src/tests/stage5Review.test.ts`)
+- **Word never left the people who saw it.** 0 of 262 witnesses told anybody, because a witness was stored under a key the live crowd never looks up. The unit test passed with a made-up speaker. Witnesses now carry their `look`, and 100 simulated minutes give 673 retellings.
+- **Ids restarted after a reload**, so new situations and shootings were skipped as already heard.
+- **Taking one person out of an argument froze the others** in their stance. `detachFromSituation` now ends the situation the normal way.
+- **Named people witnessed things behind their backs**, and time was counted twice for outside witnesses.
+- **People stood inside each other** around an argument. Stances now make room, which took frames with an overlap within 9 m from 11.2% to 5.0%.
+- Street word is dropped before real rumors when the rumor list is full, and the random dispute doesn't start while a situation is running.
+
+**About the audit:** `unaffiliatedOnDangerNoReason` reads high (984 in PR 326, 2 on main) because the audit holds the clock still, so heat never fades. With the clock running over six streets it is 751, against 1,523 on main. Let the audit's clock run before using that column again.
+
+**Still open**
+- The police don't answer a situation's fistfight. They only cool one down within 17 m. `getActiveHandsFight` is there for it and unused. That side is Astra's.
+- Fewer people stay put than before (41%, was 50%) in exchange for the shop visits.
+- Not tested on a real iPhone.
