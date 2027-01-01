@@ -4,6 +4,8 @@ import { missStreetBuyer, sessionRunning } from "../systems/StreetSessions";
 import { deserialize, serialize } from "../persistence/SaveSystem";
 import { cash } from "../core/GameState";
 import { PreviewSession } from "../strip/previewSession";
+import { demand } from "../systems/StreetTalk";
+import { baseline, newExchanges } from "../ui/exchanges";
 import { anchorById } from "../strip/anchors";
 
 function atTheLot() {
@@ -46,5 +48,26 @@ describe("trapping at a spot, as the city plays it", () => {
     for (let i = 0; i < 6 && sessionRunning(s.state); i++) s.trap(s.state.activeSession!.beats[s.state.activeSession!.cursor].kind === "buyer" ? "miss" : "next");
     expect(sessionRunning(s.state)).toBe(false);
     expect(s.state.activeSession!.totals.sold).toBe(0);
+  });
+  it.each(["goods", "money"] as const)("what a buyer ran off with comes back once, and the books still balance (%s)", (takes) => {
+    const s = atTheLot(), had = pack(s), wallet = { ...s.player.wallet };
+    while (s.state.activeSession!.beats[s.state.activeSession!.cursor].kind !== "buyer") s.trap("next");
+    s.rigRobbery(takes);
+    const t = s.trap("next")!;
+    expect(takes === "goods" ? t.lost : t.loss).toBeGreaterThan(0);
+    const seen = baseline(s.state);
+    expect(s.streetTakeBack(t.id)).toBe(true);
+    expect(pack(s)).toBe(had);
+    expect(s.player.wallet).toEqual(wallet);
+    expect(s.state.activeSession!.totals).toMatchObject({ lost: 0, loss: 0 });
+    expect(newExchanges(s.state, seen).exchanges).toMatchObject([{ get: { kind: takes === "goods" ? "item" : "cash", label: "Taken back" } }]);
+    expect(s.streetTakeBack(t.id)).toBe(false);
+    expect(pack(s)).toBe(had);
+    expect(deserialize(serialize(s.state)).street.transactions.at(-1)!.recovered).toBe(t.lost || t.loss);
+  });
+  it("only somebody with nerve makes you take it", () => {
+    const who = (look: number) => ({ kind: "resident" as const, woman: false, look });
+    expect(demand(who(0), () => 0.5).then).toBe("leaves");
+    expect(demand(who(99 << 3), () => 0.5).then).toBe("squares");
   });
 });

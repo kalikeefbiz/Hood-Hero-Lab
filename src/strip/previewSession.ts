@@ -81,6 +81,7 @@ import { askForStock, blowTail, findStock, settleStock, takeCut, takeStockJob, t
 import { drive, finishCruise, finishRound, takeSwitches, type RoundResult } from "../systems/CruiseNight";
 import { answerZaire, finishWall, keepMarks, takeWall, walkedBy } from "../systems/MemorialWall";
 import { handOverChain } from "../systems/Chains";
+import { takeBack } from "../systems/StreetPayback";
 import { advanceStreetSession, endStreetSession, missStreetBuyer, pauseStreetSession, sessionRunning } from "../systems/StreetSessions";
 import { acquire } from "../systems/StreetEconomy";
 import { boardPeople } from "../board/people";
@@ -574,12 +575,31 @@ export class PreviewSession {
    * Returns the sale the engine wrote, if there was one.
    */
   trap(what: "next" | "miss" | "resume" | { end: string }) {
+    if (what === "next" && this.rigged && this.state.activeSession?.beats[this.state.activeSession.cursor]?.kind === "buyer") { this.rigRobbery(this.rigged); this.rigged = null; }
     const s = this.state, a = s.activeSession;
     if (!a || !sessionRunning(s)) return null;
     const next = what === "next" ? advanceStreetSession(s, a.id, a.cursor) : what === "miss" ? missStreetBuyer(s, a.id, a.cursor)
       : what === "resume" ? pauseStreetSession(s, a.id, false) : endStreetSession(s, a.id, what.end);
     if (next !== s) this.commit(next, "action");
     return next.street.transactions.find((t) => t.sessionId === a.id && t.sessionCursor === a.cursor) ?? null;
+  }
+  /** Caught up with whoever robbed the player at a spot: what they took comes back (systems/StreetPayback.ts). */
+  streetTakeBack(transactionId: string) {
+    const next = structuredClone(this.state), got = takeBack(next, transactionId);
+    if (got) this.commit(next, "action");
+    return got;
+  }
+  /** ?sandbox&trap&robbed, or &robbed=money: the first buyer does it. */
+  rigged: "goods" | "money" | null = null;
+  /** Sandbox: the next buyer snatches the pack ("goods") or the cash ("money"). */
+  rigRobbery(takes: "goods" | "money") {
+    const a = this.state.activeSession;
+    if (this.mode !== "sandbox" || !a) return;
+    // Every visitor's luck is their own seed (systems/StreetSessions.ts).
+    for (let seed = 1; seed < 500; seed++) {
+      const s = { ...this.state, activeSession: { ...a, beats: a.beats.map((b, i) => (i === a.cursor ? { ...b, seed } : b)) } }, t = advanceStreetSession(s, a.id, a.cursor).street.transactions.at(-1);
+      if (t?.sessionId === a.id && t.sessionCursor === a.cursor && (takes === "goods" ? t.lost : t.loss)) { this.state = s; return; }
+    }
   }
   /** ?sandbox&trap: the morning after the move, with Cuzzo's pack in your pocket. */
   setupTrap() {

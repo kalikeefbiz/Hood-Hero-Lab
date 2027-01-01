@@ -66,6 +66,8 @@ export interface StreetTransaction {
   crewPaid: number;
   crewLoss: number;
   outcome: "sale" | "partial" | "none" | "money-loss" | "goods-loss";
+  /** What the player took back off whoever robbed them: units after goods-loss, dollars after money-loss. */
+  recovered?: number;
   eventId: string;
 }
 export interface CriminalMarket {

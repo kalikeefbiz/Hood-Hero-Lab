@@ -138,11 +138,14 @@ export interface ExchangeBaseline {
   propertyIds: string[];
   housingEventIds: string[];
   repaid: Record<string, number>;
+  /** Robberies the player has already got theirs back from. */
+  recovered: string[];
 }
 export function baseline(s: GameState): ExchangeBaseline {
   return {
     firstTx: s.street.transactions[0]?.id ?? null,
     txCount: s.street.transactions.length,
+    recovered: s.street.transactions.filter((t) => t.recovered).map((t) => t.id),
     lots: s.street.lots.map((l) => l.id),
     lifeIds: s.streetLife?.exchanges.map((e) => e.id) ?? [],
     inventoryIds: s.inventory?.history.map((e) => e.id) ?? [],
@@ -175,6 +178,15 @@ export function newExchanges(
     Object.entries(seen.repaid).every(([id, n]) => (next.repaid[id] ?? n) >= n);
   if (!continues) return { exchanges: [], seen: next };
   const exchanges: Exchange[] = [];
+  for (const t of tx)
+    if (t.recovered && t.actor === s.playerId && !seen.recovered.includes(t.id))
+      exchanges.push({
+        id: `${t.id}:back`,
+        get:
+          t.outcome === "money-loss"
+            ? money(t.recovered, "Taken back", "any")
+            : item(s.street.lots.find((l) => l.id === t.lotId)?.category ?? "nightgoods", t.recovered, "Taken back"),
+      });
   for (const e of s.streetLife?.exchanges ?? [])
     if (!seen.lifeIds.includes(e.id)) {
       const goods = e.item
