@@ -134,6 +134,14 @@ test("Scenario A (Offensive): free-roam carry, gear panel, 1 AP engage, fire/rel
   expect(await page.evaluate(() => JSON.stringify(Object.keys(localStorage).sort()))).toBe(storageBefore);
 });
 
+/** Stop or restart the GPU's drawing. Everything else in the frame (input, the clock, the fight) keeps running. */
+const drawing = (page: Page, on: boolean) => page.evaluate((on) => {
+  const gl = (window as any).__strip.renderer.getContext();
+  for (const k of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"]) {
+    if (on) delete gl[k]; else gl[k] = () => {};
+  }
+}, on);
+
 test("Scenario B (Defensive): NPC-initiated ambush costs 0 AP, starts holstered, armed draw+fire and unarmed escape", async ({
   page,
 }) => {
@@ -154,20 +162,21 @@ test("Scenario B (Defensive): NPC-initiated ambush costs 0 AP, starts holstered,
   await expect(page.locator('[data-combat="fire"]')).toBeDisabled();
 
 
-  // Draw firearm and fire back.
-  await page.locator('[data-combat="draw"]').click();
-  expect(await page.evaluate(() => (window as any).__strip.session.firearmOf().drawn)).toBe(true);
-  // Fire back if the window is still open: Quanny decides 0.9 s (encounter time) into the
-  // ambush, and his first shot can put the player in the hospital first. Either way the city
-  // shows the outcome.
+  // Draw and fire back with real taps. On the software renderer a frame takes most of a second and a tap
+  // times out before it lands, so the same game loop runs here with nothing drawn until the shot is away.
+  await drawing(page, false);
+  await page.locator('[data-combat="draw"]').tap();
   const fire = page.locator('[data-combat="fire"]');
-  if (await page.evaluate(() => Boolean((window as any).__strip.session.activeCombat()))) {
-    await fire.click({ timeout: 5_000 }).catch(() => {});
-  }
+  await expect(fire).toBeEnabled();
+  expect(await page.evaluate(() => (window as any).__strip.session.firearmOf())).toMatchObject({ drawn: true, loaded: 6 });
+  await fire.tap();
+  await expect.poll(() => page.evaluate(() => (window as any).__strip.session.firearmOf().loaded)).toBe(5);
+  // Quanny shoots too, and the fight goes on or ends with somebody down.
   await page.waitForFunction(() => {
-    const s = (window as any).__strip.session;
-    return !s.activeCombat() || s.firearmOf().loaded < 6;
+    const s = (window as any).__strip.session.state;
+    return s.combat.encounters.at(-1).actions.some((a: any) => a.actorId === "quanny" && a.kind === "fire");
   }, null, { timeout: 30_000 });
+  await drawing(page, true);
   // Screenshots are slow on the test machine's software renderer: taken after the taps, not before.
   await page.screenshot({ path: "test-results/ccj01-scenario-b-defensive.png" });
 
