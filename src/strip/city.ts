@@ -33,6 +33,7 @@ import { startPreview } from "./preview";
 import { mountStreet } from "./story/street";
 import { mountTrapping, TRAP_START } from "./story/trapping";
 import { mountExchangeFeed } from "./exchangeFeed";
+import { heldKeys } from "./heldKeys";
 import { startWalk } from "./walk";
 import { bystander, startLiving } from "./living";
 import { startLineup, startReviewFixture, type ReviewFixture } from "./reviewFixture";
@@ -566,7 +567,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // ------------------------------------------------------------ gameplay modules (no clock yet)
     let walk: ReturnType<typeof startWalk> | null = null;
     let move: THREE.Vector2 | null = null;
-    const keys = new Set<string>();
+    const keys = view === "select" ? heldKeys(signal) : null;
     if (view === "select") {
       const orbit = new OrbitControls(camera, canvas);
       controls = orbit;
@@ -598,8 +599,6 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       const padEnd = (e: PointerEvent) => { if (e.pointerId !== padId) return; padId = null; m.set(0, 0); knob.style.transform = ""; };
       pad.addEventListener("pointerup", padEnd);
       pad.addEventListener("pointercancel", padEnd);
-      addEventListener("keydown", (e) => keys.add(e.key.toLowerCase()), { signal });
-      addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()), { signal });
 
       root.querySelector("#street")!.addEventListener("click", () => {
         const dir = new THREE.Vector3().subVectors(camera.position, orbit.target).setY(0).normalize();
@@ -894,7 +893,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         opening?.craneCamera();
         fly?.update(dt);
         walk.focus();
-      } else if (controls && move) {
+      } else if (controls && move && keys) {
         const kx = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
         const ky = (keys.has("s") || keys.has("arrowdown") ? 1 : 0) - (keys.has("w") || keys.has("arrowup") ? 1 : 0);
         const mx = move.x + kx, my = move.y + ky;

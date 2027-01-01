@@ -22,7 +22,8 @@ import { flagOf } from "../systems/StreetName";
 import { bandana } from "./player/bandana";
 import { Avatar, PROTAGONIST_MALE_HEADS, protagonistMale, protagonistMC, protagonistMCDec5, bodyMaleV1, libraryBody, type AvatarSpec, type ProtagonistHead } from "./player/avatar";
 import { WARDROBE_CATALOG, wardrobeOf } from "../systems/Wardrobe";
-import { FollowCamera } from "./player/followCamera";
+import { FollowCamera, letGoOf } from "./player/followCamera";
+import { heldKeys } from "./heldKeys";
 import type { startPreview } from "./preview";
 import type { startLiving } from "./living";
 import type { Doing } from "./player/streetGesture";
@@ -129,16 +130,19 @@ export function startWalk(host: WalkHost) {
     pad.classList.toggle("run", len / max >= player.runAt);
   }
   pad.addEventListener("pointerdown", (e) => { padId = e.pointerId; pad.setPointerCapture(e.pointerId); padMove(e); e.stopPropagation(); e.preventDefault(); });
-  pad.addEventListener("pointermove", (e) => { if (e.pointerId === padId) padMove(e); });
-  const padEnd = (e: PointerEvent) => {
+  pad.addEventListener("pointermove", (e) => { if (e.pointerId === padId) { if (letGoOf(e)) padEnd(e); else padMove(e); } });
+  const padEnd = (e: { pointerId: number | null }) => {
     if (e.pointerId !== padId) return;
     padId = null; stick.x = stick.y = 0; knob.style.transform = ""; pad.classList.remove("run");
   };
   pad.addEventListener("pointerup", padEnd);
   pad.addEventListener("pointercancel", padEnd);
-  const keys = new Set<string>();
+  pad.addEventListener("lostpointercapture", padEnd);
+  addEventListener("blur", () => padEnd({ pointerId: padId }), { signal: host.signal });
   const signal = host.signal;
-  addEventListener("keydown", (e) => keys.add(e.key.toLowerCase()), { signal });
+  const keys = heldKeys(signal);
+  // A right-click menu over the city would take the keyboard and the mouse with it.
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault(), { signal });
   if (q.has("dev")) {
     // Developer preview of the avatar's actions (presentation only; nothing happens in the game):
     // 8 one-hand draw, 9 two-hand draw (both hold the aim), 0 holster (two-handed after 9).
@@ -152,8 +156,6 @@ export function startWalk(host: WalkHost) {
       else if (e.key === "0") avatar.perform(lastDraw === "drawTwoHand" ? "holsterTwoHand" : "holster");
     }, { signal });
   }
-  addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()), { signal });
-  addEventListener("blur", () => keys.clear(), { signal });
 
   let combatRef: ReturnType<typeof startCombatHost> | null = null;
 
