@@ -315,6 +315,13 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
             if (/Wire|Leaves/.test(n)) mesh.castShadow = /Leaves/.test(n);
           }
           if (/Window|Glass/.test(n)) m.envMapIntensity = 1.6;
+          // Each window's own light (LIGHTS in art/streets/mesh.py) colors its glow as well as its glass.
+          if (n === "SC_Glass" && mesh.geometry.hasAttribute("color")) {
+            m.onBeforeCompile = (shader) => {
+              shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;");
+            };
+            m.customProgramCacheKey = () => "window-light";
+          }
           if (m.aoMap) m.aoMapIntensity = 1.0;
           if (m.emissiveMap && (n.startsWith("SS_") || lift)) m.emissive.set(0xffffff);
           if (/Bulb|Neon|Lamp_Lens/.test(n)) emissiveMats.push({ m, night: 6, dusk: 2.5 });

@@ -112,6 +112,11 @@ Shots: `shots/register/E01..E06`.
 - **Precinct:** plaster walls and ceiling, waxed tile floor, wooden desks (`art/streets/central.py`).
 - Measured on a Nawf block, emulated phone, software renderer: picture memory 67.5 to 69.6 MB, frame 334 to 301 ms at dusk and 367 to 399 ms at night, same draws, 5 MB more to download. Not measured on a real iPhone. `strip.html?surfaces=off` shows the city without them.
 
+## Windows, 2027-01-01 (owner note #330)
+
+- **Changed: the 64 shared windows** (`python3 art/streets/windows.py`, textures `civic_windows` and `civic_lights`). Offices, homes with their own rooms, curtains, blinds, plants and the odd cat, and stocked shops, in place of one repeated lit picture. `mesh.py` flips half of them and gives each its own light (`LIGHTS`), which `city.ts` also applies to the glow. Stand-ins until the designed window set arrives: replace the pictures in the same 8 by 8 sheet and nothing else has to change.
+- Together they download 0.65 MB, where the old pair took 2.05 MB.
+
 ## Recommended order once the benchmark is approved
 
 1. R10/E01: generate fence collision from source for every street and building GLB (the L08 route).

@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from functools import lru_cache
 from math import cos, pi, sin, sqrt
 from pathlib import Path
+from zlib import crc32
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "public/assets"
@@ -32,6 +33,8 @@ TILES = {
     "Terracotta": ("plaza_tiles", None, None, 2.4),
 }
 WHITE = "ffffff"
+# The light in each home: city.ts tints a window's glow with this too.
+LIGHTS = ["ffffff", "ffe2b8", "fff2d8", "ffd0b4", "d6e2ff", "c9b593", "a99d8d", "ffe9c6"]
 
 
 @lru_cache(None)
@@ -129,6 +132,13 @@ class Block:
             self.face(points, distant, "Far", shade=shade)
         _, _, co, si = self.frame
         normal = ((nx * co + nz * si) / length, ny / length, (nz * co - nx * si) / length)
+        if mat == "Glass" and col == WHITE and uv:
+            # Two windows with the same picture should not look alike: half are flipped, and each has its own light.
+            X, Z = self.transform(a[0], a[2])
+            pick = crc32(f"{X:.1f} {a[1]:.1f} {Z:.1f}".encode())
+            if pick & 1:
+                uv = (uv[2], uv[1], uv[0], uv[3])
+            col = LIGHTS[(pick >> 4) % (3 if uv[1] > 0.74 else len(LIGHTS))]
         if uv is None:
             scale = TILES.get(mat, (0, 0, 0, 1))[3]
             uv = (
