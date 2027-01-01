@@ -1,4 +1,4 @@
-"""Author the shared signage, glazing and street-tree KTX2 sheets. Pillow, numpy and basisu."""
+"""Author the shared signage and street-tree KTX2 sheets (windows: windows.py). Pillow, numpy and basisu."""
 
 import random
 import subprocess
@@ -106,76 +106,6 @@ def lettering(name="civic_signs"):
     emit(grain(im, 3), name)
 
 
-def glazing():
-    im = Image.new("RGB", (2048, 2048))
-    em = Image.new("RGB", im.size)
-    rng = random.Random(92)
-    for i in range(64):
-        # Tall curtain wall, casements, walk-up sash, and shopfronts.
-        x, y = i % 8 * 256, i // 8 * 256
-        style = i // 16
-        lit = i % 4 in (0, 3) or style == 3
-        warm = i % 5 != 0
-        glass = Image.new("RGB", (256, 256))
-        light = Image.new("RGB", glass.size)
-        d, e = ImageDraw.Draw(glass), ImageDraw.Draw(light)
-
-        def rect(a, b, c, f, col, glow="#000000"):
-            d.rectangle((a, b, c, f), col)
-            e.rectangle((a, b, c, f), glow)
-
-        blue = rng.choice([(83, 110, 131), (66, 89, 108), (56, 73, 84), (94, 109, 119)])
-        for j in range(256):
-            k = 0.5 + 0.5 * j / 256
-            if style >= 2:
-                k *= 0.74
-            col = tuple(round(v * k) for v in blue)
-            rect(0, j, 255, j, col, ("#9b6a3a" if warm else "#637080") if lit else "#000000")
-        for j in range(0, 256, 32):
-            h = rng.randint(60, 182)
-            rect(
-                j,
-                h,
-                j + 32,
-                255,
-                rng.choice(["#2b3641", "#1b2730", "#303643"]),
-                ("#664222" if warm else "#33383d") if lit else "#000000",
-            )
-            for k in range(h + 6, 252, 14):
-                for l in range(j + 3, j + 30, 8):
-                    if rng.random() < 0.33:
-                        d.rectangle((l, k, l + 3, k + 6), "#505257")
-        if style == 3:
-            for j in range(3):
-                for k in range(10, 245, 13):
-                    height = rng.randint(10, 28)
-                    color = rng.choice(["#af6335", "#d4914c", "#5b4334", "#577377", "#bcaa86", "#903c2b"])
-                    rect(k, 183 - j * 42 - height, k + 11, 183 - j * 42, color, "#59341b")
-                rect(8, 184 - j * 42, 247, 189 - j * 42, "#171c20")
-            rect(20, 19, 234, 25, "#fff6d0", "#fff1ab")
-            rect(0, 195, 255, 255, "#23292c")
-        elif i % 3 == 0:
-            for a, b in [(3, 41), (207, 251)]:
-                rect(a, 4, b, 252, "#948676", "#805942" if lit else "#000000")
-                for k in range(a, b, 7):
-                    d.line((k, 4, k, 252), "#715f52", 3)
-        else:
-            h = rng.choice([16, 55, 72, 132, 200])
-            for k in range(0, h, 6):
-                rect(0, k, 255, k + 4, "#867e71" if lit else "#41434a", "#ae8148" if lit else "#000000")
-        frame = "#161e24"
-        for k in [0, 127, 250] if style != 2 else [0, 249]:
-            rect(k, 0, k + 6, 255, frame)
-            d.line((k + 6, 0, k + 6, 255), "#697077", 2)
-        for k in [0, [38, 82, 126, 37][style], 248]:
-            rect(0, k, 255, k + 7, frame)
-            d.line((0, k + 7, 255, k + 7), "#6a6d69", 2)
-        im.paste(glass, (x, y))
-        em.paste(light, (x, y))
-    emit(grain(im, 2), "civic_windows")
-    emit(em, "civic_lights", False)
-
-
 def leaves():
     rng = random.Random(327)
     im = Image.new("RGBA", (512, 512), (52, 62, 31, 0))
@@ -199,5 +129,4 @@ def leaves():
 
 if __name__ == "__main__":
     lettering()
-    glazing()
     leaves()

@@ -45,7 +45,7 @@ def precinct(m):
                 for y in [1.08, 5.07, 9.12]:
                     if not turn and y < 2 and abs(x) < 5:
                         continue
-                    m.panel(x, y, 0.036, 2.19, 2.54, WHITE, "Glass", window(16 + k))
+                    m.panel(x, y, 0.036, 2.19, 2.54, WHITE, "Glass", window(k))
                     m.box(x, y - 0.2, 0.13, 2.48, 0.174, 0.35, "68665f")
                     if not turn:
                         # Recessed steel sash, transom and sill on the public facade.
