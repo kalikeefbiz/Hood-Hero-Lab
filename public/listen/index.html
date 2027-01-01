@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Hood Hero song check</title>
+<!-- The raw song files in a plain player. Nothing here comes from the game, so anything heard is in the file. -->
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #101215; color: #f2f1ed; font: 16px/1.45 system-ui, sans-serif; -webkit-text-size-adjust: 100%;
+    padding: calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); }
+  main { max-width: 560px; margin: 0 auto; }
+  h1 { font-size: 26px; line-height: 1.15; margin: 0 0 8px; }
+  .lead { color: #c9c8c3; margin: 0 0 20px; }
+  section { border: 1px solid #ffffff24; border-radius: 14px; padding: 14px; margin: 0 0 12px; background: #17191d; }
+  section.on { border-color: #f0c24b; }
+  h2 { font-size: 18px; margin: 0; }
+  .where { color: #b5b7bc; font-size: 14px; margin: 0 0 8px; }
+  input[type=range] { width: 100%; height: 44px; margin: 0; accent-color: #f0c24b; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .time { font-variant-numeric: tabular-nums; color: #c9c8c3; margin-left: auto; font-size: 14px; }
+  button { font: 600 15px system-ui, sans-serif; color: inherit; background: #ffffff0f; border: 1px solid #ffffff33; border-radius: 999px;
+    min-height: 44px; padding: 0 16px; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #f0c24b; outline-offset: 2px; }
+  .mark { background: #f0c24b; color: #101215; border-color: #f0c24b; }
+  .mark:disabled { opacity: .35; }
+  ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  ul:empty { display: none; }
+  li { display: flex; }
+  li button:first-child { border-radius: 999px 0 0 999px; padding-right: 10px; }
+  li button:last-child { border-radius: 0 999px 999px 0; border-left: 0; padding: 0 12px; min-width: 44px; }
+  #copy { width: 100%; margin-top: 8px; }
+  #said { min-height: 1.5em; color: #c9c8c3; text-align: center; margin: 8px 0 0; }
+  textarea { width: 100%; min-height: 130px; background: #17191d; color: inherit; border: 1px solid #ffffff33; border-radius: 10px; padding: 10px; font: 14px/1.5 ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Hood Hero song check</h1>
+  <p class="lead">These are the song files on their own. The game isn't running, so anything you hear that isn't music is baked into the song. Tap <b>Not music</b> when you hear it. On iPhone, turn off Silent Mode.</p>
+  <div id="songs"></div>
+  <button id="copy" type="button">Copy my list</button>
+  <p id="said" role="status"></p>
+  <textarea id="text" aria-label="Your list" readonly hidden></textarea>
+</main>
+<script>
+  const KEY = "blackhouse.hoodhero-lab.songcheck.v1";
+  const songs = [
+    ["water-tower", "Water Tower", "The Reservoir"], ["back-street", "Back Street", "Southside, South-West and South-East"],
+    ["cerveza", "Cerveza Boulevard", "Rio Gabriel"], ["nawf-ave", "Nawf Ave", "The Nawf"], ["glass", "Glass & Steel", "Downtown"],
+  ];
+  let marks = {};
+  try { marks = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* the list still works for this visit */ }
+  const clock = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+  const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const players = [];
+  for (const [file, name, where] of songs) {
+    if (!Array.isArray(marks[file])) marks[file] = [];
+    const audio = new Audio();
+    audio.preload = "none"; audio.src = "../assets/sound/" + file + ".mp3";
+    players.push(audio);
+    const play = el("button", { type: "button", textContent: "Play" });
+    const mark = el("button", { type: "button", className: "mark", textContent: "Not music", disabled: true });
+    const time = el("span", { className: "time", textContent: "0:00" });
+    const bar = el("input", { type: "range", min: 0, max: 1, step: 0.1, value: 0 });
+    bar.setAttribute("aria-label", name + " position");
+    const list = el("ul");
+    const box = el("section", {}, el("h2", { textContent: name }), el("p", { className: "where", textContent: where }), bar, el("div", { className: "row" }, play, mark, time), list);
+    document.querySelector("#songs").append(box);
+    const start = () => {
+      for (const p of players) if (p !== audio) p.pause();
+      audio.play().catch(() => { time.textContent = "Couldn't play. Tap again."; });
+    };
+    const jump = (t) => { if (audio.readyState) audio.currentTime = t; else audio.addEventListener("loadedmetadata", () => { audio.currentTime = t; }, { once: true }); start(); };
+    const draw = () => {
+      list.replaceChildren(...marks[file].map((t) => {
+        const go = el("button", { type: "button", textContent: clock(t) }), drop = el("button", { type: "button", textContent: "✕" });
+        go.setAttribute("aria-label", "Play " + name + " just before " + clock(t)); drop.setAttribute("aria-label", "Remove " + clock(t));
+        go.onclick = () => jump(Math.max(0, t - 3));
+        drop.onclick = () => { marks[file] = marks[file].filter((m) => m !== t); save(); draw(); };
+        return el("li", {}, go, drop);
+      }));
+    };
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch { /* as above */ } };
+    play.onclick = () => audio.paused ? start() : audio.pause();
+    mark.onclick = () => { marks[file] = [...marks[file], Math.round(audio.currentTime * 10) / 10].sort((a, b) => a - b); save(); draw(); };
+    bar.oninput = () => { audio.currentTime = bar.valueAsNumber; };
+    audio.onplay = audio.onpause = () => { play.textContent = audio.paused ? "Play" : "Pause"; mark.disabled = false; box.classList.toggle("on", !audio.paused); };
+    audio.ondurationchange = () => { if (isFinite(audio.duration)) bar.max = audio.duration; };
+    audio.ontimeupdate = () => { bar.value = audio.currentTime; time.textContent = clock(audio.currentTime) + (isFinite(audio.duration) ? " / " + clock(audio.duration) : ""); };
+    draw();
+  }
+  document.querySelector("#copy").onclick = async () => {
+    const text = "Sounds that aren't music:\n" + songs.map(([f, n]) => n + ": " + (marks[f].map(clock).join(", ") || "none marked")).join("\n");
+    const box = document.querySelector("#text"), said = document.querySelector("#said");
+    box.value = text; box.hidden = false;
+    try { await navigator.clipboard.writeText(text); said.textContent = "Copied. Paste it in the chat."; } catch { box.select(); said.textContent = "Select the list below and copy it."; }
+  };
+</script>
+</body>
+</html>

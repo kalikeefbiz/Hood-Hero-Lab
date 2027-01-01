@@ -15,6 +15,8 @@ export interface WorldEventDetails {
   zone?: ZoneId;
   locationId?: ID;
   subjectId?: ID;
+  /** Transient street participants cannot be campaign character references. */
+  streetEncounter?: { opponent: string; action: "fight" | "shot" };
   sourceEventId?: ID;
   transition?:
     | "hospital-admission"
