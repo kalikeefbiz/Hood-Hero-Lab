@@ -166,7 +166,7 @@ export function ActionCard({
       {view.uncertainty && <p className="chance">{view.uncertainty}</p>}
       <small className="outcome">
         {a.type === "buy"
-          ? `−${ITEMS[a.item!].relief} stress`
+          ? `−${ITEMS[a.item!].relief} stress${"use" in ITEMS[a.item!] ? " when you use it" : ""}`
           : a.type === "work"
             ? "Get paid · builds your work history · tiring"
             : view.outcomes}

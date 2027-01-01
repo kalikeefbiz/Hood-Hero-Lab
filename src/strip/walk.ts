@@ -141,15 +141,15 @@ export function startWalk(host: WalkHost) {
   addEventListener("keydown", (e) => keys.add(e.key.toLowerCase()), { signal });
   if (q.has("dev")) {
     // Developer preview of the avatar's actions (presentation only; nothing happens in the game):
-    // 1 one-hand draw, 2 two-hand draw (both hold the aim), 3 holster (two-handed after 2).
+    // 8 one-hand draw, 9 two-hand draw (both hold the aim), 0 holster (two-handed after 9).
     let lastDraw = "drawOneHand";
     addEventListener("keydown", (e) => {
       if (e.repeat) return;
-      if (e.key === "1" || e.key === "2") {
-        lastDraw = e.key === "1" ? "drawOneHand" : "drawTwoHand";
+      if (e.key === "8" || e.key === "9") {
+        lastDraw = e.key === "8" ? "drawOneHand" : "drawTwoHand";
         avatar.perform(lastDraw, true);
       }
-      else if (e.key === "3") avatar.perform(lastDraw === "drawTwoHand" ? "holsterTwoHand" : "holster");
+      else if (e.key === "0") avatar.perform(lastDraw === "drawTwoHand" ? "holsterTwoHand" : "holster");
     }, { signal });
   }
   addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()), { signal });
@@ -657,6 +657,13 @@ export function startWalk(host: WalkHost) {
       setStranger: (fn: typeof strangerOffer) => { strangerOffer = fn; },
       /** What the player's hands are doing, over the walk (a fistfight); null gives them back. */
       pose: (does: Doing | null) => { player.street = does && { does }; },
+      /** Show the player having something out of the bag, for a few seconds; anything else the hands do comes first. */
+      consume: (did: string) => {
+        if (did !== "eat" && did !== "smoke" && did !== "drink") return;
+        if (player.street || player.carrying) return;
+        const act = (player.street = did === "smoke" ? { does: { kind: "smoke" } } : { hold: did === "eat" ? "food" : "drink" });
+        setTimeout(() => { if (player.street === act) player.street = null; }, did === "smoke" ? 6000 : 3600);
+      },
       /** Bring the camera round to the side of somebody the player is squared up with, whichever side is nearer, so neither hides the other, unless that side is a wall. */
       besideOf: (x: number, z: number, dt: number) => {
         const line = Math.atan2(x - player.x, z - player.z), off = Math.atan2(Math.sin(cam.yaw - line), Math.cos(cam.yaw - line)), walls = localWalls(WALLS, player.x, player.z, 5);

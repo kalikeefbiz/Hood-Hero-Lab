@@ -687,6 +687,8 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     askNow: () => { been = 99; askIn = 0; },
     get ground() { return here; },
     press,
+    /** A gun off a quick slot while somebody is in the player's face: out the way the fight's button does it. */
+    pull: () => { if (mode.is === "idle" || mode.is === "gun") return false; pullOut(); return true; },
     dispose() { letGo(); drop(); tag.remove(); call.remove(); backup.dispose(); walk.api.setStranger(null); removeEventListener("keydown", onKey); hush(); card.remove(); bars.remove(); pad.remove(); },
   };
 }

@@ -14,6 +14,7 @@ import {
   canFit,
   quantityError,
   physicalActionError,
+  pocketError,
   addPhysical,
   removePhysical,
   syncCarried,
@@ -297,7 +298,9 @@ export function discardItemError(
   location: string,
 ) {
   return (
-    physicalActionError(s) ??
+    pocketError(s) ??
+    // What you are selling right now is spoken for.
+    (s.activeSession && s.activeSession.status !== "ended" ? "Wrap up trapping first." : null) ??
     (location !== presenceOf(s).location
       ? "You can only drop things where you’re standing."
       : null) ??

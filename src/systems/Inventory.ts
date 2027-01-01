@@ -5,6 +5,7 @@ import { type GameState, type Character, player } from "../core/GameState";
 import {
   ITEM_DEFINITIONS as D,
   INVENTORY_BALANCE as B,
+  QUICK_SLOTS,
   type PhysicalItemId,
 } from "../content/inventory";
 import { record } from "../core/EventLog";
@@ -129,8 +130,41 @@ export function addPhysical(s: GameState, inv: Inventory, item: ItemGain) {
     left -= quantity;
   }
 }
+/**
+ * The player's grid: a stack or null for every cell, the quick slots first. Stacks keep the cell they were put
+ * in; anything new goes in the backpack, and only takes a quick slot when the backpack is full.
+ */
+export function cellsOf(inv: Inventory): (ItemStack | null)[] {
+  const cells = Array<ItemStack | null>(B.player.maxSlots).fill(null);
+  const left = new Map(inv.slots.map((x) => [x.id, x]));
+  inv.layout?.slice(0, cells.length).forEach((id, i) => {
+    const x = id && left.get(id);
+    if (x) { cells[i] = x; left.delete(x.id); }
+  });
+  for (const x of left.values()) {
+    const free = cells.indexOf(null, QUICK_SLOTS);
+    const at = free >= 0 ? free : cells.indexOf(null);
+    if (at >= 0) cells[at] = x;
+  }
+  return cells;
+}
+/** Write down where everything is now, so using one thing up never shuffles the rest. */
+export function keepLayout(inv: Inventory) {
+  inv.layout = cellsOf(inv).map((x) => x?.id ?? null);
+}
+/** Put a stack in a cell; whatever was there takes its old place. Only tidying, so it is always allowed. */
+export function arrange(s: GameState, slotId: string, cell: number): GameState {
+  const cells = cellsOf(inventoryOf(s)),
+    from = cells.findIndex((x) => x?.id === slotId);
+  if (from < 0 || from === cell || !Number.isInteger(cell) || cell < 0 || cell >= cells.length) return s;
+  [cells[from], cells[cell]] = [cells[cell], cells[from]];
+  const n = structuredClone(s);
+  inventoryOf(n).layout = cells.map((x) => x?.id ?? null);
+  return n;
+}
 export function syncCarried(c: Character) {
   if (!c.inventory) return;
+  if (c.inventory.layout) keepLayout(c.inventory);
   c.possessions = c.inventory.slots
     .filter((x) => x.kind === "possession")
     .flatMap((x) => Array<string>(x.quantity).fill(x.itemId));
@@ -217,6 +251,14 @@ export function physicalActionError(s: GameState, conversationWith?: string) {
     return "Finish this conversation first.";
   return null;
 }
+/**
+ * What you do with your own pockets: eat, split a pack, throw something out. Somebody across town waiting on an answer
+ * doesn't stop you, which physicalActionError would.
+ */
+export function pocketError(s: GameState) {
+  if (s.end || player(s).status !== "active" || hospitalStay(s)) return "Not where you are right now.";
+  return combatEngaged(s, s.playerId) ? "Not in the middle of this." : null;
+}
 export function quantityError(
   inv: Inventory,
   slotId: string,
@@ -274,7 +316,7 @@ export function splitStackError(
   const inv = inventoryOf(s, actor),
     x = inv.slots.find((x) => x.id === slotId);
   return (
-    physicalActionError(s) ??
+    pocketError(s) ??
     (actor !== s.playerId
       ? "Rearrange only your own carried inventory."
       : null) ??
@@ -314,7 +356,7 @@ export function mergeStackError(
     a = inv.slots.find((x) => x.id === from),
     b = inv.slots.find((x) => x.id === to);
   return (
-    physicalActionError(s) ??
+    pocketError(s) ??
     (actor !== s.playerId
       ? "Rearrange only your own carried inventory."
       : null) ??

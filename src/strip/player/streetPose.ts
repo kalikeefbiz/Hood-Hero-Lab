@@ -11,7 +11,7 @@ import { Q, V, clamp, palm, rot, smooth, type Rig } from "../../astra/rig.js";
 export interface StreetAct {
   /** In a seat this high above the ground, in metres; null on their feet. */
   seat?: number | null;
-  hold?: "food" | "bag" | null;
+  hold?: "food" | "drink" | "bag" | null;
   browse?: boolean;
   /** How high their feet rest while they sit: the step below. */
   foot?: number;
@@ -27,7 +27,7 @@ const UP = V(0, 1, 0);
 const PELVIS = 0.937, CUSHION = 0.115;
 
 const cloth = (color: string, roughness = 0.75) => new THREE.MeshStandardMaterial({ color, roughness });
-let shop: { bags: THREE.Mesh[]; food: THREE.Group } | null = null;
+let shop: { bags: THREE.Mesh[]; food: THREE.Group; drink: THREE.Group } | null = null;
 /** Shared by everybody: two bags and something in a wrapper. Built the first time somebody holds one. */
 function props() {
   if (shop) return shop;
@@ -55,7 +55,13 @@ function props() {
   const top = new THREE.Mesh(new THREE.SphereGeometry(0.031, 9, 6), cloth("#b9803f", 0.85));
   wrap.position.y = -0.01; top.position.y = 0.04; top.scale.y = 0.85;
   food.add(wrap, top);
-  return (shop = { bags: [bag("#e4e6e4", 0.27, 0.33, 0.16, 0.45), bag("#a8835a", 0.25, 0.32, 0.15, 0.9), bag("#26282b", 0.28, 0.35, 0.17, 0.4)], food });
+  // A bottle in a paper bag, held round the bag.
+  const drink = new THREE.Group();
+  const paper = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.031, 0.15, 9), cloth("#a8835a", 0.95));
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.02, 0.07, 9), cloth("#5a3a1c", 0.25));
+  neck.position.y = 0.105;
+  drink.add(paper, neck);
+  return (shop = { bags: [bag("#e4e6e4", 0.27, 0.33, 0.16, 0.45), bag("#a8835a", 0.25, 0.32, 0.15, 0.9), bag("#26282b", 0.28, 0.35, 0.17, 0.4)], food, drink });
 }
 
 /** Closes a hand by `w`, so the fingers don't snap to it. */
@@ -72,7 +78,7 @@ export class StreetPose {
   private sit = 0;
   private hands = 0;
   private look = 0;
-  private held: "food" | "bag" | null = null;
+  private held: "food" | "drink" | "bag" | null = null;
   private sack: THREE.Object3D | null = null;
   private seat = 0;
   /** Whose pose it is, remembered while they get up again. */
@@ -120,17 +126,17 @@ export class StreetPose {
     if (this.sit > 0) this.sitDown(rig, pose, t + (who % 97), who, face, size);
     if (this.look > 0) this.browse(rig, pose, t + (who % 89), f, left, face);
     if (this.doing > 0 && this.does) gesture({ rig, pose, prop: this.toy, t: t + (who % 83), who, w: smooth(0, 1, this.doing), size, f, left, face, seated: this.sit > 0.5 }, this.does, smooth(0, 1, this.speaking));
-    if (this.hands > 0 && this.held === "food") this.eat(rig, pose, t + (who % 61), f, left, face);
+    if (this.hands > 0 && (this.held === "food" || this.held === "drink")) this.eat(rig, pose, t + (who % 61), f, left, face);
     if (this.hands > 0 && this.held === "bag") this.carry(rig, pose, t, f, left, face, speed);
   }
 
-  private take(what: "food" | "bag" | null, look: number) {
+  private take(what: "food" | "drink" | "bag" | null, look: number) {
     this.sack?.removeFromParent();
     this.sack = null;
     this.held = what;
     if (!what) return;
-    const { bags, food } = props();
-    this.sack = (what === "food" ? food : bags[look % bags.length]).clone();
+    const { bags, food, drink } = props();
+    this.sack = (what === "food" ? food : what === "drink" ? drink : bags[look % bags.length]).clone();
     this.prop.add(this.sack);
     // Shadows cost a draw each, and nobody misses a sandwich's.
     if (what === "bag") this.sack.castShadow = true;

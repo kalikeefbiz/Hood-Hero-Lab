@@ -115,14 +115,14 @@ function rank(s: GameState, id: string) {
   skillsOf(s.characters[id]).milestones.violentSuccess = 12;
 }
 describe("GOAL 012 dual capacity and physical inventory", () => {
-  it("enforces independent 12/20, 8/15, 24/40 boundaries and quantity load", () => {
+  it("enforces independent 20/20, 8/15, 24/40 boundaries and quantity load", () => {
     const s = base();
     const l = stock(s, 20);
     expect(inventoryOf(s).slots.map((x) => x.quantity)).toEqual([10, 10]);
     expect(capacityOf(inventoryOf(s))).toMatchObject({
       usedSlots: 2,
       usedLoad: 20,
-      maxSlots: 12,
+      maxSlots: 20,
       maxLoad: 20,
     });
     expect(gainError(s, s.playerId, gain("mask"))).toBe(
@@ -137,12 +137,12 @@ describe("GOAL 012 dual capacity and physical inventory", () => {
     });
     expect(gainError(s, "flacco", gain("mask"))).toContain("carry that much");
     const fullSlots = {
-      slots: Array.from({ length: 12 }, (_, i) => ({
-        ...gain("mask", 1, `p${i}`),
+      slots: Array.from({ length: 20 }, (_, i) => ({
+        ...gain("combat-ammo", 1, `p${i}`),
         id: `x${i}`,
       })),
     } as ReturnType<typeof inventoryOf>;
-    expect(canFit(fullSlots, gain("mask"))).toBe("You don’t have room for that.");
+    expect(canFit(fullSlots, gain("combat-ammo"))).toBe("You don’t have room for that.");
     const safe = {
       slots: Array.from({ length: 4 }, (_, i) => ({
         ...gain("nightgoods", 10, "l", "l"),
@@ -505,14 +505,14 @@ describe("gain retries and robbery preparation", () => {
   });
   it("blocks claiming overflow when all carry slots are used even if load remains", () => {
     const s = base();
-    for (let i = 0; i < 12; i++) stock(s, 1);
+    for (let i = 0; i < 20; i++) receivePhysical(s, s.playerId, gain("combat-ammo", 1, `box-${i}`));
     const overflow = { slots: [] as ReturnType<typeof inventoryOf>["slots"] };
     for (let i = 0; i < 3; i++) addPhysical(s, overflow, gain("smokes", 1, `overflow-${i}`));
     s.inventory!.overflow.player = overflow.slots;
     const n = deserialize(serialize(s));
     expect(capacityOf(inventoryOf(n))).toMatchObject({
-      usedSlots: 12,
-      usedLoad: 12,
+      usedSlots: 20,
+      usedLoad: 2.5,
     });
     expect(n.inventory!.overflow.player).toHaveLength(3);
     const before = serialize(n);

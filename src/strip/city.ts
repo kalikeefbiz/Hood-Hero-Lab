@@ -57,7 +57,7 @@ import { WALL_START } from "./story/wall";
 import { mountSimControls } from "./simControls";
 import { mountWorkshop, WORKSHOP_DOOR, APPROACH } from "./workshop";
 import { mountInteriors } from "./interiors";
-import { mountGearPanel } from "./gearPanel";
+import { mountBag } from "./inventoryPanel";
 import { PreviewSession, type PresenceSource } from "./previewSession";
 import { loadNeighborhood } from "./neighborhoodPreview";
 import { streetDetail } from "./streetDetail";
@@ -667,13 +667,18 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     };
     mountNewsPanel(session);
     const preview = startPreview({ scene, camera, canvas, mode: view, controls, session, presence });
-    const gear = mountGearPanel({
-      session,
-      url,
+    // The bag and the five quick slots (inventoryPanel.ts).
+    const gear = mountBag({
+      session, signal, toast: preview.api.toast,
       onOpen: () => {
         if (preview.api.panel.open) preview.api.panel.hide();
         walk?.api.people.hide();
       },
+      busy: () => !walk || (opening?.paused() ?? false) || walk.api.people.open || preview.api.panel.open || walk.api.combat.outcomeOpen()
+        || Boolean(workshop?.holding() || fly?.on || condition?.shown() || session.state.end || policePanel?.blocking() || street?.holding()
+        || root.querySelector(".news:not([hidden]), .simsheet:not([hidden])")),
+      pullInFight: () => street?.pull() ?? false,
+      onUsed: (did) => walk?.api.consume(did),
     });
     preview.api.onPanelOpen(() => gear.hide());
     const streetSound = createStreetSound(opts.sound, living.bodiesNear);

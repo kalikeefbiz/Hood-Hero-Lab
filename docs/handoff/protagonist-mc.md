@@ -82,7 +82,7 @@ The actions are named standing clips in `AvatarSpec.actions`, and `avatar.perfor
 - **Hold:** with `hold`, the final pose stays (an aim) until `release()`, another action, or the player moving off. Moving always ends an action.
 - **Law-19:** `AvatarSpec.prop` names the gun node and the moment each action shows or hides it (from the build report's `waistband`): out at 1.033 s into `DrawOneHand` and 0.467 s into `DrawTwoHand`, away at 1.067 s into `Holster` and 2.867 s into `HolsterTwoHand`. It is hidden on load. Releasing an aim or walking off does not put it away; only a holster does. While it is out, idle, walk and run use the armed loops. Whether the player owns or carries a Law-19 is gameplay's call (Codex), made before anything calls `perform`.
 - **Hooks:** the walk API exposes `avatarPerform(name, hold)`, `avatarRelease()` and `avatarArmed()`. `avatarOneShot()` reports `act:<name>`.
-- **Dev preview:** with `strip.html?dev`, press 1 for a one-hand draw (held), 2 for a two-hand draw (held), 3 for the holster (two-handed after 2).
+- **Dev preview:** with `strip.html?dev`, press 8 for a one-hand draw (held), 9 for a two-hand draw (held), 0 for the holster (two-handed after 9).
 - **Combat test page:** `combat.html` is a small dusk lot with three practice targets, the touch stick, and Draw / Draw 2H / Holster buttons. Moving off with the gun out plays the armed walk and run. Draw turns him to the nearest target and holds the aim with the Law-19 out; Holster puts it away, two-handed after a two-hand draw.
   - It has playback speed (1×, ½×, ¼×), a night toggle, and a View button (side, front, behind).
   - It uses the real controller, avatar and camera, with no game state.

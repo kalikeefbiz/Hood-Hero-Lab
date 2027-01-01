@@ -118,8 +118,6 @@ body.in-combat #moves { bottom: calc(214px + env(safe-area-inset-bottom)); }
 /* ---------------------------------------------------------------- living block */
 /* Leaving for the menu sits apart from the game controls, at the far right of their row. */
 #menu-btn { margin-left: auto; }
-#gear + #menu-btn { margin-left: 0; }
-.hud #gear { margin-left: auto; }
 #simclock { pointer-events: auto; order: -1; min-width: 64px; font: 700 13px ui-monospace, monospace; color: #f0c24b; }
 .hud > div:first-of-type { order: -2; }
 
@@ -212,12 +210,8 @@ body.place-open .newstoast { display: none; }
 .newstoast[hidden] { display: none; }
 
 /* ---------------------------------------------------------------- CCJ-01 combat & gear (mobile-first) */
-#gear.armed { border-color: #f0c24b; color: #f6e7b8; }
 #prompt.engage { border-color: #e0675a; background: #261012f2; color: #ffd4ce; }
 .place.gear .gear-card { margin: 10px 0; padding: 12px; border-radius: 12px; background: #ffffff0c; border: 1px solid #ffffff1a; }
-.place.gear .gear-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.place.gear .gear-icon { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; background: #191c22; border: 1px solid #ffffff22; flex: none; }
-.place.gear .gear-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .place.gear h3 { margin: 14px 0 6px; font: 700 12px/1 system-ui; letter-spacing: .09em; text-transform: uppercase; color: #a9adb8; }
 .place.person .act.combat-engage { border-color: #e0675a; background: #e0675a26; color: #ffe5e1; }
 .simsheet .row.scenarios { flex-wrap: wrap; }
@@ -227,7 +221,7 @@ body.in-combat #prompt,
 body.in-combat #prompt-door,
 body.in-combat #places,
 body.in-combat #news,
-body.in-combat #gear,
+body.in-combat .quick-row,
 body.in-combat #mode,
 body.in-combat .hint,
 body.in-combat #waiting { display: none !important; }
@@ -640,6 +634,96 @@ body.took-one::after { content: ""; position: fixed; inset: 0; z-index: 3; point
 .cpill.side-ally[data-health] { background-image: linear-gradient(90deg, #5fd0c055 var(--left), transparent var(--left)); }
 .combat-reticle[data-zone="head"] { min-width: 30px; min-height: 30px; }
 .cbtn-aim.urgent { border-color: #f0c24b; color: #ffe7a3; }
+
+/* ---------------------------------------------------------------- the bag and the quick slots (inventoryPanel.ts) */
+/* On screen: on a phone, only what is in them, in a row above the jump button, with the bag at the end for the thumb. */
+.quick-row { position: fixed; z-index: 3; right: 14px; bottom: calc(236px + env(safe-area-inset-bottom)); display: flex; gap: 6px; pointer-events: none; }
+.qslot, #gear { position: relative; flex: none; width: 48px; height: 48px; padding: 0; border-radius: 12px; border: 1px solid #ffffff38; background: #0d0f13c9;
+  color: #f2f1ed; overflow: hidden; pointer-events: auto; touch-action: manipulation; }
+#gear { display: grid; place-items: center; }
+.qslot:not(.full) { display: none; }
+.qslot.out { border-color: #f0c24b; box-shadow: inset 0 0 0 1px #f0c24b; }
+.qslot img, .cell img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.qslot img { opacity: .93; }
+.qslot .n, .cell .n { position: absolute; right: 4px; top: 3px; font: 700 12px/1.1 system-ui; font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+.qslot kbd, .cell kbd, #gear kbd { position: absolute; left: 4px; top: 3px; font: 700 11px/1.1 system-ui; color: #f0c24b; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+.qslot.pressed { animation: quick-press .22s ease-out; }
+@keyframes quick-press { 40% { transform: scale(.88); } }
+.qslot.changed .n { animation: quick-count .45s ease-out; }
+@keyframes quick-count { 30% { transform: scale(1.7); color: #f0c24b; } }
+body.place-open .quick-row, body.talking .quick-row, body.working .quick-row, body.off-street .quick-row, body.story-intro .quick-row, body.on-switches .quick-row,
+body.flying .quick-row, body.fly-clean .quick-row, body.in-fists .quick-row, body:has(.street-card:not([hidden])) .quick-row,
+#game:has(.police-stop[open]) .quick-row { display: none; }
+/* What somebody says goes above the row, not under it. */
+@media (pointer: coarse) and (orientation: portrait) { .story-note, .story-say { bottom: calc(296px + env(safe-area-inset-bottom)); } }
+@media (pointer: coarse) { .qslot kbd, #gear kbd { display: none; } }
+/* A phone on its side has no height to spare: the row goes between the thumbs. */
+@media (pointer: coarse) and (orientation: landscape) { .quick-row { right: auto; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); } }
+/* With a keyboard all five are there, numbered, in the middle at the bottom. */
+@media (pointer: fine) {
+  .quick-row { right: auto; left: 50%; bottom: 18px; transform: translateX(-50%); }
+  .qslot, #gear { width: 56px; height: 56px; }
+  .qslot:not(.full) { display: block; background: #0d0f138c; border-color: #ffffff24; }
+  #gear { margin-left: 6px; cursor: pointer; }
+}
+
+/* Open. */
+.place.bag { max-height: calc(100dvh - 12px - env(safe-area-inset-top)); padding-top: 0; }
+.place.bag header { top: 0; margin-top: 0; padding-top: 10px; align-items: center; }
+.place.bag .titles { flex: none; }
+.bag .weight { flex: 1; min-width: 0; font: 600 12px/1.2 system-ui; text-align: right; color: #d8d6cf; font-variant-numeric: tabular-nums; }
+.bag .weight .bar { display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: #ffffff1c; overflow: hidden; }
+.bag .weight i { display: block; height: 100%; border-radius: 3px; background: #d8d6cf; }
+.bag .weight.heavy i { background: #e0675a; }
+.place.bag .bag-grid .lbl { margin: 8px 0 6px; font: 600 13px/1.2 system-ui; letter-spacing: 0; text-transform: none; color: #c3c6cf; }
+.cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.cell { position: relative; aspect-ratio: 1; min-width: 0; padding: 0; border-radius: 10px; border: 1px solid #ffffff1f; background: #07080a; color: #f2f1ed; overflow: hidden;
+  -webkit-touch-callout: none; }
+.cell:not(.full) { background: #ffffff09; }
+.cells.quick .cell { border-color: #f0c24b59; }
+.cell.full { touch-action: none; cursor: grab; }
+.cell .name { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 1px 3px; background: linear-gradient(#0000, #000d 55%); font: 600 11px/1.15 system-ui; letter-spacing: -.01em; text-align: center; }
+.cell.picked { border-color: #f2f1ed; box-shadow: 0 0 0 1px #f2f1ed; }
+.cell.out { border-color: #f0c24b; box-shadow: 0 0 0 1px #f0c24b; }
+.bag.dragging .cell.over { border-color: #f0c24b; background: #f0c24b2e; }
+.bag.dragging .cell.over img { opacity: .55; }
+.bag-ghost { position: fixed; left: 0; top: 0; z-index: 9; width: 68px; height: 68px; border-radius: 12px; overflow: hidden; border: 1px solid #f0c24b; box-shadow: 0 10px 26px #000b; pointer-events: none; }
+.bag-ghost img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.place.bag .how { margin: 8px 0 0; font-size: 12px; color: #a9adb8; }
+.bag-detail { margin-top: 12px; padding-top: 12px; border-top: 1px solid #ffffff1f; }
+.bag-detail .about { display: flex; gap: 12px; align-items: flex-start; }
+.bag-detail .about img { flex: none; width: 64px; height: 64px; border-radius: 10px; object-fit: cover; border: 1px solid #ffffff1f; }
+.place.bag .bag-detail h3 { margin: 0 0 4px; font: 700 20px/1.1 "Barlow Condensed", system-ui, sans-serif; letter-spacing: .02em; text-transform: none; color: #f2f1ed; }
+.place.bag .bag-detail p { margin: 2px 0; }
+.place.bag .said { color: #f6e7b8; font-weight: 600; }
+.place.bag .said.bad { color: #ffb4a8; }
+.bag-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.place.bag .act { display: block; min-height: 44px; padding: 8px 14px; border-radius: 10px; text-align: center; border-color: #ffffff33; }
+.place.bag .act.main { flex: 1 1 110px; border-color: #f0c24b; background: #f0c24b; color: #17130a; font-weight: 700; }
+.place.bag .act.danger { border-color: #e0675a; background: #e0675a; color: #1c0805; }
+.bag-acts .step { display: flex; align-items: center; gap: 4px; }
+.place.bag .step .act { min-width: 44px; padding: 8px; }
+.bag-acts output { min-width: 26px; text-align: center; font: 700 16px/1 system-ui; font-variant-numeric: tabular-nums; }
+.bag-people { margin-top: 12px; }
+.bag-people summary { min-height: 44px; display: flex; align-items: center; font: 600 14px system-ui; color: #d8d6cf; cursor: pointer; }
+/* With room, the grid and what you picked sit side by side, in the middle of the screen. */
+@media (min-width: 760px) {
+  .place.bag { left: 50%; right: auto; bottom: auto; top: 50%; transform: translate(-50%, -50%); width: min(860px, calc(100vw - 48px)); box-sizing: border-box; border: 1px solid #ffffff22; border-radius: 18px;
+    padding-inline: 20px; }
+  .place.bag header { margin-inline: -20px; padding-inline: 20px; gap: 24px; border-radius: 18px 18px 0 0; }
+  .bag-body { display: grid; grid-template-columns: minmax(0, 500px) minmax(0, 1fr); gap: 24px; }
+  .bag-detail { margin-top: 8px; padding-top: 0; border-top: 0; }
+}
+/* A phone on its side: the same two halves, with the grid small enough to see whole. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .place.bag { top: auto; bottom: 0; transform: translateX(-50%); width: min(820px, 100vw); left: 50%; right: auto; box-sizing: border-box; }
+  .bag-body { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 20px; }
+  .bag-detail { margin-top: 8px; padding-top: 0; border-top: 0; }
+  .place.bag header { padding-block: 6px; margin-bottom: 0; }
+  .place.bag .bag-grid .lbl { margin: 5px 0 4px; }
+  .cells { gap: 5px; }
+  .cell .name { font-size: 10px; }
+}
 
 /* ---------------------------------------------------------------- trapping (story/trapping.ts) and the exchange feed (exchangeFeed.ts) */
 .trap-strip { position: fixed; z-index: 3; left: 12px; top: calc(116px + env(safe-area-inset-top)); width: min(310px, calc(100vw - 92px)); box-sizing: border-box;
