@@ -12,6 +12,7 @@ import { Pose, STOUT, TRIM, type Stance } from "../../astra/pose.js";
 import { BodyRig } from "../../astra/bodies/fit.js";
 import { typeOf } from "../../astra/bodies/types.js";
 import { RelaxedStand } from "./relaxedStand";
+import { numberOf } from "./standing";
 import { StreetPose } from "./streetPose";
 import { CastModel, type Tints } from "./castModel";
 import type { CarriedBox, PlayerView } from "./controller";
@@ -29,8 +30,8 @@ export interface AstraSpec {
   cast?: boolean;
   /** Uses the action moves by himself: goes over fences in his way in a fight, ducks into cover and to reload (npcMoves.ts). */
   hero?: boolean;
-  /** A relaxed stand when there is nothing in his hands (relaxedStand.ts). */
-  relaxed?: boolean;
+  /** Which of the ways of standing easy is theirs (relaxedStand.ts). From the model's name when left out. */
+  stand?: number;
   /** Colours for a passerby's clothes; the file has them pale. */
   tints?: Tints;
 }
@@ -46,7 +47,7 @@ export const castSpec = (id: string, body = id, more: Partial<AstraSpec> = {}): 
  */
 export const ASTRA_CAST: Record<string, AstraSpec> = {
   quanny: castSpec("quanny", "male-athletic"),
-  mega: castSpec("mega", "male-heavy", { hero: true, relaxed: true }),
+  mega: castSpec("mega", "male-heavy", { hero: true, stand: 0 }),
   // Mega's girlfriend (Keith approved her look 2026-12-23). No gameplay character yet: living.ts BYSTANDERS.
   sy: castSpec("sy"),
   // The three Angels from The Chains.
@@ -162,7 +163,7 @@ export class AstraAvatar {
     if (type && spec.cast) this.size = type.scale;
     this.rig = this.fitted ?? this.m.rig;
     this.pose = new Pose(type?.stout ? STOUT : TRIM);
-    this.relaxed = spec.relaxed ? new RelaxedStand() : null;
+    this.relaxed = spec.cast ? new RelaxedStand(spec.stand ?? numberOf(spec.model)) : null;
     this.moves = new MoveLayer(type?.stout ? 0.6 : 1);
     this.ready = this.load(loader, url);
   }
@@ -345,7 +346,7 @@ export class AstraAvatar {
     const rig = this.rig;
     this.fitted?.follow(m.rig);
     this.layMoves(dt, p);
-    this.relaxed?.apply(rig, this.pose, dt, this.time, !moving && !this.drawn && !p.action && !this.lifted && !this.cover && this.crouch < 0.05);
+    this.relaxed?.apply(rig, this.pose, dt, this.time, !moving && !this.drawn && !p.action && !this.lifted && !this.cover && this.crouch < 0.05 && this.strike === undefined && !this.sunk);
     if (p.street && !this.street) { this.street = new StreetPose(); this.model.add(this.street.prop); }
     this.street?.apply(rig, this.pose, fresh ? 1 : dt, this.time, p.street ?? null, p.speed, this.size);
     this.pose.apply(rig, dt, this.time, !moving && this.crouch < 0.3);

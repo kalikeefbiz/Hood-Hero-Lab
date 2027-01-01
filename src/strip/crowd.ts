@@ -10,6 +10,7 @@ import { dress, hoodAt } from "./crowdLooks";
 import { AstraAvatar, castSpec } from "./player/astraAvatar";
 import type { Motion } from "./player/controller";
 import type { Doing } from "./player/streetGesture";
+import { standing } from "./player/standing";
 import type { StreetAct } from "./player/streetPose";
 import { streetHeight } from "./centralMap";
 
@@ -43,13 +44,13 @@ export function startCrowd(
 ) {
   /** Those with a body, by their id on the street. */
   const drawn = new Map<string, Walker>(), walkers: Walker[] = [];
-  let want = fixed ?? CROWD_START, frame = 1 / 60, judge = 4;
+  let want = fixed ?? CROWD_START, frame = 1 / 60, judge = 4, clock = 0;
 
   function enter(p: StreetPerson): Walker {
     const taken = new Set<string>();
     for (const w of drawn.values()) if (Math.hypot(w.x - p.x, w.z - p.z) < TWINS) taken.add(w.file);
     const { file, body, tints } = dress(p.kind, p.look, hoodAt(p.x, p.z), taken);
-    const avatar = new AstraAvatar(castSpec(file, body, { tints }), loader, url);
+    const avatar = new AstraAvatar(castSpec(file, body, { tints, stand: p.look }), loader, url);
     avatar.root.name = "passerby";
     avatar.ready.catch(() => {});
     scene.add(avatar.root);
@@ -70,9 +71,14 @@ export function startCrowd(
     const behind = -(dx * Math.sin(s.facing) + dz * Math.cos(s.facing)) / d > 0.7;
     return { dx, dz, walk: height > 0 && behind ? Math.max(0, 1 - SIT_BACK / d) : 1, facing: s.facing, height, foot: own?.foot ?? 0 };
   }
-  /** The hands of somebody the simulation says nothing more about: now and then a phone. */
-  const idle = (p: StreetPerson): Doing | null =>
-    (p.doing === "walk" && p.speed > 0.1 && p.speed < 1.7 && p.look % 13 === 0) || ((p.doing === "wait" || p.doing === "sit") && p.look % 4 === 0) ? PHONE : null;
+  /** The hands of somebody the simulation says nothing more about: now and then a phone, and on their feet whatever standing around brings. */
+  const idle = (p: StreetPerson): Doing | null => {
+    if (p.speed < 0.1 && p.doing !== "sit") {
+      const mate = p.withIds?.map((id) => drawn.get(id)).find((o) => o && o.speed < 0.1 && Math.hypot(o.x - p.x, o.z - p.z) < 2.4);
+      return standing(p.look, clock, { mate: mate?.look ?? null, officer: p.kind === "police" });
+    }
+    return (p.doing === "walk" && p.speed > 0.1 && p.speed < 1.7 && p.look % 13 === 0) || (p.doing === "sit" && p.look % 4 === 0) ? PHONE : null;
+  };
 
   /** What they are doing, for the body to show. On a seat they are drawn back from where the simulation has them. */
   function perform(w: Walker, p: StreetPerson, dt: number) {
@@ -149,6 +155,7 @@ export function startCrowd(
     /** `people`: anyone on the street the simulation doesn't have. The simulation thins the street out by the hour. */
     update(dt: number, player: Body, people: readonly Body[], seen: (x: number, z: number) => boolean, hourOfDay: number, danger: Body | null) {
       adapt(dt);
+      clock += dt;
       out.clear(); walkers.length = 0;
       for (const p of step(dt, { player, seen, targetCount: fixed ?? want, hourOfDay, danger, extraBodies: people })) {
         out.add(p.id);
