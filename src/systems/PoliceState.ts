@@ -103,9 +103,10 @@ const investigation = z.object({
     event: id,
     witness: id,
     at: time,
-    kind: z.enum(["account", "description", "recognized", "observed"]),
+    kind: z.enum(["account", "appearance", "description", "recognized", "observed"]),
     target: id.optional(),
     outfit: id.optional(),
+    look: z.number().finite().optional(),
   })).min(1).max(12),
   shooting: z.boolean(),
 });
@@ -168,6 +169,7 @@ export const policeSchema = z
             c.investigation.evidence.some(e =>
               (e.kind === "observed") !== ids.has(e.witness) || e.at < c.at || e.at > p.at ||
               !c.witnesses.includes(e.witness) || (e.target && !c.participants.includes(e.target)) ||
+              (e.kind === "appearance") !== (e.look !== undefined) ||
               (e.kind === "account") !== !e.target || (e.kind === "description") !== !!e.outfit)
           )) ||
           (c.status === "closed") !== (c.closed !== null && c.result !== null) ||

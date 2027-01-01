@@ -1,3 +1,4 @@
+import type { SituationRecord } from "./streetSituations";
 import { conclude, match, review, statement, visibleOutfit } from "../systems/PoliceInvestigations";
 import { arrest } from "../systems/Incarceration";
 import { transportPose } from "./precinctRoute";
@@ -13,7 +14,7 @@ import type { NavMap, NavNode } from "./types";
 import type { StreetBody, StreetPerson } from "./streetTypes";
 
 type Point = { x: number; z: number };
-export type Observer = Point & { id: string; heading?: number; known?: readonly string[] };
+export type Observer = Point & { id: string; heading?: number; look?: number; known?: readonly string[] };
 /** A gap in the campaign clock longer than this (seconds) is a skip, and this much of it is still played out. */
 const SKIP = 330,
   SETTLE = 20;
@@ -53,7 +54,6 @@ export function perceive(p: Police, e: IncidentObservation, people: readonly Obs
   const witnesses = people.filter((w) => !e.participants.includes(w.id) && sight(w, e, 13)).map((w) => w.id);
   if (officer) witnesses.push(officer.id);
   if (!witnesses.length && !e.anonymous && !e.dispatch) return;
-  const existing = p.calls.find((c) => c.source === e.source);
   const actor = e.initiator;
   const suspects =
     actor &&
@@ -61,6 +61,11 @@ export function perceive(p: Police, e: IncidentObservation, people: readonly Obs
     people.some((w) => witnesses.includes(w.id) && w.known?.includes(actor))
       ? [actor]
       : [];
+  return fileReport(p, e, witnesses, suspects, officer);
+}
+
+function fileReport(p: Police, e: IncidentObservation, witnesses: string[], suspects: string[], officer?: Officer) {
+  const existing = p.calls.find((c) => c.source === e.source);
   const anonymous = e.anonymous || witnesses.every((id) => id.startsWith("street:"));
   if (existing) {
     if (existing.closed === null) {
@@ -103,6 +108,32 @@ export function perceive(p: Police, e: IncidentObservation, people: readonly Obs
   if (officer) remember(officer, c.source);
   return c;
 }
+/** Stage 5 publishes a completed scene. Use its actual witnesses, never the
+ * people (or officers) who happen to be near the corner when it ends. */
+export function observeSituation(p: Police, scene: SituationRecord) {
+  if (scene.phase !== "resolved" || (scene.outcome !== "hands" && scene.outcome !== "shoving")) return;
+  if (p.calls.some(c => c.source === scene.id)) return;
+  const zone = districtAt(scene);
+  if (!zone) return;
+  const participants = scene.participants.map(a => a.id);
+  const actor = scene.participants.find(a => a.role === "instigator");
+  const witnesses = scene.witnesses.filter(w => w.hadLineOfSight && w.sawOutcome &&
+    (w.response !== "ignored" || (w.isNamed && w.clarity === "clear")) &&
+    !participants.includes(w.id) && w.id !== "player" && w.id !== "__player__");
+  if (!witnesses.length) return;
+  const call = fileReport(p, {
+    source: scene.id, zone, x: scene.x, z: scene.z, participants,
+    severity: scene.outcome === "hands" ? 3 : 2,
+    description: "Witnessed street fight",
+  }, witnesses.map(w => w.id), []);
+  for (const w of witnesses) {
+    const proof = { event: scene.id, at: p.at, witness: w.id };
+    if (w.sawInitiator && w.clarity === "clear" && actor && !actor.isNamed && actor.look !== undefined)
+      statement(call, { ...proof, kind: "appearance", target: actor.id, look: actor.look }, false);
+    else statement(call, { ...proof, kind: "account" }, false);
+  }
+}
+
 function remember(o: Officer, source: string) {
   if (!o.history.includes(source)) o.history = [...o.history.slice(-11), source];
 }
@@ -641,6 +672,19 @@ function findSuspect(s: GameState, p: Police, player: Point, people: readonly Ob
   for (const c of p.calls) {
     const file = c.investigation;
     if (file?.phase !== "actionable" || p.at < file.due || p.at >= file.expires) continue;
+    // Unnamed walkers change IDs when the street repopulates. A description
+    // supports a warning on a fresh sighting, never campaign custody.
+    const appearance = file.evidence.find(e => e.kind === "appearance");
+    if (appearance) {
+      const walker = people.find(w => w.look === appearance.look && !s.characters[w.id]);
+      const officer = walker && p.officers.find(o => available(o) && !o.assignment && sight(o, walker, 6));
+      if (!officer || !walker) continue;
+      officer.heading = Math.atan2(walker.x - officer.x, walker.z - officer.z);
+      remember(officer, c.source);
+      trace(p, officer, "warned a walker matching the witness description");
+      closeCall(p, c, "warned");
+      return;
+    }
     const lead = match(s, file);
     if (!lead) continue;
     const { target, charge } = lead;

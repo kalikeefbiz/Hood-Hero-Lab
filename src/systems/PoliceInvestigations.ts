@@ -25,7 +25,7 @@ export function statement(c: Report, evidence: Statement, shooting: boolean) {
   });
   if (file.phase !== "reported") return;
   file.shooting ||= shooting;
-  const weight = { account: 0, description: 1, recognized: 2, observed: 3 };
+  const weight = { account: 0, appearance: 1, description: 1, recognized: 2, observed: 3 };
   const old = file.evidence.find((e) => e.witness === evidence.witness);
   if (old && weight[old.kind] >= weight[evidence.kind]) return;
   if (old) file.evidence.splice(file.evidence.indexOf(old), 1);
@@ -59,7 +59,7 @@ export function review(p: Police, c: Report, detective: Officer) {
   const lead = file.evidence.find((e) => e.target);
   file.phase = lead ? "actionable" : "cold";
   file.due = p.at + 3;
-  if (lead?.target && lead.kind !== "description" && !c.suspects.includes(lead.target))
+  if (lead?.target && lead.kind !== "description" && lead.kind !== "appearance" && !c.suspects.includes(lead.target))
     c.suspects.push(lead.target);
 }
 

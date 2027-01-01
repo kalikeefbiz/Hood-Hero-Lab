@@ -1,4 +1,4 @@
-import { PatrolNetwork, observeEvents, streetDispute } from "./police";
+import { PatrolNetwork, observeEvents, observeSituation, streetDispute } from "./police";
 import { policeTime, type Police } from "../systems/PoliceState";
 import { MINUTES_PER_DAY, WORLD_CLOCK } from "../content/worldClock";
 import type { GameState, ZoneId } from "../core/GameState";
@@ -4099,6 +4099,12 @@ export class LivingBlockSim {
         smartRegistry: this.smartPlaces,
         wordLedger: this.streetWord,
       });
+      // Restoring history must never file a new incident. Queue only newly
+      // completed scenes until stepPatrol has the current campaign checkpoint.
+      this.streetCrowd.onSituationResolved = scene => {
+        this.pendingScenes.push(scene);
+        if (this.pendingScenes.length > 32) this.pendingScenes.shift();
+      };
       if (this.restoredSituationRecords.length > 0) {
         this.streetCrowd.restoreSituationRecords(this.restoredSituationRecords);
       }
@@ -4106,6 +4112,7 @@ export class LivingBlockSim {
     return this.streetCrowd;
   }
 
+  private pendingScenes: SituationRecord[] = [];
   private patrol?: PatrolNetwork;
   private police?: Police;
   private proofStarted = false;
@@ -4115,13 +4122,15 @@ export class LivingBlockSim {
     const network = this.patrol ??= new PatrolNetwork(this.navMap, this.navIndex);
     const p = this.police = network.restore(state);
     const now = policeTime(state);
-    if (p.at >= now && p.lastEvent === (state.events.at(-1)?.id ?? null)) return p;
+    if (!this.pendingScenes.length && p.at >= now && p.lastEvent === (state.events.at(-1)?.id ?? null)) return p;
     const crowd = this.getStreetCrowd();
     const walkers = crowd.getStreetPeople();
     network.gunsOut = this.gunsOut;
     const people = [...walkers, ...this.npcs.filter(n=>!n.isIndoors).map(n=>({id:n.id,x:n.x,z:n.z,heading:n.facing}))];
     const bodies = [...people,{...player,id:state.playerId}];
     network.advance(p, now, bodies, [...bodies, ...p.officers.filter(o=>o.duty!=="off" && o.duty!=="injured")]);
+    for (const scene of this.pendingScenes) observeSituation(p, scene);
+    this.pendingScenes.length = 0;
     observeEvents(state,p,this.navIndex,player,people,this.gunsOut);
     const demonstrate = proof && !this.proofStarted && now>=4 && p.calls.length===0;
     if (demonstrate || now>=p.nextFight) {

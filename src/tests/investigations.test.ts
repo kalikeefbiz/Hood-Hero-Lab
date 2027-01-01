@@ -1,3 +1,4 @@
+import { reconcileSimFromCampaign, type SituationRecord } from "../sim";
 import { newGunfight } from "../systems/StreetGuns";
 import { caseReview } from "../strip/caseReview";
 import { PreviewSession } from "../strip/previewSession";
@@ -259,5 +260,77 @@ it("works a named NPC assault without targeting the bystander or arresting an ab
   expect(s.characters.bam.status).toBe("arrested");
   expect(f.call().investigation?.phase).toBe("resolved");
   expect(s.characters.player.status).toBe("active");
+  f.reload();
+});
+
+it("uses the Stage 5 witness snapshot once and checks a walker's appearance after repopulation", () => {
+  const f = setup();
+  const { sim } = reconcileSimFromCampaign(f.s, { navMap: map });
+  const crowd = sim.getStreetCrowd();
+  const witness = {
+    id: "street:neighbor",
+    isNamed: false,
+    kind: "resident",
+    affiliation: null,
+    minDist: 3,
+    hadLineOfSight: true,
+    clarity: "clear",
+    sawInitiator: true,
+    sawOutcome: true,
+    observedSec: 6,
+    response: "watched",
+  } as const;
+  const scene: SituationRecord = {
+    id: "sit:1:40",
+    cause: "old_beef",
+    causeDetail: "Test",
+    sceneId: null,
+    sceneKind: null,
+    placeId: null,
+    hood: "reservoir",
+    zone: "reservoir",
+    blockId: "reservoir:west",
+    blockLabel: "Lil Bit Lane",
+    ...site,
+    startedDay: 1,
+    startedMinute: 490,
+    endedDay: 1,
+    endedMinute: 491,
+    phase: "resolved",
+    outcome: "hands",
+    participants: [
+      { id: "street:a", isNamed: false, affiliation: null, kind: "resident", role: "instigator", look: 314 },
+      { id: "street:b", isNamed: false, affiliation: null, kind: "resident", role: "target", look: 215 },
+    ],
+    presentIds: ["street:a", "street:b", "street:behind-wall", witness.id],
+    witnesses: [
+      witness,
+      { ...witness, id: "street:b" },
+      { ...witness, id: "street:behind-wall", hadLineOfSight: false },
+    ],
+  };
+  crowd.restoreSituationRecords([{ ...scene, id: "sit:1:34" }]);
+  crowd.onSituationResolved!({ ...scene, id: "sit:1:35", outcome: "talked_down" });
+  crowd.onSituationResolved!({ ...scene, id: "sit:1:36", witnesses: [] });
+  crowd.onSituationResolved!({ ...scene, id: "sit:1:37", witnesses: [{ ...witness, sawOutcome: false }] });
+  sim.stepPatrol(f.s, away, false);
+  expect(f.p().calls).toHaveLength(0);
+  crowd.onSituationResolved!(scene);
+  crowd.onSituationResolved!(scene);
+  sim.stepPatrol(f.s, away, false);
+  expect(f.p().calls).toHaveLength(1);
+  expect(f.call().witnesses).toEqual([witness.id]);
+  expect(f.call().investigation?.evidence[0]).toMatchObject({ kind: "appearance", look: 314 });
+  f.tick(60);
+  f.reload();
+  const { x, z } = f.unit();
+  const check = (look: number) =>
+    observeEvents(f.s, f.p(), graph, away, [{ id: "street:new", x: x + 0.5, z, look }]);
+  check(215);
+  expect(f.call().investigation?.phase).toBe("actionable");
+  check(314);
+  expect(f.call().result).toBe("warned");
+  expect(f.call().investigation?.phase).toBe("resolved");
+  expect(currentStop(f.s)).toBeUndefined();
   f.reload();
 });
