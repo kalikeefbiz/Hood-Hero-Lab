@@ -22,7 +22,7 @@ const TWINS = 45;
 /** How far back somebody's hips go as they sit down, in metres, and how fast they back up to the seat before that. */
 const SIT_BACK = 0.42, BACK_UP = 0.62;
 /** Acts where somebody faces one thing and moves another way. */
-const FACING: ReadonlySet<string> = new Set(["backoff", "ball", "kick", "fists"]);
+const FACING: ReadonlySet<string> = new Set(["backoff", "ball", "kick", "fists", "gun"]);
 const LOW: ReadonlySet<string> = new Set(["dice", "duck"]);
 
 export interface Body { x: number; z: number }
@@ -91,7 +91,10 @@ export function startCrowd(
     else if (back <= 0 || p.speed > 1.5) w.near = Math.max(0, w.near - pace * (p.speed > 1.5 ? 3 : 1));
     w.stepping = dt > 0 ? ((w.near - was) * walk) / dt : 0;
     const there = down && w.near >= 1, sitting = there && w.seat!.height > 0;
-    let does: Doing | null = p.act ?? (hold || browse ? null : idle(p));
+    const gun = p.act?.kind === "gun";
+    w.avatar.setWeaponDrawn(gun);
+    w.avatar.setCombatPose(gun ? "aim" : "none");
+    let does: Doing | null = gun ? null : p.act ?? (hold || browse ? null : idle(p));
     if (does && ((does.kind === "lean" && !there) || (does.kind === "chess" && !sitting))) does = null;
     if (does && (does.kind === "ball" && (does.has || does.shot !== undefined))) {
       const b = balls().reduce<StreetBall | null>((n, o) => (!n || Math.hypot(o.x - p.x, o.z - p.z) < Math.hypot(n.x - p.x, n.z - p.z) ? o : n), null);

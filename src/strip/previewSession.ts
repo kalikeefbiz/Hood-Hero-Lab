@@ -8,6 +8,8 @@
 // - "sandbox" (?sandbox, and the ?select developer selector): a throwaway campaign that lives only
 //   in this tab's memory. Nothing here reads or writes localStorage.
 import { broughtUp, knownIn, seenDoing, type Deed } from "../systems/StreetName";
+import { callPeople, settleFight, type Fought } from "../systems/StreetFights";
+import { learnTalking, type CameFor, type Outcome } from "../systems/StreetTalk";
 import type { GeoDistrictId } from "./cityGeography";
 import { resolveStop, type PoliceChoice, type PolicePhase } from "../systems/PoliceContact";
 import { newCampaign } from "../core/Simulation";
@@ -58,6 +60,8 @@ import {
   type CombatStart,
 } from "../systems/Combat";
 import { combatEngaged } from "../systems/CombatState";
+import type { HitZone } from "../systems/Ballistics";
+import { pulledGun, settleGunfight, shootAt, shotAt, type Gunfight } from "../systems/StreetGuns";
 import {
   COMBAT_AMMO,
   grantEquipment,
@@ -590,14 +594,77 @@ export class PreviewSession {
   }
   // ------------------------------------------------------------ the block (story/street.ts)
   /** Something the block saw, somebody brought up, or learned about the player. Returns what a lost fight cost. */
-  street(what: { deed: Deed; hood: GeoDistrictId } | { told: number } | { known: GeoDistrictId }): number {
+  street(what: { deed: Deed; hood: GeoDistrictId } | { told: number } | { known: GeoDistrictId }) {
     const next = structuredClone(this.state);
-    let took = 0;
-    if ("deed" in what) took = seenDoing(next, what.deed, what.hood);
+    if ("deed" in what) seenDoing(next, what.deed, what.hood);
     else if ("told" in what) broughtUp(next, what.told);
     else knownIn(next, what.known);
     this.commit(next, "action");
-    return took;
+  }
+  /** Somebody on the street answered: what the block saw, and what the player learned from it. `came`: what they stopped the player for. */
+  streetTalk(o: Outcome, came: CameFor | null, hood: GeoDistrictId) {
+    const next = structuredClone(this.state);
+    if (o.deed) seenDoing(next, o.deed, hood);
+    learnTalking(next, o, came);
+    this.commit(next, "action");
+  }
+  /** A fistfight is over: everything that comes of it (systems/StreetFights.ts). */
+  streetFight(f: Fought, roll: () => number) {
+    const next = structuredClone(this.state), out = settleFight(next, f, roll);
+    this.commit(next, "action");
+    return out;
+  }
+  /** The player calls their set: who is coming, and what the others say (systems/StreetFights.ts). */
+  streetCall() {
+    const next = structuredClone(this.state), who = callPeople(next);
+    this.commit(next, "action");
+    return who;
+  }
+  /** ?sandbox&block&set: two people who would come if you called. */
+  setupSet() {
+    if (this.mode !== "sandbox") return;
+    const s = structuredClone(this.state);
+    for (const id of ["mookie", "flacco"]) {
+      const c = s.characters[id];
+      if (!s.crew.members.includes(id)) s.crew.members.push(id);
+      Object.assign(c, { status: "active", stress: 0, availableDay: 0, police: 0 });
+      c.agency.lastAssignmentDay = -1;
+      c.traits.risk = Math.max(c.traits.risk, 60);
+      Object.assign(c.relationships[s.playerId], { trust: 90, affection: 60, grievance: 0 });
+    }
+    s.crew.capacity = Math.max(s.crew.capacity, s.crew.members.length);
+    this.commit(s, "dev");
+  }
+  /** The player's gun came out on somebody on the street (systems/StreetGuns.ts). */
+  streetPulled(hood: GeoDistrictId) {
+    const next = structuredClone(this.state), source = pulledGun(next, hood);
+    this.commit(next, "action");
+    return source;
+  }
+  /** One round, the player's or theirs. `g` is the city's own and is changed here. Null when nothing was fired. */
+  streetRound(g: Gunfight, by: "you" | "them", at: number, aim: { clear: boolean; distance: number; zone: HitZone }) {
+    const next = structuredClone(this.state), shot = by === "you" ? shootAt(next, g, at, aim) : shotAt(next, g, at, aim);
+    if (shot) this.commit(next, "combat");
+    return shot;
+  }
+  streetGunsDown(g: Gunfight, roll: () => number) {
+    const next = structuredClone(this.state), out = settleGunfight(next, g, roll);
+    this.commit(next, "action");
+    return out;
+  }
+  /** ?sandbox&block&gun=law-19: something in the waistband, holstered, and enough behind the player to be allowed it. */
+  setupGun(gun: EquipmentId) {
+    if (this.mode !== "sandbox") return;
+    let s = structuredClone(this.state);
+    const sk = skillsOf(s.characters[s.playerId]);
+    sk.milestones.certified = 1;
+    sk.xp.combat = Math.max(sk.xp.combat, gun === "law-19" ? 220 : 6000);
+    if (gun !== "law-19") sk.milestones.violentSuccess = 12;
+    const from = record(s, "risk", "Sandbox loadout", [s.playerId]);
+    grantEquipment(s, s.playerId, gun, from.id);
+    receivePhysical(s, s.playerId, gain(COMBAT_AMMO, EQUIPMENT[gun].capacity + 24, from.id));
+    for (const step of [(x: GameState) => setCombatCarry(x, x.playerId, { equip: gun }), (x: GameState) => setCombatCarry(x, x.playerId, "draw"), (x: GameState) => prepareCombatFirearm(x, x.playerId, "sandbox-gun"), (x: GameState) => setCombatCarry(x, x.playerId, "holster")]) { const r = step(s); if (r.ok) s = r.state; }
+    this.commit(s, "dev");
   }
   /** ?sandbox&wall: the morning after the lowrider, across the street from the memorial. */
   setupWall() {

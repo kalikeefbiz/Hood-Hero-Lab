@@ -41,6 +41,12 @@ export function fitCruiser(model: THREE.Group, kit?: THREE.Group) {
     o.castShadow = !o.material.transparent;
     o.receiveShadow = true;
     const name = o.material.name;
+    // Keep thin gold lettering legible as the ride camera pulls away (#311).
+    if (o.material.alphaTest > 0 && o.material.map) {
+      Object.assign(o.material, { alphaTest: 0.02, transparent: true, depthWrite: false });
+      o.material.map.anisotropy = 8;
+      o.castShadow = false;
+    }
     if (name === "Unit") number = o;
     if (name !== "SCPDRed" && name !== "SCPDBlue") return;
     // The bar and concealed packs share signals within a unit only.

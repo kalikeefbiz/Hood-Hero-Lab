@@ -8,6 +8,8 @@ import { transportPose } from "../sim/precinctRoute";
 import { policeTime } from "../systems/PoliceState";
 import type { GameState } from "../core/GameState";
 
+export const CRUISER = "assets/models/police-cruiser-214.glb";
+
 /** A single model for the passenger's car. Both the camera and streaming focus
  * follow the campaign trip, including on the first frame after a reload. */
 export function createPrecinctRide(
@@ -74,7 +76,7 @@ export function createPrecinctRide(
     if (loading || performance.now() < retryAt) return;
     loading = true;
     void loader
-      .loadAsync(url("assets/models/police-cruiser-214.glb"))
+      .loadAsync(url(CRUISER))
       .then(({ scene: model, scenes }) => {
         const accessory = scenes[1];
         if (signal.aborted) {

@@ -1032,24 +1032,31 @@ export function initiateConflict(
     referArrest(s, p.id, "witnessed violence", approach === "retaliate" ? 3 : 1, e.id);
 }
 
+/** The chance that whoever goes down in a shooting dies of it: less with Survival, and with something on. */
+const fatality = (survival: number, defense: number) => Math.max(0.03, 0.12 - survival / 1400 - defense / 200);
+/** The same question for somebody on the street who isn't in the story: as much Survival as anybody starts with, nothing on. */
+export const strangerDies = (s: GameState) => random(s) < fatality(20, 0);
+
 /** Resolve a verified gameplay hit using Danger's saved random stream and lifecycle. */
 export function resolveCombatHit(
   s: GameState,
-  shooter: Character,
+  /** Null: somebody without a name (systems/StreetGuns.ts). */
+  shooter: Character | null,
   target: Character,
   shotEventId: string,
 ) {
-  // Everybody with a name matters to this place, so a shootout puts them in the hospital and never in the ground: the
-  // owner's rule. Whoever the story means to lose, the story takes. The player's own life is still at stake.
-  const fatal = target.id === s.playerId && random(s) < Math.max(
-    0.03, 0.12 - proficiency(target, "survival") / 1400 - equipmentBonus(target).defense / 200,
-  );
+  const protectedStoryParticipant =
+    !s.politics?.stationIncident.resolved &&
+    (target.id === "quanny" || target.id === "babycanon");
+  const fatal = !protectedStoryParticipant &&
+    (target.id !== "quanny" || (shooter !== null && isExperiencedFighter(shooter))) && random(s) < fatality(proficiency(target, "survival"), equipmentBonus(target).defense);
+  const involved = shooter ? [shooter.id, target.id] : [target.id];
   if (target.equipment) delete target.equipment.drawnSlot;
   if (fatal) {
     target.status = "dead";
     delete target.hospitalizationEventId;
     record(s, "risk", `${name(target)} was fatally injured in the encounter.`,
-      [shooter.id, target.id], [shooter.id, target.id], {
+      involved, involved, {
         importance: "critical",
         world: { kind: "death", subjectId: target.id, fatalities: 1, ...eventCause(s, shotEventId) },
       });
@@ -1060,7 +1067,7 @@ export function resolveCombatHit(
     hospitalize(s, "shooting", shotEventId);
   } else {
     const event = record(s, "risk", `${name(target)} was admitted to the hospital.`,
-      [shooter.id, target.id], [shooter.id, target.id], {
+      involved, involved, {
         importance: "major",
         world: {
           kind: "injury", transition: "hospital-admission",
@@ -1073,5 +1080,9 @@ export function resolveCombatHit(
 }
 
 export function rollCombatHit(s: GameState, shooter: Character, aimQuality: number) {
-  return random(s) < aimQuality * (0.65 + proficiency(shooter, "combat") / 350);
+  return rollShot(s, proficiency(shooter, "combat"), aimQuality);
+}
+/** `combat`: the shooter's proficiency, 0 to 100. */
+export function rollShot(s: GameState, combat: number, aimQuality: number) {
+  return random(s) < aimQuality * (0.65 + combat / 350);
 }

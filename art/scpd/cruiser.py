@@ -3,7 +3,6 @@ The CAD stations below correspond to the elevations in master.png."""
 
 import sys
 from coachwork import *
-from board_lod import board_vehicle
 
 # The side elevation is the common reference for door cuts and fender returns.
 
@@ -1073,5 +1072,3 @@ roof_kit()
 export(OUT / "police-cruiser-214.glb")
 if len(sys.argv) > 1:
     export(Path(sys.argv[1]), assembly=True)
-
-board_vehicle(sheet)

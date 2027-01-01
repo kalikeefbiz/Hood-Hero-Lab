@@ -93,19 +93,6 @@ describe("Central Precinct", () => {
 });
 
 describe("SCPD SUV", () => {
-  it("provides a one-primitive exterior for the board's instanced loader", () => {
-    const b = readFileSync("public/assets/models/police-cruiser.glb");
-    const gltf = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
-    expect(gltf.meshes).toHaveLength(1);
-    expect(gltf.meshes[0].primitives).toHaveLength(1);
-    expect(gltf.materials).toHaveLength(1);
-    expect(
-      gltf.materials[0].pbrMetallicRoughness.baseColorTexture,
-    ).toBeDefined();
-    expect(
-      gltf.accessors[gltf.meshes[0].primitives[0].indices].count / 3,
-    ).toBeLessThan(12000);
-  });
   it("ships separate interior lenses and unit panels in the game GLB", () => {
     const b = readFileSync("public/assets/models/police-cruiser-214.glb");
     const gltf = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());

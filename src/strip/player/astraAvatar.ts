@@ -101,6 +101,8 @@ export const ASTRA_CAST: Record<string, AstraSpec> = {
 const street = (): AstraEnvironment => ({ id: 0, spawn: V(0, 0, 0), heading: 0, radius: 1e9, blocks: [], height: () => 0 });
 const STEP = 1 / 60;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** The right back pocket from the thigh joint. */
+const POCKET = V(-0.03, -0.03, -0.135);
 /** Muzzle tip in the gun's own frame (pose.js builds the gun with its barrel along -Z). */
 const MUZZLE = new THREE.Vector3(0, 0.062, -0.14);
 
@@ -202,6 +204,14 @@ export class AstraAvatar {
     this.hat = hat;
     if (hat) this.model?.add(hat);
   }
+  /** Something hanging out of the right back pocket, or null for nothing. */
+  pocket(cloth: THREE.Object3D | null) {
+    if (cloth === this.hanging) return;
+    this.hanging?.removeFromParent();
+    this.hanging = cloth;
+    if (cloth) this.model?.add(cloth);
+  }
+  private hanging: THREE.Object3D | null = null;
   /** Which version of a baked person to draw (0 close, 1 middle, 2 far), and whether they throw a shadow. */
   setLevel(lod: number, shadow = true) { this.cast?.setLevel(lod, shadow); }
   /** 0 on their feet to 1 sitting on a bench. */
@@ -388,6 +398,12 @@ export class AstraAvatar {
       if (!this.hat.parent) this.model!.add(this.hat);
       const head = this.rig.b["head"]!;
       this.hat.position.copy(head.p); this.hat.quaternion.copy(head.q);
+    }
+    if (this.hanging) {
+      if (!this.hanging.parent) this.model!.add(this.hanging);
+      const leg = this.rig.b["thigh.R"]!;
+      this.hanging.quaternion.copy(leg.q);
+      this.hanging.position.copy(POCKET).applyQuaternion(leg.q).add(leg.p);
     }
     this.held.visible = Boolean(p.carrying);
     if (this.lifted) { this.held.position.copy(this.moves.boxAt); this.held.rotation.y = m.yaw; }

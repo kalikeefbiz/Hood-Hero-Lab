@@ -518,13 +518,19 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // ?sandbox&cruise: outside No Refund Auto (story/cruise.ts).
     const cruiseReview = session.mode === "sandbox" && params.has("cruise");
     if (cruiseReview) session.setupCruise();
-    // ?sandbox&block: Lil Bit Lane once people are up, with nothing to do but walk up on them (story/street.ts).
+    // ?sandbox&block[&at=south|rio|nawf|downtown]: Lil Bit Lane, or that hood, once people are up, with nothing to do but walk up on them (story/street.ts).
     const blockReview = session.mode === "sandbox" && params.has("block");
-    if (blockReview) session.skip(150);
+    if (blockReview) {
+      session.skip(150);
+      const gun = (["law-19", "law-19-switch", "arp"] as const).find((g) => g === params.get("gun"));
+      if (gun) session.setupGun(gun);
+      if (params.has("set")) session.setupSet();
+    }
+    const blockAt = blockReview ? ({ south: { x: 87.7, z: 257, heading: -Math.PI / 2 }, rio: { x: 246.2, z: 2, heading: Math.PI / 2 }, nawf: { x: 79.1, z: -219.1, heading: -Math.PI / 2 }, downtown: { x: 100, z: 20.6, heading: Math.PI } } as Record<string, { x: number; z: number; heading: number }>)[params.get("at") ?? ""] : undefined;
     // ?sandbox&wall: by the memorial in the Nawf (story/wall.ts).
     const wallReview = session.mode === "sandbox" && params.has("wall");
     if (wallReview) session.setupWall();
-    const start = precinctReview ? { x: 129, z: 10.4, heading: 0, pitch: 0.12 } : openCity && params.get("scenario")==="patrol" ? {x:6,z:3.1,heading:-Math.PI/2} : workshopReview ? APPROACH : storeReview ? { x: 1.2, z: 5.2, heading: Math.PI + 0.25 } : moveReview ? MOVE_START : stockReview ? STOCK_START : cutsReview ? CUTS_START : cruiseReview ? CRUISE_START : wallReview ? WALL_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
+    const start = precinctReview ? { x: 129, z: 10.4, heading: 0, pitch: 0.12 } : blockAt ? blockAt : openCity && params.get("scenario")==="patrol" ? {x:6,z:3.1,heading:-Math.PI/2} : workshopReview ? APPROACH : storeReview ? { x: 1.2, z: 5.2, heading: Math.PI + 0.25 } : moveReview ? MOVE_START : stockReview ? STOCK_START : cutsReview ? CUTS_START : cruiseReview ? CRUISE_START : wallReview ? WALL_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
       : districtStart && Object.hasOwn(arrivals, districtStart)
       ? arrivals[districtStart]
       : at && session.mode === "campaign"
@@ -694,12 +700,14 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       intro: (session.mode === "sandbox" && !moveReview && !stockReview && !cutsReview && !cruiseReview && !wallReview) || session.origin === "fresh",
     }) : null;
     if (opening) { sceneLamps = () => opening.lamps; cleanups.push(() => opening.dispose()); }
-    // The block with no mission: strangers you can walk up on, and hands (story/street.ts).
+    // The city with no mission: strangers you can walk up on, and hands (story/street.ts).
     const street = walk && !hood && (session.mode === "campaign" || blockReview) ? mountStreet({
-      session, living, walk, sound: streetSound,
-      busy: () => (opening?.paused() ?? false) || walk!.api.working() || walk!.combat.active || walk!.api.combat.outcomeOpen() || walk!.api.people.open || preview.api.panel.open || gear.open
+      session, living, walk, camera, sound: streetSound,
+      // ?sandbox&block&came=check|take|fight: what whoever stops you came to do.
+      came: blockReview ? (["check", "take", "fight"] as const).find((c) => c === params.get("came")) : null,
+      busy: (inIt = false) => (opening?.paused() ?? false) || walk!.api.working() || walk!.combat.active || walk!.api.combat.outcomeOpen() || walk!.api.people.open || preview.api.panel.open || gear.open
         || Boolean(workshop?.inside || fly?.on || interiors?.inside || condition?.shown() || session.state.end || policePanel?.visible()
-        || session.state.police?.calls.some((c) => c.contact)),
+        || session.state.police?.calls.some((c) => c.contact && !(inIt && c.contact.phase === "pending"))),
     }) : null;
     if (street) cleanups.push(() => street.dispose());
     const workshop = walk ? mountWorkshop({

@@ -10,7 +10,7 @@ Use Python 3 with NumPy and Pillow, the street pipeline’s `gltfpack` 0.22 on P
 python3 art/scpd/cruiser.py
 ```
 
-This writes `public/assets/models/police-cruiser-214.glb`, the one-primitive `public/assets/models/police-cruiser.glb` for the legacy board and the cropped station crest `public/assets/models/scpd.png`. To also export a workshop GLB with individually selectable panels and mechanical assemblies, pass an output path as the last argument.
+This writes `public/assets/models/police-cruiser-214.glb` and the cropped station crest `public/assets/models/scpd.png`. To also export a workshop GLB with individually selectable panels and mechanical assemblies, pass an output path as the last argument.
 
 ```sh
 python3 art/scpd/cruiser.py ../SCPD-214-workshop.glb
@@ -22,9 +22,10 @@ The construction sheet and four material samples in `surfaces.png` are generated
 
 * `cruiser.py` defines the panel, glass, interior, tire, suspension, light and graphic surfaces. The side elevation has 115 drawing units per metre with the ground at Y 278. Door graphics follow the actual panel cuts.
 * `coachwork.py` sweeps and lofts surfaces, generates normals and local UVs, welds equivalent vertices, and writes indexed glTF. The first scene faces local −X, with +Y up. The phone mesh groups matching finishes, with front and rear wheels grouped around separate axle pivots. Root extras list the workshop modules.
-* `board_lod.py` reduces the same exterior to one material, with an atlas for the panel finishes, livery and badge. The frozen strategy board reads only the first primitive. Its own signal overlays and software-rendering fallback are unchanged.
 * The second glTF scene holds the removable light bar, in socket coordinates. It fits the empty `SCPD_RoofSocket` on the first scene. Opening the default scene leaves a smooth roof. The owner's roof-kit update supersedes the earlier restriction in the reference handoff.
 * `src/strip/cruiser.ts` grounds the default scene at 4.75 m long, rolls both axles from distance traveled, clones signal materials per unit and assigns the driver's unit number. `src/strip/precinctRide.ts` loads the model once, follows the engine trip and handles the motor pool equipment button. Emergency lenses are normally dark. Fitting the bar runs a brief lamp check on the parked unit.
 * Use `strip.html?sandbox&precinct` to stand on Lil Bit Lane. Approach the SUV west of the canopy to change the kit. The selection applies to the current city session. Use `strip.html?sandbox&scenario=robbery-stop` to check transport.
 
-Run `npm test -- src/tests/scpd.test.ts src/tests/precinctRide.test.ts` to check module placement, size, lighting isolation, the ride camera and interrupted loads. See [Central Precinct](../../docs/INTERIORS.md#central-precinct) for the walk-in and custody checks.
+The board asset is frozen. Keep the owner-supplied city file byte-identical unless the owner approves a new export.
+
+Run `npm test -- src/tests/policeCruiser.test.ts src/tests/scpd.test.ts src/tests/precinctRide.test.ts` to check module placement, size, lighting isolation, the ride camera and interrupted loads. See [Central Precinct](../../docs/INTERIORS.md#central-precinct) for the walk-in and custody checks.

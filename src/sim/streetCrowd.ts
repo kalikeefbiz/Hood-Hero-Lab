@@ -649,7 +649,7 @@ export class StreetCrowdSim {
         this.removeWalkerAt(i);
         continue;
       }
-      if (this.held.has(w.id) || (fight && (fight.ids[0] === w.id || fight.ids[1] === w.id))) continue;
+      if (w.id === this.kept || this.held.has(w.id) || (fight && (fight.ids[0] === w.id || fight.ids[1] === w.id))) continue;
       const d = Math.hypot(w.x - ctx.player.x, w.z - ctx.player.z);
       if (w.phase === "indoors") {
         // Keep tracked indoor people while player is within the neighborhood so they emerge from the same door!
@@ -692,7 +692,7 @@ export class StreetCrowdSim {
       for (let i = 0; i < this.walkers.length; i++) {
         const w = this.walkers[i]!;
         if (w.phase === "indoors") continue;
-        if (this.held.has(w.id) || (fight && (fight.ids[0] === w.id || fight.ids[1] === w.id))) continue;
+        if (w.id === this.kept || this.held.has(w.id) || (fight && (fight.ids[0] === w.id || fight.ids[1] === w.id))) continue;
         const d = Math.hypot(w.x - ctx.player.x, w.z - ctx.player.z);
         if (d > farthest && !ctx.seen(w.x, w.z)) {
           farthest = d;
@@ -806,6 +806,10 @@ export class StreetCrowdSim {
   /** People the host has hold of: whoever the player is talking to or fighting. */
   private readonly held = new Map<string, HeldPerson & { fromX: number; fromZ: number }>();
 
+  /** Somebody the player isn't done with: they stay in the city, on foot, however far off they get. */
+  private kept: string | null = null;
+  keep(id: string | null): void { this.kept = id; }
+
   /** Whether the player can stop this person: out on the street, and not on their way through a door or onto a train. */
   canHold(id: string): boolean {
     const w = this.findWalker(id);
@@ -841,8 +845,8 @@ export class StreetCrowdSim {
     return true;
   }
 
-  /** Back to what they were doing, or away from `from` when they have had enough of it. */
-  letGo(id: string, from: { x: number; z: number } | null = null): void {
+  /** Back to what they were doing, or away from `from` when they have had enough of it: at a run when they are scared. */
+  letGo(id: string, from: { x: number; z: number } | null = null, run = false): void {
     const held = this.held.get(id);
     if (!held) return;
     this.held.delete(id);
@@ -865,7 +869,16 @@ export class StreetCrowdSim {
     w.useSec = 0;
     w.jaywalkTarget = null;
     w.doing = "walk";
+    if (from && run) { w.fleeSec = FLEE_DURATION_SEC; this.planFleeRoute(w, from); return; }
     this.planAwayRoute(w, from ?? { x: held.fromX, z: held.fromZ }, from ? 40 : 24, from ? 12 : 0, from ? "walking off from an argument" : "heading on");
+  }
+
+  /** Off the street for good: on the ground, or gone in an ambulance. */
+  remove(id: string): void {
+    this.held.delete(id);
+    if (this.kept === id) this.kept = null;
+    const i = this.walkers.findIndex((w) => w.id === id);
+    if (i >= 0) this.removeWalkerAt(i);
   }
 
   private stepHeld(w: StreetWalker, at: HeldPerson): void {
@@ -2668,7 +2681,7 @@ export class StreetCrowdSim {
       const offer = arrivedPlace ? this.smartRegistry.getOffer(arrivedPlace.id) : undefined;
 
       // 1. Nawf Ave Station departure: rider climbed the stairs to the platform -> board off-map train & depart.
-      if (w.fleeSec <= 0 && offer?.isTrainPlatform) {
+      if (w.fleeSec <= 0 && offer?.isTrainPlatform && w.id !== this.kept) {
         this.smartRegistry.tryEnter(arrivedPlace!.id, w.id);
         w.phase = "boarding_train";
         this.takeStand(w, arrivedPlace!);
@@ -2686,6 +2699,7 @@ export class StreetCrowdSim {
         w.fleeSec <= 0 &&
         arrivedPlace?.canEnter &&
         !w.partnerId &&
+        w.id !== this.kept &&
         w.kind !== "hustler" &&
         w.kind !== "unhoused"
       ) {
@@ -2988,7 +3002,7 @@ export class StreetCrowdSim {
     let drop = -1, far = UNWATCHED_DIST;
     for (let i = 0; i < this.walkers.length; i++) {
       const w = this.walkers[i]!;
-      if (w.phase === "indoors" || w.scene || w.partnerId) continue;
+      if (w.phase === "indoors" || w.scene || w.partnerId || w.id === this.kept || this.held.has(w.id)) continue;
       if (ctx.fight?.ids.includes(w.id)) continue;
       const d = Math.hypot(w.x - ctx.player.x, w.z - ctx.player.z);
       if (d > far && !ctx.seen(w.x, w.z)) { far = d; drop = i; }

@@ -16,6 +16,7 @@ import { queryGangWorld } from "../systems/gang";
 import { withSimulationSnapshot } from "../persistence/SimulationSnapshot";
 import { edgeBlocked, RESERVOIR_NAV_MAP } from "./navMap";
 import { LABEL_LAYER } from "./pins";
+import type { Doing } from "./player/streetGesture";
 import { Avatar, type AvatarSpec, type CombatPose } from "./player/avatar";
 import { onTheHunt } from "../systems/Chains";
 import { openingObjective } from "./story/chains";
@@ -227,7 +228,7 @@ const SETTLE_EVERY = 8;
 /** At most this many NPC intentions per hand-off; each resolution copies the campaign once. */
 const SETTLE_MAX = 12;
 
-export interface Staged { x: number; z: number; heading: number; speed: number; name?: string; carrying?: CarriedBox | null; /** In a seat: drawn this much lower, in metres. */ sunk?: number }
+export interface Staged { x: number; z: number; heading: number; speed: number; name?: string; carrying?: CarriedBox | null; /** In a seat: drawn this much lower, in metres. */ sunk?: number; /** What their hands are doing. */ does?: Doing }
 
 interface Figure {
   draw: Avatar | AstraAvatar | PlaceholderPerson; tag: THREE.Sprite; temporary: boolean;
@@ -396,6 +397,9 @@ export function startLiving(host: LivingHost) {
   /** The player's own fistfight (story/street.ts), for people nearby to watch or walk round. */
   let playerFight: StreetFight | null = null;
   const setFight = (f: StreetFight | null) => { playerFight = f; };
+  /** Shots in a street encounter that isn't one of gameplay's shootouts (story/street.ts): people get away from here. */
+  let gunfire: Body | null = null;
+  const setGunfire = (at: Body | null) => { gunfire = at; sim.gunsOut = at !== null; };
   const crowd = host.crowd === undefined ? null : startCrowd(host.scene, host.loader, host.url, (dt, at) => sim.stepStreetCrowd(dt, { ...at, fight: playerFight }), host.crowd, () => sim.getStreetCrowd().getBalls());
 
   // ------------------------------------------------------------ who is drawn, and how well
@@ -512,7 +516,7 @@ export function startLiving(host: LivingHost) {
         destinationLabel:"", accentColor:"#94a3b8", inView:true, assets:{modelUrl:null,clips:{},usesApprovedModel:true}});
     }
     const eye = camera.position;
-    let danger: Body | null = state.playerId && combatEngaged(state, state.playerId) ? { x: player.x, z: player.z } : null;
+    let danger: Body | null = state.playerId && combatEngaged(state, state.playerId) ? { x: player.x, z: player.z } : gunfire;
     const unitsPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / (innerHeight || 800);
     live.clear();
     tagCandidates.length = 0;
@@ -556,6 +560,7 @@ export function startLiving(host: LivingHost) {
           // In a fight people back off and sidestep while facing the other side.
           ...(engaged && p.speed > 0.15 && moved > 1e-4 ? { travel: Math.atan2(p.x - f.last.x, p.z - f.last.z) } : {}),
           ...(staged.get(p.id)?.carrying ? { carrying: staged.get(p.id)!.carrying } : {}),
+          ...(staged.get(p.id)?.does ? { street: { does: staged.get(p.id)!.does! }, ...(p.speed > 0.15 && moved > 1e-4 ? { travel: Math.atan2(p.x - f.last.x, p.z - f.last.z) } : {}) } : {}),
           ...f.moves?.low(p, p.facing, engaged && drawn && p.speed < 0.15),
         };
         if (f.draw instanceof AstraAvatar) cast.push({ avatar: f.draw, pose, d: Math.hypot(x - eye.x, z - eye.z), always: Boolean(jump) || drawn || engaged });
@@ -638,5 +643,5 @@ export function startLiving(host: LivingHost) {
   const officer = (who: string) => [...beat.values()].map((o) => ({ x: o.x, z: o.z, facing: o.heading, look: o.appearance, unit: o.unit.toLowerCase(), name: officerName(o).toLowerCase() }))
     .find((o) => o.look === who || o.unit === who || o.name === who || o.name.endsWith(` ${who}`));
 
-  return { setFight, inView: seen, officers, officer, sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, stage, wear, handsOf, goOver, reloading, figures, assets, withCheckpoint, sync };
+  return { setFight, setGunfire, inView: seen, officers, officer, sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, stage, wear, handsOf, goOver, reloading, figures, assets, withCheckpoint, sync };
 }

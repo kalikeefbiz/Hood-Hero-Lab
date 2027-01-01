@@ -127,6 +127,8 @@ export function closeCall(p: Police, c: Report, result: Report["result"]) {
 
 // Share immutable graph indexes across frames, never store a reference to a mutable campaign.
 export class PatrolNetwork {
+  /** Set by the host: the player and somebody else on the street have guns on each other. */
+  gunsOut = false;
   private sidewalks: NavNode[];
   constructor(
     private map: NavMap,
@@ -496,6 +498,8 @@ export class PatrolNetwork {
           continue;
         }
         if (contact && contact.phase !== "pending") continue;
+        // Nobody walks up to ask questions while rounds are going past them. They will be here when it stops.
+        if (contact && this.gunsOut) continue;
         if (contact && !active.some((other) => other.contact && other.contact.phase !== "pending")) {
           const target = people.find((w) => w.id === contact.target);
           if (target && distance(target, c) <= 7 && sight(lead, target, 6)) {

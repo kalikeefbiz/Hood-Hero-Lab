@@ -10,13 +10,16 @@ import { uiRoot } from "./uiRoot";
 import { playerCondition } from "./playerCondition";
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { PLAYER_START, type Rect } from "./cityMap";
+import { WALLS, PLAYER_START, type Rect } from "./cityMap";
 import { edgeBlocked } from "./navMap";
 import { anchorById, atCounter, isInteractive, type CityAnchor } from "./anchors";
 import { interiorAt } from "./interiors/registry";
 import { PlayerController, type CarriedBox } from "./player/controller";
-import { MAP_SOLIDS, type Circle, type Solids } from "./player/collision";
+import { localWalls } from "./wallIndex";
+import { MAP_SOLIDS, firstWallHit, type Circle, type Solids } from "./player/collision";
 import { AstraAvatar, astraMC } from "./player/astraAvatar";
+import { flagOf } from "../systems/StreetName";
+import { bandana } from "./player/bandana";
 import { Avatar, PROTAGONIST_MALE_HEADS, protagonistMale, protagonistMC, protagonistMCDec5, bodyMaleV1, libraryBody, type AvatarSpec, type ProtagonistHead } from "./player/avatar";
 import { WARDROBE_CATALOG, wardrobeOf } from "../systems/Wardrobe";
 import { FollowCamera } from "./player/followCamera";
@@ -95,6 +98,11 @@ export function startWalk(host: WalkHost) {
     const key = JSON.stringify(outfit);
     if (key !== worn) { worn = key; void avatar.dress(outfit); }
   };
+  // The bandana in the back pocket, until somebody on the block has something to say about it (story/street.ts).
+  let rag: ReturnType<typeof bandana> | null = null;
+  const flag = () => { if (avatar instanceof AstraAvatar) avatar.pocket(flagOf(preview.session.state) === "worn" ? (rag ??= bandana()) : null); };
+  flag();
+  preview.session.onChange(flag);
   dress();
   preview.session.onChange(dress);
   scene.add(avatar.root);
@@ -220,7 +228,7 @@ export function startWalk(host: WalkHost) {
   let offeredPerson: string | null = null;
   let personPress: { id: string; text: string; input: number | string; act?: () => void } | null = null;
   /** Somebody on the street who isn't in the story, and what the button does about them (story/street.ts). */
-  let strangerOffer: (() => { text: string; act: () => void } | null) | null = null;
+  let strangerOffer: (() => { text: string; act: () => void; first?: boolean } | null) | null = null;
   let strangerAct: (() => void) | null = null;
   const nameOf = (a: CityAnchor) => a.label.split(" · ").pop()!;
   /** How close counts as "talking distance" (a bit more than the offer radius, so a card stays open). */
@@ -350,9 +358,11 @@ export function startWalk(host: WalkHost) {
     // A person (someone the simulation has right next to you, standing or walking past) and/or a
     // door. With both, the person takes the main prompt and the door gets its own button.
     const press = personPress;
-    const person = people.open || press ? null : living.peopleNear(player.x, player.z, TALK_RADIUS)[0];
+    // Unless it is somebody the player isn't done with: they come before anybody else standing there.
+    const other = people.open || press ? null : strangerOffer?.() ?? null, first = other?.first ? other : null;
+    const person = people.open || press || first ? null : living.peopleNear(player.x, player.z, TALK_RADIUS)[0];
     // Also check within 12 m for an eligible hostile target to offer direct offensive engagement.
-    const hostileNear = !press && !person && !people.open
+    const hostileNear = !press && !first && !person && !people.open
       ? living.peopleNear(player.x, player.z, 12).find((p) => {
           const st = preview.session.state;
           return st.danger.conflicts.some(
@@ -388,7 +398,7 @@ export function startWalk(host: WalkHost) {
       }
     }
     // Nobody the story knows: whoever else is standing there. A door still gets its own button.
-    const stranger = press || person || isEngage || people.open ? null : strangerOffer?.() ?? null;
+    const stranger = person || isEngage ? null : other;
     strangerAct = press?.act ?? stranger?.act ?? null;
     if (stranger) { text = stranger.text; disabled = false; }
     const targetId = strangerAct ? null : press?.id ?? person?.characterId ?? (isEngage ? hostileNear?.characterId : undefined) ?? null;
@@ -647,9 +657,16 @@ export function startWalk(host: WalkHost) {
       setStranger: (fn: typeof strangerOffer) => { strangerOffer = fn; },
       /** What the player's hands are doing, over the walk (a fistfight); null gives them back. */
       pose: (does: Doing | null) => { player.street = does && { does }; },
-      /** Bring the camera round to the side of somebody the player is squared up with, whichever side is nearer, so neither hides the other. */
+      /** Bring the camera round to the side of somebody the player is squared up with, whichever side is nearer, so neither hides the other, unless that side is a wall. */
       besideOf: (x: number, z: number, dt: number) => {
-        const line = Math.atan2(x - player.x, z - player.z), off = Math.atan2(Math.sin(cam.yaw - line), Math.cos(cam.yaw - line)), want = off < 0 ? -1.05 : 1.05;
+        const line = Math.atan2(x - player.x, z - player.z), off = Math.atan2(Math.sin(cam.yaw - line), Math.cos(cam.yaw - line)), walls = localWalls(WALLS, player.x, player.z, 5);
+        let want = off < 0 ? -1.05 : 1.05, best = Infinity;
+        for (const a of [-1.05, 1.05, -0.7, 0.7, -1.5, 1.5, -2, 2]) {
+          const room = firstWallHit(player.x, player.z, player.x - Math.sin(line + a) * 4.5, player.z - Math.cos(line + a) * 4.5, walls);
+          // Room behind the camera first, then square to the two of them, then the least turning.
+          const cost = (1 - room) * 8 + Math.abs(Math.abs(a) - 1.05) * 2 + Math.abs(a - off) * 0.5;
+          if (cost < best) { best = cost; want = a; }
+        }
         cam.yaw += (want - off) * (1 - Math.exp(-dt * 3.5));
       },
       /** Face somebody on the spot, leaving the camera where it is. */

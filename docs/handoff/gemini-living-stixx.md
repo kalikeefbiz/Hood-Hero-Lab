@@ -1,5 +1,7 @@
 # Gemini: make the Stixx a living city (G6)
 
+**Status, 2026-12-31:** Stages 1 to 4 are live. Stage 5 is released: [gemini-stage-5.md](gemini-stage-5.md). The measurements below are from before Stage 1.
+
 Commissioned by Keith, 2026-12-26. You built the NPC and world simulation, and this is its next big step. Keith's words:
 
 > "We need our NPCs to become more intelligent other than wanderers and idlers. [...] emergent gameplay and overall immersion is the goal. We want NPCs to belong and have purpose beyond set dressing."
