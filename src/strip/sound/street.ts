@@ -33,7 +33,8 @@ function streetSounds({ ctx, city, chatter: voices }: Outputs, signal: AbortSign
   const remark = chatter();
   let lastRoom: Listener["room"] = null, talkFrom: Point | null = null;
   const start = ctx.currentTime;
-  let talkAt = start + between(2, 4), trafficAt = start + between(4, 8), birdsAt = start + between(2, 9);
+  // Wide first waits: a song usually starts with the sound, and a short wait would put the same thing over its intro every time.
+  let talkAt = start + between(3, 18), trafficAt = start + between(3, 26), birdsAt = start + between(3, 24);
   const events = streetEvents();
   let quietUntil = 0, lineEnds = 0;
   let lastStep: Detail | undefined;

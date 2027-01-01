@@ -41,6 +41,10 @@ Start with Music up, City and Chatter at zero. Tap into the city and use Next to
 - Grill and tools need somebody near the corresponding fixture during working hours. The church strikes on a daytime hour crossing. Docks use the crane radius and a 06:00–22:00 work window. Workers and port activity are approximations. The sim has no cooking, repair or vessel audio events.
 - Pending cues expire away from the source. Start times and intervals vary independently of the player and score. An isolated coincidence remains possible.
 
-The original stereo mixes are unchanged. An overlapping 16 kHz mono YAMNet scan of all five detected no convincing embedded crowd, speech, train or traffic. This is a machine check. Quiet sounds under music can escape it. The same scan picked up speech and rail transport in the separate game banks.
+- Every train stop counts as a place to hear one: the El's piers and the station house in each hood.
+
+**The five songs are still open.** The owner hears world sounds in them at the same point every time. The mixes are unchanged, and nobody but the owner has listened to them. A YAMNet scan found no voices or street noise, but that doesn't clear them: with the game's own clips mixed into three of the songs as loud as the song itself, the scan still missed a voice, a car horn and a bouncing ball every time. What the spectrograms do rule out is a constant bed of street noise, because the sparse passages are silent between notes.
+
+`listen/` plays each file by itself in a plain audio player, with no game code, and keeps the times of anything tapped. Settle which songs to replace from the owner's list.
 
 Run `python scripts/sound/score_stems.py ../score-stems` with FFmpeg, NumPy and SciPy to render aligned 44.1 kHz stereo FLAC layers from the masters. Bass, harmony and percussion are separated estimates with some bleed. Sum all three at double gain for the original level. The exporter decodes and checks every sample against the master. Keep the files outside the mobile bundle.

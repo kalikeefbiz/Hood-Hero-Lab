@@ -4,6 +4,7 @@ import { anchorById } from "../anchors";
 import { WALLS } from "../cityMap";
 import { districtAt } from "../districts";
 import { interiorAt } from "../interiors/registry";
+import { STATION_HOUSES } from "../stations";
 import type { Voice } from "./clips";
 import cues from "./cues.json";
 
@@ -20,7 +21,9 @@ const fixtures = (kind: string) => WALLS.filter((w) => w.id.includes(`-${kind}-`
 const courts = [...anchors("res-court-sideline", "south.court"), ...fixtures("hoop")];
 const shops = anchors("res-store-auto", "south.auto-repair", "rio.auto");
 const bells = anchors("south.church", "rio.mission");
-const rail = fixtures("el-pier"), cranes = fixtures("crane"), fountains = fixtures("fountain");
+// The El where there is one, and the station house in every other hood: that is where riders come and go.
+const rail = [...fixtures("el-pier"), ...STATION_HOUSES.map((s) => ({ x: s.door[0], z: s.door[1] }))];
+const cranes = fixtures("crane"), fountains = fixtures("fountain");
 const food = [...anchors("rio.taqueria"), ...fixtures("stall")];
 
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
