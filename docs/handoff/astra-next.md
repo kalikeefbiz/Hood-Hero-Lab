@@ -9,7 +9,7 @@ Hood-Hero-Lab [#313](https://github.com/kalikeefbiz/Hood-Hero-Lab/pull/313) and 
 - **The baked-down cruiser comes out.** The owner does not want it in the game from any PR. #313 replaces `public/assets/models/police-cruiser.glb` with a reduced copy for the old board. Put that file back as it is on `main`, and take the step that makes it (`board_lod.py`) out of the cruiser build. The board is frozen.
 - **The full quality cruiser stays.** `police-cruiser-214.glb` in #313 is the owner's file, byte for byte.
 - **#311 does part of the same job.** It puts that same file on the arrest ride, and its test fails if the file is ever swapped for a reduced copy. Bring that test into #313 (`src/tests/policeCruiser.test.ts`). Then #313 covers everything and Claude closes #311. #306 is already inside #313.
-- Bring the branch up to `main` (#314 to #318 came after it), and check the ride, booking, cells and release again.
+- Bring the branch up to `main` (#314 to #319 came after it), and check the ride, booking, cells and release again.
 - Fix what the owner lists. Claude reviews and merges after the owner says yes.
 
 ## 2. Clean music (sound, stage 1)
@@ -31,7 +31,7 @@ What exists to build on:
 
 - Reports already keep the true participants apart from the known suspects, with witnesses and how the call came in (`src/systems/PoliceState.ts`). Ten of the 24 units are detectives (one per hood per shift), used today only as reserve patrol.
 - The owner's answers on free roam: consequences come from circumstances, and everybody has real ones. Somebody the player beat or shot in front of people is exactly what should come back around.
-- Claude is taking fights, guns and the get-back across the whole city now (`src/systems/StreetFights.ts`, `StreetGuns.ts`, `src/strip/story/street.ts`). Those feed you events. Claude keeps those files.
+- Fights, guns and the get-back are live in every hood since #319 (`src/systems/StreetFights.ts`, `StreetGuns.ts`, `src/strip/story/street.ts`). Those feed you events. Claude keeps those files.
 - Gemini is starting situations between people without the player, and will keep who was there and who could see it.
 - The player can learn about a case the way a person would: a detective asking around, a card left at the door, somebody saying their name came up. Hidden case state stays off the screen.
 - In #313 the precinct has interview rooms and an evidence room with nothing to do in them yet. They are the natural place for this once it is merged.

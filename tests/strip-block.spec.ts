@@ -116,3 +116,22 @@ test("the block: call your people over somebody, and they get in it", async ({ p
   expect(await street((s) => s.session.state.neighbors.street.deeds.at(-1).deed)).toBe("brought-set");
   await expect.poll(() => street((s) => s.street.backup.length), { timeout: 60_000 }).toBe(0);
 });
+
+test("Rio Gabriel: nobody cares who you are, only what is in your pocket", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("strip.html?sandbox&block&at=rio&came=check&crowd=8");
+  await page.waitForFunction(() => (window as any).__app?.phase === "playing", null, { timeout: 180_000 });
+  const street = <T>(fn: (s: any) => T) => page.evaluate(`(${fn})(window.__strip)`) as Promise<T>;
+  await street((s) => { s.renderer.render = () => {}; });
+  expect(await street((s) => s.street.ground)).toMatchObject({ hood: "rio", crews: ["angels"] });
+  await street((s) => s.street.askNow());
+  await expect.poll(() => street((s) => s.street.mode), { timeout: 60_000 }).toBe("waiting");
+  await page.evaluate(() => { Math.random = () => 0.9; });
+  await page.getByRole("button", { name: /from the Westside/ }).click();
+  // The bandana is an Angels color. Put up, it stops being anybody's business, and no one here asks again.
+  await page.getByRole("button", { name: /put it up/ }).click({ timeout: 20_000 });
+  const name = await street((s) => s.session.state.neighbors.street);
+  expect(name.flag).toBe("put-up");
+  expect(name.known).toEqual(["rio"]);
+  expect(name.deeds.every((d: any) => d.hood === "rio")).toBe(true);
+});

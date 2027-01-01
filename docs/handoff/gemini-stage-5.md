@@ -22,7 +22,7 @@ Two PRs. The first should be worth playing by itself.
 
 ## Edges
 
-- **Claude is taking the player's street encounters across the whole city right now** (`src/strip/story/street.ts`, `backup.ts`, `src/systems/Street*.ts`, `Fists.ts`). Leave those files alone. Keep `hold`, `letGo`, `canHold`, `summon` and `ctx.fight` in `StreetCrowdSim` working, and never start a situation with somebody who is held.
+- **The player's street encounters are Claude's, and live in every hood since #319** (`src/strip/story/street.ts`, `backup.ts`, `src/systems/Street*.ts`, `Fists.ts`). Leave those files alone. Keep `hold`, `letGo`, `canHold`, `summon` and `ctx.fight` in `StreetCrowdSim` working, and never start a situation with somebody who is held.
 - **Astra owns the police** (`src/sim/police.ts`, `src/systems/Police*.ts`). Your fights already reach them through `selectStreetDisputePair`. Astra will build investigations later, and detectives will need true witnesses, so for each situation keep who was there, who could see it, and what they could make out, in a form another system can read.
 - Lasting changes to relationships, injuries, deaths and money go through the existing engine. Don't settle them in the simulation.
 - No names or backstory for unnamed people, and no news or feed message for something the player didn't see or hear about. They find out by watching, or because somebody tells them.
