@@ -119,3 +119,33 @@ test("tap to play the city, change the record, mute, pause, return to Menu", asy
   await expect(page.locator("#menu button.primary")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("the whole rotation plays without any street bank at City and Chatter zero", async ({ page }) => {
+  test.setTimeout(600_000);
+  const files = new Set<string>();
+  page.on("request", r => {
+    if (r.url().includes("/assets/sound/")) files.add(r.url().split("/").pop()!);
+  });
+  await observe(page);
+  await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({
+    city: 0, chatter: 0, music: 65, muted: false,
+  })), SOUND_KEY);
+  await page.goto("strip.html?sandbox&crowd=4&sharp=0.5");
+  await ready(page);
+  await page.evaluate(() => { (window as any).__strip.renderer.shadowMap.autoUpdate = false; });
+  await page.locator(".hud #sound-button").tap();
+  const played: string[] = [];
+  for (let i = 0; i < 5; ++i) {
+    if (i) await page.getByRole("button", { name: "Next track" }).tap();
+    await page.waitForFunction(previous => {
+      const { players, meter } = window.soundProbe;
+      const pcm = new Float32Array(2048);
+      meter?.getFloatTimeDomainData(pcm);
+      return players[0]?.currentTime > 1 && !previous.includes(players[0].src)
+        && pcm.some(v => Math.abs(v) > 0.001);
+    }, played, { timeout: 90_000 });
+    played.push(await page.evaluate(() => window.soundProbe.players[0].src));
+  }
+  expect([...files].sort()).toEqual(["back-street.mp3", "cerveza.mp3", "glass.mp3", "nawf-ave.mp3", "water-tower.mp3"]);
+  expect(await page.evaluate(() => window.soundProbe.banks)).toEqual([]);
+});

@@ -4,6 +4,7 @@ import { anchorById } from "../anchors";
 import { WALLS } from "../cityMap";
 import { districtAt } from "../districts";
 import { interiorAt } from "../interiors/registry";
+import { STATION_HOUSES } from "../stations";
 import type { Voice } from "./clips";
 import cues from "./cues.json";
 
@@ -20,7 +21,9 @@ const fixtures = (kind: string) => WALLS.filter((w) => w.id.includes(`-${kind}-`
 const courts = [...anchors("res-court-sideline", "south.court"), ...fixtures("hoop")];
 const shops = anchors("res-store-auto", "south.auto-repair", "rio.auto");
 const bells = anchors("south.church", "rio.mission");
-const rail = fixtures("el-pier"), cranes = fixtures("crane"), fountains = fixtures("fountain");
+// The El where there is one, and the station house in every other hood: that is where riders come and go.
+const rail = [...fixtures("el-pier"), ...STATION_HOUSES.map((s) => ({ x: s.door[0], z: s.door[1] }))];
+const cranes = fixtures("crane"), fountains = fixtures("fountain");
 const food = [...anchors("rio.taqueria"), ...fixtures("stall")];
 
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -41,6 +44,9 @@ export function blockAt(at: Listener, bodies: (Point & { scared?: number })[]) {
   const district = districtAt(at.x, at.z).id;
   const traffic = { downtown: 1, nawf: 0.86, rio: 0.55, reservoir: 0.27, south: 0.42, southwest: 0.24, southeast: 0.34 }[district];
   const people = bodies.filter((p) => !p.scared && distance(at, p) < 25 && !interiorAt(p.x, p.z));
+  const grill = nearest(at, food, 13), garage = nearest(at, shops, 19);
+  const cooking = !!grill && grill.amount > 0.2 && people.some(p => distance(p, grill.point) < 5);
+  const working = !!garage && garage.amount > 0.25 && people.some(p => distance(p, garage.point) < 7);
   const talker = nearest(at, people, 16);
   // A conversation fades faster than a crowd. A lone passerby doesn't make a crowd.
   const group = people.reduce((n, p) => n + 1 - distance(at, p) / 25, 0);
@@ -48,9 +54,9 @@ export function blockAt(at: Listener, bodies: (Point & { scared?: number })[]) {
   return {
     district, traffic, crowd,
     talker: people.length >= 2 ? talker : null,
-    court: nearest(at, courts, 24), garage: nearest(at, shops, 19),
+    court: nearest(at, courts, 24), garage, working,
     church: nearest(at, bells, 48), train: nearest(at, rail, 27),
-    port: nearest(at, cranes, 66), fountain: nearest(at, fountains, 24), grill: nearest(at, food, 13),
+    port: nearest(at, cranes, 66), fountain: nearest(at, fountains, 24), grill, cooking,
     avenue: (0.39 - 0.25 * traffic) * (at.night ? 0.64 : 1),
     junction: (0.04 + 0.34 * traffic) * (at.night ? 0.57 : 1),
     night: at.night ? 0.34 - 0.25 * traffic : 0,
