@@ -16,6 +16,9 @@ const roofOf = (w: Rect) => w.eye ?? w.top ?? (w.id.includes("water-tower") ? 30
 /** Camera distance inside a shop, metres. */
 const INDOORS = 3;
 
+/** A mouse moving with no button down was let go somewhere that didn't tell us (over a menu, outside the window). */
+export const letGoOf = (e: PointerEvent) => e.pointerType === "mouse" && e.buttons === 0;
+
 export class FollowCamera {
   yaw: number;
   pitch = 0.34;
@@ -75,6 +78,7 @@ export class FollowCamera {
   private move = (e: PointerEvent) => {
     const prev = this.pointers.get(e.pointerId);
     if (!prev) return;
+    if (letGoOf(e)) { this.up(e); return; }
     const cur = { x: e.clientX, y: e.clientY };
     this.pointers.set(e.pointerId, cur);
     if (this.pointers.size === 1) {
