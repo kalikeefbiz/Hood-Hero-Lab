@@ -22,6 +22,7 @@ import { cityEdge } from "./cityEdge";
 import { startPhoneTest } from "./phoneTest";
 import { createSharpness } from "./sharpness";
 import { drawShadowShapes, mergeShadows } from "./streetShadows";
+import { createSurfaces } from "./surfaces";
 import { createSharedTextures } from "./sharedTextures";
 import { WALLS, FENCES, DOORS, STOREFRONTS, HOUSES, PLAYER_START, GATHERING_SPOTS } from "./cityMap";
 import { anchorById } from "./anchors";
@@ -279,6 +280,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       scene.add(g);
     }
     const sharedTextures = createSharedTextures(ktx2, url("assets/tex/"), Math.min(8, r.capabilities.getMaxAnisotropy()));
+    // ?surfaces=off draws the city as it was before the shared surfaces, to compare the two.
+    const surfaces = params.get("surfaces") === "off" ? null : createSurfaces(ktx2, url("assets/tex/"), Math.min(8, r.capabilities.getMaxAnisotropy()));
     const progress = root.querySelector<HTMLElement>("#progress")!;
 
     const tune = (obj: THREE.Object3D, file = "") => {
@@ -333,6 +336,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       let p = sceneCache.get(file);
       if (!p) {
         p = loader.loadAsync(url(file), (e) => { bytesOf.set(file, e.loaded); onBytes?.(); }).then(async (g) => {
+          await surfaces?.dress(g.scene);
           await sharedTextures.attach(g.scene);
           tune(g.scene, file);
           mergeShadows(g.scene, omitted.get(file));

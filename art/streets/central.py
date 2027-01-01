@@ -11,7 +11,8 @@ LOBBY_BENCHES = ((126, 23), (132, 23))
 
 def station(m):
     def wall(x, z, w, d, exterior=False):
-        m.box(x, 0, z, w, 4, d, STONE, "Stone")
+        # The outside face belongs to the building; from inside, the room shows plaster.
+        m.box(x, 0, z, w, 4, d, STONE, "Plaster")
         m.solid("precinct", x, z, w, d, 12.7 if exterior else 4)
         if not exterior:
             m.box(x, 0, z, w + 0.025, 1.03, d + 0.025, OLIVE)
@@ -28,8 +29,8 @@ def station(m):
             m.panel(px, py + 0.035, z + 0.069, 0.074 * width, 0.15, "9d9b90" if i % 2 else "a69e8c")
 
     def desk(x, z):
-        m.box(x, 0, z, 2.5, 0.98, 0.89, "735541", solid="desk")
-        m.box(x, 0.98, z, 2.6, 0.08, 0.96, "b39672")
+        m.box(x, 0, z, 2.5, 0.98, 0.89, "735541", "Wood", solid="desk")
+        m.box(x, 0.98, z, 2.6, 0.08, 0.96, "b39672", "Wood")
         m.box(x, 0.095, z - 0.455, 2.48, 0.8, 0.05, OLIVE)
         for y in [0.13, 0.87]:
             m.box(x, y, z - 0.489, 2.4, 0.02, 0.018, BRASS)
@@ -81,11 +82,8 @@ def station(m):
     for x in [126.15, 131.85]:
         wall(x, 20.65, 0.3, 0.88, True)
     m.box(129, 3.24, 20.66, 7, 0.76, 0.9, OLIVE)
-    m.ground(129, 0.022, 31, 25.7, 19.65, "cec5ad", "Stone")
-    for x in range(117, 142):
-        m.ground(x, 0.026, 31, 0.012, 19.6, "756e60", "Metal")
-    for z in range(22, 41):
-        m.ground(129, 0.026, z, 25.7, 0.012, "756e60", "Metal")
+    m.ground(129, 0.022, 31, 25.7, 19.65, "ddd3bb", "Tile")
+    m.ground(129, 3.97, 31, -25.7, 19.65, "b5ae9d", "Plaster")
     for x in [123.4, 134.6]:
         m.ground(x, 0.03, 31, 0.24, 19.5, OLIVE, "Metal")
         for edge in [-0.15, 0.15]:
