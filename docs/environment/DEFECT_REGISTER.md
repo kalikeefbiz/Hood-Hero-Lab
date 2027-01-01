@@ -105,6 +105,13 @@ Shots: `shots/register/E01..E06`.
 - **Fixed: flat ground in the open lots.** Models from `art/streets` outside Downtown and the Nawf drew their plain far copy on top of the near one. `streetDetail.ts` now switches between the two for any model that has both.
 - **After changing a builder:** `nawf.py`, then `doors.py` (NPC doors), `east_lots.py`, `south_lots.py`, `gen_flanks.py`, `gen_eastside_map.mjs`, `trace-fences.mjs`, `measure-fences.mjs`.
 
+## Shared surfaces, 2027-01-01 (owner notes #328, #344)
+
+- **Changed: every wall, road, floor and painted part has relief, its own shine, stains and wear.** `art/surfaces/make.py` draws eight seamless pictures and one of weather (numpy, nothing downloaded). `src/strip/surfaces.ts` lays them by position in the city, in metres, and picks one from the material's name: a new material gets one by being named like its kind (`..._Brick`, `..._Concrete`, `..._Facade`), and glass, light and leaves get none.
+- Brick, concrete, sidewalk and asphalt no longer use the old color and normal pictures; house fronts and painted parts keep their colors. Only for things that stand still: the pattern is fixed to the ground.
+- **Precinct:** plaster walls and ceiling, waxed tile floor, wooden desks (`art/streets/central.py`).
+- Measured on a Nawf block, emulated phone, software renderer: picture memory 67.5 to 69.6 MB, frame 334 to 301 ms at dusk and 367 to 399 ms at night, same draws, 5 MB more to download. Not measured on a real iPhone. `strip.html?surfaces=off` shows the city without them.
+
 ## Recommended order once the benchmark is approved
 
 1. R10/E01: generate fence collision from source for every street and building GLB (the L08 route).
