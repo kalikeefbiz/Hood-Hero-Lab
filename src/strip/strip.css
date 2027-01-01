@@ -640,3 +640,38 @@ body.took-one::after { content: ""; position: fixed; inset: 0; z-index: 3; point
 .cpill.side-ally[data-health] { background-image: linear-gradient(90deg, #5fd0c055 var(--left), transparent var(--left)); }
 .combat-reticle[data-zone="head"] { min-width: 30px; min-height: 30px; }
 .cbtn-aim.urgent { border-color: #f0c24b; color: #ffe7a3; }
+
+/* ---------------------------------------------------------------- trapping (story/trapping.ts) and the exchange feed (exchangeFeed.ts) */
+.trap-strip { position: fixed; z-index: 3; left: 12px; top: calc(116px + env(safe-area-inset-top)); width: min(310px, calc(100vw - 92px)); box-sizing: border-box;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 9px 10px 10px 12px; border-radius: 14px;
+  background: #0f1116e6; border: 1px solid #ffffff1f; border-left: 3px solid #f07fb4; color: #f4f2ec; pointer-events: none; }
+.trap-strip[hidden], .trap-strip button[hidden], body.trapping .objective, body.place-open .trap-strip, body.talking .trap-strip, body.in-combat .trap-strip { display: none; }
+.trap-strip > strong { font: 700 18px/1.1 "Barlow Condensed", system-ui, sans-serif; letter-spacing: .02em; }
+.trap-strip > strong { grid-column: 1; }
+.trap-strip button { grid-row: 1; grid-column: 2; min-height: 44px; padding: 8px 12px; border-radius: 12px; border: 1px solid #ffffff3a; background: #1a1d24; color: #f2f1ed; font: 700 13px system-ui; pointer-events: auto; touch-action: manipulation; }
+.trap-strip .row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.trap-strip .row span { display: flex; align-items: center; gap: 6px; }
+.trap-strip img { width: 24px; height: 24px; border-radius: 6px; object-fit: cover; background: #000; }
+.trap-strip img[hidden] { display: none; }
+.trap-strip b { font: 700 15px/1 system-ui; font-variant-numeric: tabular-nums; }
+.trap-strip .goods b { color: #ffb3d6; }
+.trap-strip .cash b { color: #8be0a8; }
+.trap-strip p { grid-column: 1 / -1; margin: 0; font: 500 13px/1.35 system-ui; color: #d8d6cf; }
+.exchange-feed { position: fixed; z-index: 7; left: 50%; top: 31%; transform: translateX(-50%); width: min(350px, calc(100vw - 20px)); display: grid; gap: 6px; pointer-events: none; }
+.exchange { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 14px; background: #121418f5; border: 1px solid #ffffff1c; box-shadow: 0 6px 18px #0008; animation: exchange-life 3s ease forwards; }
+.exchange .side { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.exchange img { flex: none; width: 46px; height: 46px; border-radius: 10px; object-fit: cover; background: #000; border: 2px solid #d65ae0; box-sizing: border-box; }
+.exchange .side > div { display: grid; gap: 3px; min-width: 0; }
+.exchange strong { font: 700 18px/1 "Barlow Condensed", system-ui, sans-serif; letter-spacing: .02em; }
+.exchange small { font: 500 11px/1.25 system-ui; color: #a9adb8; }
+.exchange .cash img { border-color: #4fc27a; }
+.exchange .cash strong { font-size: 24px; color: #8be0a8; }
+.exchange .cash.give img { border-color: #e0a85a; }
+.exchange .cash.give strong { color: #f0c08a; }
+.exchange .give { animation: exchange-give .45s ease both; }
+.exchange .get { animation: exchange-get .45s .2s ease both; }
+body.trapping .exchange-feed { top: calc(246px + env(safe-area-inset-top)); }
+@keyframes exchange-life { 0% { opacity: 0; transform: translateY(10px) scale(.96); } 8%, 84% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-8px); } }
+@keyframes exchange-give { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes exchange-get { from { opacity: 0; transform: translateX(14px); } }
+@media (prefers-reduced-motion: reduce) { .exchange .give, .exchange .get { animation: none; } }

@@ -102,6 +102,8 @@ export function validateStartStreetSession(s: GameState, location: string) {
     return "Walk over to this spot first.";
   if (sessionRunning(s)) return "You’re already working a spot.";
   // Ignore an old ended session when checking the new location/day.
+  if (streetConversation(s) || quannyConversation(s) || foregroundEncounter(s))
+    return "Somebody’s waiting on an answer from you first.";
   const error = interruption({ ...s, activeSession: undefined });
   if (error) return error;
   if (s.ap < 1) return "You need 1 AP.";
@@ -279,7 +281,13 @@ export function advanceStreetSession(
   session.cursor++;
   settlePlayerProgress(s);
   syncEncounters(s);
-  const reason = interruption(s);
+  closeIfDone(s);
+  return s;
+}
+/** After a beat: the session is over when something stopped it, nobody else is coming or the pack is gone. */
+function closeIfDone(s: GameState) {
+  const session = s.activeSession!,
+    reason = interruption(s);
   if (reason || session.cursor === session.beats.length || !saleLot(s)) {
     session.status = "ended";
     session.reason = reason ?? "That’s it for this session.";
@@ -291,6 +299,23 @@ export function advanceStreetSession(
       [s.playerId],
     );
   }
+}
+/** The buyer in front of the player was never served: they leave, and nothing changes hands. */
+export function missStreetBuyer(state: GameState, id: string, cursor: number) {
+  const a = state.activeSession;
+  if (
+    a?.id !== id ||
+    a.cursor !== cursor ||
+    a.status !== "active" ||
+    a.beats[cursor]?.kind !== "buyer"
+  )
+    return state;
+  const s = structuredClone(state),
+    session = s.activeSession!;
+  session.settled.push(`${id}:${cursor}`);
+  session.cursor++;
+  session.lastText = "They got tired of waiting and left.";
+  closeIfDone(s);
   return s;
 }
 export function endStreetSession(

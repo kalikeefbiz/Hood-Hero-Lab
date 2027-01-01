@@ -31,6 +31,8 @@ import { finalizeEnding } from "../systems/EndConditions";
 import { record } from "../core/EventLog";
 import { startPreview } from "./preview";
 import { mountStreet } from "./story/street";
+import { mountTrapping, TRAP_START } from "./story/trapping";
+import { mountExchangeFeed } from "./exchangeFeed";
 import { startWalk } from "./walk";
 import { bystander, startLiving } from "./living";
 import { startLineup, startReviewFixture, type ReviewFixture } from "./reviewFixture";
@@ -513,6 +515,9 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // ?sandbox&stock: outside Ms. Tonya's beauty supply (story/stock.ts).
     const stockReview = session.mode === "sandbox" && params.has("stock");
     if (stockReview) session.setupStock();
+    // ?sandbox&trap: at the Lot with a pack to sell (story/trapping.ts).
+    const trapReview = session.mode === "sandbox" && params.has("trap");
+    if (trapReview) session.setupTrap();
     // ?sandbox&cuts: outside Unc Ray's barber shop (story/cuts.ts).
     const cutsReview = session.mode === "sandbox" && params.has("cuts");
     if (cutsReview) session.setupCuts();
@@ -531,7 +536,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // ?sandbox&wall: by the memorial in the Nawf (story/wall.ts).
     const wallReview = session.mode === "sandbox" && params.has("wall");
     if (wallReview) session.setupWall();
-    const start = precinctReview ? { x: 129, z: 10.4, heading: 0, pitch: 0.12 } : blockAt ? blockAt : openCity && params.get("scenario")==="patrol" ? {x:6,z:3.1,heading:-Math.PI/2} : workshopReview ? APPROACH : storeReview ? { x: 1.2, z: 5.2, heading: Math.PI + 0.25 } : moveReview ? MOVE_START : stockReview ? STOCK_START : cutsReview ? CUTS_START : cruiseReview ? CRUISE_START : wallReview ? WALL_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
+    const start = precinctReview ? { x: 129, z: 10.4, heading: 0, pitch: 0.12 } : blockAt ? blockAt : openCity && params.get("scenario")==="patrol" ? {x:6,z:3.1,heading:-Math.PI/2} : workshopReview ? APPROACH : storeReview ? { x: 1.2, z: 5.2, heading: Math.PI + 0.25 } : moveReview ? MOVE_START : stockReview ? STOCK_START : trapReview ? TRAP_START : cutsReview ? CUTS_START : cruiseReview ? CRUISE_START : wallReview ? WALL_START : movesReview ? (params.has("review") ? SHOW_START : MOVES_START)
       : districtStart && Object.hasOwn(arrivals, districtStart)
       ? arrivals[districtStart]
       : at && session.mode === "campaign"
@@ -711,6 +716,18 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         || session.state.police?.calls.some((c) => c.contact && !(inIt && c.contact.phase === "pending"))),
     }) : null;
     if (street) cleanups.push(() => street.dispose());
+    // Trapping at a spot: buyers walk up, and you serve them (story/trapping.ts).
+    const trapping = walk && !hood ? mountTrapping({
+      session, living, walk, panel: preview.api.panel,
+      // Police still on their way (a pending contact) stop nobody: buyers keep coming until somebody is on you.
+      reading: () => gear.open,
+      busy: () => (opening?.paused() ?? false) || walk!.combat.active || walk!.api.combat.outcomeOpen() || walk!.api.people.open || living.sim.gunsOut
+        || Boolean(workshop?.inside || fly?.on || interiors?.inside || condition?.shown() || session.state.end || policePanel?.visible()
+        || session.state.police?.calls.some((c) => c.contact && c.contact.phase !== "pending")),
+    }) : null;
+    if (trapping) cleanups.push(() => trapping.dispose());
+    // What left your hands and what landed in them, for every exchange the engine records.
+    if (walk && !hood) cleanups.push(mountExchangeFeed(session));
     const workshop = walk ? mountWorkshop({
       session, scene, camera, walk: walk.api, environment: envTex, attach: sharedTextures.attach,
       onInside: (inside) => {
@@ -913,6 +930,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       sky.position.copy(camera.position);   // keep the dome inside the far plane anywhere in the city
       opening?.stage(dt);
       street?.update(dt);
+      trapping?.update(dt);
       living.update(dt, here, camera);
       review?.update(dt);
       lineup?.update(dt);
@@ -1085,7 +1103,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
 
     api = {
       scene, camera, controls, renderer: r, view, preview: preview.api, walk: walk?.api ?? null, workshop, sim: living.sim,
-      session, living, interiors, fly, save, sharpness, phoneTest, combat: walk?.combat ?? null, gear, condition, opening, street, get review() { return review; }, get lineup() { return lineup; }, setMode: (m: Mode) => { mode = m; applyMode(); },
+      session, living, interiors, fly, save, sharpness, phoneTest, combat: walk?.combat ?? null, gear, condition, opening, street, trapping, get review() { return review; }, get lineup() { return lineup; }, setMode: (m: Mode) => { mode = m; applyMode(); },
       /** Sandbox clock speed (the campaign always runs at 1×). */
       setSpeed: (n: number) => { if (session.mode === "sandbox") speed.value = n; },
       dev: dev ? levers : null,
