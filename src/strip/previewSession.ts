@@ -69,8 +69,9 @@ import {
   type EquipmentId,
 } from "../systems/Equipment";
 import { equipmentContactError, obtainContactEquipment } from "../systems/Robbery";
-import { giveItem, takeItem } from "../systems/InventoryExchanges";
-import { gain, receivePhysical } from "../systems/Inventory";
+import { discardItem, giveItem, takeItem } from "../systems/InventoryExchanges";
+import { arrange, gain, keepLayout, mergeStack, receivePhysical, splitStack } from "../systems/Inventory";
+import { useItem, type UseResult } from "../systems/InventoryUse";
 import { SKILLS, skillsOf } from "../systems/Skills";
 import { addGrievance } from "../systems/Danger";
 import { record } from "../core/EventLog";
@@ -119,12 +120,14 @@ export class PreviewSession {
     if (this.mode === "sandbox") {
       this.state = newCampaign("Preview", opts.seed, { openCity: opts.openCity });
       this.origin = "sandbox";
+      this.packBag();
       return;
     }
     const start = opts.start ?? "auto";
     if (start === "new") {
       this.state = newCampaign(opts.name?.trim() ?? "", opts.seed, { openCity: opts.openCity });
       this.origin = "fresh";
+      this.packBag();
       return;
     }
     let loaded: GameState | null = null;
@@ -149,7 +152,10 @@ export class PreviewSession {
     }
     this.state = loaded ?? newCampaign("", opts.seed, { openCity: opts.openCity });
     this.origin = loaded ? origin : "fresh";
+    this.packBag();
   }
+  /** Saves from before the grid have no places for what is carried: give everything one. */
+  private packBag() { if (this.player.inventory) keepLayout(this.player.inventory); }
 
   get player() { return this.state.characters[this.state.playerId]; }
   get placeId() { return presenceOf(this.state).location; }
@@ -490,6 +496,32 @@ export class PreviewSession {
     if (typeof res === "string") return { ok: false, reason: res };
     if (res !== this.state) this.commit(res, "action");
     return { ok: true, reason: null };
+  }
+
+  // ------------------------------------------------------------ the bag (inventoryPanel.ts)
+  /** Use what is in a stack: eat it, smoke it, pull it out, put it away, load with it. */
+  useSlot(slotId: string): UseResult {
+    const r = useItem(this.state, slotId, `use-${slotId}-${this.state.nextId}`);
+    if (r.ok) this.commit(r.state, this.inCombat() ? "combat" : "action");
+    return r;
+  }
+  /** Put a stack in a cell of the grid. Onto more of the same, it joins it when there is room; otherwise they swap. */
+  moveStack(slotId: string, cell: number, onto?: string) {
+    const joined = onto ? mergeStack(this.state, this.state.playerId, slotId, onto) : "";
+    const next = typeof joined === "string" ? arrange(this.state, slotId, cell) : joined;
+    if (next !== this.state) this.commit(next, "action");
+  }
+  splitStack(slotId: string, quantity: number): string | null {
+    return this.settle(splitStack(this.state, this.state.playerId, slotId, quantity));
+  }
+  /** Gone for good: nobody picks things up off the ground here. */
+  throwAway(slotId: string, quantity: number): string | null {
+    return this.settle(discardItem(this.state, slotId, quantity, this.placeId));
+  }
+  private settle(next: GameState | string): string | null {
+    if (typeof next === "string") return next;
+    if (next !== this.state) this.commit(next, "action");
+    return null;
   }
 
   // ------------------------------------------------------------ Flacco's uncle's move (story/moving.ts)

@@ -20,7 +20,11 @@ export const stackSchema = z.discriminatedUnion("kind", [
 ]);
 export type ItemStack = z.infer<typeof stackSchema>;
 export type ItemGain = Omit<ItemStack, "id"> & { lotId?: string; loaded?: number };
-export const inventorySchema = z.object({ slots: z.array(stackSchema) });
+export const inventorySchema = z.object({
+  slots: z.array(stackSchema),
+  /** Where the player keeps each stack: stack ids by cell, the quick slots first (Inventory.ts `cellsOf`). */
+  layout: z.array(z.string().nullable()).optional(),
+});
 export type Inventory = z.infer<typeof inventorySchema>;
 export const inventoryStateSchema = z.object({
   overflow: z.record(z.string(), z.array(stackSchema)),

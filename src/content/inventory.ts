@@ -1,10 +1,13 @@
 /** All physical capacity, load and stack tuning lives here. Cash never enters this registry. */
 export const INVENTORY_BALANCE = {
-  player: { maxSlots: 12, maxLoad: 20 },
+  /** Five quick slots and a 5 by 3 backpack. Load is still what usually binds. */
+  player: { maxSlots: 20, maxLoad: 20 },
   member: { maxSlots: 8, maxLoad: 15 },
   safe: { maxSlots: 24, maxLoad: 40 },
   residencePrice: 600,
 } as const;
+/** The first cells of the player's grid: on the number keys, and on the phone's quick row. */
+export const QUICK_SLOTS = 5;
 export const ITEM_DEFINITIONS = {
   phone: { kind: "possession", name: "Ordinary phone", load: 1, stack: 1 },
   "plain-chain": { kind: "possession", name: "Plain chain", load: 1, stack: 1 },

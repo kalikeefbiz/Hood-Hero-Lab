@@ -755,7 +755,7 @@ export function resolveAction(s: GameState, a: Action, socialZone?: ZoneId) {
     case "buy": {
       const item = ITEMS[a.item!];
       expense(s, c, item.price, item.name);
-      c.stress = clamp(c.stress - item.relief);
+      if (!("use" in item)) c.stress = clamp(c.stress - item.relief);
       receivePhysical(s, c.id, gain(a.item!));
       text = `${c.name} bought ${item.name.toLowerCase()} for $${item.price}.`;
       category = "money";

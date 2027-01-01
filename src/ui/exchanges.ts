@@ -44,6 +44,22 @@ export const ITEM_ICONS: Record<string, string> = {
   gloves: art("gloves"),
   duffle: art("duffle"),
   mask: art("mask"),
+  phone: art("phone"),
+  "plain-chain": art("plain-chain"),
+  jewelry: art("jewelry"),
+  "high-chain": art("high-chain"),
+  console: art("console"),
+  pc: art("pc"),
+  art: art("art"),
+  knockoffs: art("knockoffs"),
+  spaceglue: art("spaceglue"),
+  "combat-ammo": art("combat-ammo"),
+  "pattern-token": art("pattern-token"),
+  necessities: art("necessities"),
+  smokes: art("smokes"),
+  booze: art("booze"),
+  music: art("music"),
+  clothing: art("clothing"),
 };
 export const CASH_ICON = art("cash");
 
@@ -204,7 +220,7 @@ export function newExchanges(
       ? "your safe"
       : other.startsWith("overflow:")
         ? "legacy holding"
-        : other === "lost"
+        : other === "lost" || other === "used"
           ? ""
           : nameOf(s, other);
     const label = memberSeizure
