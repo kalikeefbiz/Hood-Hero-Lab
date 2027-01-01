@@ -505,7 +505,7 @@ export function startLiving(host: LivingHost) {
     const driver = police?.calls.find(c => c.contact?.trip)?.primary;
     for (const pose of policePoses(police?.officers ?? [], player, dt))
       if (pose.id !== driver) poses.push(pose);
-    standApart(staged.size ? poses.filter((p) => !staged.has(p.id)) : poses);
+    standApart(poses.filter((p) => !staged.has(p.id) && !p.act?.seat && p.act?.kind !== "watch" && p.act?.kind !== "backoff"));
     station.clear();
     shiftSeconds += dt;
     for (const post of stationPosts(state, player.x, player.z, shiftSeconds)) {
@@ -535,7 +535,7 @@ export function startLiving(host: LivingHost) {
       const beside = besides.get(p.id), settle = dt ? Math.min(1, dt * 3) : 1;
       f.aside.x += ((beside?.x ?? 0) - f.aside.x) * settle;
       f.aside.z += ((beside?.z ?? 0) - f.aside.z) * settle;
-      const x = p.x + f.aside.x, z = p.z + f.aside.z;
+      let x = p.x + f.aside.x, z = p.z + f.aside.z;
       if (visible) {
         const ch = state.characters[p.id];
         const drawn = ch ? firearmState(ch).drawn : false;
@@ -555,12 +555,25 @@ export function startLiving(host: LivingHost) {
         if (f.draw instanceof AstraAvatar) f.draw.wear(hats.get(p.id) ?? null);
         const moved = Math.hypot(p.x - f.last.x, p.z - f.last.z);
         const jump = over(p.id);
+        const stagedDoes = staged.get(p.id)?.does;
+        const seat = !engaged && !stagedDoes && p.speed < 0.1 ? p.act?.seat ?? null : null;
+        if (seat && f.draw instanceof AstraAvatar) {
+          const back = f.draw.seated;
+          x = p.x + (seat.x - p.x) * back;
+          z = p.z + (seat.z - p.z) * back;
+        }
+        const hold = !engaged && !stagedDoes ? (p.doing === "eat" ? "food" as const : p.doing === "carry" ? "bag" as const : null) : null;
+        const actDoes = !engaged && !stagedDoes && p.act && p.act.kind !== "gun" ? p.act : null;
+        const namedStreet = stagedDoes
+          ? { does: stagedDoes }
+          : (seat || hold || actDoes) ? { seat: seat ? seat.height : null, foot: seat?.foot, hold, does: actDoes, look: p.look } : undefined;
+        const backing = actDoes?.kind === "backoff" && p.speed > 0.1 && moved > 1e-4;
         const pose: PlayerView = station.get(p.id) ?? jump ?? {
           x, z, heading: engaged ? p.facing : beside?.facing ?? p.facing, speed: p.speed, motion: motionOf(p), nearby: [],
           // In a fight people back off and sidestep while facing the other side.
-          ...(engaged && p.speed > 0.15 && moved > 1e-4 ? { travel: Math.atan2(p.x - f.last.x, p.z - f.last.z) } : {}),
+          ...((engaged || backing || stagedDoes) && p.speed > 0.15 && moved > 1e-4 ? { travel: Math.atan2(p.x - f.last.x, p.z - f.last.z) } : {}),
           ...(staged.get(p.id)?.carrying ? { carrying: staged.get(p.id)!.carrying } : {}),
-          ...(staged.get(p.id)?.does ? { street: { does: staged.get(p.id)!.does! }, ...(p.speed > 0.15 && moved > 1e-4 ? { travel: Math.atan2(p.x - f.last.x, p.z - f.last.z) } : {}) } : {}),
+          ...(namedStreet ? { street: namedStreet } : {}),
           ...f.moves?.low(p, p.facing, engaged && drawn && p.speed < 0.15),
         };
         if (f.draw instanceof AstraAvatar) cast.push({ avatar: f.draw, pose, d: Math.hypot(x - eye.x, z - eye.z), always: Boolean(jump) || drawn || engaged });

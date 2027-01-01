@@ -48,6 +48,13 @@ export interface StructuredSimWorldEvent {
   escalatesWarBetween?: readonly [FactionId, FactionId];
   /** Optional faction experiencing internal tension shift from this event. */
   internalTensionFaction?: FactionId;
+  /**
+   * When true, seeds a rumor ONLY for `initialHolderIds` and propagates between named NPCs
+   * without ever writing to `activityFeed` or `news` (used by G6 Stage 5 street word).
+   */
+  streetWordOnly?: boolean;
+  /** Explicit initial named NPC witnesses for `streetWordOnly` events. */
+  initialHolderIds?: readonly string[];
 }
 
 export interface RumorHolderRecord {
@@ -77,6 +84,8 @@ export interface RumorPacket {
   playerHeardFromId?: string;
   playerHeardDay?: number;
   playerHeardMinute?: number;
+  /** When true, strictly NPC-to-NPC street word; never pushed to player activityFeed or news. */
+  streetWordOnly?: boolean;
 }
 
 export type ActivityFeedRelevanceReason =
@@ -203,6 +212,29 @@ export class InformationPropagationEngine {
     return this.rumors.filter((r) => Boolean(r.holders[npcId]));
   }
 
+  /** Adds a named NPC as a holder on an existing rumor packet (e.g. when hearing street word on the block). */
+  addHolderToRumor(
+    sourceEventId: string,
+    npcId: string,
+    day: number,
+    minuteOfDay: number,
+    hops: number,
+    confidence: number,
+    heardFromId = "witness",
+  ): boolean {
+    const rumor = this.rumors.find((r) => r.sourceEventId === sourceEventId);
+    if (!rumor || rumor.holders[npcId]) return false;
+    rumor.holders[npcId] = {
+      npcId,
+      heardDay: day,
+      heardMinute: round2(minuteOfDay),
+      hops,
+      confidence: round2(confidence),
+      heardFromId,
+    };
+    return true;
+  }
+
   /**
    * Adapts and ingests Codex's `GangWorldView.worldEvents` without duplicating
    * already-seen events.
@@ -295,47 +327,61 @@ export class InformationPropagationEngine {
     if (!existingRumor) {
       const holders: Record<string, RumorHolderRecord> = {};
 
-      for (const [npcId, profile] of profiles) {
-        const isActor = actorIds.includes(npcId);
-        const isBondedKin = profile.familyRelations.some((f) => actorIds.includes(f.characterId));
-        const sameFaction =
-          profile.affiliation !== null && factionIds.includes(profile.affiliation);
-        const inZone = event.zone !== undefined && profile.homeZone === event.zone;
-
-        if (isActor) {
+      if (event.streetWordOnly) {
+        for (const npcId of event.initialHolderIds ?? []) {
+          if (!profiles.has(npcId)) continue;
           holders[npcId] = {
             npcId,
             heardDay: event.day,
             heardMinute: round2(event.minuteOfDay),
             hops: 0,
-            confidence: 1,
+            confidence: 0.92,
             heardFromId: "witness",
           };
-        } else if (
-          (event.visibility === "faction_internal" || event.visibility === "street_public" || event.visibility === "city_public") &&
-          (sameFaction || isBondedKin)
-        ) {
-          holders[npcId] = {
-            npcId,
-            heardDay: event.day,
-            heardMinute: round2(event.minuteOfDay),
-            hops: 1,
-            confidence: isBondedKin ? 0.94 : 0.88,
-            heardFromId: "faction_wire",
-          };
-        } else if (
-          (event.visibility === "street_public" || event.visibility === "city_public") &&
-          inZone &&
-          (profile.intelGatheringBias ?? 0) >= 0.65
-        ) {
-          holders[npcId] = {
-            npcId,
-            heardDay: event.day,
-            heardMinute: round2(event.minuteOfDay),
-            hops: 1,
-            confidence: 0.84,
-            heardFromId: "witness",
-          };
+        }
+      } else {
+        for (const [npcId, profile] of profiles) {
+          const isActor = actorIds.includes(npcId);
+          const isBondedKin = profile.familyRelations.some((f) => actorIds.includes(f.characterId));
+          const sameFaction =
+            profile.affiliation !== null && factionIds.includes(profile.affiliation);
+          const inZone = event.zone !== undefined && profile.homeZone === event.zone;
+
+          if (isActor) {
+            holders[npcId] = {
+              npcId,
+              heardDay: event.day,
+              heardMinute: round2(event.minuteOfDay),
+              hops: 0,
+              confidence: 1,
+              heardFromId: "witness",
+            };
+          } else if (
+            (event.visibility === "faction_internal" || event.visibility === "street_public" || event.visibility === "city_public") &&
+            (sameFaction || isBondedKin)
+          ) {
+            holders[npcId] = {
+              npcId,
+              heardDay: event.day,
+              heardMinute: round2(event.minuteOfDay),
+              hops: 1,
+              confidence: isBondedKin ? 0.94 : 0.88,
+              heardFromId: "faction_wire",
+            };
+          } else if (
+            (event.visibility === "street_public" || event.visibility === "city_public") &&
+            inZone &&
+            (profile.intelGatheringBias ?? 0) >= 0.65
+          ) {
+            holders[npcId] = {
+              npcId,
+              heardDay: event.day,
+              heardMinute: round2(event.minuteOfDay),
+              hops: 1,
+              confidence: 0.84,
+              heardFromId: "witness",
+            };
+          }
         }
       }
 
@@ -354,11 +400,22 @@ export class InformationPropagationEngine {
         originMinute: round2(event.minuteOfDay),
         holders,
         heardByPlayer: false,
+        ...(event.streetWordOnly ? { streetWordOnly: true } : {}),
       };
       this.rumors.push(rumorCreated);
       if (this.rumors.length > MAX_RUMORS) {
-        this.rumors.splice(0, this.rumors.length - MAX_RUMORS);
+        // Talk about a street argument goes before news that matters to the story.
+        const talk = this.rumors.findIndex((r) => r.streetWordOnly);
+        this.rumors.splice(Math.max(0, talk), 1);
       }
+    }
+
+    // Street-word rumors move strictly between NPCs and never push unseen street chatter to player feed or news.
+    if (event.streetWordOnly) {
+      return {
+        ingested: true,
+        rumorCreated,
+      };
     }
 
     // 2. Evaluate Activity Feed eligibility (significant developments relevant to the player).
@@ -580,7 +637,8 @@ export class InformationPropagationEngine {
       }
 
       // Check if rumor reaches the player through any known contact / Set member.
-      if (!rumor.heardByPlayer) {
+      // Street-word rumors stay strictly NPC-to-NPC and never push unseen street chatter into activityFeed.
+      if (!rumor.heardByPlayer && !rumor.streetWordOnly) {
         const contactHolder = Object.values(rumor.holders).find((h) => {
           if (!knownByPlayer.has(h.npcId)) return false;
           const p = options.profiles.get(h.npcId);
