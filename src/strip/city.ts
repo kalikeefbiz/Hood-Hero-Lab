@@ -37,6 +37,7 @@ import { startLineup, startReviewFixture, type ReviewFixture } from "./reviewFix
 import { SHOW_START, startMovesShow } from "./movesShow";
 import { mountNewsPanel } from "./newsPanel";
 import { createPrecinctRide } from "./precinctRide";
+import { caseReview } from "./caseReview";
 import { mountPolicePanel } from "./policePanel";
 import { mountConditionPanel } from "./conditionPanel";
 import { LABEL_LAYER } from "./pins";
@@ -903,6 +904,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         policePanel.update(Boolean(opening?.paused() || workshop?.inside || fly?.on || walk?.combat.active ||
         walk?.api.combat.outcomeOpen() || walk?.api.people.open || preview.api.panel.open || condition?.shown() ||
         gear.open || root.querySelector(".story-say, .news:not([hidden]), .simsheet:not([hidden])")));
+      policePanel?.overhear(here.x, here.z, !!(shop || workshop?.inside || fly?.on || opening?.paused()
+        || walk?.combat.active || living.sim.gunsOut || condition?.shown() || gear.open));
       opening?.update(dt);
       workshop?.update(dt);
       saveTimer += dt;
@@ -1020,6 +1023,14 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       const meet = params.get("meet");
       const npc = meet ? living.sim.getNpc(meet) ?? bystander(meet) ?? living.officer(meet) : undefined;
       if (npc) { walk.api.standNear(npc.x, npc.z, 3, npc.facing); walk.api.face(npc.x, npc.z); }
+      if (scenarioParam === "case-seen" || scenarioParam === "case-unseen") {
+        const start = caseReview(session, living.sim.navIndex, scenarioParam === "case-seen");
+        if (start) {
+          walk.api.stepTo(start);
+          walk.api.turnTo(start.heading);
+          speed.value = 3;
+        }
+      }
       // Seed the incident. The robbery also supplies the referral a failed job can produce.
       if (scenarioParam === "player-stop" || scenarioParam === "player-warning" || scenarioParam === "robbery-stop") {
         const lead = session.state.police?.officers.find(o => o.unit === "RE-1D");

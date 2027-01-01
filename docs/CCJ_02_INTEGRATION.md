@@ -142,3 +142,25 @@ The mobile test checks that the player and driver travel with the cruiser on the
 ### Claude's review of the mission and release checks (2026-12-30)
 
 Reviewed #297 on `2cc28ff` and joined it with the city poses (#299). No code changes were needed. From all 3,143 points of the walking map the car reaches the precinct without crossing a wall (33 seconds at the median, 60 at worst). With the cruiser model blocked, the passenger view, the skip and the booking still work.
+
+## CCJ-02D · Investigations
+
+### Play the same assault twice
+
+Use the investigations build. Each sandbox starts after a street assault on Lil Bit Lane. The player has already left the scene. Stay on the starting sidewalk while patrol makes the loop. The sandbox runs at 3× speed. Moving away can keep you out of sight.
+
+- `strip.html?sandbox&scenario=case-seen&crowd=0` includes one independent witness. After the first response clears, a detective walks to the scene and checks the statement. A unit that sees you later can question you. Try staying silent. One description is only enough for questions, so you can walk away.
+- `strip.html?sandbox&scenario=case-unseen&crowd=0` runs the same fight with just the people involved. No report, detective or later contact should follow.
+- To play the action yourself use `strip.html?sandbox&block&gun=law-19`. Try an assault or fire a round in sight of others, then leave before the patrol arrives. Return to the block later. Two people squaring up for a fair fight can produce only a disturbance. The scenario links use a repeatable snapshot at the instant of the incident. Free roam uses the live crowd. No campaign gun or save changes are required.
+
+### Contract
+
+A report owns at most one investigation. Violence needs a witness or officer with line of sight. An event can list participants who were never identified. `streetEncounter` records a transient opponent separately from campaign characters. Only the initiating action supplies a potential suspect. A return shot naming just a victim cannot implicate that victim. Private events and ordinary disturbances do not start cases.
+
+The city supplies positions, facing and relationships to `observeEvents`. An integration for a new incident should supply a stable source across the exchange, the initiator as the first actor only when known to the event producer, the victim as subject, and all other participants. An action without an initiator can use an empty actors list. Keep eyewitnesses in the observed crowd, outside the participant list. An observer's optional known list takes precedence over the campaign relationship. Future situations can use the same observation path. The existing ambient mutual scuffle has no aggressor and keeps its response-only behavior.
+
+The initial patrol, later canvass and stop share a source. After an unresolved response a free on-duty local detective can take the case after 12 campaign seconds. Higher priority calls dispatch first. The detective travels on the existing network and spends six seconds on scene. Nearby players with an unobstructed view can hear the appeal. When the detective is hurt or goes off shift, the next eligible unit can resume. No leads or a full gameplay day without resolution leave a cold case.
+
+A close description records visible clothing. Changing the visible outfit breaks that match. A named identification can stand without clothing. A fresh sighting within six metres is necessary for a stop. Direct officer observation or recognition corroborated by another independent statement can support a charge. Repeated shots from the same exchange never multiply one person's account. A single description permits questions and release. Patrol can lose a runner and must see them again. The existing ride, booking, sentence and release handle the result. Named NPC suspects need a supported charge and a physical sighting too. No transient walker is promoted to a campaign character.
+
+All evidence, assignment and deadlines are private and saved under the existing police record. Older reports have no case. The first version has no evidence inventory, interview-room mechanics, forensic lab or automatic location tracking. The precinct PR is independent.

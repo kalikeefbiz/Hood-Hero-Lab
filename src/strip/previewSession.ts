@@ -608,9 +608,19 @@ export class PreviewSession {
     learnTalking(next, o, came);
     this.commit(next, "action");
   }
+  // The rules know a stranger's traits. Only the city knows which walker
+  // was involved. Keep that person out of the independent witness pool.
+  private markEncounter(next: GameState, who: object, action: "fight" | "shot") {
+    if (!("id" in who) || typeof who.id !== "string") return;
+    for (const e of next.events.slice(this.state.events.length)) {
+      if (e.world?.kind === "violence" && e.actors[0] === next.playerId)
+        e.world.streetEncounter = { opponent: who.id, action };
+    }
+  }
   /** A fistfight is over: everything that comes of it (systems/StreetFights.ts). */
   streetFight(f: Fought, roll: () => number) {
     const next = structuredClone(this.state), out = settleFight(next, f, roll);
+    this.markEncounter(next, f.who, "fight");
     this.commit(next, "action");
     return out;
   }
@@ -644,6 +654,7 @@ export class PreviewSession {
   /** One round, the player's or theirs. `g` is the city's own and is changed here. Null when nothing was fired. */
   streetRound(g: Gunfight, by: "you" | "them", at: number, aim: { clear: boolean; distance: number; zone: HitZone }) {
     const next = structuredClone(this.state), shot = by === "you" ? shootAt(next, g, at, aim) : shotAt(next, g, at, aim);
+    if (shot && by === "you") this.markEncounter(next, g.who, "shot");
     if (shot) this.commit(next, "combat");
     return shot;
   }

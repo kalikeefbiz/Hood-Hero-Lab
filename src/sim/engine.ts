@@ -3318,7 +3318,7 @@ export class LivingBlockSim {
     const people = [...walkers, ...this.npcs.filter(n=>!n.isIndoors).map(n=>({id:n.id,x:n.x,z:n.z,heading:n.facing}))];
     const bodies = [...people,{...player,id:state.playerId}];
     network.advance(p, now, bodies, [...bodies, ...p.officers.filter(o=>o.duty!=="off" && o.duty!=="injured")]);
-    observeEvents(state,p,this.navIndex,player,people);
+    observeEvents(state,p,this.navIndex,player,people,this.gunsOut);
     const demonstrate = proof && !this.proofStarted && now>=4 && p.calls.length===0;
     if (demonstrate || now>=p.nextFight) {
       // Two strangers with a reason (rivals, one corner, a rough block late), never friends out together. The distances and

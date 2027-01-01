@@ -1,3 +1,4 @@
+import { conclude, match, review, statement, visibleOutfit } from "../systems/PoliceInvestigations";
 import { arrest } from "../systems/Incarceration";
 import { transportPose } from "./precinctRoute";
 import { record } from "../core/EventLog";
@@ -93,8 +94,10 @@ export function perceive(p: Police, e: IncidentObservation, people: readonly Obs
   };
   // Keep live calls and the most recent closed reports, including their deduplication keys.
   if (p.calls.length >= 96) {
-    const old = p.calls.findIndex((r) => r.closed !== null);
-    if (old >= 0) p.calls.splice(old, 1);
+    const old = p.calls.findIndex((r) => r.closed !== null &&
+      (!r.investigation || ["cold", "resolved"].includes(r.investigation.phase)));
+    const drop = old >= 0 ? old : p.calls.findIndex(r => r.closed !== null);
+    if (drop >= 0) p.calls.splice(drop, 1);
   }
   p.calls.push(c);
   if (officer) remember(officer, c.source);
@@ -116,6 +119,7 @@ function release(p: Police, o: Officer) {
   o.stalled = 0;
 }
 export function closeCall(p: Police, c: Report, result: Report["result"]) {
+  conclude(p, c, result);
   for (const o of p.officers) if (o.assignment === c.source) release(p, o);
   if (p.fight?.source === c.source && result === "settled") p.fight = null;
   delete c.contact;
@@ -240,6 +244,7 @@ export class PatrolNetwork {
     let best: { o: Officer; path: string[]; cost: number } | undefined;
     for (const o of p.officers) {
       if (!available(o) || o.assignment) continue;
+      if (c.investigation?.phase === "waiting" && (o.role !== "detective" || o.district !== c.zone)) continue;
       const penalty = (o.role === "detective" ? 6 : 0) + (o.district !== c.zone ? 10 : 0);
       // Straight-line travel is a lower bound. Avoid running A* across town for a losing candidate.
       if (best && distance(o, goal) / 3.6 + penalty >= best.cost) continue;
@@ -263,6 +268,11 @@ export class PatrolNetwork {
     o.route = path;
     o.from = { x: o.x, z: o.z };
     o.stalled = 0;
+    if (c.investigation?.phase === "waiting") {
+      c.investigation.phase = "canvass";
+      c.investigation.detective = o.id;
+      c.closed = c.result = c.arrived = c.requested = null;
+    }
     c[slot] = o.id;
     if (slot === "primary") c.status = "responding";
     remember(o, c.source);
@@ -274,21 +284,25 @@ export class PatrolNetwork {
     const c = p.calls.find((c) => c.source === o.assignment);
     if (c) {
       if (c.primary === o.id) {
-        // A replacement must find the player again. Never carry over a decision from a missing officer.
-        if (c.contact) {
-          c.contact.phase = "pending";
-          delete c.contact.trip;
-          delete c.contact.trail;
-          delete c.contact.found;
-        }
-        c.primary = c.backup;
-        c.backup = null;
-        c.arrived = null;
-        c.status = c.primary ? "responding" : "queued";
-        const promoted = p.officers.find((u) => u.id === c.primary);
-        if (promoted?.duty === "assess") {
-          c.arrived = p.at;
-          c.status = "assessing";
+        if (c.investigation && ["canvass", "contact"].includes(c.investigation.phase)) {
+          closeCall(p, c, "departed");
+        } else {
+          // A replacement must find the player again. Never carry over a decision from a missing officer.
+          if (c.contact) {
+            c.contact.phase = "pending";
+            delete c.contact.trip;
+            delete c.contact.trail;
+            delete c.contact.found;
+          }
+          c.primary = c.backup;
+          c.backup = null;
+          c.arrived = null;
+          c.status = c.primary ? "responding" : "queued";
+          const promoted = p.officers.find((u) => u.id === c.primary);
+          if (promoted?.duty === "assess") {
+            c.arrived = p.at;
+            c.status = "assessing";
+          }
         }
       } else c.backup = null;
     }
@@ -467,10 +481,22 @@ export class PatrolNetwork {
           trace(p, o, "on duty");
         }
       }
+      // Patrol dispatch has first pick. An idle local detective can take
+      // one unresolved report after the first response has cleared.
       const active = p.calls
         .filter((c) => c.closed === null)
         .sort((a, b) => b.severity - a.severity || a.at - b.at);
       for (const c of active) {
+        if (c.investigation?.phase === "canvass") {
+          const detective = p.officers.find(o => o.id === c.primary);
+          if (p.at >= c.investigation.expires) closeCall(p, c, "expired");
+          else if (detective && c.arrived !== null && p.at - c.arrived >= 6) {
+            trace(p, detective, "compared witness statements on scene");
+            closeCall(p, c, "departed");
+            review(p, c, detective);
+          }
+          continue;
+        }
         if (p.at - c.at > 180 && c.arrived === null) {
           closeCall(p, c, "expired");
           continue;
@@ -526,6 +552,15 @@ export class PatrolNetwork {
       for (const c of active)
         if (c.status === "assessing" && c.requested !== null && !c.backup && p.at - c.requested >= 2)
           this.send(p, c, "backup");
+      for (const c of p.calls) {
+        const file = c.investigation;
+        if (!file || c.closed === null || (file.phase !== "waiting" && file.phase !== "actionable")) continue;
+        if (p.at >= file.expires) file.phase = "cold";
+        else if (file.phase === "waiting" && p.at >= file.due) {
+          file.due = p.at + 3;
+          this.send(p, c, "primary");
+        }
+      }
       for (const o of p.officers) this.walk(p, o, dt, bodies);
       if (p.fight && p.fight.end <= p.at) p.fight = null;
     }
@@ -599,6 +634,47 @@ function dispatchReferrals(
   }
 }
 
+// Circulate a worked lead to the existing roster. A free unit has to
+// actually see the subject nearby. Never route a car to hidden coordinates.
+function findSuspect(s: GameState, p: Police, player: Point, people: readonly Observer[]) {
+  if (p.calls.some(c => c.contact)) return;
+  for (const c of p.calls) {
+    const file = c.investigation;
+    if (file?.phase !== "actionable" || p.at < file.due || p.at >= file.expires) continue;
+    const lead = match(s, file);
+    if (!lead) continue;
+    const { target, charge } = lead;
+    const person = target === s.playerId ? player : people.find(w => w.id === target);
+    if (!person || (target !== s.playerId && !charge)) continue;
+    const unit = p.officers.find(o => available(o) && !o.assignment && sight(o, person, 6));
+    if (!unit) continue;
+    if (!c.suspects.includes(target)) c.suspects.push(target);
+    if (charge) c.charges = [{ target, source: c.source,
+      cause: file.shooting ? "witnessed shooting" : "witnessed violence", severity: file.shooting ? 3 : 2 }];
+    file.phase = "contact";
+    c.closed = c.result = c.requested = null;
+    c.arrived = p.at;
+    c.primary = unit.id;
+    c.status = "assessing";
+    unit.assignment = c.source;
+    unit.duty = "assess";
+    unit.route = [];
+    unit.speed = 0;
+    unit.destination = null;
+    unit.heading = Math.atan2(person.x - unit.x, person.z - unit.z);
+    remember(unit, c.source);
+    trace(p, unit, "recognized subject of detective follow-up");
+    if (target === s.playerId) {
+      c.contact = { target, grounds: charge ? "referral" : "identified", phase: "question", witnessedViolence: false };
+    } else {
+      const q = c.charges![0];
+      arrest(s, target, q.cause, q.severity, q.source);
+      closeCall(p, c, "booked");
+    }
+    return;
+  }
+}
+
 // World events and CCJ reports have different lifetimes. Keep only the event cursor in saves.
 export function observeEvents(
   s: GameState,
@@ -606,11 +682,14 @@ export function observeEvents(
   graph: NavGraphIndex,
   player: Point,
   people: readonly Observer[],
+  gunsOut = false,
 ) {
   if (s.end || s.characters[s.playerId].status !== "active") {
     for (const call of p.calls) if (call.contact) closeCall(p, call, "resolved");
   }
   dispatchReferrals(s, p, graph, player, people);
+  if (!s.end && !gunsOut && s.characters[s.playerId].status === "active")
+    findSuspect(s, p, player, people);
   const last = s.events.at(-1)?.id ?? null;
   if (last === p.lastEvent) return;
   const start = p.lastEvent ? s.events.findIndex((e) => e.id === p.lastEvent) + 1 : 0;
@@ -651,6 +730,7 @@ export function observeEvents(
     const participants = [
       ...new Set([...event.actors, ...(w.actorIds ?? []), ...(w.subjectId ? [w.subjectId] : [])]),
     ];
+    if (w.streetEncounter) participants.push(w.streetEncounter.opponent);
     const location =
       (w.locationId && graph.nodeById.get("door:" + w.locationId)) ||
       (participants.includes(s.playerId) ? player : people.find((n) => participants.includes(n.id)));
@@ -676,8 +756,28 @@ export function observeEvents(
         severity: w.kind === "crime" ? 1 : 3,
         description: w.kind === "crime" ? "Reported street crime" : "Violence on the street",
       },
-      people.map((w) => ({ ...w, known: s.characters[w.id]?.known })),
+      people.map((w) => ({ ...w, known: w.known ?? s.characters[w.id]?.known })),
     );
+    if (report && w.kind === "violence" && !s.end) {
+      // Capture only what was visible for this action, never infer an ID
+      // from the other participants or witnesses to a previous shot.
+      const actorAt = initiator === s.playerId ? player : people.find(n => n.id === initiator);
+      for (const witness of [...people, ...p.officers]) {
+        const officer = "duty" in witness;
+        if (officer && (witness.duty === "off" || witness.duty === "injured")) continue;
+        if (participants.includes(witness.id) || !report.witnesses.includes(witness.id) ||
+            !sight(witness, location, officer ? 22 : 13)) continue;
+        const proof = { event: event.id, witness: witness.id, at: p.at };
+        const shot = w.streetEncounter?.action === "shot";
+        const known = !officer && (witness.known ?? s.characters[witness.id]?.known);
+        if (initiator && actorAt && sight(witness, actorAt, officer ? 22 : 13) &&
+            (officer || (known && known.includes(initiator)))) {
+          statement(report, { ...proof, kind: officer ? "observed" : "recognized", target: initiator }, shot);
+        } else if (initiator === s.playerId && sight(witness, player, 8)) {
+          statement(report, { ...proof, kind: "description", target: initiator, outfit: visibleOutfit(s) }, shot);
+        } else statement(report, { ...proof, kind: "account" }, shot);
+      }
+    }
     if (
       !report ||
       report.closed !== null ||

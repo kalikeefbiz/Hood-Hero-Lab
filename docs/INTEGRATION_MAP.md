@@ -25,7 +25,7 @@
 | **G6 Stage 5** Things happen without the player | Gemini | released | [Brief](handoff/gemini-stage-5.md) | Situations start between people, the block reacts, word travels, and it changes what people do for hours or days |
 | **SCPD** Central Precinct, cruiser and officer badge | Astra | on hold for the owner | [#313](https://github.com/kalikeefbiz/Hood-Hero-Lab/pull/313), [BHLab #67](https://github.com/kalikeefbiz/BHLab/pull/67); [brief, job 1](handoff/astra-next.md) | The baked-down cruiser is out, #311's file check is in, the owner's list is fixed, and the owner says yes. #311 then closes; #306 is already inside #313 |
 | **Sound, stage 1** Clean music | Astra | released, after SCPD | [Brief, job 2](handoff/astra-next.md) | Only music plays with City and Chatter at 0, and no world sound lines up with a song |
-| **CCJ-02D** Investigations and detectives | Astra | released, after sound stage 1 | [Brief, job 3](handoff/astra-next.md) | What people witnessed comes back to the player later; what nobody saw doesn't |
+| **CCJ-02D** Investigations and detectives | Astra | in review · `astra/ccj-02d` | [Brief, job 3](handoff/astra-next.md) | What people witnessed comes back to the player later; what nobody saw doesn't |
 | **C16** Free roam across the whole city | Claude | live (#319), waiting for the owner's playtest | Row C16 below | The owner plays it in every hood and the fixes that come out of that are in |
 
 **Order of work (owner, 2026-12-30):** the immersive city before missions and season sequencing. Weeks 2 to 4 (D4) wait for that.

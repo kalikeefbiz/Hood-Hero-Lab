@@ -93,7 +93,24 @@ const contact = z.object({
   found: z.boolean().optional(),
   trail: point.extend({ seen: time, started: time }).optional(),
 });
+// A case shares the incident's source, witnesses and location. Missing on older saves.
+const investigation = z.object({
+  phase: z.enum(["reported", "waiting", "canvass", "actionable", "contact", "resolved", "cold"]),
+  detective: id.nullable(),
+  due: time,
+  expires: time,
+  evidence: z.array(z.object({
+    event: id,
+    witness: id,
+    at: time,
+    kind: z.enum(["account", "description", "recognized", "observed"]),
+    target: id.optional(),
+    outfit: id.optional(),
+  })).min(1).max(12),
+  shooting: z.boolean(),
+});
 const report = point.extend({
+  investigation: investigation.optional(),
   charges: charge.array().optional(),
   contact: contact.optional(),
   source: id,
@@ -142,6 +159,17 @@ export const policeSchema = z
       ) ||
       p.calls.some(
         (c) =>
+          (c.investigation && (
+            (c.investigation.detective && !p.officers.some(o => o.id === c.investigation!.detective && o.role === "detective")) ||
+            (c.investigation.phase === "canvass" && (c.primary !== c.investigation.detective || !c.primary)) ||
+            (["waiting", "actionable", "resolved", "cold"].includes(c.investigation.phase) !== (c.status === "closed")) ||
+            (c.investigation.phase === "contact" && !c.contact) ||
+            new Set(c.investigation.evidence.map(e => e.witness)).size !== c.investigation.evidence.length ||
+            c.investigation.evidence.some(e =>
+              (e.kind === "observed") !== ids.has(e.witness) || e.at < c.at || e.at > p.at ||
+              !c.witnesses.includes(e.witness) || (e.target && !c.participants.includes(e.target)) ||
+              (e.kind === "account") !== !e.target || (e.kind === "description") !== !!e.outfit)
+          )) ||
           (c.status === "closed") !== (c.closed !== null && c.result !== null) ||
           (c.status === "responding" || c.status === "assessing") !== (c.primary !== null) ||
           (c.charges &&

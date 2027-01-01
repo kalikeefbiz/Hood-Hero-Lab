@@ -369,6 +369,7 @@ const schema = z.object({
         zone: zone.optional(),
         locationId: id.optional(),
         subjectId: id.optional(),
+        streetEncounter: z.object({ opponent: id, action: z.enum(["fight", "shot"]) }).optional(),
         sourceEventId: id.optional(),
         transition: z.enum(["hospital-admission", "hospital-discharge", "custody-start", "custody-end"]).optional(),
         previousController: faction.nullable().optional(),
