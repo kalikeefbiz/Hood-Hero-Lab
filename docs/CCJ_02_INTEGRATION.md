@@ -166,3 +166,12 @@ A close description records visible clothing. Changing the visible outfit breaks
 All evidence, assignment and deadlines are private and saved under the existing police record. Older reports have no case. The first version has no evidence inventory, interview-room mechanics, forensic lab or automatic location tracking. The precinct PR is independent.
 
 Stage 5 also feeds completed fights and shoves directly through the crowd's resolution callback. Only newly resolved incidents enter the queue. Reloading the history never triggers a second case. The witness must have seen the physical outcome with a clear line of sight. Only a clear view of both the instigator and the outcome supplies a description. An unnamed person can be recognized by appearance after repopulation. A fresh nearby sighting permits a warning, never a campaign arrest. People present behind walls, participants and the player cannot give automatic statements about these incidents.
+
+### Claude's review of the investigations (2027-01-01)
+
+Reviewed #324 on `6f57041`, which already had main through #327. Nothing from the precinct work (#313) is in it.
+
+- **Fixed: a save that would not load.** An officer can see a shooting without seeing who fired, most often when somebody shoots at the player. That officer's statement is an `account`, and the save check only allowed `observed` from officers, so the whole save was rejected. Officers may now give either.
+- **Every hood.** On a reloaded save with the live crowd, 50 fights with a stranger (10 in each hood) gave 28 reports, all worked by that hood's detective in 36 to 160 seconds. 21 produced a lead, and all 21 led to a stop once the player stood near a patrol. 22 fights were never seen and nothing followed.
+- **In the browser.** A campaign saved, reloaded and resumed in emulated iPhone 13 Chromium took a fight from report to an officer's questions in the Southside, the Nawf and Rio Gabriel.
+- **Limits.** A case lasts one game day (12 minutes of play), and an officer has to come within six metres with a clear view. A player who leaves the area or changes clothes will often hear nothing more about it. That is the design, and the numbers are easy to tune.

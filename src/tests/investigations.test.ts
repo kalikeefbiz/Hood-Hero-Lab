@@ -334,3 +334,37 @@ it("uses the Stage 5 witness snapshot once and checks a walker's appearance afte
   expect(currentStop(f.s)).toBeUndefined();
   f.reload();
 });
+
+it("keeps a save loadable when an officer sees a shooting but not who fired", () => {
+  const f = setup();
+  Object.assign(f.unit(), { x: 2, z: 2.05, heading: -Math.PI / 2 });
+  record(f.s, "risk", "Somebody shot at you on the block.", [], [], {
+    world: { kind: "violence", zone: "reservoir", subjectId: f.s.playerId },
+  });
+  observeEvents(f.s, f.p(), graph, { x: -4, z: 2.05 }, []);
+  expect(f.call().investigation?.evidence).toMatchObject([{ witness: f.unit().id, kind: "account" }]);
+  f.reload();
+  expect(f.call().suspects).toEqual([]);
+});
+
+// The owner plays a resumed save anywhere in the city, not the Reservoir scenario.
+it.each(["reservoir", "south", "rio", "downtown", "nawf"] as const)(
+  "the %s detective works a stranger's fight on a save from before investigations",
+  (hood) => {
+    const session = new PreviewSession({ peopleAt: () => [] }, { mode: "sandbox", seed: 2026 });
+    net.restore(session.state);
+    session.state = deserialize(serialize(session.state));
+    const p = () => session.state.police!;
+    const detective = p().officers.find((o) => o.district === hood && o.role === "detective" && o.duty !== "off")!;
+    const spot = graph.nodeById.get(detective.beat[1])!;
+    const who = { id: "street:victim", kind: "resident" as const, look: 8, woman: false };
+    session.streetFight({ who, started: true, came: null, end: "bolted", jumped: false, hood }, () => 0.9);
+    const neighbor = { id: "street:neighbor", x: spot.x + 2, z: spot.z, heading: -Math.PI / 2 };
+    observeEvents(session.state, p(), graph, spot, [neighbor]);
+    const call = () => p().calls[0];
+    expect(call().zone).toBe(hood);
+    expect(call().witnesses).toContain(neighbor.id);
+    for (let i = 0; i < 400 && call().investigation?.phase !== "actionable"; i++) net.advance(p(), p().at + 1);
+    expect(call().investigation).toMatchObject({ phase: "actionable", detective: detective.id });
+  },
+);

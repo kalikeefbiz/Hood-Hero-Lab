@@ -167,7 +167,8 @@ export const policeSchema = z
             (c.investigation.phase === "contact" && !c.contact) ||
             new Set(c.investigation.evidence.map(e => e.witness)).size !== c.investigation.evidence.length ||
             c.investigation.evidence.some(e =>
-              (e.kind === "observed") !== ids.has(e.witness) || e.at < c.at || e.at > p.at ||
+              // An officer names who did it or only says what happened. Nobody else counts as having observed it.
+              (ids.has(e.witness) ? !["observed", "account"].includes(e.kind) : e.kind === "observed") || e.at < c.at || e.at > p.at ||
               !c.witnesses.includes(e.witness) || (e.target && !c.participants.includes(e.target)) ||
               (e.kind === "appearance") !== (e.look !== undefined) ||
               (e.kind === "account") !== !e.target || (e.kind === "description") !== !!e.outfit)
