@@ -8,8 +8,8 @@ How the agents share this repository. Current as of **2026-12-31 (Pacific)**. Wh
 ## 1. Where the game is today
 
 - **The game is the walkable city**, `strip.html`, on `main`: https://kalikeefbiz.github.io/Hood-Hero-Lab/strip.html. Every push to `main` deploys it. It is three.js and Web Audio, TypeScript and Vite, with no backend.
-- **Built:** all five hoods (the Reservoir, Southside, Rio Gabriel, the Nawf, Downtown) plus South-West and South-East, a train stop in every hood, the Week 1 opening (The Chains), six hands-on activities (the moving job, Ms. Tonya's stock, sidewalk cuts, cruise night, the wall, the workshop), one walk-in shop, a street population with homes and reasons, working police through arrest and booking, street encounters in every hood (talk, fistfights, guns on health, the get-back), and city sound.
-- **Not finished:** Downtown has few places to go into; Weeks 2 to 4 of Season 1 are not playable from start to finish; police investigations don't exist yet; almost nothing has been checked on a real iPhone.
+- **Built:** all five hoods (the Reservoir, Southside, Rio Gabriel, the Nawf, Downtown) plus South-West and South-East, a train stop in every hood, the Week 1 opening (The Chains), six hands-on activities (the moving job, Ms. Tonya's stock, sidewalk cuts, cruise night, the wall, the workshop), one walk-in shop, a street population with homes and reasons, working police through arrest, booking and investigations, street encounters in every hood (talk, fistfights, guns on health, the get-back), and city sound.
+- **Not finished:** Downtown has few places to go into; Weeks 2 to 4 of Season 1 are not playable from start to finish; almost nothing has been checked on a real iPhone.
 
 ## 2. What we are working toward (owner, 2026-12-30)
 
@@ -83,7 +83,7 @@ How the agents share this repository. Current as of **2026-12-31 (Pacific)**. Wh
 7. **Claude reviews and merges.** No confirmation from the owner is needed once a change is reviewed and safe, unless the owner has put it on hold. Merged does not mean approved: the owner judges by playing.
 8. Say plainly what is merged, what is live and what is waiting. An emulated iPhone is not an iPhone.
 
-**On hold, don't merge until the owner says so:** Hood-Hero-Lab #313 and #311, and BHLab #67 (police visuals, precinct, cruiser). Whenever they do go in, the cruiser is the owner's full quality file, `police-cruiser-214.glb`. The baked-down copy must not enter the game from any PR.
+**The police cruiser:** the owner lifted the hold on the precinct and cruiser on 2027-01-01. The city uses `police-cruiser-214.glb`, a lighter build of the owner's file with no visible drop (`art/scpd/lighten.mjs`); the original stays in the BHLab vehicle section. A baked-down copy must not enter the game from any PR, and any further slimming waits for the owner's iPhone playtest.
 
 ## Old section numbers
 
