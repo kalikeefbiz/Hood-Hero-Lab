@@ -35,6 +35,7 @@ import { finalizeEnding } from "../systems/EndConditions";
 import { record } from "../core/EventLog";
 import { startPreview } from "./preview";
 import { mountStreet } from "./story/street";
+import { ON_STORY } from "./story/unfinished";
 import { mountTrapping, TRAP_START } from "./story/trapping";
 import { mountExchangeFeed } from "./exchangeFeed";
 import { heldKeys } from "./heldKeys";
@@ -744,6 +745,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     const street = walk && !hood && (session.mode === "campaign" || blockReview || trapReview) ? mountStreet({
       session, living, walk, camera, sound: streetSound,
       // ?sandbox&block&came=check|take|fight: what whoever stops you came to do.
+      onStory: () => opening?.near(ON_STORY) ?? false,
       came: blockReview ? (["check", "take", "fight"] as const).find((c) => c === params.get("came")) : null,
       busy: (inIt = false) => (opening?.paused() ?? false) || walk!.api.working() || walk!.combat.active || walk!.api.combat.outcomeOpen() || walk!.api.people.open || preview.api.panel.open || gear.open
         || Boolean(workshop?.inside || aloft() || interiors?.inside || condition?.shown() || session.state.end || policePanel?.visible()

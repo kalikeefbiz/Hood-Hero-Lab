@@ -812,6 +812,9 @@ export function startLiving(host: LivingHost) {
       .sort((a, b) => spokesman(b.characterId) - spokesman(a.characterId) || Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
   }
 
+  /** Whether this is who the story sent the player to see. */
+  const sentTo = (id: string) => openingObjective(host.state())?.characterId === id;
+
   /**
    * A story scene (story/moving.ts) says where someone is and what is in their hands, until it lets go of them
    * with null. Someone the simulation has stays its own: it picks up again from wherever the scene left them.
@@ -835,5 +838,5 @@ export function startLiving(host: LivingHost) {
   const officer = (who: string) => [...beat.values()].map((o) => ({ x: o.x, z: o.z, facing: o.heading, look: o.appearance, unit: o.unit.toLowerCase(), name: officerName(o).toLowerCase() }))
     .find((o) => o.look === who || o.unit === who || o.name === who || o.name.endsWith(` ${who}`));
 
-  return { hush, overheard, setFight, setGunfire, inView: seen, officers, officer, sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, stage, wear, handsOf, goOver, reloading, shot, fall, hurtOf, down, clearDown, figures, assets, withCheckpoint, sync };
+  return { hush, overheard, setFight, setGunfire, inView: seen, officers, officer, sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, sentTo, stage, wear, handsOf, goOver, reloading, shot, fall, hurtOf, down, clearDown, figures, assets, withCheckpoint, sync };
 }
