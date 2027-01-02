@@ -31,6 +31,7 @@ import { uiRoot } from "../uiRoot";
 import type { startWalk } from "../walk";
 import { mountBackup } from "./backup";
 import { speech } from "./scene";
+import { WALKED_OFF, behindFor, unfinished } from "./unfinished";
 import { AGAIN, ANSWERS, BY_CREW, CALLS_YOU, CLAIMED_HOME, EXPLAIN, HANDS, NICKNAMES, OWES, PLAYS, READ, REPLIES, TIPS, YIELDS, calledFor, telling, type Reply } from "./streetLines";
 
 export function groundAt(x: number, z: number): Ground {
@@ -68,11 +69,13 @@ export interface StreetHost {
   /** Something else has the player: a story card, a gunfight, the police, a shop. `inIt`: hands or a gun are already out, and an officer still on the way doesn't stop that. */
   busy: (inIt?: boolean) => boolean;
   camera: THREE.PerspectiveCamera;
+  /** Right by who or what the story has the player going to. */
+  onStory: () => boolean;
   /** Sandbox: what the next one who stops you came to do. */
   came?: CameFor | null;
 }
 
-export function mountStreet({ session, living, walk, sound, busy, camera, came: set }: StreetHost) {
+export function mountStreet({ session, living, walk, sound, busy, camera, onStory, came: set }: StreetHost) {
   const roll = () => Math.random();
   const { say, dispose: hush } = speech(REPLIES as Record<Reply, readonly string[]>, (t) => {
     const words = CALLS_YOU[who && crew(who) ? who.kind : "anybody"] ?? CALLS_YOU.anybody!;
@@ -127,17 +130,21 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     if (n) say(coming[0].name, "set-coming");
     else if (all[0]) say(all[0].name, `“${all[0].says}”`);
   }
+  let behind = 0;
   function mark(dt: number) {
-    call.hidden = !beef || called === beef.id || mode.is !== "idle" || busy() || !session.state.crew.members.length;
-    if (!beef) { tag.hidden = true; return; }
+    if (!beef) { tag.hidden = call.hidden = true; behind = 0; return; }
     beef.ago += dt;
     // From the simulation, not from who is drawn: off camera and down the block is still out there.
     const w = crowd().getStreetPeople().find((o) => o.id === beef!.id);
-    if (beef.ago > BEEF || (!w && beef.ago > 5)) { drop(); return; }
-    tag.hidden = !w || mode.is !== "idle" || busy();
+    const shows = w && unfinished(gap(w), Boolean(beef.owes), onStory());
+    behind = w && mode.is === "idle" ? behindFor(behind, gap(w), Boolean(beef.owes), dt) : 0;
+    if (beef.ago > BEEF || behind > WALKED_OFF || (!w && beef.ago > 5)) { drop(); return; }
+    const taken = mode.is !== "idle" || busy();
+    call.hidden = taken || !shows || !shows.call || called === beef.id || !session.state.crew.members.length;
+    tag.hidden = taken || !shows || !shows.tag;
     if (!w || tag.hidden) return;
     over.set(w.x, 2.15, w.z).project(camera);
-    const behind = over.z > 1, x = behind ? -over.x : over.x, off = behind || Math.abs(x) > 0.86;
+    const back = over.z > 1, x = back ? -over.x : over.x, off = back || Math.abs(x) > 0.86;
     tag.style.top = `${off ? 42 : Math.max(document.body.classList.contains("trapping") ? 40 : 24, Math.min(62, 50 - 50 * over.y))}%`;
     tag.textContent = `${off && x < 0 ? "‹ " : ""}${beef.name} · ${Math.round(gap(w))} m${off && x >= 0 ? " ›" : ""}`;
     const edge = tag.offsetWidth / 2 + 10;
@@ -252,7 +259,7 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     const w = near();
     spoke = w?.id ?? "";
     if (!w) return null;
-    if (beef?.id === w.id && !upon) return { first: true, text: `Walk them down · ${beef.name}`, act: () => { if (mode.is === "idle" && take(w)) { started = !beef?.owes; stopped = warned = false; mode = { is: "talking", round: 0, hush: 0 }; pullOut(); } } };
+    if (beef?.id === w.id && !upon) return { first: true, afar: true, text: `Walk them down · ${beef.name}`, act: () => { if (mode.is === "idle" && take(w)) { started = !beef?.owes; stopped = warned = false; mode = { is: "talking", round: 0, hush: 0 }; pullOut(); } } };
     return { first: beef?.id === w.id, text: `${beef?.id === w.id ? (beef.owes ? "Stop them" : "Finish it") : "Say something"} · ${calledFor(w.kind, womanIn(w.file))}`, act: () => { if (mode.is === "idle" && gap(w) < LEFT && take(w)) { started = !(beef?.id === w.id && beef.owes); stopped = false; warned = false; mode = { is: "talking", round: 0, hush: 0 }; plays(); } } };
   });
   function plays() {
@@ -648,7 +655,8 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     heard = known ? answerFor(session.state, here.hood) : null;
     if (heard === "claimed" && here.crews.includes("backstreet")) heard = null;
     const wants = heard ? null : reason(here, known, flagOf(session.state));
-    if (here.crews.length && (heard || (wants && been > wants.after)) && askIn <= 0) {
+    // Nobody steps to you on your way up to somebody the story sent you to.
+    if (here.crews.length && !onStory() && (heard || (wants && been > wants.after)) && askIn <= 0) {
       askIn = 6;
       const theirs = about(13).filter((o) => o.id !== beef?.id && (here.crews as readonly string[]).includes(o.kind) && sees(o));
       // Where you came up, most of them only have to look at you.
