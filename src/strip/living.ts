@@ -733,8 +733,11 @@ export function startLiving(host: LivingHost) {
         const mate = idle && !officer && !faced ? mateOf(p.id, p.x + (beside?.x ?? 0), p.z + (beside?.z ?? 0)) : null;
         const rests = idle ? standing(numberOf(p.id), clock, { officer, faced, mate: mate?.who ?? null }) : null;
         const talking = rests?.kind === "talk" || rests?.kind === "listen";
+        // At somebody else's fight: a hand out between them, until it is settled.
+        const parting = police?.calls.some((c) => c.primary === p.id && c.source === police.fight?.source && c.arrived !== null && c.closed === null) ?? false;
         const namedStreet = stagedDoes
           ? { does: stagedDoes }
+          : parting && p.speed < 0.1 ? { does: { kind: "backoff" as const, speaks: true }, look: numberOf(p.id) }
           : rests ? { does: rests, look: numberOf(p.id) }
           : (seat || hold || actDoes) ? { seat: seat ? seat.height : null, foot: seat?.foot, hold, does: actDoes, look: p.look } : undefined;
         const backing = actDoes?.kind === "backoff" && p.speed > 0.1 && moved > 1e-4;
@@ -757,6 +760,7 @@ export function startLiving(host: LivingHost) {
     }
     if (crowd) {
       const hour = worldTime(state).minuteOfDay / 60;
+      crowd.calm = police?.calls.some((c) => c.source === police.fight?.source && c.arrived !== null && police.at - c.arrived > 1.6) ?? false;
       crowd.update(dt, player, poses.filter((p) => !sim.getNpc(p.id)), seen, hour, danger);
       for (const w of crowd.walkers) {
         const k = w.act?.does?.kind, hurt = hurtOf(w.id);

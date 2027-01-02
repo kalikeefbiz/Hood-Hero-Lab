@@ -47,6 +47,14 @@ export class FollowCamera {
   walls: readonly Rect[] | undefined;
   /** How far off the street the player is held, metres (noclip.ts). */
   lift = 0;
+  private other = { x: 0, z: 0, left: 0 };
+  private paired = 0;
+  /** Two of them in the picture, closer in. Asked for every frame it should last. */
+  frame(x: number, z: number) { this.other = { x, z, left: 0.25 }; }
+  private shock = 0;
+  private shaken = 0;
+  /** Something landed: a short knock, 1 is a clean punch. */
+  jolt(hard: number) { this.shock = Math.min(1.4, Math.max(this.shock, hard)); this.shaken = 0; }
 
   constructor(private camera: THREE.PerspectiveCamera, private el: HTMLElement, startYaw: number, private occluders: readonly Rect[] = WALLS) {
     this.yaw = startYaw;
@@ -100,7 +108,10 @@ export class FollowCamera {
     this.distance = THREE.MathUtils.clamp(this.distance * (1 + Math.sign(e.deltaY) * 0.1), this.minDist, this.maxDist);
   };
 
-  update(dt: number, p: PlayerView) {
+  update(dt: number, who: PlayerView) {
+    this.other.left -= dt;
+    this.paired += (Number(this.other.left > 0) - this.paired) * Math.min(1, dt * 4);
+    const half = 0.5 * this.paired, p = { motion: who.motion, heading: who.heading, x: who.x + (this.other.x - who.x) * half, z: who.z + (this.other.z - who.z) * half };
     // Drift back behind the player while walking, unless the player just looked around.
     if (p.motion !== "idle" && performance.now() - this.lastManual > 1400) {
       const behind = p.heading;
@@ -113,7 +124,7 @@ export class FollowCamera {
     const horiz = Math.cos(this.pitch), lift = Math.sin(this.pitch);
     const shop = this.walls ? undefined : interiorAt(p.x, p.z);
     this.room += ((shop || (!this.walls && inCentral(p.x, p.z)) ? 1 : 0) - this.room) * Math.min(1, dt * 4);
-    const want = this.distance + (Math.min(this.distance, INDOORS) - this.distance) * this.room;
+    const want = (this.distance + (Math.min(this.distance, INDOORS) - this.distance) * this.room) * (1 - 0.3 * this.paired);
     const ex = p.x - Math.sin(this.yaw) * horiz * want;
     const ez = p.z - Math.cos(this.yaw) * horiz * want;
     // Occlusion: find the first footprint between player and camera that is taller than the line there.
@@ -152,6 +163,11 @@ export class FollowCamera {
     const over = this.walls ? undefined : interiorAt(x, z);
     const roof = !this.walls && inCentral(x, z) ? (z < 21.5 ? 3 : 3.48) : !over ? Infinity : z > over.room.z1 ? over.door.top - 0.15 : over.room.ceiling - 0.2;
     this.camera.position.set(x, Math.min(roof, Math.max(.5 + streetHeight(x, z), headY + lift * d)), z);
+    if (this.shock > 0.01) {
+      this.shaken += dt; this.shock *= Math.exp(-dt * 9);
+      this.camera.position.y += Math.sin(this.shaken * 62) * 0.035 * this.shock;
+      this.look.x += Math.sin(this.shaken * 47 + 1) * 0.03 * this.shock; this.look.z += Math.cos(this.shaken * 51) * 0.03 * this.shock;
+    }
     this.camera.lookAt(this.look);
   }
 }

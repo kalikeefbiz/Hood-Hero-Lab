@@ -703,6 +703,12 @@ export function startWalk(host: WalkHost) {
       working: () => Boolean(player.carrying) || [...tasks].some(([job, t]) => job !== "street" && t.prompt() !== null),
       /** Who else the main button could speak to when nobody from the story is near; null for nobody. */
       setStranger: (fn: typeof strangerOffer) => { strangerOffer = fn; },
+      /** Put on the ground by a punch, or (null) back on their feet now. They get up by themselves. */
+      floor: (mirror: boolean | null) => { if (avatar instanceof AstraAvatar) { if (mirror === null) avatar.getUp(); else avatar.goDown("floored", mirror); } },
+      /** Keep somebody in the picture with the player, closer in, for as long as this is asked. */
+      frame: (x: number, z: number) => cam.frame(x, z),
+      /** A punch landing, felt in the camera. */
+      jolt: (hard: number) => cam.jolt(hard),
       /** What the player's hands are doing, over the walk (a fistfight); null gives them back. */
       pose: (does: Doing | null) => { player.street = does && { does }; },
       /** Show the player having something out of the bag, for a few seconds; anything else the hands do comes first. */

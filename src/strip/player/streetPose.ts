@@ -5,6 +5,7 @@ import * as THREE from "three";
 import type { Quaternion, Vector3 } from "three";
 import { fingers } from "../../astra/grip.js";
 import type { Pose } from "../../astra/pose.js";
+import { FistPose } from "./fistPose";
 import { gesture, propMesh, propOf, type Doing } from "./streetGesture";
 import { Q, V, clamp, palm, rot, smooth, type Rig } from "../../astra/rig.js";
 
@@ -89,14 +90,15 @@ export class StreetPose {
   private doing = 0;
   private speaking = 0;
   private toy = new THREE.Group();
+  private hit: FistPose | null = null;
   constructor() { this.prop.add(this.toy); }
   private saved: { locals: Quaternion[]; root: Vector3 } | null = null;
 
   /** 0 on their feet to 1 sitting. */
   get seated() { return smooth(0, 1, this.sit); }
 
-  /** `size`: how big the rig is drawn. */
-  apply(rig: Rig, pose: Pose, dt: number, t: number, act: StreetAct | null, speed: number, size: number) {
+  /** `size`: how big the rig is drawn. `where`: the spot in the city they are on. */
+  apply(rig: Rig, pose: Pose, dt: number, t: number, act: StreetAct | null, speed: number, size: number, where: { x: number; z: number } = { x: 0, z: 0 }) {
     const step = (v: number, on: boolean, up: number, down = up) => clamp(v + (on ? dt / up : -dt / down));
     const who = (this.who = act?.look ?? this.who);
     if (act?.seat) { this.seat = act.seat; this.foot = act.foot ?? 0; }
@@ -125,7 +127,9 @@ export class StreetPose {
     const left = V(f.z, 0, -f.x), face = rot(0, Math.atan2(f.x, f.z), 0);
     if (this.sit > 0) this.sitDown(rig, pose, t + (who % 97), who, face, size);
     if (this.look > 0) this.browse(rig, pose, t + (who % 89), f, left, face);
-    if (this.doing > 0 && this.does) gesture({ rig, pose, prop: this.toy, t: t + (who % 83), who, w: smooth(0, 1, this.doing), size, f, left, face, seated: this.sit > 0.5 }, this.does, smooth(0, 1, this.speaking));
+    if (this.does?.kind !== "fists" || this.doing <= 0) this.hit?.rest();
+    else (this.hit ??= new FistPose()).apply(rig, pose, dt, t + (who % 83), who, this.does.fist ?? { move: "guard", at: 0, side: 1 }, smooth(0, 1, this.doing), { x: where.x / size, z: where.z / size }, size);
+    if (this.doing > 0 && this.does && this.does.kind !== "fists") gesture({ rig, pose, prop: this.toy, t: t + (who % 83), who, w: smooth(0, 1, this.doing), size, f, left, face, seated: this.sit > 0.5 }, this.does, smooth(0, 1, this.speaking));
     if (this.hands > 0 && (this.held === "food" || this.held === "drink")) this.eat(rig, pose, t + (who % 61), f, left, face);
     if (this.hands > 0 && this.held === "bag") this.carry(rig, pose, t, f, left, face, speed);
   }

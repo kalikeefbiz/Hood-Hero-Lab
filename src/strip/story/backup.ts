@@ -1,7 +1,7 @@
 // The player's own set, called out over somebody they aren't done with. Who comes is theirs to say (StreetFights.callPeople,
 // on the crew's own rules); this brings them round the corner, keeps them at the player's shoulder, and puts them in it.
 import type { Fight } from "../../systems/Fists";
-import { REACH, joinIn, progressOf } from "../../systems/Fists";
+import { REACH, fistOf, joinIn } from "../../systems/Fists";
 import type { startLiving } from "../living";
 import { WALLS } from "../cityMap";
 import { MAP_SOLIDS, firstWallHit, moveCircle } from "../player/collision";
@@ -70,7 +70,7 @@ export function mountBackup(living: ReturnType<typeof startLiving>, player: () =
           m.heading = turned(m.heading, away(m, foe), dt * 12);
           if (dist(m, foe) < REACH && fight.allies.length <= i && !fight.end) joinIn(fight);
           const mine = fight.allies[i];
-          if (mine) does = { kind: "fists" as const, fist: { move: mine.move, at: progressOf(mine, "them"), side: mine.side } };
+          if (mine) does = { kind: "fists" as const, fist: fistOf(mine, "ally", dist(m, foe)) };
         } else {
           // The sidewalks until they can see you, then your shoulder.
           if (dist(m, at) < 9 && m.stuck < 1 && firstWallHit(m.x, m.z, at.x, at.z, WALLS) >= 0.999) m.way = [];

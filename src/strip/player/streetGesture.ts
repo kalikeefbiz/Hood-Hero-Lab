@@ -3,7 +3,7 @@
 // StreetPose, which also sits them down and puts the pose back before the next tick. Everything is in the rig's size.
 import * as THREE from "three";
 import type { Quaternion, Vector3 } from "three";
-import type { FistMove, StreetActKind } from "../../sim/streetTypes";
+import type { FistAct, StreetActKind } from "../../sim/streetTypes";
 import { fingers } from "../../astra/grip.js";
 import type { Pose } from "../../astra/pose.js";
 import { V, clamp, palm, rot, smooth, type Rig } from "../../astra/rig.js";
@@ -20,8 +20,8 @@ export interface Doing {
   shot?: number;
   /** The ball from where they stand, in metres: to their left, up, and ahead. */
   ball?: { left: number; up: number; ahead: number };
-  /** In a fistfight: the move, 0 to 1 through it (0.5 is where it lands), and which hand. */
-  fist?: { move: FistMove; at: number; side: 1 | -1 };
+  /** In a fistfight (fistPose.ts). */
+  fist?: FistAct;
   /** Something changing hands: 0 to 1 through it, and what is in this hand right now. */
   deal?: { at: number; shows: "goods" | "cash" | null };
 }
@@ -275,32 +275,6 @@ function kick(b: Body, d: Doing) {
   rig.fk();
 }
 
-/** Hands up, and what comes off them. */
-function fists(b: Body, d: Doing) {
-  const { t, w } = b, { move, at, side } = d.fist ?? { move: "guard" as const, at: 0, side: 1 as const };
-  const bob = Math.sin(t * 5.2);
-  if (move === "done") {
-    // Had enough: bent over, one hand on a knee and the other one out to say so.
-    turn(b, "lumbar", rot(0.55 * w)); turn(b, "chest", rot((0.22 + 0.04 * Math.sin(t * 6)) * w)); turn(b, "neck", rot(-0.25 * w)); b.rig.fk();
-    hand(b, 1, [-0.02, -0.52, 0.12], [-0.1, -0.9, 0.4], [0.5, 0.2, 0.8], w, 0.35);
-    hand(b, -1, [0.05, 0.02, 0.44], [0, 0.95, 0.3], [0, 0.2, -1], w, 0.1);
-    return;
-  }
-  // Wound back, out, and home again.
-  const out = smooth(0.34, 0.5, at) * (1 - smooth(0.56, 0.95, at)), cock = smooth(0, 0.3, at) * (1 - smooth(0.34, 0.48, at));
-  const swing = move === "swing" ? out : 0, back = move === "swing" ? cock : 0, push = move === "shove" ? out : 0;
-  const slip = move === "slip" ? Math.sin(Math.PI * Math.min(1, at)) : 0, hit = move === "hit" ? 1 - smooth(0.15, 1, at) : 0;
-  turn(b, "lumbar", rot((0.1 + 0.16 * slip + 0.1 * push - 0.16 * hit) * w, 0, 0.34 * slip * w));
-  turn(b, "chest", rot((0.1 + 0.08 * swing + 0.14 * push - 0.2 * hit) * w, side * (0.42 * back - 0.62 * swing) * w, 0.2 * slip * w));
-  turn(b, "neck", rot((0.1 - 0.4 * hit) * w, (-side * (0.25 * back - 0.4 * swing) + 0.35 * hit * side) * w));
-  b.rig.fk();
-  for (const [s] of SIDES) {
-    const mine = s === side, reach = mine ? swing : 0, load = mine ? back : 0;
-    hand(b, s, [-0.1 + 0.12 * load - 0.09 * reach - 0.04 * hit, 0.05 + 0.012 * bob * s - 0.1 * load + 0.06 * reach + 0.05 * hit - 0.06 * push, 0.27 - 0.17 * load + 0.29 * reach + 0.27 * push],
-      [-0.25 * (1 - reach), 0.75 * (1 - reach) * (1 - push) + 0.9 * push, 0.5 + 0.5 * reach], push > 0.3 ? [0, 0.1, -1] : [0.7, 0.35 + 0.5 * reach, 0.5 * (1 - reach)], w, push > 0.3 ? 0.15 : 1);
-  }
-}
-
 /** One hand out of the pocket, across to the other person, and back. */
 function deal(b: Body, d: Doing) {
   const { w, f } = b, { at, shows } = d.deal ?? { at: 0, shows: null };
@@ -367,7 +341,6 @@ export function gesture(b: Body, d: Doing, speaking: number) {
       for (const [s] of SIDES) hand(b, s, [0.03, -0.12 + 0.015 * Math.sin(t * 5 + s), 0.33], [0.1, 1, 0.12], [0, 0.1, -1], w, 0.12);
       break;
     case "folded": case "pockets": case "belt": case "clasped": case "neck": case "wrist": case "tug": ease(b, d.kind); break;
-    case "fists": fists(b, d); break;
     case "deal": deal(b, d); break;
     case "duck":
       turn(b, "lumbar", rot(0.25 * w)); turn(b, "neck", rot(0.3 * w)); b.rig.fk();

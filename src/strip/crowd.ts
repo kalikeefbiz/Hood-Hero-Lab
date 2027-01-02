@@ -2,6 +2,7 @@
 // is out, where they are and what they are doing; crowdLooks.ts picks a body and clothes for each; this file
 // draws them and decides how many there can be, which follows what the phone manages. They have no name and are never in a save or a location's presence.
 // Everyone with a name is drawn by living.ts.
+import { brawl } from "./brawl";
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { StreetBall, StreetCrowdContext, StreetPerson, StreetPersonKind } from "../sim/streetTypes";
@@ -151,17 +152,21 @@ export function startCrowd(
     else if (frame < 1 / 52) want = Math.min(CROWD_MAX, want + 2);
   }
 
-  const out = new Set<string>();
+  const out = new Set<string>(), brawling = new Set<string>();
+  let calm = false;
   return {
     /** Everyone with a body this frame. */
     walkers,
     get want() { return want; },
+    /** An officer has them apart: hands down, backing off. */
+    set calm(on: boolean) { calm = on; },
     /** `people`: anyone on the street the simulation doesn't have. The simulation thins the street out by the hour. */
     update(dt: number, player: Body, people: readonly Body[], seen: (x: number, z: number) => boolean, hourOfDay: number, danger: Body | null) {
       adapt(dt);
       clock += dt;
       out.clear(); walkers.length = 0;
-      for (const p of step(dt, { player, seen, targetCount: fixed ?? want, hourOfDay, danger, extraBodies: people })) {
+      const walkersBy = step(dt, { player, seen, targetCount: fixed ?? want, hourOfDay, danger, extraBodies: people });
+      for (const p of walkersBy) {
         out.add(p.id);
         let w = drawn.get(p.id);
         if (w && w.look !== p.look) { leave(p.id); w = undefined; }
@@ -173,9 +178,14 @@ export function startCrowd(
         w.travel = p.act && FACING.has(p.act.kind) && p.speed > 0.1 && Math.hypot(mx, mz) > 1e-4 ? Math.atan2(mx, mz) : null;
         w.at.x = p.x; w.at.z = p.z;
         w.x = p.x; w.z = p.z; w.speed = p.speed;
-        w.avatar.strike = p.strike;
+        // A fight the police have a call about has no moves of its own yet.
+        if (p.strike !== undefined && (brawling.has(p.id) || p.act?.kind !== "fists")) {
+          const other = walkersBy.find((o) => o.id !== p.id && o.strike !== undefined && Math.hypot(o.x - p.x, o.z - p.z) < 3);
+          p.act = calm ? { kind: "backoff" } : { kind: "fists", fist: brawl(clock, p.strike, other ? Math.hypot(other.x - p.x, other.z - p.z) : 1.05) };
+          brawling.add(p.id);
+        } else if (brawling.delete(p.id) && p.strike === undefined) p.act = undefined;
         w.mate = p.withIds?.[0] ?? null;
-        w.held = held(p.id);
+        w.held = held(p.id) || brawling.has(p.id);
         w.heading += turnTo(w.heading, p.heading) * (dt > 0 ? 1 - Math.exp(-dt * 12) : 1);
         perform(w, p, dt);
         walkers.push(w);
