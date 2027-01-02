@@ -69,6 +69,10 @@ const officer = point.extend({
   duty: z.enum(["off", "injured", "patrol", "respond", "assess", "return", "blocked"]),
   equipment: id.array(),
   experience: z.number(),
+  watch: point.extend({
+    session: id, source: id, target: id, zone, seen: time,
+    count: z.int().positive(), approach: time.nullable(),
+  }).optional(),
   temperament: z.enum(["cautious", "steady"]),
   history: id.array().max(12),
   assignment: id.nullable(),
