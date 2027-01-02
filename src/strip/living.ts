@@ -134,6 +134,7 @@ function nameTag(text: string, temporary: boolean) {
 }
 
 export interface LivingHost {
+  lotWitness?: string | null;
   patrolProof?: boolean;
   scene: THREE.Scene;
   loader: GLTFLoader;
@@ -516,6 +517,13 @@ export function startLiving(host: LivingHost) {
     const poses = stagedPoses([...adapter.sync(sim, alpha), ...bystanders.filter((b) => isOut(b.id))]);
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert()));
     const driver = police?.calls.find(c => c.contact?.trip)?.primary;
+    // Sandbox only. Hold the post until a real handoff takes over.
+    if (host.lotWitness && police) {
+      const unit = police.officers.find(o => o.unit === (host.lotWitness === "direct" ? "SO-2D" : "SO-1D"));
+      if (unit?.duty === "patrol" && !unit.watch) {
+        Object.assign(unit, { x: 102, z: 256.6, heading: -Math.PI / 2, speed: 0, route: [], stalled: 0 });
+      } else if (unit?.watch || unit?.assignment) host.lotWitness = null;
+    }
     for (const pose of policePoses(police?.officers ?? [], player, dt))
       if (pose.id !== driver) poses.push(pose);
     standApart(poses.filter((p) => !staged.has(p.id) && !p.act?.seat && p.act?.kind !== "watch" && p.act?.kind !== "backoff"));
@@ -567,7 +575,8 @@ export function startLiving(host: LivingHost) {
           if (station.has(p.id)) f.draw.radio = !!station.get(p.id)?.radio;
           if (p.id.startsWith("officer-")) {
             const call = police?.calls.find(c=>c.primary===p.id);
-            f.draw.radio = !!call && call.requested!==null && police!.at-call.requested<2.5;
+            const watch = beat.get(p.id)?.watch;
+            f.draw.radio = watch ? police!.at - watch.seen < 1.8 : !!call && call.requested!==null && police!.at-call.requested<2.5;
           }
           for (const j of STORY_JEWELRY) if (j.owner === p.id) f.draw.setWorn(j.piece, state.properties[j.property]?.possession.id === j.owner);
         }
