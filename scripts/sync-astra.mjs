@@ -20,6 +20,7 @@ const CODE = {
   "hero/pose.js": "pose.js",
   ...Object.fromEntries(["types", "shape", "h01", "fit"].map((n) => [`bodies/${n}.js`, `bodies/${n}.js`])),
   "tools/female/shape.mjs": "bodies/female.js",
+  "library/clip.js": "clip.js",
 };
 mkdirSync(join(to, "bodies"), { recursive: true });
 for (const [source, target] of Object.entries(CODE)) {
@@ -30,3 +31,6 @@ for (const [source, target] of Object.entries(CODE)) {
     .replace("'../tools/female/shape.mjs'", "'./female.js'");
   writeFileSync(join(to, target), text);
 }
+/** Approved animations the city plays, from BHLab's library. */
+mkdirSync(join(to, "moves"), { recursive: true });
+for (const id of ["gun-draw"]) writeFileSync(join(to, `moves/${id}.json`), readFileSync(join(from, `public/library/moves/${id}.json`)));
