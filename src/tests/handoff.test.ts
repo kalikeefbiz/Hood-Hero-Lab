@@ -9,6 +9,8 @@ import { RESERVOIR_NAV_MAP as map } from "../strip/navMap";
 import { buildNavGraphIndex } from "../sim/pathfinding";
 import { currentStop, resolveStop } from "../systems/PoliceContact";
 import { inventoryOf } from "../systems/Inventory";
+import { CITY_ANCHORS } from "../strip/anchors";
+import { locationById } from "../board/locations";
 import { WORLD_CLOCK } from "../content/worldClock";
 
 const graph = buildNavGraphIndex(map);
@@ -82,4 +84,26 @@ it("lets a seller leave before contact", () => {
   net.advance(p, p.at + 8, [{ ...player, x: 92 }]);
   expect(p.officers.some(o => o.watch)).toBe(false);
   expect(currentStop(s)).toBeUndefined();
+});
+it("walks every live corner into a beat, day and night, on a new game and on a save from before", () => {
+  const spots = CITY_ANCHORS.filter(a => { const l = a.locationId && locationById(a.locationId); return l && l.status === "live" && l.links.street; });
+  expect(spots.map(a => a.id)).toContain("south.the-lot");
+  const old = newGame("Review", "south", 2026, { openCity: true });
+  // A save from before the corners were on anybody's beat.
+  for (const o of net.restore(old).officers) { o.beat = o.beat.slice(0, 2); o.stop = 1; }
+  const loaded = deserialize(serialize(old));
+  const p = net.restore(loaded);
+  const beats = JSON.stringify(p.officers.map(o => o.beat));
+  net.restore(loaded);
+  expect(JSON.stringify(p.officers.map(o => o.beat))).toBe(beats);
+  const seen = new Set<string>();
+  for (let t = 0; t < 1440; t += 0.5) {
+    net.advance(p, p.at + 0.5, []);
+    for (const a of spots) for (const o of p.officers) {
+      const d = Math.hypot(o.x - a.x, o.z - a.z);
+      if (o.duty === "patrol" && o.speed === 0 && d < 9.5 && Math.sin(o.heading) * (a.x - o.x) + Math.cos(o.heading) * (a.z - o.z) > d * 0.9) seen.add(a.id + o.shift);
+    }
+  }
+  for (const a of spots) for (const shift of ["day", "night"]) expect(seen).toContain(a.id + shift);
+  expect(() => deserialize(serialize(loaded))).not.toThrow();
 });

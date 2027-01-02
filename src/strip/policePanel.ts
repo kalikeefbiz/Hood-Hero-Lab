@@ -1,4 +1,6 @@
 import { currentStop, stopView } from "../systems/PoliceContact";
+import { officerName } from "../systems/PoliceState";
+import { sessionRunning } from "../systems/StreetSessions";
 import type { PreviewSession } from "./previewSession";
 import { edgeBlocked } from "./navMap";
 import { uiRoot } from "./uiRoot";
@@ -16,8 +18,34 @@ export function mountPolicePanel(session: PreviewSession) {
   appeal.setAttribute("role", "status");
   appeal.hidden = true;
   uiRoot().append(appeal);
+  /** When each officer was last called out, so one walking past is one warning. */
+  const called = new Map<string, number>();
+  /** What the player catches while working a corner: the block's warning, then the officer's own words. */
+  function corner(x: number, z: number): string | undefined {
+    const s = session.state, p = s.police;
+    if (!p || !s.activeSession || !sessionRunning(s)) return;
+    const near = (o: { x: number; z: number }, r: number) => Math.hypot(o.x - x, o.z - z) < r && !edgeBlocked(o.x, o.z, x, z, 0.04);
+    for (const o of p.officers) {
+      const w = o.watch;
+      if (!w || !near(o, 20)) continue;
+      if (w.approach !== null && p.at >= w.approach) return officerName(o) + " · Hey. Stay right there for me.";
+      if (p.at - w.seen < 4) return officerName(o) + (w.approach === null ? " · (radio) Got my eye on a hand-to-hand." : " · (radio) I’m about to step to one.");
+    }
+    for (const o of p.officers) {
+      if ((o.duty !== "patrol" && o.duty !== "return") || o.watch || !near(o, 26)) continue;
+      const at = called.get(o.id);
+      if (at === undefined || p.at < at || p.at - at > 75) called.set(o.id, p.at);
+      if (p.at - called.get(o.id)! < 5) return "Somebody up the block · Twelve! Twelve!";
+    }
+  }
   function overhear(x: number, z: number, busy: boolean) {
     const p = session.state.police;
+    const heard = busy || root.open ? undefined : corner(x, z);
+    if (heard) {
+      appeal.hidden = false;
+      if (appeal.textContent !== heard) appeal.textContent = heard;
+      return;
+    }
     const call = !busy && !root.open && p?.calls.find(c => {
       if (c.investigation?.phase !== "canvass" || c.arrived === null) return false;
       const o = p.officers.find(unit => unit.id === c.primary);

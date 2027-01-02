@@ -7,6 +7,8 @@ import { record } from "../core/EventLog";
 import type { GameState, ZoneId } from "../core/GameState";
 import { lookOf, policeTime, shiftAt, type Officer, type Police, type Report } from "../systems/PoliceState";
 import { DISTRICT_FRAMES, inBounds } from "../strip/cityGeography";
+import { CITY_ANCHORS } from "../strip/anchors";
+import { locationById } from "../board/locations";
 import { edgeBlocked } from "../strip/navMap";
 import { findNavPath, type NavGraphIndex } from "./pathfinding";
 import { stepPedestrianLocomotion } from "./locomotion";
@@ -18,6 +20,8 @@ export type Observer = Point & { id: string; heading?: number; look?: number; kn
 /** A gap in the campaign clock longer than this (seconds) is a skip, and this much of it is still played out. */
 const SKIP = 330,
   SETTLE = 20;
+/** Seconds an officer stands on a corner people sell from before walking on. */
+const POST = 22;
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 const districts: ZoneId[] = ["reservoir", "downtown", "rio", "south", "nawf"];
 export const districtAt = (p: Point) =>
@@ -173,7 +177,7 @@ function handoff(p: Police, player: Point, target: string, zone: ZoneId, session
     const needed = (o.temperament === "steady" ? 1 : 2) + (d > 7 ? 1 : 0);
     o.watch = {
       x: player.x, z: player.z, source, session, target, zone, seen: p.at, count,
-      approach: o.watch?.approach ?? (count >= needed ? p.at + 2.5 : null),
+      approach: (o.watch?.session === session ? o.watch.approach : null) ?? (count >= needed ? p.at + 2.5 : null),
     };
     o.speed = o.stalled = 0;
     o.route = [];
@@ -187,6 +191,8 @@ export class PatrolNetwork {
   /** Set by the host: the player and somebody else on the street have guns on each other. */
   gunsOut = false;
   private sidewalks: NavNode[];
+  /** Where a patrol stands to look over each corner people sell from: the sidewalk node, and the corner itself. */
+  private posts = new Map<string, Point & { zone: ZoneId }>();
   constructor(
     private map: NavMap,
     private graph: NavGraphIndex,
@@ -197,6 +203,29 @@ export class PatrolNetwork {
     this.sidewalks = map.nodes.filter(
       (n) => n.kind === "sidewalk" && graph.componentByNodeId.get(n.id) === main,
     );
+    for (const a of CITY_ANCHORS) {
+      const place = a.locationId ? locationById(a.locationId) : undefined;
+      if (!place?.links.street || place.status !== "live") continue;
+      const zone = districtAt(a);
+      // Far enough to watch from, near enough to see a hand-to-hand even at night.
+      const views = this.sidewalks.filter((n) => districtAt(n) === zone && distance(n, a) > 5 && distance(n, a) < 9.5 &&
+        !edgeBlocked(n.x, n.z, a.x, a.z, 0.04));
+      if (zone && views.length) this.posts.set(this.nearest(a, views).id, { x: a.x, z: a.z, zone });
+    }
+  }
+  /** Put the corners on the beat. On every restore, so a save from before this has them too. */
+  private walkCorners(p: Police) {
+    for (const o of p.officers) {
+      // The Lil Bit Lane unit stays on the lane.
+      if (o.unit.startsWith("RE-1")) continue;
+      for (const [id, post] of this.posts) {
+        if (post.zone !== o.district || o.beat.includes(id)) continue;
+        // A district's two units come by at different points of their rounds.
+        const at = o.role === "detective" ? o.beat.length : 1;
+        o.beat.splice(at, 0, id);
+        if (o.stop > at || (o.stop === at && o.route.length)) o.stop++;
+      }
+    }
   }
   private nearest(at: Point, nodes = this.sidewalks) {
     let best = nodes[0],
@@ -211,7 +240,10 @@ export class PatrolNetwork {
     return best;
   }
   restore(s: GameState): Police {
-    if (s.police) return s.police;
+    if (s.police) {
+      this.walkCorners(s.police);
+      return s.police;
+    }
     const at = policeTime(s),
       officers: Officer[] = [];
     for (const district of districts) {
@@ -272,7 +304,7 @@ export class PatrolNetwork {
         }
       }
     }
-    return (s.police = {
+    s.police = {
       at,
       officers,
       lastEvent: s.events.at(-1)?.id ?? null,
@@ -280,7 +312,9 @@ export class PatrolNetwork {
       log: [],
       fight: null,
       nextFight: at + 45,
-    });
+    };
+    this.walkCorners(s.police);
+    return s.police;
   }
   private route(o: Officer, goal: string, blocked?: string) {
     // Reach the first waypoint on foot. A nearby sidewalk behind a wall is not a valid start.
@@ -457,6 +491,8 @@ export class PatrolNetwork {
   private walk(p: Police, o: Officer, dt: number, bodies: readonly StreetBody[], approach?: Point) {
     if (o.watch && !approach) return;
     if (o.duty === "assess" || o.duty === "off" || o.duty === "injured" || o.duty === "blocked") return;
+    // Standing on a corner, looking it over. A call takes them off it.
+    if (!approach && o.duty === "patrol" && p.at < o.retryAt) return;
     // Leave room for the people involved. A wall still requires the rest of the path.
     const call = o.assignment && p.calls.find((c) => c.source === o.assignment);
     const trail = call && call.primary === o.id ? call.contact?.trail : undefined;
@@ -513,6 +549,12 @@ export class PatrolNetwork {
           if (call) {
             this.assess(p, o, call);
           } else {
+            const post = this.posts.get(o.beat[o.stop]);
+            if (post) {
+              o.retryAt = p.at + POST;
+              o.speed = 0;
+              o.heading = Math.atan2(post.x - o.x, post.z - o.z);
+            }
             o.stop = (o.stop + 1) % o.beat.length;
             if (o.duty === "return") trace(p, o, "coverage restored");
             o.duty = "patrol";
