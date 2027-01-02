@@ -23,6 +23,7 @@ import { startPhoneTest } from "./phoneTest";
 import { createSharpness } from "./sharpness";
 import { drawShadowShapes, mergeShadows } from "./streetShadows";
 import { createSurfaces } from "./surfaces";
+import { emptyWindows, fillWindows, glowByWindow, useWindowSheet } from "./windows";
 import { createSharedTextures } from "./sharedTextures";
 import { WALLS, FENCES, DOORS, STOREFRONTS, HOUSES, PLAYER_START, GATHERING_SPOTS } from "./cityMap";
 import { anchorById } from "./anchors";
@@ -319,13 +320,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
             if (/Wire|Leaves/.test(n)) mesh.castShadow = /Leaves/.test(n);
           }
           if (/Window|Glass/.test(n)) m.envMapIntensity = 1.6;
-          // Each window's own light (LIGHTS in art/streets/mesh.py) colors its glow as well as its glass.
-          if (n === "SC_Glass" && mesh.geometry.hasAttribute("color")) {
-            m.onBeforeCompile = (shader) => {
-              shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;");
-            };
-            m.customProgramCacheKey = () => "window-light";
-          }
+          if (mesh.userData.windows || (n === "SC_Glass" && mesh.geometry.hasAttribute("color"))) glowByWindow(m);
           if (m.aoMap) m.aoMapIntensity = 1.0;
           if (m.emissiveMap && (n.startsWith("SS_") || lift)) m.emissive.set(0xffffff);
           if (/Bulb|Neon|Lamp_Lens/.test(n)) emissiveMats.push({ m, night: 6, dusk: 2.5 });
@@ -347,6 +342,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       let p = sceneCache.get(file);
       if (!p) {
         p = loader.loadAsync(url(file), (e) => { bytesOf.set(file, e.loaded); onBytes?.(); }).then(async (g) => {
+          useWindowSheet(g.scene, file);
           await surfaces?.dress(g.scene);
           await sharedTextures.attach(g.scene);
           tune(g.scene, file);
@@ -376,6 +372,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         standing.delete(a);
         scene.remove(obj);
         detail.unregister(obj);
+        emptyWindows(obj);
         const left = copies.get(a.file)! - 1;
         copies.set(a.file, left);
         if (left) continue;
@@ -408,6 +405,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         copies.set(a.file, (copies.get(a.file) ?? 0) + 1);
         obj.userData.file = a.file;
         applyPlacement(obj, a);
+        fillWindows(obj);
         // Everything art/streets makes carries a plain copy of itself for far away, open lots in other hoods too.
         const twoRanges = detail.register(obj);
         scene.add(obj);

@@ -61,6 +61,8 @@ export function startCrowd(
     drawn.set(p.id, w);
     return w;
   }
+  /** Somebody went down: their body is the city's now (living.ts) and not one of the street's people. */
+  function handOver(id: string) { const w = drawn.get(id) ?? null; drawn.delete(id); return w; }
   function leave(id: string) { drawn.get(id)!.avatar.dispose(); drawn.delete(id); }
 
   /** Where they are to sit or lean, if anywhere. */
@@ -181,6 +183,7 @@ export function startCrowd(
       for (const id of drawn.keys()) if (!out.has(id)) leave(id);
       drawBalls();
     },
+    handOver,
     view(w: Walker) {
       if (w.stepping && w.seat && w.speed < 0.1) {
         const { dx, dz } = w.seat, way = Math.atan2(dx, dz) + (w.stepping > 0 ? 0 : Math.PI);

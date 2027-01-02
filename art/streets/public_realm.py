@@ -4,7 +4,7 @@ from math import cos, pi, sin
 from random import Random
 
 from mesh import WHITE
-from textures import sign
+from textures import sign, window
 
 IRON = "31363b"
 BRONZE = "84613c"
@@ -114,7 +114,7 @@ def shelter(m, x, z, turn, index=21):
         m.box(0, 0, -0.86, 5.55, 2.47, 0.12, IRON, solid="shelter")
         for s in [-1, 1]:
             m.box(2.7 * s, 0, 0.105, 0.1, 2.5, 1.81, IRON, solid="shelter")
-            m.panel(s * 1.23, 0.45, -0.79, 2.33, 1.78, WHITE, "Glass", (0.01, 0.01, 0.119, 0.119))
+            m.panel(s * 1.23, 0.45, -0.79, 2.33, 1.78, WHITE, "Glass", window("door"))
         m.box(0, 2.45, 0.06, 5.96, 0.23, 2.38, IRON)
         m.box(0, 2.39, 0.76, 4.85, 0.07, 0.12, CREAM, "Bulb")
         placard(m, 0, 2.25, 1.29, 2.43, 0.54, index)

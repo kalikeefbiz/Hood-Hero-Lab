@@ -1,11 +1,13 @@
 """Author the shared signage and street-tree KTX2 sheets (windows: windows.py). Pillow, numpy and basisu."""
 
+import json
 import random
 import subprocess
 import tempfile
+from typing import NamedTuple
 
 import numpy as np
-from mesh import ASSETS
+from mesh import ASSETS, ROOT
 from PIL import Image, ImageDraw, ImageFont
 
 # Label, secondary line, enamel, ink, serif
@@ -58,8 +60,33 @@ def sign(i):
     return tile(i, 4, 16, 0.016)
 
 
-def window(i):
-    return tile(i, 8, 8, 0.01)
+SHEET = json.loads((ROOT / "src/strip/windowSheet.json").read_text())
+
+
+class Pane(NamedTuple):
+    """One window of the sheet, cut to fit by mesh.face. src/strip/windows.ts does the same for older models."""
+
+    design: str
+    always_lit: bool = False
+
+    def cut(self, w, h, pick):
+        x, y, tw, th = SHEET["tiles"][self.design]
+        x, y, tw, th = x + 3, y + 3, tw - 6, th - 6
+        # A picture stretches by a fifth at most. Past that, part of it is left out.
+        wide = (w / h) / (tw / th)
+        if wide < 1 / 1.2:
+            keep = tw * wide * 1.2
+            x, tw = x + (tw - keep) * ((pick >> 8) % 3) / 2, keep
+        elif wide > 1.2:
+            keep = th * 1.2 / wide
+            y, th = y + (th - keep) * 0.6, keep
+        size = SHEET["size"]
+        return x / size, y / size, (x + tw) / size, (y + th) / size
+
+
+def window(kind, n=0):
+    """Window n of 16 for a kind of building ("sets" in windowSheet.json)."""
+    return Pane(SHEET["sets"][kind][n % 16], kind in ("shop", "carriage"))
 
 
 def emit(im, name, quality=True):

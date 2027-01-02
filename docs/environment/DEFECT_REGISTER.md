@@ -112,10 +112,13 @@ Shots: `shots/register/E01..E06`.
 - **Precinct:** plaster walls and ceiling, waxed tile floor, wooden desks (`art/streets/central.py`).
 - Measured on a Nawf block, emulated phone, software renderer: picture memory 67.5 to 69.6 MB, frame 334 to 301 ms at dusk and 367 to 399 ms at night, same draws, 5 MB more to download. Not measured on a real iPhone. `strip.html?surfaces=off` shows the city without them.
 
-## Windows, 2027-01-01 (owner note #330)
+## Windows, 2027-01-02 (owner note #330)
 
-- **Changed: the 64 shared windows** (`python3 art/streets/windows.py`, textures `civic_windows` and `civic_lights`). Offices, homes with their own rooms, curtains, blinds, plants and the odd cat, and stocked shops, in place of one repeated lit picture. `mesh.py` flips half of them and gives each its own light (`LIGHTS`), which `city.ts` also applies to the glow. Stand-ins until the designed window set arrives: replace the pictures in the same 8 by 8 sheet and nothing else has to change.
-- Together they download 0.65 MB, where the old pair took 2.05 MB.
+- **Astra's 22 painted windows** (`art/streets/windows_astra`, a day and a night picture each) replace the code-drawn ones of #349 and the plain windows of the older Southside, Lil Bit Lane and Rio models. `python3 art/streets/windows.py` packs them on one sheet (`civic_windows`, `civic_lights`).
+- `src/strip/windowSheet.json` says where each design is and which designs a kind of building draws from (16 each: walkup, projects, homes, rundown, downtown, civic, shop). Change a mix there, then rebuild art/streets.
+- Buildings from art/streets: `window(kind, n)` in `textures.py`; `mesh.face` cuts it to the opening. Older models: `src/strip/windows.ts`, when each copy is placed, so two copies of a house differ.
+- A picture is cropped rather than stretched by more than a fifth. Half are flipped, each has its own light (vertex color), and about half are lit (vertex alpha).
+- Shop displays and the trains' insides are still drawn in code. Buildings with a painted front of their own (`<Name>_Window`) keep it.
 
 ## Recommended order once the benchmark is approved
 

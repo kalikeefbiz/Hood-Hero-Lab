@@ -1205,6 +1205,14 @@ export class StreetCrowdSim {
     this.planAwayRoute(w, from ?? { x: held.fromX, z: held.fromZ }, from ? 40 : 24, from ? 12 : 0, from ? "walking off from an argument" : "heading on");
   }
 
+  /** Somebody who was shot and got away can't move like they did. */
+  slow(id: string, pace: number): void {
+    const w = this.findWalker(id);
+    if (!w) return;
+    w.runSpeed *= pace;
+    w.walkSpeed *= 0.5 + pace / 2;
+  }
+
   /** Off the street for good: on the ground, or gone in an ambulance. */
   remove(id: string): void {
     this.held.delete(id);

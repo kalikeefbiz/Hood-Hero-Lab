@@ -22,6 +22,7 @@ import { MoveLayer, fitCrossing, type Act } from "./moveLayer";
 import { sampleMove } from "./moves";
 import type { CombatPose } from "./avatar";
 import type { Outfit } from "./wardrobe";
+import { Falling, Wounded, bellyOf, type Fall } from "./wounded";
 
 export interface AstraSpec {
   /** The player's GLB on Astra's skeleton (BHLab tools/mc-likeness output), or for `cast` a one-piece person from scripts/bake-cast.mjs. */
@@ -128,6 +129,9 @@ export class AstraAvatar {
   /** Pulling it from the waist (gunDraw.ts): between the gun being asked for and the stance that holds it. */
   private pull: GunDraw;
   private had = false;
+  /** Shot: the jolt and the limp while they are on their feet, and the fall once they aren't (wounded.ts). */
+  private wound: Wounded;
+  private falling: Falling | null = null;
   /** Built the first time they sit, eat or carry something. */
   private street: StreetPose | null = null;
   private eyes: Eyes | null = null;
@@ -172,6 +176,8 @@ export class AstraAvatar {
     this.relaxed = spec.cast ? new RelaxedStand(spec.stand ?? numberOf(spec.model)) : null;
     this.moves = new MoveLayer(type?.stout ? 0.6 : 1);
     this.pull = new GunDraw(type);
+    this.wound = new Wounded(type, numberOf(spec.model) % 2 ? 1 : -1);
+    this.type = type;
     this.ready = this.load(loader, url);
   }
 
@@ -241,6 +247,27 @@ export class AstraAvatar {
     });
   }
   private gone = false;
+  private type: ReturnType<typeof typeOf> | null = null;
+
+  /** A round went in. `push`: the way it was travelling. */
+  takeHit(push: { x: number; z: number }, head: boolean, big = 1) { this.wound.hit(push, this.m.yaw, head, big); }
+  /** How badly they are hurt, 0 to 1: they hold it and limp until it is 0 again. */
+  setHurt(hurt: number) { this.wound.hurt = hurt; }
+  get hurt() { return this.wound.hurt; }
+  /** Down where they stand, from whatever they were doing. They stay down until getUp(). */
+  goDown(fall: Fall, mirror = false) { this.falling ??= new Falling(this.rig, fall, this.m.yaw, mirror, 0, bellyOf(this.type)); }
+  getUp() {
+    if (!this.falling) return;
+    this.falling = null;
+    this.laid = false;
+    this.wound.hurt = 0;
+    this.place();
+  }
+  /** The way they are really turned this frame. */
+  get facing() { return this.m.yaw; }
+  get down() { return this.falling?.kind ?? null; }
+  /** Down, and lying the way they will stay. */
+  get settled() { return Boolean(this.falling?.done); }
 
   /** Clothes are part of each character's build on this body for now; gameplay's outfit is not applied. */
   get outfit(): Partial<Outfit> { return {}; }
@@ -313,6 +340,7 @@ export class AstraAvatar {
     if (!this.model) { this.motionName = p.motion; return; }
     // The run-out: Astra's own deceleration from a run, named like the clip it replaces.
     if (this.motionName !== p.motion && p.motion !== "run" && this.lastSpeed > 2 && p.speed < this.lastSpeed) this.shot ??= { name: "stop", t: 0, hold: false };
+    if (this.falling) { this.lie(dt); return; }
     this.motionName = p.motion;
     this.lastSpeed = p.speed;
     // Standing with the aim asked for: the draw's end pose is held as the aim (as on the old MC).
@@ -348,6 +376,7 @@ export class AstraAvatar {
     this.debt += Math.min(dt, 0.2); // far people are posed every few frames
     this.pose.restore(this.rig);
     this.pull.restore(this.rig);
+    this.wound.restore(this.rig);
     this.eyes?.restore(this.rig);
     this.street?.restore(this.rig);
     this.relaxed?.restore(this.rig);
@@ -361,21 +390,43 @@ export class AstraAvatar {
     const rig = this.rig;
     this.fitted?.follow(m.rig);
     this.layMoves(dt, p);
-    this.relaxed?.apply(rig, this.pose, dt, this.time, !moving && !this.drawn && !p.action && !this.lifted && !this.cover && this.crouch < 0.05 && this.strike === undefined && !this.sunk);
-    if (p.street && !this.street) { this.street = new StreetPose(); this.model.add(this.street.prop); }
-    this.street?.apply(rig, this.pose, fresh ? 1 : dt, this.time, p.street ?? null, p.speed, this.size);
+    this.relaxed?.apply(rig, this.pose, dt, this.time, !moving && !this.drawn && !p.action && !this.lifted && !this.cover && this.crouch < 0.05 && this.strike === undefined && !this.sunk && !this.wound.busy);
+    const does = this.wound.hurt > 0 && !p.street?.seat && p.street?.does?.kind !== "fists" ? null : p.street; // nobody is on their phone with a bullet in them
+    if (does && !this.street) { this.street = new StreetPose(); this.model.add(this.street.prop); }
+    this.street?.apply(rig, this.pose, fresh ? 1 : dt, this.time, does ?? null, p.speed, this.size);
     if (p.eyes && !this.eyes) this.eyes = new Eyes();
     this.eyes?.apply(rig, dt, p, p.eyes ?? null);
+    this.wound.apply(rig, this.pose, dt, this.time, p.speed, (m.gait.feet[0].swing ? 1 : 0) | (m.gait.feet[1].swing ? 2 : 0));
     this.pull.apply(rig, this.pose, dt, stance === "one" || stance === "two");
     this.pose.apply(rig, dt, this.time, !moving && this.crouch < 0.3);
     this.pull.place(rig, this.pose.gun, this.drawn);
+    this.draw();
+  }
+
+  /** The body the fall left them in. Once it is lying still there is nothing more to work out. */
+  private lie(dt: number) {
+    const f = this.falling!;
+    this.motionName = "down";
+    if (f.done && f.t > 0 && this.laid) return;
+    f.apply(this.rig, Math.min(dt, 0.1));
+    this.laid = f.done;
+    f.drop(this.pose.gun, this.size);
+    this.carryAlong();
+    this.held.visible = false;
+    this.draw(1 - f.lying);
+  }
+  private laid = false;
+
+  /** The pose, to the graphics card. `soles`: how much of the shoes' thickness they are standing on. */
+  private draw(soles = 1) {
+    const { rig, m } = this;
     (this.palette.image as unknown as { data: Float32Array }).data = rig.skin();
     this.palette.needsUpdate = true;
     for (const mesh of this.surfaces) (mesh.userData.weights as { value: Float32Array }).value.set(rig.morph);
     this.cast?.weights.value.set(rig.morph);
     // Motion keeps its own world position; draw it where the controller says the character is.
-    this.model.position.copy(m.pos).multiplyScalar(-this.size);
-    if (this.cast) this.model.position.y += this.cast.raise * this.size;
+    this.model!.position.copy(m.pos).multiplyScalar(-this.size);
+    if (this.cast) this.model!.position.y += this.cast.raise * this.size * soles;
   }
 
   private layMoves(dt: number, p: PlayerView) {
@@ -414,6 +465,12 @@ export class AstraAvatar {
       };
     }
     this.moves.apply(this.rig, { at, yaw: m.yaw, speed: p.speed, time: this.time, crouch: this.crouch, cover: this.cover, empty: !this.drawn, carry: this.lifted, strike: this.strike, radio: this.radio }, act);
+    this.carryAlong();
+    this.held.visible = Boolean(p.carrying);
+    if (this.lifted) { this.held.position.copy(this.moves.boxAt); this.held.rotation.y = m.yaw; }
+  }
+  /** What hangs on them goes where they go. */
+  private carryAlong() {
     if (this.hat) {
       if (!this.hat.parent) this.model!.add(this.hat);
       const head = this.rig.b["head"]!;
@@ -425,8 +482,6 @@ export class AstraAvatar {
       this.hanging.quaternion.copy(leg.q);
       this.hanging.position.copy(POCKET).applyQuaternion(leg.q).add(leg.p);
     }
-    this.held.visible = Boolean(p.carrying);
-    if (this.lifted) { this.held.position.copy(this.moves.boxAt); this.held.rotation.y = m.yaw; }
   }
 
   /** Where the middle of a carried box is, in the city, and which way it faces: for a box that is not in `held`. */
