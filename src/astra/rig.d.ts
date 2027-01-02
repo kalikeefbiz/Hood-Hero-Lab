@@ -7,7 +7,7 @@ export const smooth: (a: number, b: number, n: number) => number;
 /** Hand rotation with the fingers along `along` and the back of the hand towards `out`. */
 export const palm: (s: number, along: Vector3, out: Vector3) => Quaternion;
 export const names: string[];
-export interface RigBone { name: string; q: Quaternion; p: Vector3; local: Quaternion; length: number }
+export interface RigBone { name: string; q: Quaternion; p: Vector3; local: Quaternion; length: number; offset: Vector3; par?: RigBone }
 export class Rig {
   list: RigBone[];
   b: Record<string, RigBone>;

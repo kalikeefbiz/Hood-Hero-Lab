@@ -23,6 +23,7 @@ import { el } from "../placePanel";
 import { MAP_SOLIDS, moveCircle } from "../player/collision";
 import type { FactionId } from "../../core/GameState";
 import type { PreviewSession } from "../previewSession";
+import { REELS, paceHurt } from "../combat";
 import type { startLiving } from "../living";
 import type { createStreetSound } from "../sound/street";
 import { uiRoot } from "../uiRoot";
@@ -57,7 +58,7 @@ type Mode =
   | { is: "waiting"; about: "from" | "steps-in" | "hands" | "flag" | "again"; time: number }
   | { is: "fighting"; fight: Fight; cheer: number; how: How }
   /** The player's gun is out. `fired`: whether anybody has. */
-  | { is: "gun"; g: Gunfight; does: AtGunpoint | null; time: number; next: number; side: 1 | -1; hid: number; way: number | null }
+  | { is: "gun"; g: Gunfight; does: AtGunpoint | null; time: number; next: number; side: 1 | -1; hid: number; way: number | null; /** Seconds left of a round stopping them. */ reels: number }
   | { is: "after"; time: number; done: () => void };
 
 export interface StreetHost {
@@ -439,7 +440,7 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     // Whoever was pulling you apart, or jumping you, wants no part of this.
     if (friend) { crowd().letGo(friend.id, you(), true); friend = friendIs = null; }
     const g = newGunfight(who, here.hood, session.streetPulled(here.hood)), p = who;
-    mode = { is: "gun", g, does: null, time: 0, next: 0, side: 1, hid: 0, way: null };
+    mode = { is: "gun", g, does: null, time: 0, next: 0, side: 1, hid: 0, way: null, reels: 0 };
     walk.api.combat.setStreet({
       id: p.id, name: p.name, at: () => p, you: () => g.you, them: () => g.them,
       remainingMs: () => (mode.is === "gun" ? Math.max(0, GUN_OUT - mode.time) * 1000 : 0),
@@ -455,12 +456,13 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     if (m.g.yours.length || m.g.theirs.length) session.streetGunsDown(m.g, roll);
   }
   /** It is done with: they walk, they run, or they are on the ground. */
-  function quit(how: "walks" | "runs" | "down") {
+  function quit(how: "walks" | "runs" | "down", head = false) {
     if (mode.is !== "gun" || !who) return;
     const { g } = mode, p = who;
     if (how === "down") {
       getBack();
-      walk.api.combat.streetFallen(p.x, p.z, p.heading, p.name, g.over === "they-died");
+      const at = you();
+      living.fall(p.id, { x: p.x - at.x, z: p.z - at.z }, head, g.over === "they-died");
       drop();
       crowd().remove(p.id);
       letGo();
@@ -468,7 +470,9 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     }
     // Still out there, and they know what you look like.
     remember(null, false);
+    const hurt = living.hurtOf(p.id);
     letGo(true, how === "runs");
+    if (hurt > 0) crowd().slow(p.id, paceHurt(hurt));
   }
   /** Somebody the player isn't done with. */
   function remember(f: Fight | null, police: boolean) {
@@ -482,7 +486,8 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
     if (!shot) return;
     walk.api.combat.streetShot("you", null, p, { hit: shot.hit, blocked: !clearShot }, p.name);
     living.setGunfire({ x: p.x, z: p.z });
-    if (m.g.over) { quit("down"); return; }
+    if (m.g.over) { quit("down", shot.hit === "head"); return; }
+    if (shot.hit) { const at = you(); living.shot(p.id, { x: p.x - at.x, z: p.z - at.z }, shot.hit === "head", 1 - m.g.them / 100); m.reels = REELS; }
     if (m.does !== "reaches") {
       const back = shootsBack(p, roll);
       if (back) speak("gun-reaches"); else if (m.does !== "runs") speak("gun-runs");
@@ -492,6 +497,7 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
   function gunOut(m: Extract<Mode, { is: "gun" }>, dt: number) {
     const p = who!, at = you(), d = gap(p);
     m.time += dt;
+    m.reels = Math.max(0, m.reels - dt);
     if (at.speed < 0.4) walk.api.square(Math.atan2(p.x - at.x, p.z - at.z));
     if (!m.does) {
       p.speed = 0;
@@ -505,7 +511,8 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
       m.next = 0.9;
       return;
     }
-    if (m.does === "runs") flee(m, p, dt);
+    if (m.reels > 0) p.speed = 0; // the round stops them where they are
+    else if (m.does === "runs") flee(m, p, dt);
     else if (m.does === "folds") {
       // Hands where you can see them, backing off, then gone.
       closeIn(p, 9, 0, dt, 1.1);
@@ -520,20 +527,21 @@ export function mountStreet({ session, living, walk, sound, busy, camera, came: 
   }
   /** Away from the player, down whichever way is open. */
   function flee(m: Extract<Mode, { is: "gun" }>, p: Someone, dt: number) {
+    const pace = 4.3 * paceHurt(living.hurtOf(p.id));
     const at = you(), off = Math.atan2(p.x - at.x, p.z - at.z), open = (a: number) => firstWallHit(p.x, p.z, p.x + Math.sin(a) * 5, p.z + Math.cos(a) * 5, WALLS);
     if (m.way === null || open(m.way) < 0.4) m.way = [0, 0.5, -0.5, 1, -1, 1.5, -1.5].map((a) => off + a).reduce((best, a) => (open(a) > open(best) + 0.05 ? a : best), off);
     p.heading += turnTo(p.heading, m.way) * (1 - Math.exp(-dt * 10));
-    const to = moveCircle(p.x, p.z, Math.sin(m.way) * 4.3 * dt, Math.cos(m.way) * 4.3 * dt, 0.3, MAP_SOLIDS);
+    const to = moveCircle(p.x, p.z, Math.sin(m.way) * pace * dt, Math.cos(m.way) * pace * dt, 0.3, MAP_SOLIDS);
     p.speed = dt > 0 ? Math.hypot(to.x - p.x, to.z - p.z) / dt : 0;
     if (p.speed < 1) m.way = null;
     p.x = to.x; p.z = to.z;
   }
   /** Theirs is out too: they keep moving, keep some room, and shoot when they can see you. */
   function shootout(m: Extract<Mode, { is: "gun" }>, p: Someone, dt: number, d: number) {
-    const at = you(), dx = (at.x - p.x) / (d || 1), dz = (at.z - p.z) / (d || 1), see = clearTo(p);
+    const at = you(), dx = (at.x - p.x) / (d || 1), dz = (at.z - p.z) / (d || 1), see = clearTo(p), go = dt * paceHurt(living.hurtOf(p.id));
     p.heading += turnTo(p.heading, Math.atan2(dx, dz)) * (1 - Math.exp(-dt * 9));
     const ahead = !see || d > 11 ? 1.6 : d < 6 ? -1.9 : 0, across = m.side * (see ? 0.9 : 1.4);
-    const to = moveCircle(p.x, p.z, (dx * ahead - dz * across) * dt, (dz * ahead + dx * across) * dt, 0.3, MAP_SOLIDS);
+    const to = moveCircle(p.x, p.z, (dx * ahead - dz * across) * go, (dz * ahead + dx * across) * go, 0.3, MAP_SOLIDS);
     p.speed = dt > 0 ? Math.hypot(to.x - p.x, to.z - p.z) / dt : 0;
     if (p.speed < 0.3) m.side = m.side === 1 ? -1 : 1;
     p.x = to.x; p.z = to.z;
