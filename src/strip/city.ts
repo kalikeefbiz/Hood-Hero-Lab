@@ -63,6 +63,7 @@ import { mountBag } from "./inventoryPanel";
 import { PreviewSession, type PresenceSource } from "./previewSession";
 import { loadNeighborhood } from "./neighborhoodPreview";
 import { streetDetail } from "./streetDetail";
+import { mountNoclip } from "./noclip";
 import { mountFlyCamera, parsePose, districtPose } from "./flyCamera";
 import { blocked } from "./player/collision";
 import { districtAt, filesOf, planStreets, streetsInReach, streetsLeftBehind, STREAM_RADIUS, type District } from "./districts";
@@ -209,6 +210,9 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // The shadow box follows the player around the block, snapped to a 4 m grid so shadows don't
     // shimmer while walking.
     let fly: ReturnType<typeof mountFlyCamera> | null = null;
+    let noclip: ReturnType<typeof mountNoclip> | null = null;
+    /** Nobody is on the street to deal with: the fly camera is up, or the player is (noclip.ts). */
+    const aloft = () => Boolean(fly?.on || noclip?.on);
     const sunOffset = new THREE.Vector3(-55, 14, -38);
     let sunFollows = new THREE.Vector3(0, 0, 4);   // becomes the camera target once controls exist
     let sunSpread = 1;
@@ -685,7 +689,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         walk?.api.people.hide();
       },
       busy: () => !walk || (opening?.paused() ?? false) || walk.api.people.open || preview.api.panel.open || walk.api.combat.outcomeOpen()
-        || Boolean(workshop?.holding() || fly?.on || condition?.shown() || session.state.end || policePanel?.blocking() || street?.holding()
+        || Boolean(workshop?.holding() || aloft() || condition?.shown() || session.state.end || policePanel?.blocking() || street?.holding()
         || root.querySelector(".news:not([hidden]), .simsheet:not([hidden])")),
       pullInFight: () => street?.pull() ?? false,
       onUsed: (did) => walk?.api.consume(did),
@@ -727,7 +731,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       // ?sandbox&block&came=check|take|fight: what whoever stops you came to do.
       came: blockReview ? (["check", "take", "fight"] as const).find((c) => c === params.get("came")) : null,
       busy: (inIt = false) => (opening?.paused() ?? false) || walk!.api.working() || walk!.combat.active || walk!.api.combat.outcomeOpen() || walk!.api.people.open || preview.api.panel.open || gear.open
-        || Boolean(workshop?.inside || fly?.on || interiors?.inside || condition?.shown() || session.state.end || policePanel?.visible()
+        || Boolean(workshop?.inside || aloft() || interiors?.inside || condition?.shown() || session.state.end || policePanel?.visible()
         || session.state.police?.calls.some((c) => c.contact && !(inIt && c.contact.phase === "pending"))),
     }) : null;
     if (street) cleanups.push(() => street.dispose());
@@ -737,7 +741,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       // Police still on their way (a pending contact) stop nobody: buyers keep coming until somebody is on you.
       reading: () => gear.open,
       busy: () => (opening?.paused() ?? false) || walk!.combat.active || walk!.api.combat.outcomeOpen() || walk!.api.people.open || living.sim.gunsOut
-        || Boolean(workshop?.inside || fly?.on || interiors?.inside || condition?.shown() || session.state.end || policePanel?.visible()
+        || Boolean(workshop?.inside || aloft() || interiors?.inside || condition?.shown() || session.state.end || policePanel?.visible()
         || session.state.police?.calls.some((c) => c.contact && c.contact.phase !== "pending")),
     }) : null;
     if (trapping) cleanups.push(() => trapping.dispose());
@@ -786,6 +790,25 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         onChange: (on) => { clearAir(on); followSun(true); void stream(); },
       });
       cleanups.push(() => fly?.dispose());
+    }
+    // Noclip for playtests, in the player's own game. The Lab has it wherever it has the note button.
+    if (walk && !hood && !fly && (import.meta.env.VITE_DEV_FEEDBACK === "1" || params.has("noclip"))) {
+      const w = walk;
+      noclip = mountNoclip({
+        signal, toast: preview.api.toast, ghost: w.api.ghost, climb: w.api.climb,
+        refusal: () =>
+          session.state.end || playerCondition(session.state) ? "No noclip until you’re back on the street"
+          : policePanel?.visible() || session.state.police?.calls.some((c) => c.contact && c.contact.phase !== "pending") ? "No noclip while the police have you"
+          : w.combat.active || w.api.combat.outcomeOpen() || (street && !street.idle()) || document.body.classList.contains("on-switches") ? "No noclip in the middle of something with somebody"
+          : workshop?.inside || workshop?.holding() ? "Step outside first, then noclip"
+          : opening?.paused() || opening?.covering ? "Finish this part first, then noclip"
+          : null,
+        onChange: (on) => {
+          if (on) { preview.api.panel.hide(); gear.hide(); }
+          void stream();
+        },
+      });
+      cleanups.push(() => noclip?.dispose());
     }
     const simUi = mountSimControls({
       sim: living.sim, session, speed, dev, save: () => save("manual"), signal,
@@ -898,7 +921,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       frameAt = now;
       if (notePaused) return;
       if (walk) {
-        walk.api.hold(!!policePanel?.blocking() || (opening?.paused() ?? false) || (workshop?.holding() ?? false) || (street?.holding() ?? false) || (fly?.on ?? false));
+        noclip?.update();
+        walk.api.hold(!!policePanel?.blocking() || (opening?.paused() ?? false) || (workshop?.holding() ?? false) || (street?.holding() ?? false) || aloft());
         walk.update(dt);
         workshop?.frameCamera(dt);
         opening?.craneCamera();
@@ -919,7 +943,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         }
       }
       // Foreground play time moves the campaign clock (World Clock V3); the simulation follows it.
-      if (!opening?.paused() && (!policePanel?.blocking() || policePanel.riding())) session.advance(dt * 1000 * (session.mode === "sandbox" ? speed.value : 1));
+      // It waits while the player is in the air, so crossing the map costs no game time.
+      if (!noclip?.on && !opening?.paused() && (!policePanel?.blocking() || policePanel.riding())) session.advance(dt * 1000 * (session.mode === "sandbox" ? speed.value : 1));
       if (walk && ride) walk.api.passenger(ride(session.state, dt));
       // A skipped ride can cross the whole map in one frame. Fetch Central
       // during the stop, even if a large residential street is still loading.
@@ -943,21 +968,24 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       updateDistrict(here, dt);
       detail.update(camera, fly?.on);
       sky.position.copy(camera.position);   // keep the dome inside the far plane anywhere in the city
-      opening?.stage(dt);
-      street?.update(dt);
-      trapping?.update(dt);
+      // Missions, strangers and buyers wait for a player in the air, so flying past one sets nothing off and loses nobody.
+      if (!noclip?.on) {
+        opening?.stage(dt);
+        street?.update(dt);
+        trapping?.update(dt);
+      }
       living.update(dt, here, camera);
       review?.update(dt);
       lineup?.update(dt);
       walk?.updateCombat(dt);
       condition?.update();
       if (policePanel && (policePanel.visible() || session.state.police?.calls.some(c => c.contact)))
-        policePanel.update(Boolean(opening?.paused() || workshop?.inside || fly?.on || walk?.combat.active ||
+        policePanel.update(Boolean(opening?.paused() || workshop?.inside || aloft() || walk?.combat.active ||
         walk?.api.combat.outcomeOpen() || walk?.api.people.open || preview.api.panel.open || condition?.shown() ||
         gear.open || root.querySelector(".story-say, .news:not([hidden]), .simsheet:not([hidden])")));
-      policePanel?.overhear(here.x, here.z, !!(shop || workshop?.inside || fly?.on || opening?.paused()
+      policePanel?.overhear(here.x, here.z, !!(shop || workshop?.inside || aloft() || opening?.paused()
         || walk?.combat.active || living.sim.gunsOut || condition?.shown() || gear.open));
-      opening?.update(dt);
+      if (noclip?.on) opening?.point(dt); else opening?.update(dt);
       workshop?.update(dt);
       saveTimer += dt;
       if (saveDue || saveTimer > 30) { saveDue = false; saveTimer = 0; save(); }
@@ -1118,7 +1146,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
 
     api = {
       scene, camera, controls, renderer: r, view, preview: preview.api, walk: walk?.api ?? null, workshop, sim: living.sim,
-      session, living, interiors, fly, save, sharpness, phoneTest, combat: walk?.combat ?? null, gear, condition, opening, street, trapping, get review() { return review; }, get lineup() { return lineup; }, setMode: (m: Mode) => { mode = m; applyMode(); },
+      session, living, interiors, fly, get noclip() { return noclip; }, save, sharpness, phoneTest, combat: walk?.combat ?? null, gear, condition, opening, street, trapping, get review() { return review; }, get lineup() { return lineup; }, setMode: (m: Mode) => { mode = m; applyMode(); },
       /** Sandbox clock speed (the campaign always runs at 1×). */
       setSpeed: (n: number) => { if (session.mode === "sandbox") speed.value = n; },
       dev: dev ? levers : null,

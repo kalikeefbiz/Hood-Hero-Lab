@@ -45,6 +45,8 @@ export class FollowCamera {
   /** `occluders`: footprints that can hide the player (the city's by default; a test scene passes its own). */
   /** Footprints to use instead for now (a room indoors); undefined goes back to the usual ones. */
   walls: readonly Rect[] | undefined;
+  /** How far off the street the player is held, metres (noclip.ts). */
+  lift = 0;
 
   constructor(private camera: THREE.PerspectiveCamera, private el: HTMLElement, startYaw: number, private occluders: readonly Rect[] = WALLS) {
     this.yaw = startYaw;
@@ -105,7 +107,7 @@ export class FollowCamera {
       const d = Math.atan2(Math.sin(behind - this.yaw), Math.cos(behind - this.yaw));
       this.yaw += d * Math.min(1, dt * (p.motion === "run" ? 2.2 : 1.2));
     }
-    const headY = 1.45 + streetHeight(p.x, p.z);
+    const headY = 1.45 + streetHeight(p.x, p.z) + this.lift;
     this.look.set(p.x, headY, p.z);
     // Camera sits opposite the look direction.
     const horiz = Math.cos(this.pitch), lift = Math.sin(this.pitch);

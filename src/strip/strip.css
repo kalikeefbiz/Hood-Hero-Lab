@@ -759,3 +759,20 @@ body.trapping .exchange-feed { top: calc(246px + env(safe-area-inset-top)); }
 @keyframes exchange-give { from { opacity: 0; transform: translateX(-14px); } }
 @keyframes exchange-get { from { opacity: 0; transform: translateX(14px); } }
 @media (prefers-reduced-motion: reduce) { .exchange .give, .exchange .get { animation: none; } }
+
+/* ---------------------------------------------------------------- noclip (noclip.ts) */
+#noclip { position: fixed; z-index: 3; right: 12px; top: calc(168px + env(safe-area-inset-top)); width: 44px; height: 44px; padding: 0; border-radius: 14px;
+  border: 1px solid #ffffff3a; background: #101215b8; color: #f2f1ed; font: 700 11px/1 system-ui; letter-spacing: -.02em; touch-action: manipulation; }
+#noclip[aria-pressed="true"] { border-color: #f0c24b; background: #f0c24b; color: #17130a; }
+/* On its side a phone has Jump and Crouch where this stands, so it moves in beside the note button. */
+@media (orientation: landscape) and (max-height: 480px) { #noclip { right: 64px; top: calc(116px + env(safe-area-inset-top)); } }
+#climb { position: fixed; z-index: 3; right: 14px; bottom: calc(160px + env(safe-area-inset-bottom)); display: flex; gap: 10px; }
+#climb[hidden], #noclip-tip[hidden] { display: none; }
+#climb button { width: 64px; height: 64px; padding: 0; border-radius: 50%; border: 1px solid #f0c24b; background: #2a2210d9; color: #f6e7b8; font: 700 13px system-ui; touch-action: none; }
+#noclip-tip { position: fixed; z-index: 3; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 8px 14px; border-radius: 12px;
+  background: #0f1116d9; font: 600 13px/1.35 system-ui; color: #f2f1ed; text-align: center; pointer-events: none; }
+@media (pointer: coarse) { #noclip-tip .by-key { display: none; } #noclip-tip { left: auto; right: 14px; bottom: calc(40px + env(safe-area-inset-bottom)); transform: none; max-width: 190px; } }
+@media not all and (pointer: coarse) { #noclip-tip .by-touch { display: none; } }
+body.noclip :is(#moves, .hint, #prompt, #prompt-door, .quick-row) { display: none; }
+body:is(.place-open, .talking, .in-combat, .off-street, .story-intro, .on-switches, .working, .in-fists) #noclip[aria-pressed="false"],
+#game:has(.police-stop[open]) #noclip { display: none; }
