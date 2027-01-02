@@ -29,7 +29,8 @@ export function mountPolicePanel(session: PreviewSession) {
       const w = o.watch;
       if (!w || !near(o, 20)) continue;
       if (w.approach !== null && p.at >= w.approach) return officerName(o) + " · Hey. Stay right there for me.";
-      if (p.at - w.seen < 4) return officerName(o) + (w.approach === null ? " · (radio) Got my eye on a hand-to-hand." : " · (radio) I’m about to step to one.");
+      // Long enough to still be there once the sale's pop-up (about three seconds) has gone.
+      if (p.at - w.seen < 6.5) return officerName(o) + (w.approach === null ? " · (radio) Got my eye on a hand-to-hand." : " · (radio) I’m about to step to one.");
     }
     for (const o of p.officers) {
       if ((o.duty !== "patrol" && o.duty !== "return") || o.watch || !near(o, 26)) continue;

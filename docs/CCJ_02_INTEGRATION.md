@@ -175,3 +175,15 @@ Reviewed #324 on `6f57041`, which already had main through #327. Nothing from th
 - **Every hood.** On a reloaded save with the live crowd, 50 fights with a stranger (10 in each hood) gave 28 reports, all worked by that hood's detective in 36 to 160 seconds. 21 produced a lead, and all 21 led to a stop once the player stood near a patrol. 22 fights were never seen and nothing followed.
 - **In the browser.** A campaign saved, reloaded and resumed in emulated iPhone 13 Chromium took a fight from report to an officer's questions in the Southside, the Nawf and Rio Gabriel.
 - **Limits.** A case lasts one game day (12 minutes of play), and an officer has to come within six metres with a clear view. A player who leaves the area or changes clothes will often hear nothing more about it. That is the design, and the numbers are easy to tune.
+
+## Officers who see a handoff
+
+Astra's #350, for issue #343. An on-duty officer who faces a completed sale with a clear line of sight (16 m by day, 10 m by night) remembers it. A steady officer moves after one close sale, a cautious one after two, and a distant view needs one more. They pause on the radio for 2.5 seconds, walk up, question and search. Walking more than 4 m from the sale before they reach you ends it.
+
+Claude's review found that this could hardly happen outside the staged links: on the old beats nobody came within 31 m of the Lot. Added:
+
+- **Corners on the beat.** `PatrolNetwork` adds a sidewalk post beside every live street spot to that district's beats, and officers stand there for 22 seconds (`POST`) looking it over. Saves from before get it on restore. RE-1 keeps to Lil Bit Lane. Over three simulated game days each corner had an officer in view 16 to 22% of the time, a visit every two to five minutes.
+- **Cues** (`policePanel.ts`), only while working a corner: somebody calls out an officer coming into view, and the officer is heard on the radio and when walking up. Placeholder lines.
+- A new session no longer inherits an officer's decision to approach from the last one.
+
+Staged links: `strip.html?sandbox&trap&witness=watch` and `&witness=direct`.
