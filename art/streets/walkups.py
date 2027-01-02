@@ -154,7 +154,7 @@ def shop(m, x, width, index):
         for s in [-1, 1]:
             w = width / 2 - 1.17
             a = s * (1.04 + w / 2)
-            m.panel(a, 0.41, 0.079, w, 2.47, WHITE, "Glass", window(48 + (index + s) % 16))
+            m.panel(a, 0.41, 0.079, w, 2.47, WHITE, "Glass", window("shop", index + s))
             m.box(a, 0.31, 0.154, w, 0.12, 0.34, BLACK)
             m.box(s * (width / 2 - 0.12), 0, 0.13, 0.21, 3.74, 0.29, IRON)
             for j in range(3):
@@ -246,7 +246,7 @@ def walkup(m, x, z, w, d, turn, floors, seed, store=None, hero=False, iron=True)
                     y = 4.85 + 3.12 * k if k >= 0 else 0.97
                     ww = min(1.47, step * 0.59)
                     m.panel(a, y - 0.06, 0.019, ww + 0.18, 2.02, "372c28")
-                    m.panel(a, y, 0.046, ww, 1.9, WHITE, "Glass", window(32 + rng.randrange(16)))
+                    m.panel(a, y, 0.046, ww, 1.9, WHITE, "Glass", window("walkup", rng.randrange(16)))
                     if front or (k < 2 and not rear):
                         m.box(a, y - 0.165, 0.11, ww + 0.32, 0.147, 0.29, cap, "Stone")
                         m.panel(a, y + 1.97, 0.052, ww + 0.36, 0.215, cap)

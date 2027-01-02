@@ -110,7 +110,7 @@ def train(m, x, z, turn):
                     m.box(0, 6.76, 5.8 * s, 2.43, 0.48, 2.6, IRON)
                     m.box(0, 10.22, s * 4.17, 2.2, 0.29, 2.96, "7e8179")
                     with m.local(0, s * 8.25, 0 if s == 1 else pi):
-                        m.panel(0, 8.32, 0.025, 2.7, 1.27, "d1e6ec", "Glass", window(7))
+                        m.panel(0, 8.32, 0.025, 2.7, 1.27, "d1e6ec", "Glass", window("carriage"))
                         m.box(0, 7.23, 0.05, 3, 0.21, 0.13, "324860")
                         for a in [-1, 1]:
                             m.box(a * 1.23, 7.71, 0.06, 0.24, 0.21, 0.13, CREAM, "Bulb")
@@ -122,10 +122,10 @@ def train(m, x, z, turn):
                             a = (k - 4.5) * 1.61
                             if k in [1, 5, 8]:
                                 m.panel(a, 7.26, 0.063, 1.49, 2.44, "737b7e")
-                                m.panel(a, 8.34, 0.076, 1.19, 1.17, "f6e5bf", "Glass", window(0))
+                                m.panel(a, 8.34, 0.076, 1.19, 1.17, "f6e5bf", "Glass", window("carriage"))
                                 m.panel(a, 7.26, 0.082, 0.05, 2.44, IRON)
                             else:
-                                m.panel(a, 8.39, 0.048, 1.35, 1.12, "faede6", "Glass", window(3 + 4 * (k % 3)))
+                                m.panel(a, 8.39, 0.048, 1.35, 1.12, "faede6", "Glass", window("carriage"))
 
 
 def station(m):

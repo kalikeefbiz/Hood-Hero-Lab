@@ -128,7 +128,7 @@ def house(m, i, height=H):
 def mesh_window(k):
     from textures import window
 
-    return window(k)
+    return window("civic", k)
 
 
 def el_platform(m, x, z):

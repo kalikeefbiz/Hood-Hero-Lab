@@ -45,7 +45,7 @@ def precinct(m):
                 for y in [1.08, 5.07, 9.12]:
                     if not turn and y < 2 and abs(x) < 5:
                         continue
-                    m.panel(x, y, 0.036, 2.19, 2.54, WHITE, "Glass", window(k))
+                    m.panel(x, y, 0.036, 2.19, 2.54, WHITE, "Glass", window("civic", k * 5 + int(y)))
                     m.box(x, y - 0.2, 0.13, 2.48, 0.174, 0.35, "68665f")
                     if not turn:
                         # Recessed steel sash, transom and sill on the public facade.
@@ -102,7 +102,7 @@ def depot(m, x, z, w, d, index):
             if abs(turn) == pi / 2:
                 for j in range(4):
                     m.panel(
-                        (j - 1.5) * span / 4, 5.34, 0.06, span / 4 - 0.27, 1.55, WHITE, "Glass", window(19 + j)
+                        (j - 1.5) * span / 4, 5.34, 0.06, span / 4 - 0.27, 1.55, WHITE, "Glass", window("civic", 3 + j * 5)
                     )
             else:
                 for i in range(3):
@@ -128,7 +128,7 @@ def port(m):
         m.box(0, 11, 0, 4, 3, 4, IRON)
         m.box(0, 14, 0.5, 3, 11, 2, "be5a25")
         m.box(-2.84, 13.2, 1.75, 3.6, 3.5, 3, "c6682f")
-        m.panel(-2.84, 14.68, 3.27, 3.21, 1.73, WHITE, "Glass", window(17))
+        m.panel(-2.84, 14.68, 3.27, 3.21, 1.73, WHITE, "Glass", window("carriage"))
         for z in [-1, 1]:
             for y in [15, 17]:
                 m.box(-8, y, z, 40, 0.29, 0.29, "dc783f")
