@@ -501,6 +501,8 @@ export class StreetCrowdSim {
   private readonly bodyGrid = new Map<number, StreetBody[]>();
   private readonly nearbyScratch: StreetBody[] = [];
   private readonly allBodiesScratch: StreetBody[] = [];
+  /** Where the last fight the police had a call about was. */
+  private lastFight: { x: number; z: number; wayX: number; wayZ: number } | null = null;
   private readonly policeScratch: StreetBody[] = [];
   private readonly placeQueryScratch: CityPlace[] = [];
   private readonly nodeQueryScratch: NavNode[] = [];
@@ -1020,6 +1022,11 @@ export class StreetCrowdSim {
           Math.hypot(w.x - fight.x, w.z - fight.z) < 2.4 &&
           Math.hypot(w.x - opponent.x, w.z - opponent.z) < 2.6
         ) {
+          // The way they were going, to send them off two ways when it is over.
+          if (w.snapshot.strike === undefined && (!this.lastFight || Math.hypot(this.lastFight.x - fight.x, this.lastFight.z - fight.z) > 0.01))
+            this.lastFight = { x: fight.x, z: fight.z, wayX: Math.sin(w.heading), wayZ: Math.cos(w.heading) };
+          // Whoever they were out with, they aren't now.
+          w.partnerId = undefined;
           w.speed = 0;
           w.heading = Math.atan2(opponent.x - w.x, opponent.z - w.z);
           w.doing = "post_up";
@@ -1027,6 +1034,11 @@ export class StreetCrowdSim {
           this.syncSnapshot(w);
           w.snapshot.strike = side;
         } else {
+          // Done with each other: two ways off, not through one another.
+          if (w.snapshot.strike !== undefined && !fight && this.lastFight) {
+            const { x, z, wayX, wayZ } = this.lastFight, back = w.snapshot.strike ? 1 : -1;
+            this.planAwayRoute(w, { x: w.x + wayX * back, z: w.z + wayZ * back }, 30, Math.hypot(w.x - x, w.z - z) + 6, "walking off from a fight");
+          }
           w.snapshot.strike = undefined;
           this.stepWalker(w, clampedDt, ctx.hourOfDay, danger, effectiveFight);
         }

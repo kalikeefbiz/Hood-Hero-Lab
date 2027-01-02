@@ -6,7 +6,7 @@
 // The whole city (owner, 2026-12-31). What is different from hood to hood is systems/StreetHoods.ts.
 import * as THREE from "three";
 import { answer, approach, cameFor, crew, demand, friendDoes, fade, knowsFamily, nerve, sameSide, squash, standsUp, wayWithWords, wontListen, yieldFlag, type Answer, type CameFor, type Outcome, type Play, type Stranger, type Yield } from "../../systems/StreetTalk";
-import { carryOver, jumpIn, newFight, progress, ready, stepFight, swingFirst, throwMove, type Fight, type FightBeat, type FightEnd, type FightMove } from "../../systems/Fists";
+import { carryOver, fistOf, jumpIn, newFight, ready, stepFight, swingFirst, throwMove, type Fight, type FightBeat, type FightEnd, type FightMove } from "../../systems/Fists";
 import { handsOf, targeting } from "../../systems/StreetFights";
 import { atGunpoint, newGunfight, shootsBack, type AtGunpoint, type Gunfight } from "../../systems/StreetGuns";
 import { stolen } from "../../systems/StreetPayback";
@@ -15,6 +15,7 @@ import { mindsBandana, reason, type Ground, type Why } from "../../systems/Stree
 import { geoDistrictToZoneId } from "../../sim/blockDanger";
 import { findTurfBlock } from "../../sim/hoodProfiles";
 import type { HeldPerson, StreetAct, StreetPerson } from "../../sim/streetTypes";
+import { AstraAvatar } from "../player/astraAvatar";
 import { firstWallHit } from "../player/collision";
 import { WALLS } from "../cityMap";
 import { PASSERSBY } from "../crowdLooks";
@@ -38,7 +39,7 @@ export function groundAt(x: number, z: number): Ground {
   return { hood: geoDistrictToZoneId(b.hood), area: b.hood, crews: [b.controller, b.contestedWith].filter((c) => c != null) };
 }
 /** Metres: close enough to speak, far enough to have left, where two people stand to talk and to fight. */
-const REACH = 1.9, LEFT = 3.6, TALKING = 1.25, FIGHTING = 1.05;
+const FLOORED_FOR = 5.4, REACH = 1.9, LEFT = 3.6, TALKING = 1.25, FIGHTING = 1.05;
 /** Seconds. */
 const ASK_AGAIN = 150, ANSWER = 11, NOTICE = 40, FRIENDS = 5, BEEF = 300, SPLIT = 8, SPLIT_AGAIN = 2.5;
 /** Metres and seconds: how far off is out of it, how long a gun stays out, and how long behind a wall ends it. */
@@ -81,7 +82,7 @@ export function mountStreet({ session, living, walk, sound, busy, camera, onStor
     return t.replace("{you}", words[(who?.look ?? 0) % words.length]);
   });
   const crowd = () => living.sim.getStreetCrowd();
-  let mode: Mode = { is: "idle" }, who: Someone | null = null, friend: Someone | null = null, down = 0;
+  let mode: Mode = { is: "idle" }, who: Someone | null = null, friend: Someone | null = null, down = 0, fell = { x: 0, z: 0 };
   /** What whoever stopped you came for; whether their friend has made up their mind. */
   let came: CameFor = "check", heard: ReturnType<typeof answerFor> = null, started = false, stopped = false, friendsAsked = false, friendIs: "jumps-in" | "holds-back" | null = null;
   let beef: Beef | null = null, warned = false;
@@ -169,7 +170,9 @@ export function mountStreet({ session, living, walk, sound, busy, camera, onStor
   const gauge = (name: string) => { const g = el("div", "who"), hurt = el("i"), wind = el("b"), a = el("span", "hurt"), b = el("span", "wind"); a.append(hurt); b.append(wind); const label = el("strong", "", name); g.append(label, a, b); bars.append(g); return { label, hurt, wind }; };
   const yours = gauge("You"), theirs = gauge("");
   bars.hidden = pad.hidden = true;
-  const press = (move: FightMove) => { if (mode.is === "fighting") throwMove(mode.fight, move); };
+  /** Pressed while the last one is still going: it comes next, if that is soon. */
+  let queued: { move: FightMove; left: number } | null = null, stick = 0;
+  const press = (move: FightMove) => { if (mode.is === "fighting" && !throwMove(mode.fight, move)) queued = { move, left: 0.3 }; };
   const fightKeys = (["slip", "shove", "swing"] as const).map((move) => {
     const b = el("button", move, { swing: "Swing", slip: "Slip", shove: "Shove" }[move]);
     b.type = "button";
@@ -389,15 +392,17 @@ export function mountStreet({ session, living, walk, sound, busy, camera, onStor
     walk.api.setTask("street", { prompt: () => "nothing", hands: () => null });
   }
   let bolts = false;
-  const fist = (f: Fight, side: "you" | "them" | "friend"): StreetAct => ({ kind: "fists", fist: { move: f[side]!.move, at: progress(f, side), side: f[side]!.side } });
+  const fist = (f: Fight, side: "you" | "them" | "friend"): StreetAct => ({ kind: "fists", fist: fistOf(f[side]!, side, side === "friend" ? gap(friend!) : gap(who!)) });
   function show(b: FightBeat) {
     if (b.what === "tell") return;
     if (b.what === "land" || b.what === "clean" || b.what === "tired") {
       sound.punch(b.what === "clean" ? 1.35 : b.what === "tired" ? 0.6 : 1);
-      if (b.by === "you" && who) who.push = b.what === "clean" ? 1.6 : 0.7;
+      stick = b.what === "clean" ? 0.1 : 0.05;
+      walk.api.jolt(b.what === "clean" ? 1 : b.by === "you" ? 0.45 : 0.8);
+      if (b.by === "you" && who) who.push = b.what === "clean" ? 2.1 : 0.9;
       if (b.by !== "you") { document.body.classList.remove("took-one"); void document.body.offsetWidth; document.body.classList.add("took-one"); }
     } else if (b.what === "block") sound.punch(0.4);
-    else if (b.what === "shoved") { sound.punch(0.55); if (who) who.push = 3.4; }
+    else if (b.what === "shoved") { sound.punch(0.55); walk.api.jolt(0.4); if (who) who.push = 3.4; }
     if (b.what === "slipped") pad.dataset.now = "open";
   }
   function finish(end: FightEnd, by: "police" | "friend" | null = null) {
@@ -418,13 +423,16 @@ export function mountStreet({ session, living, walk, sound, busy, camera, onStor
     else if (took) say(who!.name, `${REPLIES["fight-robbed"][0]} (They took ${took === "bandana" ? "your bandana" : `$${took}`}.)`);
     else speak(end === "won" ? "fight-won" : end === "tired-out" ? "fight-tired" : end === "lost" ? "fight-lost" : end === "bolted" ? "fight-bolted" : "fight-ran");
     if (back) say(who!.name, "owes-drops");
-    if (end === "lost") down = 3;
+    queued = null; stick = 0;
+    // Whoever lost it on a punch goes down with it, and gets up in their own time.
+    if (end === "lost") { const at = you(), g = Math.max(0.1, gap(who!)); fell = { x: at.x + (at.x - who!.x) / g * 1.5, z: at.z + (at.z - who!.z) / g * 1.5 }; down = FLOORED_FOR; walk.api.pose(null); walk.api.floor(mode.is === "fighting" && mode.fight.you.took.side < 0); }
+    if (end === "won" && mode.is === "fighting") { const b = bodyOf(who!.id); if (b instanceof AstraAvatar) b.goDown("floored", mode.fight.them.took.side < 0); }
     const f = mode.is === "fighting" ? mode.fight : null;
     if (end !== "lost") walk.api.pose(null);
     // Pulled apart isn't finished: you can go right back in, unless you already did that in front of the police.
     mode = end === "broken-up" && !(by === "police" && again) ? { is: "after", time: 1.4, done: () => ask("again") }
       : end === "bolted" ? { is: "after", time: 0.3, done: () => { letGo(true, true); if (aimed) stepIn(); } }
-      : { is: "after", time: end === "ran" ? 0.8 : 3, done: () => letGo(true) };
+      : { is: "after", time: end === "ran" ? 0.8 : end === "won" ? FLOORED_FOR + 0.4 : 3, done: () => letGo(true) };
     if (f && end !== "won") f.them.move = "guard";
   }
 
@@ -571,7 +579,8 @@ export function mountStreet({ session, living, walk, sound, busy, camera, onStor
   function update(dt: number) {
     const at = you();
     down = Math.max(0, down - dt);
-    if (down > 0) walk.api.pose({ kind: "fists", fist: { move: "done", at: 1, side: 1 } });
+    // Flat on your back, the camera looks at where you landed.
+    if (down > 0.8) walk.api.frame(fell.x, fell.z);
     mark(dt);
     backup.update(dt, mode.is === "fighting" || mode.is === "after" ? who : null, mode.is === "fighting" ? mode.fight : null);
     if (dt <= 0) return;
@@ -581,7 +590,7 @@ export function mountStreet({ session, living, walk, sound, busy, camera, onStor
     // Whoever has you now has you for where it started.
     if (mode.is === "idle") { const now = groundAt(at.x, at.z); if (now.hood !== here.hood) been = 0; here = now; }
     been = busy() ? 0 : been + dt;
-    if (mode.is !== "idle" && busy(mode.is === "gun" || mode.is === "fighting")) { const gun = mode.is === "gun"; if (gun) speak("gun-police", "Officer"); letGo(gun, gun); down = 0; return; }
+    if (mode.is !== "idle" && busy(mode.is === "gun" || mode.is === "fighting")) { const gun = mode.is === "gun"; if (gun) speak("gun-police", "Officer"); letGo(gun, gun); down = 0; walk.api.floor(null); return; }
     if (who && !crowd().hold(who.id, stand(who, null))) { letGo(); return; }
     if (friend && !crowd().hold(friend.id, stand(friend, null))) friend = friendIs = null;
 
@@ -620,6 +629,8 @@ export function mountStreet({ session, living, walk, sound, busy, camera, onStor
       case "gun": gunOut(mode, dt); break;
       case "after": {
         mode.time -= dt;
+        // Long enough to see them hit the ground.
+        if (who && down <= 0 && beaten && mode.time > 3.4 && gap(who) < 4) walk.api.frame(who.x, who.z);
         for (const p of [who, friend]) if (p) { p.push = Math.max(0, p.push - dt * 7); p.speed = 0; }
         if (mode.time <= 0) { mode.done(); if (!who) return; }
         break;
@@ -658,7 +669,7 @@ export function mountStreet({ session, living, walk, sound, busy, camera, onStor
     }
     if (noticeIn > 0) return;
     noticeIn = 3;
-    const w = about(6.5).find((o) => sees(o) && o.kind !== "unhoused");
+    const w = about(6.5).find((o) => o.id !== beef?.id && sees(o) && o.kind !== "unhoused");
     if (!w) return;
     const talk = talkOf(session.state, here.hood), name = calledFor(w.kind, womanIn(w.file));
     if (talk) {
@@ -698,12 +709,16 @@ export function mountStreet({ session, living, walk, sound, busy, camera, onStor
     const p = who!, at = you(), far = gap(p);
     closeIn(p, FIGHTING, far > 2.4 ? 2.7 : 1.7, dt, 0.9);
     friends(f, p, dt);
-    const beats = stepFight(f, dt, gap(p), roll, friend ? gap(friend) : 99);
+    if (queued) { if (ready(f)) { throwMove(f, queued.move); queued = null; } else if ((queued.left -= dt) <= 0) queued = null; }
+    // A punch that lands sticks for a moment.
+    stick = Math.max(0, stick - dt);
+    const beats = stepFight(f, stick > 0 ? dt * 0.12 : dt, gap(p), roll, friend ? gap(friend) : 99);
     delete pad.dataset.now;
     beats.forEach(show);
     if (f.them.open > 0) pad.dataset.now = "open"; else if ([f.them, f.friend].some((m) => m?.move === "swing" && !m.thrown)) pad.dataset.now = "slip";
     if (at.speed < 0.4) walk.api.square(Math.atan2(p.x - at.x, p.z - at.z));
     walk.api.besideOf(p.x, p.z, dt);
+    walk.api.frame(p.x, p.z);
     walk.api.pose(fist(f, "you"));
     living.setFight({ ids: [session.state.playerId, p.id], x: (p.x + at.x) / 2, z: (p.z + at.z) / 2 });
     yours.hurt.style.width = `${Math.max(0, 100 - f.you.hurt)}%`; yours.wind.style.width = `${f.you.wind}%`;

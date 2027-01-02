@@ -1013,7 +1013,7 @@ export function startCombatHost(deps: CombatHostDeps) {
     mc?.setHurt(playerIncapacitated ? 0 : sore);
     // Shot down in front of you, you go down; and get up again when the condition card is done with you.
     if (playerIncapacitated && sore > 0.3 && mc && !mc.down) mc.goDown(pStatus === "dead" || st.end === "killed" ? "back" : "curl");
-    else if (!playerIncapacitated && mc?.down) { mc.getUp(); sore = 0; }
+    else if (!playerIncapacitated && mc?.down && mc.down !== "floored") { mc.getUp(); sore = 0; }
 
     if (active) {
       const enc = active.encounter;

@@ -46,6 +46,19 @@ export type StreetActKind =
 
 /** What a pair of hands is doing in a fistfight (systems/Fists.ts). */
 export type FistMove = "guard" | "swing" | "slip" | "shove" | "hit" | "done";
+export type Punch = "jab" | "cross" | "hook" | "upper" | "wild";
+/** The move, how far through it (0 to 1, landing at 0.5), and which hand. The rest is left out when nobody is keeping track of it. */
+export interface FistAct {
+  move: FistMove; at: number; side: 1 | -1;
+  /** Which punch this is. */
+  how?: Punch;
+  /** The last thing that landed on them, and how many have: a new number is a new one. `hard`: 1 is a clean punch's worth of ordinary. */
+  took?: { n: number; how: Punch | "shove"; side: 1 | -1; hard: number };
+  /** 0 fresh to 1 nothing left. */
+  tired?: number;
+  /** Metres to whoever they are fighting. */
+  far?: number;
+}
 
 /** Something to sit on or lean against: the body is drawn here, stepping back from where the simulation has them. */
 export interface StreetSeat {
@@ -66,8 +79,8 @@ export interface StreetAct {
   shot?: number;
   /** Their turn to speak. */
   speaks?: boolean;
-  /** In a fistfight: the move, how far through it (0 to 1), and which hand. */
-  fist?: { move: FistMove; at: number; side: 1 | -1 };
+  /** In a fistfight. */
+  fist?: FistAct;
   /** Something changing hands: 0 to 1 through it, and what is in this person's hand right now. */
   deal?: { at: number; shows: "goods" | "cash" | null };
 }

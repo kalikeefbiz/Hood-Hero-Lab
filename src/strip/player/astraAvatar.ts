@@ -22,7 +22,7 @@ import { MoveLayer, fitCrossing, type Act } from "./moveLayer";
 import { sampleMove } from "./moves";
 import type { CombatPose } from "./avatar";
 import type { Outfit } from "./wardrobe";
-import { Falling, Wounded, bellyOf, type Fall } from "./wounded";
+import { Falling, Wounded, bellyOf, type Down } from "./wounded";
 
 export interface AstraSpec {
   /** The player's GLB on Astra's skeleton (BHLab tools/mc-likeness output), or for `cast` a one-piece person from scripts/bake-cast.mjs. */
@@ -135,7 +135,6 @@ export class AstraAvatar {
   /** Built the first time they sit, eat or carry something. */
   private street: StreetPose | null = null;
   private eyes: Eyes | null = null;
-  strike?: number;
   radio = false;
   private crouch = 0;
   private cover: { side: 1 | -1; gap: number; top: number; weight: number } | null = null;
@@ -255,7 +254,7 @@ export class AstraAvatar {
   setHurt(hurt: number) { this.wound.hurt = hurt; }
   get hurt() { return this.wound.hurt; }
   /** Down where they stand, from whatever they were doing. They stay down until getUp(). */
-  goDown(fall: Fall, mirror = false) { this.falling ??= new Falling(this.rig, fall, this.m.yaw, mirror, 0, bellyOf(this.type)); }
+  goDown(fall: Down, mirror = false) { this.falling ??= new Falling(this.rig, fall, this.m.yaw, mirror, 0, bellyOf(this.type)); }
   getUp() {
     if (!this.falling) return;
     this.falling = null;
@@ -340,6 +339,8 @@ export class AstraAvatar {
     if (!this.model) { this.motionName = p.motion; return; }
     // The run-out: Astra's own deceleration from a run, named like the clip it replaces.
     if (this.motionName !== p.motion && p.motion !== "run" && this.lastSpeed > 2 && p.speed < this.lastSpeed) this.shot ??= { name: "stop", t: 0, hold: false };
+    // Knocked down isn't out: they get themselves up.
+    if (this.falling?.kind === "floored" && this.falling.still) this.getUp();
     if (this.falling) { this.lie(dt); return; }
     this.motionName = p.motion;
     this.lastSpeed = p.speed;
@@ -390,10 +391,10 @@ export class AstraAvatar {
     const rig = this.rig;
     this.fitted?.follow(m.rig);
     this.layMoves(dt, p);
-    this.relaxed?.apply(rig, this.pose, dt, this.time, !moving && !this.drawn && !p.action && !this.lifted && !this.cover && this.crouch < 0.05 && this.strike === undefined && !this.sunk && !this.wound.busy);
+    this.relaxed?.apply(rig, this.pose, dt, this.time, !moving && !this.drawn && !p.action && !this.lifted && !this.cover && this.crouch < 0.05 && !this.sunk && !this.wound.busy);
     const does = this.wound.hurt > 0 && !p.street?.seat && p.street?.does?.kind !== "fists" ? null : p.street; // nobody is on their phone with a bullet in them
     if (does && !this.street) { this.street = new StreetPose(); this.model.add(this.street.prop); }
-    this.street?.apply(rig, this.pose, fresh ? 1 : dt, this.time, does ?? null, p.speed, this.size);
+    this.street?.apply(rig, this.pose, fresh ? 1 : dt, this.time, does ?? null, p.speed, this.size, p);
     if (p.eyes && !this.eyes) this.eyes = new Eyes();
     this.eyes?.apply(rig, dt, p, p.eyes ?? null);
     this.wound.apply(rig, this.pose, dt, this.time, p.speed, (m.gait.feet[0].swing ? 1 : 0) | (m.gait.feet[1].swing ? 2 : 0));
@@ -464,7 +465,7 @@ export class AstraAvatar {
         yaw: over ? Math.atan2(over.nx, over.nz) : m.yaw,
       };
     }
-    this.moves.apply(this.rig, { at, yaw: m.yaw, speed: p.speed, time: this.time, crouch: this.crouch, cover: this.cover, empty: !this.drawn, carry: this.lifted, strike: this.strike, radio: this.radio }, act);
+    this.moves.apply(this.rig, { at, yaw: m.yaw, speed: p.speed, time: this.time, crouch: this.crouch, cover: this.cover, empty: !this.drawn, carry: this.lifted, radio: this.radio }, act);
     this.carryAlong();
     this.held.visible = Boolean(p.carrying);
     if (this.lifted) { this.held.position.copy(this.moves.boxAt); this.held.rotation.y = m.yaw; }

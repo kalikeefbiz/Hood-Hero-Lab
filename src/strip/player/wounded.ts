@@ -58,6 +58,18 @@ const FALLS: Record<Fall, readonly Key[]> = {
   ],
 };
 
+/** Put down by a punch: out flat, over onto a side, a knee, and back up holding it. */
+const UP_AGAIN = 5.4, FLAT = 1.3, ROLLS = 2.5;
+const FLOORED: readonly Key[] = [
+  ...FALLS.back, { ...FALLS.back.at(-1)!, t: ROLLS, head: [0.1, -0.3, 0] },
+  { ...FALLS.curl[4]!, t: 3.3, armL: [[0.3, -0.7, 0.7], [-0.5, -0.5, 0.75]], armR: [[-0.4, -0.5, 0.8], [0.2, -0.9, 0.4]] },
+  { ...FALLS.curl[2]!, t: 4.2, armR: [[-0.3, -0.9, 0.5], [0, -1, 0.3]] }, { ...FALLS.curl[1]!, t: 4.75, head: [-0.2, 0, 0] },
+  { t: UP_AGAIN, tilt: [0.02, 0, 0], back: [0.16, 0, 0], head: [0.05, 0, 0], armL: HANG, armR: side(HANG), legL: STAND, legR: side(STAND) },
+];
+/** The ways down the host can ask for, and how long each takes. */
+export type Down = Fall | "floored";
+const lasts = (kind: Down) => (kind === "floored" ? UP_AGAIN : FALL_TIME[kind]);
+
 /** The pelvis over the rig's root joint. */
 const PELVIS = V(0, 0.937, 0);
 /** What can rest on the ground, as balls in a joint's own space. Front and back of the trunk grow with the body. */
@@ -72,12 +84,12 @@ const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const unit = (d: Dir) => V(d[0], d[1], d[2]).normalize();
 const lerp3 = (a: Dir, b: Dir, k: number): Dir => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
 const limb = (a: Limb, b: Limb, k: number): Limb => [lerp3(a[0], b[0], k), lerp3(a[1], b[1], k)];
-function keyAt(fall: Fall, t: number): Key {
-  const keys = FALLS[fall], n = keys.findIndex((k) => k.t >= t);
+function keyAt(fall: Down, t: number): Key {
+  const keys = fall === "floored" ? FLOORED : FALLS[fall], n = keys.findIndex((k) => k.t >= t);
   if (n <= 0) return n ? keys.at(-1)! : keys[0]!;
   const a = keys[n - 1]!, b = keys[n]!, x = (t - a.t) / (b.t - a.t);
   // Falling picks up speed; the last of it, where everything goes slack, runs out slowly.
-  const k = n === keys.length - 1 ? 1 - (1 - x) ** 2 : n === keys.length - 2 ? x ** 1.35 : x;
+  const k = fall === "floored" && t > FLAT ? smooth(0, 1, x) : fall === "floored" ? (n === 4 ? 1 - (1 - x) ** 2 : x) : n === keys.length - 1 ? 1 - (1 - x) ** 2 : n === keys.length - 2 ? x ** 1.35 : x;
   return { t, tilt: lerp3(a.tilt, b.tilt, k), back: lerp3(a.back, b.back, k), head: lerp3(a.head, b.head, k), armL: limb(a.armL, b.armL, k), armR: limb(a.armR, b.armR, k), legL: limb(a.legL, b.legL, k), legR: limb(a.legR, b.legR, k) };
 }
 /** The same pose the other way round. */
@@ -100,16 +112,16 @@ export class Falling {
   private middle: Vector3;
 
   /** `yaw`: the way they face, in the rig's space. `belly`: how far this body's stomach sticks out past the athletic one's. */
-  constructor(rig: Rig, readonly kind: Fall, private yaw: number, private mirror: boolean, private floor: number, private belly = 0, already = false) {
+  constructor(rig: Rig, readonly kind: Down, private yaw: number, private mirror: boolean, private floor: number, private belly = 0, already = false) {
     this.from = rig.list.map((b) => b.local.clone());
     this.root = rig.root.clone();
     this.middle = rig.b["pelvis"]!.p.clone();
-    if (already) this.t = FALL_TIME[kind];
+    if (already) this.t = lasts(kind);
   }
   /** 0 on their feet to 1 lying down. */
-  get lying() { return smooth(0.55, 1, this.t / FALL_TIME[this.kind]); }
-  get alive() { return this.kind === "curl"; }
-  get still() { return this.t >= FALL_TIME[this.kind]; }
+  get lying() { return this.kind === "floored" ? smooth(0.7, FLAT, this.t) * (1 - smooth(ROLLS, 3.5, this.t)) : smooth(0.55, 1, this.t / lasts(this.kind)); }
+  get alive() { return this.kind === "curl" || this.kind === "floored"; }
+  get still() { return this.t >= lasts(this.kind); }
   /** Nothing about them will change again. */
   get done() { return this.still && !this.alive; }
 
@@ -118,7 +130,7 @@ export class Falling {
     const key = this.mirror ? flip(keyAt(this.kind, this.t)) : keyAt(this.kind, this.t), t = this.t;
     const own = smooth(0, 0.16, t), lying = this.lying;
     // Alive: breathing hard, and never quite still.
-    const ache = this.alive ? lying : 0, breath = Math.sin(t * 2.6) * ache, writhe = Math.sin(t * 0.9) * Math.sin(t * 0.37 + 1) * ache;
+    const out = this.kind === "floored", ache = this.alive ? lying * (out ? 0.3 : 1) : 0, breath = Math.sin(t * 2.6) * ache, writhe = Math.sin(t * 0.9) * Math.sin(t * 0.37 + 1) * ache;
     const body = rot(0, this.yaw).multiply(rot(key.tilt[0], key.tilt[1], key.tilt[2]));
     rig.list.forEach((b, i) => b.local.copy(this.from[i]!));
     const put = (bone: string, q: Quaternion) => rig.b[bone]!.local.copy(q);
@@ -185,7 +197,7 @@ export class Falling {
     }
     for (const [bone, end, r] of LINKS) {
       const a = rig.b[bone]!, e = rig.b[end]!, way = e.p.clone().sub(a.p), long = way.length(), limbIsArm = /^(upperArm|forearm|hand)/.test(bone);
-      const ground = this.floor + r, slack = this.alive ? 0 : lying * (limbIsArm ? 1 : 0.9);
+      const ground = this.floor + r, slack = this.kind === "curl" ? 0 : lying * (limbIsArm ? 1 : 0.9);
       const y = Math.max(ground, mix(e.p.y, ground, slack));
       if (Math.abs(y - e.p.y) < 0.002) continue;
       const rise = clamp((y - a.p.y) / long, -1, 1), flat = Math.hypot(way.x, way.z) || 1e-4, out = Math.sqrt(1 - rise * rise);
