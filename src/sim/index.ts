@@ -9,6 +9,7 @@ export * from "./streetTypes";
 export * from "./hoodProfiles";
 export * from "./blockDanger";
 export * from "./locomotion";
+export * from "./localEscape";
 export * from "./streetSituations";
 export * from "./streetWord";
 export * from "./streetCrowd";

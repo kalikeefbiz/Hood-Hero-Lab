@@ -20,6 +20,7 @@ import {
   type StreetObstacle,
   type StreetObstacleIndex,
 } from "./streetObstacles";
+import { isPointOnCityRoad } from "./streetSituations";
 import type { NavMap } from "./types";
 import type { StreetBody } from "./streetTypes";
 
@@ -224,7 +225,17 @@ export function stepPedestrianLocomotion(
     const ox = o.x - self.x;
     const oz = o.z - self.z;
     const dSq = ox * ox + oz * oz;
-    if (dSq > 36 || dSq < 1e-8) continue;
+    if (dSq > 36) continue;
+    if (dSq < 1e-8) {
+      // Exact overlap: deterministically steer apart instead of ignoring each other.
+      const sign = self.id < (o.id ?? "") ? -1 : 1;
+      const sx = rightX !== 0 || rightZ !== 0 ? rightX : 1;
+      const sz = rightX !== 0 || rightZ !== 0 ? rightZ : 0;
+      steerX += sx * sign * 3.0;
+      steerZ += sz * sign * 3.0;
+      closeCrowdCount++;
+      continue;
+    }
     const d = Math.sqrt(dSq);
 
     const oAhead = ox * dirX + oz * dirZ;
@@ -261,6 +272,9 @@ export function stepPedestrianLocomotion(
       steerZ -= (oz / d) * push;
       if (oAhead > 0.1) {
         closeCrowdCount++;
+        if (d < 0.64 && Math.abs(relLat) < 0.42 && !self.fleeing && !seg.isApproach) {
+          targetSpeed = Math.min(targetSpeed, self.desiredSpeed * Math.max(0.25, (d - 0.42) / 0.22));
+        }
       }
     }
 
@@ -535,4 +549,227 @@ export function stepPedestrianLocomotion(
     collidedWorld: resolved.collidedWorld,
     collidedFurniture: resolved.collidedFurniture,
   };
+}
+
+/** Minimum center-to-center separation (metres) enforced between outdoor pedestrians. */
+export const MIN_PERSON_SEPARATION = 0.56;
+
+export interface SeparableBody {
+  id: string;
+  x: number;
+  z: number;
+  /** Immovable actors (player, held people, seated/staff, doorway walkers) push others without being pushed. */
+  fixed: boolean;
+  /** True when the body was already on a roadbed before separation (sidewalk walkers stay off roadbeds). */
+  onRoad?: boolean;
+  /** Set to true if separation moved this body. */
+  moved?: boolean;
+}
+
+const COMPASS_8: readonly (readonly [number, number])[] = [
+  [1, 0],
+  [0.70710678, 0.70710678],
+  [0, 1],
+  [-0.70710678, 0.70710678],
+  [-1, 0],
+  [-0.70710678, -0.70710678],
+  [0, -1],
+  [0.70710678, -0.70710678],
+];
+
+function deterministicPairAngle(idA: string, idB: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < idA.length; i++) h = Math.imul(h ^ idA.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ 0x7c, 16777619);
+  for (let i = 0; i < idB.length; i++) h = Math.imul(h ^ idB.charCodeAt(i), 16777619);
+  return (((h >>> 0) % 360) * Math.PI) / 180;
+}
+
+const SEP_ORIG_X: number[] = [];
+const SEP_ORIG_Z: number[] = [];
+const SEP_ORDER: number[] = [];
+
+/**
+ * Enforces hard person-vs-person separation across a set of outdoor bodies so two people never
+ * collapse onto the same point — even when stuck or squeezed into a fence/wall corner.
+ *
+ * Every adjustment is clamped through `resolveFullCollision` (walls, fences, furniture) and
+ * refuses to push sidewalk pedestrians onto a roadbed. Per-frame displacement is smoothly capped
+ * at 60 fps (`dt > 0`) so separation never causes snap jumps. Zero-allocation sweep-and-prune
+ * fast path when no bodies overlap.
+ */
+export function resolveCrowdBodySeparation(
+  bodies: SeparableBody[],
+  navMap: Pick<NavMap, "obstacles" | "fences" | "bounds">,
+  dt: number,
+  obstacleIndex: StreetObstacleIndex = DEFAULT_STREET_OBSTACLE_INDEX,
+  minGap = MIN_PERSON_SEPARATION,
+  wallRadius = 0.38,
+): void {
+  const n = bodies.length;
+  if (n < 2) return;
+
+  const minGapSq = minGap * minGap;
+  // Cap per-frame push at 60 fps well below the 0.18 m snap-jump limit (0.055 m + 0.06 m run < 0.12 m);
+  // two completely co-located people still separate to >= 0.56 m within ~6 frames (0.10 s).
+  const maxStep = dt > 0 ? Math.min(minGap, Math.max(0.055, 3.2 * dt)) : minGap;
+  const sweepBand = minGap + maxStep * 2;
+
+  if (SEP_ORIG_X.length < n) {
+    SEP_ORIG_X.length = n;
+    SEP_ORIG_Z.length = n;
+    SEP_ORDER.length = n;
+  }
+  for (let i = 0; i < n; i++) {
+    const b = bodies[i]!;
+    SEP_ORIG_X[i] = b.x;
+    SEP_ORIG_Z[i] = b.z;
+    SEP_ORDER[i] = i;
+    b.moved = false;
+  }
+
+  // Insertion sort index order by x for O(n) sweep-and-prune pair filtering.
+  for (let k = 1; k < n; k++) {
+    const idx = SEP_ORDER[k]!;
+    const xVal = bodies[idx]!.x;
+    let m = k - 1;
+    while (m >= 0 && bodies[SEP_ORDER[m]!]!.x > xVal) {
+      SEP_ORDER[m + 1] = SEP_ORDER[m]!;
+      m--;
+    }
+    SEP_ORDER[m + 1] = idx;
+  }
+
+  const ensureOnRoad = (b: SeparableBody): boolean => {
+    if (b.onRoad === undefined) {
+      b.onRoad = isPointOnCityRoad(b.x, b.z, 0.14);
+    }
+    return b.onRoad;
+  };
+
+  const tryPlace = (idx: number, candX: number, candZ: number): { x: number; z: number } | null => {
+    const b = bodies[idx]!;
+    const wasOnRoad = ensureOnRoad(b);
+    let tx = candX;
+    let tz = candZ;
+    const ox = SEP_ORIG_X[idx]!;
+    const oz = SEP_ORIG_Z[idx]!;
+    const odx = tx - ox;
+    const odz = tz - oz;
+    const olen = Math.hypot(odx, odz);
+    if (olen > maxStep && olen > 1e-6) {
+      tx = ox + (odx / olen) * maxStep;
+      tz = oz + (odz / olen) * maxStep;
+    }
+    const res = resolveFullCollision(
+      b.x,
+      b.z,
+      tx,
+      tz,
+      navMap,
+      wallRadius,
+      FURNITURE_BODY_RADIUS,
+      obstacleIndex,
+    );
+    if (!wasOnRoad && isPointOnCityRoad(res.x, res.z, 0.16)) {
+      return null;
+    }
+    return { x: res.x, z: res.z };
+  };
+
+  for (let pass = 0; pass < 3; pass++) {
+    let anyOverlap = false;
+    for (let ai = 0; ai < n; ai++) {
+      const i = SEP_ORDER[ai]!;
+      const a = bodies[i]!;
+      const ax0 = SEP_ORIG_X[i]!;
+      for (let bi = ai + 1; bi < n; bi++) {
+        const j = SEP_ORDER[bi]!;
+        if (SEP_ORIG_X[j]! - ax0 > sweepBand) break;
+        const b = bodies[j]!;
+        if (a.fixed && b.fixed) continue;
+        const curDx = b.x - a.x;
+        if (curDx > minGap || curDx < -minGap) continue;
+        const curDz = b.z - a.z;
+        if (curDz > minGap || curDz < -minGap) continue;
+        const curDSq = curDx * curDx + curDz * curDz;
+        if (curDSq >= minGapSq) continue;
+
+        anyOverlap = true;
+        const d = Math.sqrt(curDSq);
+        let ux: number;
+        let uz: number;
+        if (d > 1e-4) {
+          ux = curDx / d;
+          uz = curDz / d;
+        } else {
+          const ang = deterministicPairAngle(a.id, b.id);
+          ux = Math.cos(ang);
+          uz = Math.sin(ang);
+        }
+
+        const need = minGap - d + 0.004;
+        if (!a.fixed && !b.fixed) {
+          const half = Math.min(need * 0.52, maxStep);
+          const nextA = tryPlace(i, a.x - ux * half, a.z - uz * half);
+          const nextB = tryPlace(j, b.x + ux * half, b.z + uz * half);
+          if (nextA && Math.hypot(nextA.x - a.x, nextA.z - a.z) > 1e-5) {
+            a.x = nextA.x;
+            a.z = nextA.z;
+            a.moved = true;
+          }
+          if (nextB && Math.hypot(nextB.x - b.x, nextB.z - b.z) > 1e-5) {
+            b.x = nextB.x;
+            b.z = nextB.z;
+            b.moved = true;
+          }
+        } else if (!a.fixed) {
+          const push = Math.min(need, maxStep);
+          const nextA = tryPlace(i, a.x - ux * push, a.z - uz * push);
+          if (nextA && Math.hypot(nextA.x - a.x, nextA.z - a.z) > 1e-5) {
+            a.x = nextA.x;
+            a.z = nextA.z;
+            a.moved = true;
+          }
+        } else {
+          const push = Math.min(need, maxStep);
+          const nextB = tryPlace(j, b.x + ux * push, b.z + uz * push);
+          if (nextB && Math.hypot(nextB.x - b.x, nextB.z - b.z) > 1e-5) {
+            b.x = nextB.x;
+            b.z = nextB.z;
+            b.moved = true;
+          }
+        }
+
+        // Corner-squeeze fallback: if the direct axis was blocked by a fence/wall corner, slide
+        // a movable body toward the open side of the corner along the best of 8 compass directions.
+        const postD = Math.hypot(b.x - a.x, b.z - a.z);
+        if (postD < minGap - 0.015 && postD < d + 0.015) {
+          const moverIdx = !b.fixed ? j : i;
+          const otherIdx = moverIdx === j ? i : j;
+          const mover = bodies[moverIdx]!;
+          const other = bodies[otherIdx]!;
+          const slideDist = Math.min(minGap - postD + 0.03, maxStep);
+          let bestPos: { x: number; z: number } | null = null;
+          let bestDist = postD + 0.005;
+          for (let k = 0; k < COMPASS_8.length; k++) {
+            const [cx, cz] = COMPASS_8[k]!;
+            const cand = tryPlace(moverIdx, mover.x + cx * slideDist, mover.z + cz * slideDist);
+            if (!cand) continue;
+            const sep = Math.hypot(cand.x - other.x, cand.z - other.z);
+            if (sep > bestDist) {
+              bestDist = sep;
+              bestPos = cand;
+            }
+          }
+          if (bestPos) {
+            mover.x = bestPos.x;
+            mover.z = bestPos.z;
+            mover.moved = true;
+          }
+        }
+      }
+    }
+    if (!anyOverlap) break;
+  }
 }
