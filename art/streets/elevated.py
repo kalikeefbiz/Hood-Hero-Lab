@@ -98,34 +98,31 @@ def bend(m, x, z, turn):
                     m.box(1.06, 5.55, 0, 10.48, 0.69, 0.73, STEEL)
 
 
-def train(m, x, z, turn):
-    # Stationary rolling stock, part of the elevated streetscape.
-    with m.local(x, z, turn):
-        for car in [-1, 0, 1]:
-            with m.local(0, 16.9 * car):
-                m.box(0, 7.17, 0, 3.02, 2.87, 16.5, "b4b4ae")
-                m.box(0, 10.04, 0, 2.76, 0.22, 16.21, "777e7f")
-                m.box(0, 6.91, 0, 2.4, 0.33, 15.73, BLACK)
-                for s in [-1, 1]:
-                    m.box(0, 6.76, 5.8 * s, 2.43, 0.48, 2.6, IRON)
-                    m.box(0, 10.22, s * 4.17, 2.2, 0.29, 2.96, "7e8179")
-                    with m.local(0, s * 8.25, 0 if s == 1 else pi):
-                        m.panel(0, 8.32, 0.025, 2.7, 1.27, "d1e6ec", "Glass", window("carriage"))
-                        m.box(0, 7.23, 0.05, 3, 0.21, 0.13, "324860")
-                        for a in [-1, 1]:
-                            m.box(a * 1.23, 7.71, 0.06, 0.24, 0.21, 0.13, CREAM, "Bulb")
-                    with m.local(s * 1.51, 0, s * pi / 2):
-                        for y in [7.31, 7.53, 7.75, 7.97, 9.76]:
-                            m.box(0, y, 0.017, 16.48, 0.053, 0.048, "686e70")
-                        m.panel(0, 8.13, 0.026, 16.48, 0.19, "313e66")
-                        for k in range(10):
-                            a = (k - 4.5) * 1.61
-                            if k in [1, 5, 8]:
-                                m.panel(a, 7.26, 0.063, 1.49, 2.44, "737b7e")
-                                m.panel(a, 8.34, 0.076, 1.19, 1.17, "f6e5bf", "Glass", window("carriage"))
-                                m.panel(a, 7.26, 0.082, 0.05, 2.44, IRON)
-                            else:
-                                m.panel(a, 8.39, 0.048, 1.35, 1.12, "faede6", "Glass", window("carriage"))
+def car(m):
+    """One carriage, its middle at the origin and its length along z. el_train.py saves it; src/strip/elTrain.ts runs it."""
+    m.box(0, 7.17, 0, 3.02, 2.87, 16.5, "b4b4ae")
+    m.box(0, 10.04, 0, 2.76, 0.22, 16.21, "777e7f")
+    m.box(0, 6.91, 0, 2.4, 0.33, 15.73, BLACK)
+    for s in [-1, 1]:
+        m.box(0, 6.76, 5.8 * s, 2.43, 0.48, 2.6, IRON)
+        m.box(0, 10.22, s * 4.17, 2.2, 0.29, 2.96, "7e8179")
+        with m.local(0, s * 8.25, 0 if s == 1 else pi):
+            m.panel(0, 8.32, 0.025, 2.7, 1.27, "d1e6ec", "Glass", window("carriage"))
+            m.box(0, 7.23, 0.05, 3, 0.21, 0.13, "324860")
+            for a in [-1, 1]:
+                m.box(a * 1.23, 7.71, 0.06, 0.24, 0.21, 0.13, CREAM, "Bulb")
+        with m.local(s * 1.51, 0, s * pi / 2):
+            for y in [7.31, 7.53, 7.75, 7.97, 9.76]:
+                m.box(0, y, 0.017, 16.48, 0.053, 0.048, "686e70")
+            m.panel(0, 8.13, 0.026, 16.48, 0.19, "313e66")
+            for k in range(10):
+                a = (k - 4.5) * 1.61
+                if k in [1, 5, 8]:
+                    m.panel(a, 7.26, 0.063, 1.49, 2.44, "737b7e")
+                    m.panel(a, 8.34, 0.076, 1.19, 1.17, "f6e5bf", "Glass", window("carriage"))
+                    m.panel(a, 7.26, 0.082, 0.05, 2.44, IRON)
+                else:
+                    m.panel(a, 8.39, 0.048, 1.35, 1.12, "faede6", "Glass", window("carriage"))
 
 
 def station(m):

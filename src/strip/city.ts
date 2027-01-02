@@ -26,6 +26,7 @@ import { createSurfaces } from "./surfaces";
 import { createTrees, uproot } from "./trees";
 import { emptyWindows, fillWindows, glowByWindow, useWindowSheet } from "./windows";
 import { createSharedTextures } from "./sharedTextures";
+import { startElTrain } from "./elTrain";
 import { WALLS, FENCES, DOORS, STOREFRONTS, HOUSES, PLAYER_START, GATHERING_SPOTS } from "./cityMap";
 import { anchorById } from "./anchors";
 import { arrest, referArrest } from "../systems/Incarceration";
@@ -359,6 +360,15 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       return p.then((s) => s.clone());
     };
     let onBytes: (() => void) | null = null;
+    // Not loadScene: the weathering it paints on is fixed to the ground, and would slide along a moving train.
+    const elTrain = startElTrain(scene, async () => {
+      const { scene: car } = await loader.loadAsync(url("assets/trains/el-car.glb"));
+      await sharedTextures.attach(car);
+      tune(car, "assets/trains/el-car.glb");
+      car.traverse((o) => { o.castShadow = false; });
+      applyMode();
+      return car;
+    });
     const detail = streetDetail();
     // Past the edge of the Westside: background streets, so the city doesn't stop at bare sky.
     const edge = cityEdge();
@@ -995,6 +1005,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       workshop?.update(dt);
       saveTimer += dt;
       if (saveDue || saveTimer > 30) { saveDue = false; saveTimer = 0; save(); }
+      elTrain.update(dt, here);
       simUi.update(dt);
       preview.update(dt);
       controls?.update();
@@ -1011,7 +1022,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
           room: shop ? "store" : workshop?.inside ? "workshop" : null,
           scene: opening?.arriving ? "arrival" : walk?.combat.active ? "combat" : reading ? "reading" : "street",
         }, {
-          minute: session.time.minuteOfDay, riders: train.arrived + train.departed, balls: crowd.getBalls(),
+          minute: session.time.minuteOfDay, riders: train.arrived + train.departed + elTrain.passes, balls: crowd.getBalls(),
         });
       }
       followSun();
@@ -1153,7 +1164,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
 
     api = {
       scene, camera, controls, renderer: r, view, preview: preview.api, walk: walk?.api ?? null, workshop, sim: living.sim,
-      session, living, interiors, fly, get noclip() { return noclip; }, save, sharpness, phoneTest, combat: walk?.combat ?? null, gear, condition, opening, street, trapping, get review() { return review; }, get lineup() { return lineup; }, setMode: (m: Mode) => { mode = m; applyMode(); },
+      session, living, elTrain, interiors, fly, get noclip() { return noclip; }, save, sharpness, phoneTest, combat: walk?.combat ?? null, gear, condition, opening, street, trapping, get review() { return review; }, get lineup() { return lineup; }, setMode: (m: Mode) => { mode = m; applyMode(); },
       /** Sandbox clock speed (the campaign always runs at 1×). */
       setSpeed: (n: number) => { if (session.mode === "sandbox") speed.value = n; },
       dev: dev ? levers : null,
