@@ -45,11 +45,20 @@ import {
 } from "./pathfinding";
 import {
   FURNITURE_BODY_RADIUS,
+  MIN_PERSON_SEPARATION,
+  resolveCrowdBodySeparation,
   resolveFullCollision,
   shortestAngleDelta,
   stepPedestrianLocomotion,
   turnAngleToward,
+  type SeparableBody,
 } from "./locomotion";
+import {
+  findLocalEscapeRoute,
+  isSegmentClearOfWorld,
+  segmentCrossesCityRoad,
+  type EscapePoint,
+} from "./localEscape";
 import {
   DEFAULT_CITY_PLACE_INDEX,
   isPlaceOpen,
@@ -284,7 +293,16 @@ interface StreetWalker {
   midBlockCooldownSec: number;
   /** Active personal mid-block crossing target (bypasses graph corner when chosen). */
   jaywalkTarget: { x: number; z: number; resumeNodeId: string; resumeIndex: number } | null;
+  /** Ordered off-graph waypoints leading out of a fenced lot/court/yard/park onto `path[0]`. */
+  escapeWay: EscapePoint[];
+  /** Segment start point for the active `escapeWay[0]` leg. */
+  escapeFrom: EscapePoint;
   stallSec: number;
+  /** Seconds spent pushing against a wall or fence on the current leg. */
+  wallPushSec: number;
+  /** Most recent waypoint node that proved blocked (temporarily avoided on immediate replan). */
+  blockedNodeId: string | null;
+  blockedNodeSec: number;
   /** Pre-allocated output snapshot reused every frame. */
   snapshot: StreetPerson;
 }
@@ -465,6 +483,8 @@ export class StreetCrowdSim {
   private readonly edgeLookup = new Map<string, NavEdge>();
   /** Sidewalk nodes indexed into 16 m buckets for fast nearby spawn / destination queries. */
   private readonly spawnGrid = new Map<number, NavNode[]>();
+  /** All connected NavNodes (sidewalk, portal/gate, spot, door, porch, crosswalk) indexed into 16 m buckets. */
+  private readonly allNodeGrid = new Map<number, NavNode[]>();
   /** Cross-street opposite sidewalk lookup for rare personal mid-block crossings. */
   private readonly ewLinesByZ = new Map<number, NavNode[]>();
   private nextWalkerSeq = 1;
@@ -483,6 +503,9 @@ export class StreetCrowdSim {
   private readonly allBodiesScratch: StreetBody[] = [];
   private readonly policeScratch: StreetBody[] = [];
   private readonly placeQueryScratch: CityPlace[] = [];
+  private readonly nodeQueryScratch: NavNode[] = [];
+  private readonly sepBodiesScratch: SeparableBody[] = [];
+  private readonly sepWalkersScratch: (StreetWalker | null)[] = [];
   private readonly snapshotOut: StreetPerson[] = [];
   private readonly scenes: readonly StreetScene[];
   private readonly live = new Map<string, LiveScene>();
@@ -576,20 +599,30 @@ export class StreetCrowdSim {
       }
     }
 
-    // Build sidewalk node list across all built districts (exclude elevated stairs for spawns).
+    // Index connected NavNodes for fast local escape & sidewalk spawn queries.
     for (const n of this.navMap.nodes) {
+      const adj = this.navIndex.adjacency.get(n.id);
+      if (!adj || adj.length === 0) continue;
+      if (this.excludeDowntown && inBounds(downtown, n.x, n.z)) continue;
+      const cellKey = bodyCellKey(Math.floor(n.x / BODY_CELL), Math.floor(n.z / BODY_CELL));
+      if (!n.id.startsWith("in:") && !n.id.startsWith("sw:nawf-stairs:")) {
+        let allBucket = this.allNodeGrid.get(cellKey);
+        if (!allBucket) {
+          allBucket = [];
+          this.allNodeGrid.set(cellKey, allBucket);
+        }
+        allBucket.push(n);
+      }
+
       if (n.kind !== "sidewalk") continue;
       if (n.id.startsWith("sw:nawf-stairs:")) continue;
-      if (this.excludeDowntown && inBounds(downtown, n.x, n.z)) continue;
-      const adj = this.navIndex.adjacency.get(n.id);
-      if (!adj || adj.every((a) => a.edge.kind === "approach")) continue;
+      if (adj.every((a) => a.edge.kind === "approach")) continue;
       this.spawnNodes.push(n);
 
-      const k = bodyCellKey(Math.floor(n.x / BODY_CELL), Math.floor(n.z / BODY_CELL));
-      let bucket = this.spawnGrid.get(k);
+      let bucket = this.spawnGrid.get(cellKey);
       if (!bucket) {
         bucket = [];
-        this.spawnGrid.set(k, bucket);
+        this.spawnGrid.set(cellKey, bucket);
       }
       bucket.push(n);
 
@@ -1005,7 +1038,78 @@ export class StreetCrowdSim {
       }
     }
 
+    // 5. Enforce hard person-vs-person separation so nobody stands inside another person, even in corners.
+    this.separateCrowdBodies(ctx.player, ctx.extraBodies, dt > 0 ? Math.min(dt, 0.1) : 0);
+
     return this.getStreetPeople();
+  }
+
+  /** Enforces minimum physical separation across all outdoor walkers, player, and extra bodies. */
+  private separateCrowdBodies(
+    player: { x: number; z: number },
+    extraBodies: readonly StreetBody[] | undefined,
+    dt: number,
+  ): void {
+    let count = 0;
+    const pushBody = (id: string, x: number, z: number, fixed: boolean, walker: StreetWalker | null) => {
+      let slot = this.sepBodiesScratch[count];
+      if (!slot) {
+        slot = { id, x, z, fixed };
+        this.sepBodiesScratch.push(slot);
+      } else {
+        slot.id = id;
+        slot.x = x;
+        slot.z = z;
+        slot.fixed = fixed;
+        slot.onRoad = undefined;
+        slot.moved = false;
+      }
+      this.sepWalkersScratch[count] = walker;
+      count++;
+    };
+
+    pushBody("__player__", player.x, player.z, true, null);
+
+    if (extraBodies) {
+      for (let i = 0; i < extraBodies.length; i++) {
+        const eb = extraBodies[i]!;
+        pushBody(eb.id ?? `extra:${i}`, eb.x, eb.z, true, null);
+      }
+    }
+
+    for (let i = 0; i < this.walkers.length; i++) {
+      const w = this.walkers[i]!;
+      if (w.phase === "indoors") continue;
+      const fixed =
+        this.held.has(w.id) ||
+        w.phase === "entering_door" ||
+        w.phase === "exiting_door" ||
+        Boolean(w.scene?.scene.staff) ||
+        (w.phase === "scene" && w.sceneStep === "there" && Boolean(w.act.seat)) ||
+        (w.phase === "using_spot" && w.seat === "taken");
+      pushBody(w.id, w.x, w.z, fixed, w);
+    }
+
+    this.sepBodiesScratch.length = count;
+    this.sepWalkersScratch.length = count;
+
+    resolveCrowdBodySeparation(
+      this.sepBodiesScratch,
+      this.navMap,
+      dt,
+      this.obstacleIndex,
+      MIN_PERSON_SEPARATION,
+      0.38,
+    );
+
+    for (let i = 0; i < count; i++) {
+      const b = this.sepBodiesScratch[i]!;
+      const w = this.sepWalkersScratch[i];
+      if (!w || !b.moved) continue;
+      w.x = b.x;
+      w.z = b.z;
+      this.syncSnapshot(w);
+    }
   }
 
   /** People the host has hold of: whoever the player is talking to or fighting. */
@@ -1087,6 +1191,12 @@ export class StreetCrowdSim {
     w.postUpSec = 0;
     w.useSec = 0;
     w.jaywalkTarget = null;
+    w.escapeWay = [];
+    w.escapeFrom = { x: w.x, z: w.z };
+    w.stallSec = 0;
+    w.wallPushSec = 0;
+    w.blockedNodeId = null;
+    w.blockedNodeSec = 0;
     w.doing = "walk";
     if (from && run) { w.fleeSec = FLEE_DURATION_SEC; this.planFleeRoute(w, from); return; }
     this.planAwayRoute(w, from ?? { x: held.fromX, z: held.fromZ }, from ? 40 : 24, from ? 12 : 0, from ? "walking off from an argument" : "heading on");
@@ -1955,7 +2065,12 @@ export class StreetCrowdSim {
         unseenSec: 0,
         midBlockCooldownSec: 6,
         jaywalkTarget: null,
+        escapeWay: [],
+        escapeFrom: { x: resolved.x, z: resolved.z },
         stallSec: 0,
+        wallPushSec: 0,
+        blockedNodeId: null,
+        blockedNodeSec: 0,
         snapshot,
       };
     };
@@ -2162,7 +2277,12 @@ export class StreetCrowdSim {
       unseenSec: 0,
       midBlockCooldownSec: 12,
       jaywalkTarget: null,
+      escapeWay: [],
+      escapeFrom: { x: at.x, z: at.z },
       stallSec: 0,
+      wallPushSec: 0,
+      blockedNodeId: null,
+      blockedNodeSec: 0,
       snapshot,
     };
 
@@ -2247,54 +2367,70 @@ export class StreetCrowdSim {
     }
   }
 
+  private queryNearbyConnectedNodes(x: number, z: number, radius = 42): readonly NavNode[] {
+    this.nodeQueryScratch.length = 0;
+    const span = Math.ceil(radius / BODY_CELL);
+    const cx = Math.floor(x / BODY_CELL);
+    const cz = Math.floor(z / BODY_CELL);
+    const rSq = radius * radius;
+    for (let dx = -span; dx <= span; dx++) {
+      for (let dz = -span; dz <= span; dz++) {
+        const list = this.allNodeGrid.get(bodyCellKey(cx + dx, cz + dz));
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const n = list[i]!;
+          const nx = n.x - x;
+          const nz = n.z - z;
+          if (nx * nx + nz * nz <= rSq) {
+            this.nodeQueryScratch.push(n);
+          }
+        }
+      }
+    }
+    return this.nodeQueryScratch;
+  }
+
   private planAwayRoute(
     w: StreetWalker,
     threat: { x: number; z: number },
     distanceAway: number,
     minClearance: number,
     reason: string,
+    avoidNodeIds?: ReadonlySet<string>,
   ): void {
-    const crossesRoad = (x0: number, z0: number, x1: number, z1: number): boolean =>
-      isPointOnCityRoad(x0 + (x1 - x0) * 0.25, z0 + (z1 - z0) * 0.25, 0.05) ||
-      isPointOnCityRoad((x0 + x1) * 0.5, (z0 + z1) * 0.5, 0.05) ||
-      isPointOnCityRoad(x0 + (x1 - x0) * 0.75, z0 + (z1 - z0) * 0.75, 0.05);
-
-    let startNode: NavNode | undefined;
-    const currentId = w.path[Math.min(w.pathIndex, w.path.length - 1)] ?? w.originNodeId;
-    const existing = this.navIndex.nodeById.get(currentId);
-    if (
-      existing &&
-      Math.hypot(existing.x - w.x, existing.z - w.z) <= 6.0 &&
-      !crossesRoad(w.x, w.z, existing.x, existing.z)
-    ) {
-      startNode = existing;
-    }
-    if (!startNode) {
-      let bestStartDist = Infinity;
-      for (let i = 0; i < this.spawnNodes.length; i++) {
-        const n = this.spawnNodes[i]!;
-        const d = Math.hypot(n.x - w.x, n.z - w.z);
-        if (d >= bestStartDist) continue;
-        if (d > 1.0 && crossesRoad(w.x, w.z, n.x, n.z)) continue;
-        bestStartDist = d;
-        startNode = n;
-      }
-      if (!startNode) startNode = existing;
-    }
-    if (!startNode) return;
-    const startComp = this.navIndex.componentByNodeId.get(startNode.id);
-    if (startComp === undefined) return;
-
     const awayX = w.x - threat.x;
     const awayZ = w.z - threat.z;
     const awayLen = Math.hypot(awayX, awayZ) || 1;
     const goalX = w.x + (awayX / awayLen) * distanceAway;
     const goalZ = w.z + (awayZ / awayLen) * distanceAway;
 
+    const downtown = DISTRICT_FRAMES.downtown.bounds;
+    const excludeNode = this.excludeDowntown
+      ? (n: NavNode) => inBounds(downtown, n.x, n.z)
+      : undefined;
+
+    const escape = findLocalEscapeRoute(w.x, w.z, {
+      navMap: this.navMap,
+      navIndex: this.navIndex,
+      obstacleIndex: this.obstacleIndex,
+      candidates: this.queryNearbyConnectedNodes(w.x, w.z, 42),
+      avoidNodeIds,
+      excludeNode,
+      avoidRoadCrossing: true,
+      preferToward: { x: goalX, z: goalZ },
+      wallMargin: 0.35,
+    });
+    if (!escape) return;
+
+    const startNode = escape.node;
+    const startComp = this.navIndex.componentByNodeId.get(startNode.id);
+    if (startComp === undefined) return;
+
     let best: NavNode | null = null;
     let bestDist = Infinity;
     for (let i = 0; i < this.spawnNodes.length; i++) {
       const n = this.spawnNodes[i]!;
+      if (n.id === startNode.id) continue;
       if (this.navIndex.componentByNodeId.get(n.id) !== startComp) continue;
       if (Math.hypot(n.x - threat.x, n.z - threat.z) < minClearance) continue;
       const d = Math.hypot(n.x - goalX, n.z - goalZ);
@@ -2303,29 +2439,64 @@ export class StreetCrowdSim {
         best = n;
       }
     }
+    if (!best) {
+      // Fallback: pick any node in the same component farthest from threat if minClearance excluded all.
+      let maxThreatDist = -1;
+      for (let i = 0; i < this.spawnNodes.length; i++) {
+        const n = this.spawnNodes[i]!;
+        if (n.id === startNode.id) continue;
+        if (this.navIndex.componentByNodeId.get(n.id) !== startComp) continue;
+        const td = Math.hypot(n.x - threat.x, n.z - threat.z);
+        if (td > maxThreatDist) {
+          maxThreatDist = td;
+          best = n;
+        }
+      }
+    }
     if (!best) return;
-    const downtown = DISTRICT_FRAMES.downtown.bounds;
+
     const routeGuard = this.excludeDowntown
       ? (n: NavNode) => (inBounds(downtown, n.x, n.z) ? Infinity : 1)
       : undefined;
     const path = findNavPath(this.navIndex, startNode.id, best.id, undefined, routeGuard);
     if (path && path.length >= 2) {
       w.path = path;
-      // Start at path[0] when not already on startNode so we reach the sidewalk corner before crossing.
-      const distToStart = Math.hypot(startNode.x - w.x, startNode.z - w.z);
+      w.escapeFrom = { x: w.x, z: w.z };
       const nextNode = this.navIndex.nodeById.get(path[1]!);
-      w.pathIndex =
-        distToStart > 1.2 || (nextNode && crossesRoad(w.x, w.z, nextNode.x, nextNode.z)) ? 0 : 1;
+      if (escape.waypoints.length > 0) {
+        w.escapeWay = escape.waypoints;
+        w.pathIndex = 1;
+      } else if (
+        nextNode &&
+        (!isSegmentClearOfWorld(w.x, w.z, nextNode.x, nextNode.z, this.navMap, 0.35) ||
+          segmentCrossesCityRoad(w.x, w.z, nextNode.x, nextNode.z, 0.05))
+      ) {
+        w.escapeWay = [{ x: startNode.x, z: startNode.z }];
+        w.pathIndex = 1;
+      } else {
+        w.escapeWay = [];
+        w.pathIndex = 1;
+      }
       w.jaywalkTarget = null;
       w.activePlace = null;
+      w.stallSec = 0;
+      w.wallPushSec = 0;
+      w.sceneLookSec = Math.max(w.sceneLookSec, 10);
+      w.restLookSec = Math.max(w.restLookSec, 10);
+      w.originNodeId = startNode.id;
+      w.originLabel = nodeLabel(startNode, this.placeIndex);
       w.destinationNodeId = best.id;
       w.destinationLabel = nodeLabel(best, this.placeIndex);
       w.reason = reason;
     }
   }
 
-  private planFleeRoute(w: StreetWalker, danger: { x: number; z: number }): void {
-    this.planAwayRoute(w, danger, 58, SCARED_RADIUS + 15, "fleeing street violence");
+  private planFleeRoute(
+    w: StreetWalker,
+    danger: { x: number; z: number },
+    avoidNodeIds?: ReadonlySet<string>,
+  ): void {
+    this.planAwayRoute(w, danger, 58, SCARED_RADIUS + 15, "fleeing street violence", avoidNodeIds);
   }
 
   private walkerSafetyContext(w: StreetWalker): PersonSafetyContext {
@@ -2433,7 +2604,31 @@ export class StreetCrowdSim {
     preferShop = false,
   ): void {
     const curId = fromPlace?.navNodeId ?? w.path[Math.min(w.path.length - 1, w.pathIndex)] ?? w.destinationNodeId;
-    const curNode = this.navIndex.nodeById.get(curId);
+    let curNode = this.navIndex.nodeById.get(curId);
+    let escapeWay: EscapePoint[] = [];
+    // If the walker is physically separated from curNode by a fence/wall or far off-graph,
+    // route from their real position through the real opening instead of assuming they stand on curNode.
+    if (
+      !curNode ||
+      (!fromPlace && Math.hypot(curNode.x - w.x, curNode.z - w.z) > 3.5) ||
+      !isSegmentClearOfWorld(w.x, w.z, curNode.x, curNode.z, this.navMap, 0.35)
+    ) {
+      const downtown = DISTRICT_FRAMES.downtown.bounds;
+      const escape = findLocalEscapeRoute(w.x, w.z, {
+        navMap: this.navMap,
+        navIndex: this.navIndex,
+        obstacleIndex: this.obstacleIndex,
+        candidates: this.queryNearbyConnectedNodes(w.x, w.z, 42),
+        avoidNodeIds: w.blockedNodeId ? new Set([w.blockedNodeId]) : undefined,
+        excludeNode: this.excludeDowntown ? (n) => inBounds(downtown, n.x, n.z) : undefined,
+        avoidRoadCrossing: true,
+        wallMargin: 0.35,
+      });
+      if (escape) {
+        curNode = escape.node;
+        escapeWay = escape.waypoints;
+      }
+    }
     if (!curNode) return;
     const trip = this.pickDestinationFor(curNode, hourOfDay, this.walkerSafetyContext(w), {
       homePlaceId: w.homePlaceId,
@@ -2469,6 +2664,10 @@ export class StreetCrowdSim {
     );
     w.path = trip.path;
     w.pathIndex = 1;
+    w.escapeWay = escapeWay;
+    w.escapeFrom = { x: w.x, z: w.z };
+    w.stallSec = 0;
+    w.wallPushSec = 0;
     w.tripSeq++;
     w.jaywalkTarget = null;
     if (w.partnerId) {
@@ -2490,6 +2689,10 @@ export class StreetCrowdSim {
         p.reason = w.reason;
         p.path = [...trip.path];
         p.pathIndex = 1;
+        p.escapeWay = escapeWay.map((pt) => ({ ...pt }));
+        p.escapeFrom = { x: p.x, z: p.z };
+        p.stallSec = 0;
+        p.wallPushSec = 0;
         p.pauseSec = w.pauseSec;
         p.postUpSec = w.postUpSec;
         p.stand = null;
@@ -2498,6 +2701,140 @@ export class StreetCrowdSim {
         p.jaywalkTarget = null;
       }
     }
+  }
+
+  /**
+   * Recovers a walker who has been pushing against a fence/wall or stalled on a blocked leg:
+   * remembers the failed target node briefly, finds an unobstructed path out of their current
+   * physical position (including through gates/openings), and continues or replans cleanly.
+   */
+  private rerouteFromBlocked(
+    w: StreetWalker,
+    hourOfDay: number,
+    danger: { x: number; z: number } | null,
+  ): void {
+    const failedNodeId =
+      w.escapeWay.length === 0 ? (w.path[Math.min(w.pathIndex, w.path.length - 1)] ?? null) : null;
+    if (failedNodeId) {
+      w.blockedNodeId = failedNodeId;
+      w.blockedNodeSec = 6.0;
+    }
+    w.stallSec = 0;
+    w.wallPushSec = 0;
+    w.jaywalkTarget = null;
+    w.escapeWay = [];
+    w.escapeFrom = { x: w.x, z: w.z };
+
+    const avoid = w.blockedNodeId ? new Set([w.blockedNodeId]) : undefined;
+    if (w.fleeSec > 0 && danger) {
+      this.planFleeRoute(w, danger, avoid);
+      return;
+    }
+
+    const downtown = DISTRICT_FRAMES.downtown.bounds;
+    const excludeNode = this.excludeDowntown
+      ? (n: NavNode) => inBounds(downtown, n.x, n.z)
+      : undefined;
+    const escape = findLocalEscapeRoute(w.x, w.z, {
+      navMap: this.navMap,
+      navIndex: this.navIndex,
+      obstacleIndex: this.obstacleIndex,
+      candidates: this.queryNearbyConnectedNodes(w.x, w.z, 42),
+      avoidNodeIds: avoid,
+      excludeNode,
+      avoidRoadCrossing: true,
+      wallMargin: 0.35,
+    });
+    if (!escape) {
+      this.assignNextTrip(w, hourOfDay);
+      return;
+    }
+
+    // Try to keep walking toward the current destination (or leader's destination if paired)
+    // via the new unobstructed entry node so pairs stay together and shop trips complete.
+    const routeGuard = this.excludeDowntown
+      ? (n: NavNode) => (inBounds(downtown, n.x, n.z) ? Infinity : 1)
+      : undefined;
+    const mate = w.partnerId ? this.findWalker(w.partnerId) : undefined;
+    const targetDestId =
+      mate && mate.phase === "walking" && mate.destinationNodeId
+        ? mate.destinationNodeId
+        : w.destinationNodeId;
+    if (
+      targetDestId &&
+      targetDestId !== escape.node.id &&
+      targetDestId !== failedNodeId
+    ) {
+      const resumed = findNavPath(this.navIndex, escape.node.id, targetDestId, avoid, routeGuard);
+      if (resumed && resumed.length >= 2) {
+        w.path = resumed;
+        w.pathIndex = 1;
+        w.destinationNodeId = targetDestId;
+        if (mate && mate.phase === "walking") {
+          w.destinationLabel = mate.destinationLabel;
+          w.activePlace = mate.activePlace;
+        }
+        w.escapeFrom = { x: w.x, z: w.z };
+        const nextNode = this.navIndex.nodeById.get(resumed[1]!);
+        w.escapeWay =
+          escape.waypoints.length > 0
+            ? escape.waypoints
+            : nextNode &&
+                (!isSegmentClearOfWorld(w.x, w.z, nextNode.x, nextNode.z, this.navMap, 0.35) ||
+                  segmentCrossesCityRoad(w.x, w.z, nextNode.x, nextNode.z, 0.05))
+              ? [{ x: escape.node.x, z: escape.node.z }]
+              : [];
+        w.originNodeId = escape.node.id;
+        return;
+      }
+    }
+
+    // Otherwise pick a brand-new reachable destination starting from `escape.node`.
+    const trip = this.pickDestinationFor(escape.node, hourOfDay, this.walkerSafetyContext(w), {
+      homePlaceId: w.homePlaceId,
+      workPlaceId: w.workPlaceId,
+      actorId: w.id,
+      actorLook: w.look,
+    });
+    if (trip && trip.path.length >= 2) {
+      w.originNodeId = escape.node.id;
+      w.originLabel = nodeLabel(escape.node, this.placeIndex);
+      w.destinationNodeId = trip.dest.id;
+      w.destinationLabel = trip.destPlace ? trip.destPlace.label : nodeLabel(trip.dest, this.placeIndex);
+      w.activePlace = trip.destPlace;
+      w.path = trip.path;
+      w.pathIndex = 1;
+      w.escapeFrom = { x: w.x, z: w.z };
+      const nextNode = this.navIndex.nodeById.get(trip.path[1]!);
+      w.escapeWay =
+        escape.waypoints.length > 0
+          ? escape.waypoints
+          : nextNode &&
+              (!isSegmentClearOfWorld(w.x, w.z, nextNode.x, nextNode.z, this.navMap, 0.35) ||
+                segmentCrossesCityRoad(w.x, w.z, nextNode.x, nextNode.z, 0.05))
+            ? [{ x: escape.node.x, z: escape.node.z }]
+            : [];
+      w.tripSeq++;
+      // Keep paired walkers together when the reroute changes destination.
+      if (mate && mate.phase === "walking" && Math.hypot(mate.x - w.x, mate.z - w.z) < 6) {
+        mate.originNodeId = w.originNodeId;
+        mate.originLabel = w.originLabel;
+        mate.destinationNodeId = w.destinationNodeId;
+        mate.destinationLabel = w.destinationLabel;
+        mate.activePlace = w.activePlace;
+        mate.path = [...trip.path];
+        mate.pathIndex = 1;
+        mate.escapeFrom = { x: mate.x, z: mate.z };
+        mate.escapeWay = w.escapeWay.map((pt) => ({ ...pt }));
+        mate.stallSec = 0;
+        mate.wallPushSec = 0;
+        mate.jaywalkTarget = null;
+      }
+      return;
+    }
+
+    // Last resort: plan away from the blocked point.
+    this.planAwayRoute(w, { x: w.x, z: w.z }, 32, 8, "finding another way around", avoid);
   }
 
   private nearestPolice(x: number, z: number, radius: number): StreetBody | null {
@@ -2831,13 +3168,7 @@ export class StreetCrowdSim {
                 mate.fightReaction = "avoid";
                 mate.pauseSec = 0;
                 mate.postUpSec = 0;
-                mate.path = [...w.path];
-                mate.pathIndex = w.pathIndex;
-                mate.jaywalkTarget = null;
-                mate.activePlace = null;
-                mate.destinationNodeId = w.destinationNodeId;
-                mate.destinationLabel = w.destinationLabel;
-                mate.reason = "steering clear of a street fight";
+                this.planAwayRoute(mate, fight, 36, FIGHT_REACT_RADIUS + 8, "steering clear of a street fight");
               }
             }
           } else {
@@ -2996,6 +3327,92 @@ export class StreetCrowdSim {
       return;
     }
 
+    if (w.blockedNodeSec > 0) {
+      w.blockedNodeSec = Math.max(0, w.blockedNodeSec - dt);
+      if (w.blockedNodeSec <= 0) w.blockedNodeId = null;
+    }
+
+    // Handle active off-graph escape waypoints (walking out of a fenced lot, court, yard, or park).
+    if (w.escapeWay.length > 0) {
+      const wp = w.escapeWay[0]!;
+      const nextWp =
+        w.escapeWay[1] ??
+        (w.pathIndex < w.path.length ? this.navIndex.nodeById.get(w.path[w.pathIndex]!) : undefined);
+      const fleeing = w.fleeSec > 0;
+      const avoidingFight = w.fightReaction === "avoid" && Boolean(fight);
+      const speedBoost = avoidingFight ? 1.26 : w.hurryingThroughDanger ? w.dangerSpeedMult : 1.0;
+      const desiredSpeed = fleeing ? w.runSpeed : w.walkSpeed * speedBoost;
+      const prevDist = Math.hypot(wp.x - w.x, wp.z - w.z);
+      const res = stepPedestrianLocomotion(
+        {
+          id: w.id,
+          x: w.x,
+          z: w.z,
+          heading: w.heading,
+          speed: w.speed,
+          desiredSpeed,
+          preferredLaneNorm: 0,
+          currentLane: 0,
+          turnRate: w.turnRate,
+          fleeing,
+        },
+        {
+          fromX: w.escapeFrom.x,
+          fromZ: w.escapeFrom.z,
+          toX: wp.x,
+          toZ: wp.z,
+          nextX: nextWp?.x,
+          nextZ: nextWp?.z,
+          width: 1.5,
+          isCrosswalk: false,
+          isApproach: true,
+        },
+        nearby,
+        this.navMap,
+        dt,
+        this.obstacleIndex,
+        0.38,
+      );
+      const moved = Math.hypot(res.x - w.x, res.z - w.z);
+      w.x = res.x;
+      w.z = res.z;
+      w.heading = res.heading;
+      w.turnRate = res.turnRate;
+      w.speed = res.speed;
+      w.currentLane = res.currentLane;
+      if (w.carrySec > 0) {
+        w.carrySec = Math.max(0, w.carrySec - dt);
+        if (w.carrySec <= 0) w.carryActivity = null;
+      }
+      w.doing = fleeing
+        ? "flee"
+        : res.speed > 0.12
+          ? w.carrySec > 0 && w.carryActivity
+            ? w.carryActivity
+            : "walk"
+          : "wait";
+
+      const newDist = Math.hypot(wp.x - w.x, wp.z - w.z);
+      if (res.reachedWaypoint || newDist <= 0.42) {
+        w.escapeWay.shift();
+        w.escapeFrom = { x: w.x, z: w.z };
+        w.stallSec = 0;
+        w.wallPushSec = 0;
+      } else {
+        const progress = prevDist - newDist;
+        const impeded = progress < 0.45 * dt || moved < 0.55 * dt;
+        if (res.collidedWorld && impeded) w.wallPushSec += dt;
+        else w.wallPushSec = Math.max(0, w.wallPushSec - dt * 1.5);
+        if (progress < 0.15 * dt || moved < 0.22 * dt) w.stallSec += dt;
+        else w.stallSec = Math.max(0, w.stallSec - dt * 2.0);
+        if (w.wallPushSec >= 0.95 || w.stallSec >= 1.4) {
+          this.rerouteFromBlocked(w, hourOfDay, danger);
+        }
+      }
+      this.syncSnapshot(w);
+      return;
+    }
+
     if (w.pathIndex >= w.path.length) {
       const arrivedPlace = w.activePlace;
       const offer = arrivedPlace ? this.smartRegistry.getOffer(arrivedPlace.id) : undefined;
@@ -3129,12 +3546,15 @@ export class StreetCrowdSim {
         : undefined;
     const edge = this.edgeLookup.get(`${fromId}|${toId}`);
     const isApproach =
+      w.pathIndex === 0 ||
       edge?.kind === "approach" ||
       toNode.kind === "door" ||
       toNode.kind === "porch" ||
+      toNode.kind === "portal" ||
       toNode.kind === "spot" ||
       fromNode.kind === "door" ||
       fromNode.kind === "porch" ||
+      fromNode.kind === "portal" ||
       fromNode.kind === "spot";
     const isCrosswalk =
       edge?.kind === "crosswalk" || fromNode.kind === "crosswalk" || toNode.kind === "crosswalk";
@@ -3170,6 +3590,10 @@ export class StreetCrowdSim {
         ? w.walkSpeed * 1.08 * speedBoost
         : w.walkSpeed * speedBoost;
 
+    const segFromX = w.pathIndex === 0 ? w.x : fromNode.x;
+    const segFromZ = w.pathIndex === 0 ? w.z : fromNode.z;
+    const prevTargetDist = Math.hypot(toNode.x - w.x, toNode.z - w.z);
+
     const res = stepPedestrianLocomotion(
       {
         id: w.id,
@@ -3186,8 +3610,8 @@ export class StreetCrowdSim {
         fleeing,
       },
       {
-        fromX: fromNode.x,
-        fromZ: fromNode.z,
+        fromX: segFromX,
+        fromZ: segFromZ,
         toX: toNode.x,
         toZ: toNode.z,
         nextX: nextNode?.x,
@@ -3222,17 +3646,26 @@ export class StreetCrowdSim {
           : "walk"
         : "wait";
 
+    const newTargetDist = Math.hypot(toNode.x - w.x, toNode.z - w.z);
     if (res.reachedWaypoint) {
       w.pathIndex++;
       w.stallSec = 0;
-    } else if (moved < 0.015 * dt * 20) {
-      w.stallSec += dt;
-      if (w.stallSec > 1.8) {
-        w.stallSec = 0;
-        this.assignNextTrip(w, hourOfDay);
-      }
+      w.wallPushSec = 0;
     } else {
-      w.stallSec = 0;
+      const progress = prevTargetDist - newTargetDist;
+      const impeded = progress < 0.45 * dt || moved < 0.55 * dt;
+      if (res.collidedWorld && impeded) w.wallPushSec += dt;
+      else w.wallPushSec = Math.max(0, w.wallPushSec - dt * 1.5);
+      const touchingBarrier = res.collidedWorld || res.collidedFurniture;
+      if (touchingBarrier ? progress < 0.15 * dt || moved < 0.25 * dt : moved < 0.22 * dt) {
+        w.stallSec += dt;
+      } else {
+        w.stallSec = Math.max(0, w.stallSec - dt * 2.0);
+      }
+      const stallLimit = touchingBarrier ? 1.4 : w.partnerId ? 2.6 : 1.9;
+      if (w.wallPushSec >= 0.95 || w.stallSec >= stallLimit) {
+        this.rerouteFromBlocked(w, hourOfDay, danger);
+      }
     }
 
     this.syncSnapshot(w);
