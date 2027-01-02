@@ -1119,6 +1119,9 @@ export class StreetCrowdSim {
   private kept: string | null = null;
   keep(id: string | null): void { this.kept = id; }
 
+  /** Whether the host has hold of this person now. */
+  isHeld(id: string): boolean { return this.held.has(id); }
+
   /** Whether the player can stop this person: out on the street, and not on their way through a door or onto a train. */
   canHold(id: string): boolean {
     const w = this.findWalker(id);

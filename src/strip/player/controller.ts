@@ -4,6 +4,7 @@
 //
 // What it does NOT do: decide whether an interaction is allowed or what it costs (Codex's
 // engine), or move NPCs (Gemini's simulation).
+import type { Gaze } from "./eyes";
 import type { StreetAct } from "./streetPose";
 import { anchorsAt, type AnchorKind, type CityAnchor } from "../anchors";
 import { moveCircle, resolveCircle, MAP_SOLIDS, type Solids } from "./collision";
@@ -51,6 +52,8 @@ export interface PlayerView {
   readonly carrying?: CarriedBox | null;
   /** Sitting, eating, shopping in hand: people on the street (streetPose.ts). */
   readonly street?: StreetAct | null;
+  /** What they are looking at (eyes.ts). */
+  readonly eyes?: Gaze | null;
 }
 
 export interface ControllerOptions {

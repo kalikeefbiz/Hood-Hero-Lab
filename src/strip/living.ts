@@ -34,6 +34,11 @@ import { combatEngaged } from "../systems/CombatState";
 import { createHandgunMesh } from "./weaponVisuals";
 import { streetHeight } from "./centralMap";
 import { startCrowd, type Body } from "./crowd";
+import { gaze, type Onlooker } from "./attention";
+import { hoodAt } from "./crowdLooks";
+import { startOverheard, type Voice } from "./overheard";
+import { geoDistrictToZoneId } from "../sim/blockDanger";
+import { standing as nameIn, talkOf } from "../systems/StreetName";
 import { fallFor } from "./player/wounded";
 
 /** Draw settings for an approved rig from the registry. */
@@ -389,7 +394,7 @@ export function startLiving(host: LivingHost) {
       d.age += dt;
       if (far > FORGET || (d.age > (d.died ? TAKEN.dead : TAKEN.hurt) && far > 6 && !seen(d.x, d.z))) { away(i); continue; }
       if (!d.avatar) { const k = Math.min(1, d.age / 0.75) ** 2; d.root.rotation.x = (-k * Math.PI) / 2; d.root.position.y = streetHeight(d.x, d.z) + 0.13 * k; continue; }
-      cast.push({ avatar: d.avatar, pose: { x: d.x, z: d.z, heading: 0, speed: 0, motion: "idle", nearby: [] }, d: Math.hypot(d.x - eye.x, d.z - eye.z), always: d.age < 3 });
+      cast.push({ avatar: d.avatar, pose: { x: d.x, z: d.z, heading: 0, speed: 0, motion: "idle", nearby: [] }, d: Math.hypot(d.x - eye.x, d.z - eye.z), always: d.age < 3, who: null });
     }
   }
 
@@ -472,13 +477,13 @@ export function startLiving(host: LivingHost) {
   /** Shots in a street encounter that isn't one of gameplay's shootouts (story/street.ts): people get away from here. */
   let gunfire: Body | null = null;
   const setGunfire = (at: Body | null) => { gunfire = at; sim.gunsOut = at !== null; };
-  const crowd = host.crowd === undefined ? null : startCrowd(host.scene, host.loader, host.url, (dt, at) => sim.stepStreetCrowd(dt, { ...at, fight: playerFight }), host.crowd, () => sim.getStreetCrowd().getBalls());
+  const crowd = host.crowd === undefined ? null : startCrowd(host.scene, host.loader, host.url, (dt, at) => sim.stepStreetCrowd(dt, { ...at, fight: playerFight }), host.crowd, () => sim.getStreetCrowd().getBalls(), (id) => sim.getStreetCrowd().isHeld(id));
 
   // ------------------------------------------------------------ who is drawn, and how well
   const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 1.6);
   const seen = (x: number, z: number) => { ball.center.set(x, 1 + streetHeight(x, z), z); return frustum.intersectsSphere(ball); };
   /** Everyone on Astra's body this frame, with how to pose them; drawn nearest first. */
-  const cast: { avatar: AstraAvatar; pose: PlayerView; d: number; always: boolean }[] = [];
+  const cast: { avatar: AstraAvatar; pose: PlayerView; d: number; always: boolean; who: (Onlooker & { id: string; named: boolean; mate?: string }) | null }[] = [];
   const owed = new WeakMap<AstraAvatar, number>();
   let turn = 0;
   function drawCast(dt: number) {
@@ -558,6 +563,58 @@ export function startLiving(host: LivingHost) {
     return best;
   };
   let clock = 0;
+
+  // ------------------------------------------------------------ eyes and voices
+  const overheard = startOverheard(host.scene, streetHeight), voices = new Map<string, Voice>();
+  /** A card, a fight or a story scene has the player: nobody talks over it. */
+  let quiet = false;
+  const hush = (on: boolean) => { quiet = on; };
+  const clear = (ax: number, az: number, bx: number, bz: number) => !edgeBlocked(ax, az, bx, bz, 0.05);
+  /** What this hood has on the player, looked up once a second. */
+  let hood: ReturnType<typeof hoodAt> = null, name = { known: false, love: 0, hard: 0, foul: 0 }, deed: { deed: NonNullable<ReturnType<typeof talkOf>>["deed"]; key: string } | null = null, news = false, ask = 0;
+  const was = { x: 0, z: 0, speed: 0 };
+  const ABROAD = new Set(["talk", "listen"]);
+  /** Gives everyone close by somewhere to look, and lets the player catch what people are saying. */
+  function notice(dt: number, player: Body, state: GameState, unitsPerPx: number, ground: Body | null) {
+    if (dt > 0) {
+      const step = Math.hypot(player.x - was.x, player.z - was.z) / dt;
+      was.speed += ((step < 12 ? step : 0) - was.speed) * Math.min(1, dt * 8);
+    }
+    was.x = player.x; was.z = player.z;
+    const time = worldTime(state);
+    if ((ask -= dt) <= 0) {
+      ask = 1;
+      hood = hoodAt(player.x, player.z);
+      const zone = hood && geoDistrictToZoneId(hood) as typeof hood, talk = zone ? talkOf(state, zone) : null;
+      name = zone ? nameIn(state, zone) : { known: false, love: 0, hard: 0, foul: 0 };
+      deed = talk ? { deed: talk.deed, key: `${talk.deed}:${state.day}` } : null;
+      const now = state.day * 1440 + time.minuteOfDay;
+      news = sim.getSituationRecords().some((o) => o.hood === hood && o.outcome === "hands" && o.endedDay !== null && now - (o.endedDay * 1440 + (o.endedMinute ?? 0)) > 30 && now - (o.endedDay * 1440 + (o.endedMinute ?? 0)) < 1440);
+    }
+    const argument = sim.getActiveSituation(), heated = argument && (argument.isPhysical || argument.phase === "escalating" || argument.phase === "climax") ? argument : null;
+    const own = state.characters[state.playerId], gun = gunfire !== null || (own ? firearmState(own).drawn : false);
+    // Somebody just went down: nobody near chats on, and they look over there.
+    const body = down.find((d) => d.age < 90 && Math.hypot(d.x - player.x, d.z - player.z) < 25) ?? null;
+    voices.clear();
+    for (const c of cast) {
+      const w = c.who;
+      if (!w || Math.hypot(w.x - player.x, w.z - player.z) > 20) continue;
+      const kind = c.pose.street?.does?.kind;
+      voices.set(w.id, { id: w.id, x: c.pose.x, z: c.pose.z, kind: w.kind, named: w.named, top: c.pose.street?.seat ? 1.55 : w.named ? 2.15 : 2.02, talks: kind !== undefined && ABROAD.has(kind), mate: w.mate, moving: c.pose.speed > 0.1 });
+    }
+    overheard.step(dt, unitsPerPx, voices, { player: { x: player.x, z: player.z, speed: was.speed }, hour: time.minuteOfDay / 60, hood, deed, news, argument, clear, seen, quiet: quiet || playerFight !== null || gun || body !== null });
+    const scene = { player: { x: player.x, z: player.z, speed: was.speed }, gun, trouble: ground ?? (playerFight ? null : heated) ?? body, name };
+    for (const c of cast) {
+      const w = c.who;
+      // Nobody further off than this can be seen to look at anything.
+      if (!w || c.d > 18 || c.always) continue;
+      const role = overheard.role(w.id), talk = role ? overheard.talking! : null, other = talk ? voices.get(talk.a === w.id ? talk.b : talk.a) ?? null : w.mate ? voices.get(w.mate) ?? null : null;
+      const does = c.pose.street?.does;
+      const street = role && c.pose.speed < 0.1 && (!does || ABROAD.has(does.kind)) ? { street: { ...c.pose.street, does: role === "talk" ? { kind: "talk" as const, speaks: true } : { kind: "listen" as const } } } : null;
+      const eyes = gaze(w, scene, clock, other);
+      if (street || eyes) c.pose = { ...c.pose, ...street, ...(eyes ? { eyes } : {}) };
+    }
+  }
 
   const tmp = new THREE.Vector3();
   const live = new Set<string>();
@@ -690,7 +747,8 @@ export function startLiving(host: LivingHost) {
           ...(namedStreet ? { street: namedStreet } : {}),
           ...f.moves?.low(p, p.facing, engaged && drawn && p.speed < 0.15),
         };
-        if (f.draw instanceof AstraAvatar) cast.push({ avatar: f.draw, pose, d: Math.hypot(x - eye.x, z - eye.z), always: Boolean(jump) || drawn || engaged });
+        if (f.draw instanceof AstraAvatar) cast.push({ avatar: f.draw, pose, d: Math.hypot(x - eye.x, z - eye.z), always: Boolean(jump) || drawn || engaged,
+          who: staged.has(p.id) || post || hurtOf(p.id) > 0 ? null : { id: p.id, x, z, heading: pose.heading, look: numberOf(p.id), kind: officer ? "police" : "named", named: true, busy: ((k) => k === "phone" || k === "chess" || k === "dice")(pose.street?.does?.kind), ...(talking && mate ? { mate: mate.id } : {}) } });
         else f.draw.update(dt, pose);
         f.last.x = p.x; f.last.z = p.z;
       }
@@ -700,10 +758,15 @@ export function startLiving(host: LivingHost) {
     if (crowd) {
       const hour = worldTime(state).minuteOfDay / 60;
       crowd.update(dt, player, poses.filter((p) => !sim.getNpc(p.id)), seen, hour, danger);
-      for (const w of crowd.walkers) w.avatar.setHurt(hurtOf(w.id));
-      for (const w of crowd.walkers) cast.push({ avatar: w.avatar, pose: crowd.view(w), d: Math.hypot(w.x - eye.x, w.z - eye.z), always: false });
+      for (const w of crowd.walkers) {
+        const k = w.act?.does?.kind, hurt = hurtOf(w.id);
+        w.avatar.setHurt(hurt);
+        cast.push({ avatar: w.avatar, pose: crowd.view(w), d: Math.hypot(w.x - eye.x, w.z - eye.z), always: false,
+          who: hurt > 0 || w.held || k === "fists" || k === "duck" || k === "gun" ? null : { id: w.id, x: w.x, z: w.z, heading: w.heading, look: w.look, kind: w.kind, named: false, busy: k === "phone" || k === "chess" || k === "dice", ...(w.mate ? { mate: w.mate } : {}) } });
+      }
     }
     keepDown(dt, player, eye);
+    notice(dt, player, state, unitsPerPx, danger);
     drawCast(dt);
     // Only the nearest few get a tag, and a tag that would land on top of a nearer one is skipped,
     // so a crowd reads as people, not a pile of labels.
@@ -772,5 +835,5 @@ export function startLiving(host: LivingHost) {
   const officer = (who: string) => [...beat.values()].map((o) => ({ x: o.x, z: o.z, facing: o.heading, look: o.appearance, unit: o.unit.toLowerCase(), name: officerName(o).toLowerCase() }))
     .find((o) => o.look === who || o.unit === who || o.name === who || o.name.endsWith(` ${who}`));
 
-  return { setFight, setGunfire, inView: seen, officers, officer, sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, stage, wear, handsOf, goOver, reloading, shot, fall, hurtOf, down, clearDown, figures, assets, withCheckpoint, sync };
+  return { hush, overheard, setFight, setGunfire, inView: seen, officers, officer, sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, stage, wear, handsOf, goOver, reloading, shot, fall, hurtOf, down, clearDown, figures, assets, withCheckpoint, sync };
 }

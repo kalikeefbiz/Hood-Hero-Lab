@@ -996,6 +996,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         const matrix = camera.matrixWorld.elements;
         const reading = opening?.paused() || walk?.api.people.open || preview.api.panel.open || condition?.shown()
           || gear.open || root.querySelector(".story-say, .news:not([hidden]), .simsheet:not([hidden])");
+        living.hush(Boolean(reading || walk?.combat.active || workshop?.inside || shop || aloft() || root.querySelector(".street-card:not([hidden])")));
         const crowd = living.sim.getStreetCrowd();
         const train = crowd.getTrainStats();
         streetSound.update({

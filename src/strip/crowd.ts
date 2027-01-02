@@ -27,7 +27,7 @@ const FACING: ReadonlySet<string> = new Set(["backoff", "ball", "kick", "fists",
 const LOW: ReadonlySet<string> = new Set(["dice", "duck"]);
 
 export interface Body { x: number; z: number }
-export interface Walker { id: string; kind: StreetPersonKind; avatar: AstraAvatar; file: string; look: number; x: number; z: number; heading: number; speed: number; act: StreetAct | null; seat: Perch | null; /** Backed up to the seat, 0 to 1. */ near: number; stepping: number; fresh: boolean; /** Which way they move when they aren't facing it. */ travel: number | null; low: boolean; /** Where the simulation had them last. */ at: Body }
+export interface Walker { id: string; kind: StreetPersonKind; avatar: AstraAvatar; file: string; look: number; x: number; z: number; heading: number; speed: number; act: StreetAct | null; seat: Perch | null; /** Backed up to the seat, 0 to 1. */ near: number; stepping: number; fresh: boolean; /** Which way they move when they aren't facing it. */ travel: number | null; low: boolean; /** Who they are walking or standing with. */ mate: string | null; /** The player is talking to them or fighting them. */ held: boolean; /** Where the simulation had them last. */ at: Body }
 /** A bench, a step, a chess stool or a wall: how far they walk to it from where the simulation has them, and slide back as they sit. */
 interface Perch { dx: number; dz: number; walk: number; facing: number; height: number; foot: number }
 const PHONE: Doing = { kind: "phone" };
@@ -41,6 +41,8 @@ export function startCrowd(
   step: (dt: number, at: StreetCrowdContext) => readonly StreetPerson[], fixed: number | null = null,
   /** Balls in play (StreetCrowdSim.getBalls). */
   balls: () => readonly StreetBall[] = () => [],
+  /** Whoever the player has hold of (StreetCrowdSim.hold). */
+  held: (id: string) => boolean = () => false,
 ) {
   /** Those with a body, by their id on the street. */
   const drawn = new Map<string, Walker>(), walkers: Walker[] = [];
@@ -55,7 +57,7 @@ export function startCrowd(
     avatar.ready.catch(() => {});
     scene.add(avatar.root);
     avatar.place();
-    const w = { id: p.id, kind: p.kind, avatar, file, look: p.look, x: p.x, z: p.z, heading: p.heading, speed: p.speed, act: null, seat: null, near: 0, stepping: 0, fresh: true, travel: null, low: false, at: { x: p.x, z: p.z } };
+    const w = { id: p.id, kind: p.kind, avatar, file, look: p.look, x: p.x, z: p.z, heading: p.heading, speed: p.speed, act: null, seat: null, near: 0, stepping: 0, fresh: true, travel: null, low: false, mate: null, held: false, at: { x: p.x, z: p.z } };
     drawn.set(p.id, w);
     return w;
   }
@@ -172,6 +174,8 @@ export function startCrowd(
         w.at.x = p.x; w.at.z = p.z;
         w.x = p.x; w.z = p.z; w.speed = p.speed;
         w.avatar.strike = p.strike;
+        w.mate = p.withIds?.[0] ?? null;
+        w.held = held(p.id);
         w.heading += turnTo(w.heading, p.heading) * (dt > 0 ? 1 - Math.exp(-dt * 12) : 1);
         perform(w, p, dt);
         walkers.push(w);
