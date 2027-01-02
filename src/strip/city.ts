@@ -23,6 +23,7 @@ import { startPhoneTest } from "./phoneTest";
 import { createSharpness } from "./sharpness";
 import { drawShadowShapes, mergeShadows } from "./streetShadows";
 import { createSurfaces } from "./surfaces";
+import { createTrees, uproot } from "./trees";
 import { emptyWindows, fillWindows, glowByWindow, useWindowSheet } from "./windows";
 import { createSharedTextures } from "./sharedTextures";
 import { startElTrain } from "./elTrain";
@@ -287,6 +288,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     }
     const sharedTextures = createSharedTextures(ktx2, url("assets/tex/"), Math.min(8, r.capabilities.getMaxAnisotropy()));
     // ?surfaces=off draws the city as it was before the shared surfaces, to compare the two.
+    const trees = createTrees(loader, ktx2, url("assets/"));
     const surfaces = params.get("surfaces") === "off" ? null : createSurfaces(ktx2, url("assets/tex/"), Math.min(8, r.capabilities.getMaxAnisotropy()));
     const progress = root.querySelector<HTMLElement>("#progress")!;
 
@@ -344,6 +346,8 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       if (!p) {
         p = loader.loadAsync(url(file), (e) => { bytesOf.set(file, e.loaded); onBytes?.(); }).then(async (g) => {
           useWindowSheet(g.scene, file);
+          const stood = uproot(g.scene);
+          if (stood.length) g.scene.userData.trees = stood;
           await surfaces?.dress(g.scene);
           await sharedTextures.attach(g.scene);
           tune(g.scene, file);
@@ -383,6 +387,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
         scene.remove(obj);
         detail.unregister(obj);
         emptyWindows(obj);
+        trees.fell(obj);
         const left = copies.get(a.file)! - 1;
         copies.set(a.file, left);
         if (left) continue;
@@ -410,6 +415,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     const place = async (a: Placed): Promise<boolean> => {
       try {
         const obj = await loadScene(a.file);
+        await trees.plant(obj).catch((e) => console.error("no trees on", a.file, e));
         if (disposed) return true;
         standing.set(a, obj);
         copies.set(a.file, (copies.get(a.file) ?? 0) + 1);
@@ -926,6 +932,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
       if (disposed) return;
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.05, clock.getDelta());
+      trees.blow(dt);
       const now = performance.now(), took = (now - frameAt) / 1000;
       frameAt = now;
       if (notePaused) return;

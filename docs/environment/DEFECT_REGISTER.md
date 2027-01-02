@@ -85,7 +85,7 @@ Shots: `shots/register/E01..E06`.
 - **Fixed: R10, E01 (and R15's fence).** Every fence a model draws is solid. `node scripts/trace-fences.mjs && node scripts/measure-fences.mjs` traces them from the shipped models into `src/strip/generated/drawnFences.json` (58 runs, 608 m) and measures their height for vaulting. Three walking spots moved to use the gates the fences leave (Lot Court gate and sideline, Miss Pat's walk, the Dirty Money bando yard).
 - **Fixed: flickering paint, kerbs and signs (Z01).** Paint lay level with the asphalt once packed. `src/strip/surfaceLayers.ts` draws the thing on top a few depth steps nearer. `node scripts/env/zfight.mjs out.json` lists what is left: overlaps inside one material, mostly unseen undersides, plus the two below.
 - **Fixed: uneven pictures (Z02).** Four pictures were 1448x1086, which desktop graphics chips refuse; now 1448x1088. `scripts/pack-pictures.mjs` repairs any such picture it meets.
-- **Open: Z03**, Southside pure black patches baked where two surfaces coincide: the Towers court walkway cross (66, 223.7) and the sides of the rowhouse steps. Needs the source separated and the light baked again.
+- **Open: Z03**, Southside pure black patch baked where two surfaces coincide: the Towers court walkway cross (66, 223.7). Needs the source separated and the light baked again. (The rowhouse steps, the same fault, were fixed 2027-01-02.)
 - **Fixed: Z04 and S05, missing and black roofs.** Eleven models had roof faces wound the wrong way, so the city drew only the underside: the two-story and tan bungalow on Dirty Money Drive and Big Mouth Blvd, the boarded house's and duplex's porch gables, the church, bandos, vacant houses and food mart awning, the San Gabriel Mission, the Courtyard Apartments and two Eastside homes. `Builder.roof()` in lib3d.py always faces a slope up; `src/tests/roofs.test.ts` fails if one comes back.
 - **Fixed: Dirty Money Drive houses.** The two-story's porch, posts, railings and stairs are square to the house, stairs meet their doors, chimneys stand on the roof, and the photo's background no longer shows at the porch ends.
 - **Fixed: Lil Bit Lane trees** stood in the gaps between houses and cut into the roofs; they are in the back yards now.
@@ -119,6 +119,14 @@ Shots: `shots/register/E01..E06`.
 - Buildings from art/streets: `window(kind, n)` in `textures.py`; `mesh.face` cuts it to the opening. Older models: `src/strip/windows.ts`, when each copy is placed, so two copies of a house differ.
 - A picture is cropped rather than stretched by more than a fifth. Half are flipped, each has its own light (vertex color), and about half are lit (vertex alpha).
 - Shop displays and the trains' insides are still drawn in code. Buildings with a painted front of their own (`<Name>_Window`) keep it.
+
+## Trees and front steps, 2027-01-02
+
+- **Changed: every street tree** is one of three models in `public/assets/trees.glb` (at most 1,136 triangles), drawn with `tex/street_trees.ktx2`; `python3 art/streets/trees.py` makes both. `src/strip/trees.ts` plants them: blocks from `art/streets` list their spots (`Block.plant`, kept in the first material's extras because gltfpack drops a node's), and the older streets' own trees are removed when they load and replaced on the spot. One draw per street. To use other models, keep three meshes of about 6 m with the trunk at the origin.
+- **Fixed: front steps that stopped short of the building** (owner notes #321, #322): the Southside towers (0.9 m gap) and the Community Center (1.3 m). The landing now runs to the door and the door stands on it.
+- **Fixed: the two-flats' porch rail** crossed the top of the steps, and the porch had nothing under it.
+- **Fixed: pure black sides on the rowhouse and tower steps.** Steps sit side by side instead of overlapping (`stairs()` in `southside.py`).
+- All 61 building models were photographed from the side to check. **Open:** the steps of Rio duplex 1508 are only painted on its front.
 
 ## Recommended order once the benchmark is approved
 

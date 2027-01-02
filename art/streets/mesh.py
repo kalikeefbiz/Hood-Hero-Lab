@@ -50,6 +50,7 @@ class Block:
         self.walls = []
         self.lamps = []
         self.surfaces = []
+        self.trees = []
         self.parts = defaultdict(lambda: (array("f"), array("f"), array("f"), bytearray(), array("I")))
 
     def transform(self, x, z):
@@ -96,6 +97,11 @@ class Block:
     def light(self, x, y, z):
         a, b = self.transform(x, z)
         self.lamps.append([round(a, 3), y, round(b, 3)])
+
+    def plant(self, height, seed):
+        """A tree for src/strip/trees.ts to put here: where, how tall, and a number to tell it from the next one."""
+        X, Z = self.transform(0, 0)
+        self.trees.append([round(X - self.x, 2), round(Z - self.z, 2), round(height, 2), seed])
 
     def level(self, x, z, w, d, y):
         self.surfaces.append(dict(**self.bounds(x, z, w, d), y=round(y, 4)))
@@ -281,6 +287,8 @@ class Block:
                 spec.update(alphaMode="MASK", doubleSided=True)
             prims.append(dict(attributes=attr, indices=accessor(i, "SCALAR", 5125, 1), material=len(mats)))
             mats.append(spec)
+        if self.trees:  # gltfpack keeps what a material carries, and drops a node's
+            mats[0].setdefault("extras", {})["trees"] = self.trees
         gltf = dict(
             asset={"version": "2.0"},
             scene=0,
