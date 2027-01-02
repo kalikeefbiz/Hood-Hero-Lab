@@ -95,6 +95,8 @@ const contact = z.object({
   phase: z.enum(["pending", "question", "search", "warning", "release", "detained", "transport", "pursuit"]),
   witnessedViolence: z.boolean(),
   found: z.boolean().optional(),
+  /** Got rid of what they were carrying on the run, and whether the officer was close enough to see it go. */
+  tossed: z.enum(["clean", "seen"]).optional(),
   trail: point.extend({ seen: time, started: time }).optional(),
 });
 // A case shares the incident's source, witnesses and location. Missing on older saves.

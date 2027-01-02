@@ -4,10 +4,21 @@ import { record } from "../core/EventLog";
 import { closeCall } from "../sim/police";
 import { arrest } from "./Incarceration";
 import { inventoryOf } from "./Inventory";
+import { loseCarried } from "./InventoryExchanges";
 import { officerName, type Report } from "./PoliceState";
 
 export type PolicePhase = NonNullable<Report["contact"]>["phase"];
-export type PoliceChoice = "answer" | "silent" | "run" | "surrender" | "search" | "ride" | "skip" | "book" | "leave";
+export type PoliceChoice = "answer" | "silent" | "run" | "surrender" | "search" | "ride" | "skip" | "book" | "leave" | "toss";
+
+/** Metres: inside this an officer giving chase sees what leaves your hand. */
+export const TOSS_SEEN = 6;
+/** What a search would turn up. */
+const contraband = (s: GameState) =>
+  inventoryOf(s).slots.filter((item) => item.kind === "merchandise" || item.provenance.startsWith("stolen:"));
+/** Only a search is worth beating: with a charge or a witnessed assault they don't need what's in your pockets. */
+const canToss = (s: GameState, { contact, call }: { contact: NonNullable<Report["contact"]>; call: Report }) =>
+  contact.phase === "pursuit" && contact.grounds === "observed" && !contact.witnessedViolence &&
+  !call.charges?.some((q) => q.target === s.playerId) && contraband(s).length > 0;
 
 export function currentStop(s: GameState) {
   if (!s.police || s.end || s.characters[s.playerId].status !== "active") return;
@@ -19,7 +30,8 @@ export function currentStop(s: GameState) {
   return { call, contact, officer };
 }
 
-export function stopView(stop: NonNullable<ReturnType<typeof currentStop>>) {
+/** With `s`, what the player has on them counts too. */
+export function stopView(stop: NonNullable<ReturnType<typeof currentStop>>, s?: GameState) {
   const { contact, officer } = stop;
   const title = officerName(officer);
   const charge = stop.call.charges?.find((q) => q.target === contact.target);
@@ -52,6 +64,7 @@ export function stopView(stop: NonNullable<ReturnType<typeof currentStop>>) {
     case "search":
       return card("Stay here. I’m going to check what you’re carrying.", [["search", "Comply with search"]]);
     case "warning":
+      if (contact.tossed) return card("You threw something back there. I can’t prove it. Get off this block.", [["leave", "Walk away"]]);
       return card("I’m letting you off with a warning. Keep it moving.", [["leave", "Walk away"]]);
     case "release":
       return card("I have no reason to hold you. You’re free to go.", [["leave", "Walk away"]]);
@@ -59,6 +72,8 @@ export function stopView(stop: NonNullable<ReturnType<typeof currentStop>>) {
       return card(
         charge
           ? "You’ve been identified in connection with " + incident + ". You’re under arrest."
+          : contact.found && contact.tossed === "seen"
+            ? "I watched you throw it. You’re under arrest."
           : contact.found
             ? "I found contraband. You’re under arrest."
             : "You’re under arrest for witnessed violence.",
@@ -68,7 +83,7 @@ export function stopView(stop: NonNullable<ReturnType<typeof currentStop>>) {
       if (!contact.trip?.arrived) return card("En route to Central Precinct", [["skip", "Skip ride"]]);
       return card("Central Precinct. Booking will start your sentence.", [["book", "Continue to booking"]]);
     case "pursuit":
-      return card("Stop running!", [["surrender", "Surrender"]]);
+      return card("Stop running!", [["surrender", "Surrender"], ...(s && canToss(s, stop) ? [["toss", "Toss it"] as [PoliceChoice, string]] : [])]);
   }
 }
 
@@ -86,7 +101,7 @@ export function resolveStop(
     stop.call.source !== source ||
     stop.officer.unit !== unit ||
     stop.contact.phase !== phase ||
-    !stopView(stop)?.choices.some(([action]) => action === choice)
+    !stopView(stop, s)?.choices.some(([action]) => action === choice)
   )
     return false;
   const { contact, call, officer } = stop;
@@ -112,11 +127,18 @@ export function resolveStop(
       officer.route = [];
       officer.duty = "assess";
       break;
+    case "toss": {
+      const trail = contact.trail;
+      if (!trail) return false;
+      // Whatever they can see go is as good as finding it on you. Gone is gone either way.
+      const close = trail.seen === p.at && Math.hypot(officer.x - trail.x, officer.z - trail.z) < TOSS_SEEN;
+      contact.tossed = close || contact.tossed === "seen" ? "seen" : "clean";
+      for (const item of contraband(s)) loseCarried(s, s.playerId, item.id, item.quantity, "tossed running from the police");
+      break;
+    }
     case "search":
       if (!witnessed) return false;
-      contact.found = inventoryOf(s).slots.some(
-        (item) => item.kind === "merchandise" || item.provenance.startsWith("stolen:"),
-      );
+      contact.found = contact.tossed === "seen" || contraband(s).length > 0;
       contact.phase = violence || contact.found ? "detained" : "warning";
       break;
     case "ride":

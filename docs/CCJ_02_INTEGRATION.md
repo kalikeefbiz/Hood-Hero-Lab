@@ -187,3 +187,5 @@ Claude's review found that this could hardly happen outside the staged links: on
 - A new session no longer inherits an officer's decision to approach from the last one.
 
 Staged links: `strip.html?sandbox&trap&witness=watch` and `&witness=direct`.
+
+**Running with it on you** (Claude, 2027-01-02). In a chase that only a search can settle, "Toss it" gets rid of everything a search would find, for good. From 6 m (`TOSS_SEEN`) or out of sight the officer can't prove it and has to let you go; any closer and they saw it, which is as good as finding it. It isn't offered on a charge or a witnessed assault. Officers also used to stop dead when a chase left the sidewalks and the player was tight to a fence; they now follow along whatever is between.

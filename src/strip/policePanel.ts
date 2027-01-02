@@ -64,14 +64,17 @@ export function mountPolicePanel(session: PreviewSession) {
   function update(busy: boolean) {
     const stop = busy ? undefined : currentStop(session.state);
     const phase = stop?.contact.phase;
-    const hidden = phase === "pursuit" && stop?.contact.trail?.seen !== session.state.police?.at;
+    const view = stop && stopView(stop, session.state);
+    // Out of their sight there is nobody to surrender to, but there is still time to get rid of it.
+    const unseen = phase === "pursuit" && stop?.contact.trail?.seen !== session.state.police?.at;
+    const choices = view?.choices.filter(([action]) => !unseen || action === "toss") ?? [];
+    const hidden = unseen && !choices.length;
     const next =
-      stop && !hidden ? [stop.call.source, stop.officer.id, phase, stop.contact.trip?.arrived].join("/") : "";
+      stop && !hidden ? [stop.call.source, stop.officer.id, phase, stop.contact.trip?.arrived, ...choices.map(([c]) => c)].join("/") : "";
     if (key === next) return;
     key = next;
     root.close();
     if (!stop || !phase || hidden) return;
-    const view = stopView(stop);
     if (!view) return;
     const card = document.createElement("div");
     card.className = "condition-card";
@@ -83,7 +86,7 @@ export function mountPolicePanel(session: PreviewSession) {
     line.textContent = view.message;
     const actions = document.createElement("div");
     actions.className = "actions";
-    for (const [action, label] of view.choices) {
+    for (const [action, label] of choices) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = actions.childElementCount ? "act ghost" : "act";

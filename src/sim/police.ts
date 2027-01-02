@@ -10,6 +10,7 @@ import { DISTRICT_FRAMES, inBounds } from "../strip/cityGeography";
 import { CITY_ANCHORS } from "../strip/anchors";
 import { locationById } from "../board/locations";
 import { edgeBlocked } from "../strip/navMap";
+import { MAP_SOLIDS, moveCircle } from "../strip/player/collision";
 import { findNavPath, type NavGraphIndex } from "./pathfinding";
 import { stepPedestrianLocomotion } from "./locomotion";
 import type { NavMap, NavNode } from "./types";
@@ -380,6 +381,7 @@ export class PatrolNetwork {
             delete c.contact.trip;
             delete c.contact.trail;
             delete c.contact.found;
+            delete c.contact.tossed;
           }
           c.primary = c.backup;
           c.backup = null;
@@ -412,7 +414,7 @@ export class PatrolNetwork {
     trace(p, o, "on scene");
   }
 
-  private follow(p: Police, c: Report, lead: Officer, people: readonly Observer[]) {
+  private follow(p: Police, c: Report, lead: Officer, people: readonly Observer[], dt: number) {
     const contact = c.contact!;
     const trail = contact.trail!;
     const player = people.find((w) => w.id === contact.target);
@@ -449,8 +451,16 @@ export class PatrolNetwork {
       lead.route = this.route(lead, lead.destination) ?? [];
       lead.from = { x: lead.x, z: lead.z };
       if (!lead.route.length) {
+        // No way round by the sidewalks: in a lot or a yard, or you are tight against a fence. They come after you the way
+        // you run, along whatever is between, instead of standing there looking at you.
+        const d = distance(lead, trail), step = Math.min(d, 4 * dt);
+        const next = moveCircle(lead.x, lead.z, ((trail.x - lead.x) / d) * step, ((trail.z - lead.z) / d) * step, 0.25, MAP_SOLIDS);
+        const gone = distance(lead, next);
+        lead.heading = Math.atan2(trail.x - lead.x, trail.z - lead.z);
+        lead.x = next.x;
+        lead.z = next.z;
+        lead.speed = gone / dt;
         lead.duty = "assess";
-        lead.speed = 0;
       }
     }
   }
@@ -644,7 +654,7 @@ export class PatrolNetwork {
           continue;
         }
         if (contact?.phase === "pursuit") {
-          this.follow(p, c, lead, people);
+          this.follow(p, c, lead, people, dt);
           continue;
         }
         if (contact?.phase === "question") {
