@@ -13,6 +13,7 @@ import { BodyRig } from "../../astra/bodies/fit.js";
 import { typeOf } from "../../astra/bodies/types.js";
 import { RelaxedStand } from "./relaxedStand";
 import { numberOf } from "./standing";
+import { Eyes } from "./eyes";
 import { StreetPose } from "./streetPose";
 import { GunDraw } from "./gunDraw";
 import { CastModel, type Tints } from "./castModel";
@@ -129,6 +130,7 @@ export class AstraAvatar {
   private had = false;
   /** Built the first time they sit, eat or carry something. */
   private street: StreetPose | null = null;
+  private eyes: Eyes | null = null;
   strike?: number;
   radio = false;
   private crouch = 0;
@@ -346,6 +348,7 @@ export class AstraAvatar {
     this.debt += Math.min(dt, 0.2); // far people are posed every few frames
     this.pose.restore(this.rig);
     this.pull.restore(this.rig);
+    this.eyes?.restore(this.rig);
     this.street?.restore(this.rig);
     this.relaxed?.restore(this.rig);
     this.moves.restore(this.rig);
@@ -361,6 +364,8 @@ export class AstraAvatar {
     this.relaxed?.apply(rig, this.pose, dt, this.time, !moving && !this.drawn && !p.action && !this.lifted && !this.cover && this.crouch < 0.05 && this.strike === undefined && !this.sunk);
     if (p.street && !this.street) { this.street = new StreetPose(); this.model.add(this.street.prop); }
     this.street?.apply(rig, this.pose, fresh ? 1 : dt, this.time, p.street ?? null, p.speed, this.size);
+    if (p.eyes && !this.eyes) this.eyes = new Eyes();
+    this.eyes?.apply(rig, dt, p, p.eyes ?? null);
     this.pull.apply(rig, this.pose, dt, stance === "one" || stance === "two");
     this.pose.apply(rig, dt, this.time, !moving && this.crouch < 0.3);
     this.pull.place(rig, this.pose.gun, this.drawn);

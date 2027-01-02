@@ -25,3 +25,5 @@ Voice notes are fine: rough, out of order, names changed. Any agent can turn the
 - The names for strangers stay.
 
 **Every hood (2026-12-31).** Each crew now has a few lines of its own (`BY_CREW`), and each hood its own tips (`TIPS`), all Claude's stand-ins. Worth the owner's ear first: how the Southside greets somebody who grew up there and left (`from-home`), how the Angels talk, and how people in the Nawf talk in the middle of a war.
+
+**What you overhear (2027-01-02).** People on the street now talk to each other in short bubbles. Every line is Claude's stand-in, in `src/strip/story/overheardLines.ts`: small talk by hood and hour (`CHATS`), the block talking about a fight (`NEWS`) or about what you did (`ABOUT_YOU`), arguments (`ARGUES`, `RINGSIDE`) and what somebody says when you nearly run them over (`BRUSHED`). Two to three lines a conversation, up to about 70 characters each. Worth the owner's ear first: `ABOUT_YOU`, because that is the block talking about the player.
