@@ -150,11 +150,14 @@ def ac_unit(x, y, z, yaw=0.0):
     B.obox((x, y, z + 0.85), (1.1, 0.7, 0.06), yaw, "metal")
 def vent(x, y, z, h=0.6, r=0.12):
     B.cyl((x, y, z), (x, y, z + h), r, "galv", 8)
-def stairs(cx, w, y_front, n, rise=0.17, run=0.3, mat="stone"):
-    """Front stoop rising toward the building (+Y); y_front is the outer edge."""
+def stairs(cx, w, y_front, n, rise=0.17, run=0.3, mat="stone", to=None):
+    """Front stoop rising toward the building (+Y); y_front is the outer edge. The top step is a landing
+    that runs back to `to`, which has to reach the door. Steps sit side by side: overlapping boxes bake
+    their shared sides pure black."""
     for i in range(n):
         y = y_front + i * run
-        B.box(cx - w / 2, cx + w / 2, y, y_front + n * run + 0.6, 0, (i + 1) * rise, mat, skip=("bottom",))
+        end = y + run if i < n - 1 else (to if to is not None else y_front + n * run + 0.6)
+        B.box(cx - w / 2, cx + w / 2, y, end, 0, (i + 1) * rise, mat, skip=("bottom",))
 def rail(p0, p1, h=0.95):
     B.cyl((p0[0], p0[1], p0[2] + h), (p1[0], p1[1], p1[2] + h), 0.025, "metal", 6)
     n = max(2, int(math.dist(p0, p1) / 0.9) + 1)
@@ -315,13 +318,13 @@ def community_center():
     # central limestone bay (render): pilasters, tall glazing, entrance, sign panel, raised parapet
     bw = Wall((-4.4, -0.7), (4.4, -0.7))
     BT = TOP + 1.7
-    holes = [(2.2, 6.6, 0.0, 3.3), (2.2, 6.6, F1 + 0.9, F2 + 2.8)]
+    holes = [(2.2, 6.6, 0.68, 3.3), (2.2, 6.6, F1 + 0.9, F2 + 2.8)]       # the doors stand on the landing
     bw.solid(0, BT, holes, "stone")
-    bw.opening(2.2, 6.6, 0.0, 3.3, 2, r=0.35, reveal="stone", sill=None, lintel=None)
+    bw.opening(2.2, 6.6, 0.68, 3.3, 2, r=0.35, reveal="stone", sill=None, lintel=None)
     bw.opening(2.2, 6.6, F1 + 0.9, F2 + 2.8, win_kind(0.6), r=0.25, reveal="stone", sill="stone", lintel=None)
     for u in (3.65, 5.15):
         bw.box(u - 0.06, u + 0.06, F1 + 0.9, F2 + 2.8, -0.25, -0.2, "metal")
-        bw.box(u - 0.04, u + 0.04, 0, 3.3, -0.35, -0.3, "metal")
+        bw.box(u - 0.04, u + 0.04, 0.68, 3.3, -0.35, -0.3, "metal")
     bw.box(2.2, 6.6, 2.35, 2.45, -0.35, -0.3, "metal"); bw.box(2.2, 6.6, F2 - 0.1, F2 + 0.1, -0.25, -0.2, "metal")
     for u in (0.0, 7.45):
         bw.box(u, u + 1.35, 0, BT, 0, 0.22, "stone")
@@ -331,7 +334,7 @@ def community_center():
     B.quad((-4.4, -0.7, BT), (4.4, -0.7, BT), (4.4, 0.0, BT), (-4.4, 0.0, BT), "stone")
     sign_panel(bw, 1.75, 7.05, F2 + 3.05, F2 + 3.95, 0, o=0.08)
     lamp(-2.05, -0.92, 2.1); lamp(2.05, -0.92, 2.1)
-    stairs(0, 6.4, -3.1, 4)
+    stairs(0, 6.2, -3.1, 4, to=-0.35)
     B.box(-3.5, -3.1, -3.1, -0.7, 0, 0.9, "stone"); B.box(3.1, 3.5, -3.1, -0.7, 0, 0.9, "stone")
     # roof gear: stair bulkhead, AC units, vents
     B.box(-2.2, 2.2, 7.0, 11.0, TOP, TOP + 2.8, "stone", tile=(2, 2), skip=("bottom",))
@@ -349,13 +352,13 @@ def tower(floors, name_row=2):
     front, right, back, left = footprint(x0, x1, 0, D)
     cols = [1.6, 4.4, 7.2, 11.8, 14.6, 17.4]
     # front: ground lobby, then recessed windows behind continuous balcony galleries (render)
-    holes = [(8.3, 10.7, 0, 3.0)] + [(u - 0.7, u + 0.7, 0.9, 2.7) for u in cols if abs(u - 9.5) > 2]
+    holes = [(8.3, 10.7, 0.51, 3.0)] + [(u - 0.7, u + 0.7, 0.9, 2.7) for u in cols if abs(u - 9.5) > 2]
     for f in range(1, floors):
         z = G + (f - 1) * FH
         for u in cols: holes.append((u - 0.65, u + 0.65, z + 0.75, z + 2.35))
         holes.append((8.9, 10.1, z + 0.05, z + 2.35))         # balcony door
     front.solid(0, TOP, holes, "brick2")
-    front.opening(8.3, 10.7, 0, 3.0, 2, r=0.6, mat="door", reveal="concrete", sill=None, lintel=None)
+    front.opening(8.3, 10.7, 0.51, 3.0, 2, r=0.6, mat="door", reveal="concrete", sill=None, lintel=None)
     for h in holes[1:]:
         if h[2] < G:
             front.opening(*h, 2, r=0.18, sill="concrete", lintel=None); front.bars(*h)
@@ -379,7 +382,7 @@ def tower(floors, name_row=2):
     front.box(7.6, 11.4, 3.15, 3.4, 0, 2.4, "concrete")
     for u in (7.8, 11.2): front.box(u - 0.09, u + 0.09, 0, 3.15, 2.1, 2.28, "concrete")
     lamp(-1.0, -2.25, 2.85, (0, 1)); lamp(1.0, -2.25, 2.85, (0, 1))
-    stairs(0, 3.6, -2.4, 3)
+    stairs(0, 3.6, -2.4, 3, to=0.6)
     # sides and back: flat windows with concrete floor bands (keeps triangles down on a 40 m slab)
     for w, n in ((right, 4), (left, 4), (back, 6)):
         w.q(0, w.L, 0, TOP, 0, "brick2")
@@ -395,7 +398,7 @@ def tower(floors, name_row=2):
                     w.box(u - 0.66, u + 0.66, z + 0.65, z + 0.75, 0, 0.08, "concrete")
         w.box(-0.04, w.L + 0.04, 0, 0.9, 0, 0.05, "concrete", tile=(1.5, 0.9))
     # ground-floor base band on the front
-    front.box(-0.04, front.L + 0.04, 0, 0.9, 0, 0.05, "concrete", tile=(1.5, 0.9))
+    for a, b in ((-0.04, 8.3), (10.7, front.L + 0.04)): front.box(a, b, 0, 0.9, 0, 0.05, "concrete", tile=(1.5, 0.9))
     # roof: tar, parapet with coping, elevator penthouse, water/AC gear, antenna mast
     B.quad((x0, 0, TOP), (x1, 0, TOP), (x1, D, TOP), (x0, D, TOP), "tar", (4, 4))
     for w in footprint(x0, x1, 0, D): w.q(0, w.L, TOP, TOP + 0.9, 0, "brick2")
@@ -547,7 +550,7 @@ def rowhouses():
         # stoop: 5 steps up to the door, iron rails, wall lamp
         cu = (dh[0] + dh[1]) / 2; cx = ux + cu
         for k in range(5):
-            B.box(cx - 0.62, cx + 0.62, -1.9 + k * 0.32, 0, 0, (k + 1) * 0.2, "stone", skip=("bottom",))
+            B.box(cx - 0.62, cx + 0.62, -1.9 + k * 0.32, -1.58 + k * 0.32 if k < 4 else 0, 0, (k + 1) * 0.2, "stone", skip=("bottom",))
         for sx in (-0.62, 0.62): rail((cx + sx, -1.9, 0.2), (cx + sx, -0.2, 1.0), h=0.9)
         lamp(ux + (dh[1] + 0.35 if i % 2 == 0 else dh[0] - 0.35), -0.03, 2.9)
     B.quad((x0, 0, H - 0.05), (-x0, 0, H - 0.05), (-x0, D, H - 0.05), (x0, D, H - 0.05), "tar", (4, 4))
@@ -582,11 +585,13 @@ def two_flat(vacant=False):
     for z in (0.7, 3.8):
         B.box(-W2, W2, -2.2, 0, z - 0.15, z, "trim")
         for xx in (-W2 + 0.1, -1.0, 1.0, W2 - 0.1): B.box(xx - 0.1, xx + 0.1, -2.15, -1.95, z, z + 3.1, "trim")
-        B.box(-W2, W2, -2.15, -2.05, z + 0.9, z + 1.0, "trim")
+        for a, b in (((-W2, -1.0), (1.0, W2)) if z < 1 else ((-W2, W2),)):      # open at the steps
+            B.box(a, b, -2.15, -2.05, z + 0.9, z + 1.0, "trim")
         for i in range(17):
             xx = -W2 + 0.25 + i * 0.5
             if -0.6 < xx < 0.6 and z < 1: continue
             B.box(xx - 0.03, xx + 0.03, -2.12, -2.08, z, z + 0.9, "trim")
+    B.box(-W2 + 0.05, W2 - 0.05, -2.15, 0, 0, 0.55, "stone", skip=("top", "bottom"))      # the porch stands on a base
     B.box(-W2 - 0.1, W2 + 0.1, -2.35, 0, 6.9, 7.05, "trim")
     for kk in range(4): B.box(-0.6, 0.6, -2.2 - (kk + 1) * 0.3, -2.2 - kk * 0.3, 0, 0.7 - kk * 0.17, "stone", skip=("bottom",))
     for w in footprint(-W2, W2, 0, D): w.q(0, w.L, H, H + 0.6, 0, "brick")

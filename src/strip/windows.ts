@@ -15,7 +15,7 @@ export function windowsFor(material: string, file: string): Kind | null {
   if (!/^(SS|CA|CM|Home|H_\w+)_Window$/.test(material)) return null;
   if (/vacant|bando|abandoned/.test(file)) return "rundown";
   if (/tower-|towers-/.test(file)) return "projects";
-  if (/rio-commercial/.test(file)) return "civic";
+  if (/rio-commercial|community-center|church/.test(file)) return "civic";
   return /house-|rio-home|bungalow/.test(file) ? "homes" : "walkup";
 }
 

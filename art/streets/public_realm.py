@@ -37,32 +37,13 @@ def lamp(m, x, z, direction, classic=False):
 
 
 def tree(m, x, z, seed, height=5):
-    rng = Random(seed)
     with m.local(x, z):
         m.solid("tree", 0, 0, 0.49, 0.49)
         m.ground(0, 0.012, 0, 1.56, 1.56, "625547", "Lawn")
         for s in [-1, 1]:
             m.box(0.77 * s, 0, 0, 0.07, 0.044, 1.6, IRON)
             m.box(0, 0, 0.77 * s, 1.5, 0.044, 0.07, IRON)
-        m.beam((0, 0, 0), (0.06, height * 0.73, 0), 0.19, "503e30", end=0.099)
-        for k in range(6):
-            a = k * 2.4
-            r = rng.uniform(0.85, 1.44) if k else 0
-            h = height + rng.uniform(-0.7, 0.65) if k else height + 1
-            dx, dz = cos(a) * r, sin(a) * r
-            m.beam((0.04, height * 0.51, 0), (dx, h, dz), 0.082, "46382c", sides=4, end=0.021)
-            with m.local(dx, dz, a):
-                for side in [0, pi / 2]:
-                    with m.local(0, 0, side):
-                        w = rng.uniform(1.12, 1.75)
-                        m.face(
-                            [(-w, h - w, 0.4), (w, h - w, 0.4), (w, h + w, -0.42), (-w, h + w, -0.42)],
-                            rng.choice([WHITE, "ebd783", "b6cc9a"]),
-                            "Leaves",
-                            (0, 0, 1, 1),
-                            (0.5, 0.5, 1, 1),
-                        )
-                m.ground(0, h, 0, 2.25, 2.25, "dcdeae", "Leaves", (0, 0, 1, 1))
+        m.plant(height * 1.38, seed)
 
 
 def bench(m, x, z, turn=0):
