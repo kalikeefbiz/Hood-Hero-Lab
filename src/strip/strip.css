@@ -575,6 +575,8 @@ body.trapping .police-appeal { top: calc(246px + env(safe-area-inset-top)); }
 .police-stop[data-phase="pursuit"] .condition-card { display: flex; align-items: center; gap: 12px; padding: 6px 10px; }
 .police-stop[data-phase="pursuit"] h2 { font-size: 18px; margin: 0; }
 .police-stop[data-phase="pursuit"] .told { display: none; }
+.police-stop[data-phase="pursuit"] .actions { display: flex; margin: 0; }
+.police-stop[data-phase="pursuit"] .act { width: auto; margin: 0; padding-inline: 14px; white-space: nowrap; }
 #game:has(.police-stop[open][data-riding="true"]) :is(#moves, #pad, .hint, .hud) { display: none; }
 .police-stop[data-riding="true"] { inset: calc(10px + env(safe-area-inset-top)) 0 auto; outline: none; width: max-content; max-width: 92vw; }
 .police-stop[data-riding="true"]::backdrop { background: transparent; }

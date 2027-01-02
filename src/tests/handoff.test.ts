@@ -7,7 +7,7 @@ import { serialize, deserialize } from "../persistence/SaveSystem";
 import { PatrolNetwork, observeEvents } from "../sim/police";
 import { RESERVOIR_NAV_MAP as map } from "../strip/navMap";
 import { buildNavGraphIndex } from "../sim/pathfinding";
-import { currentStop, resolveStop } from "../systems/PoliceContact";
+import { currentStop, resolveStop, stopView } from "../systems/PoliceContact";
 import { inventoryOf } from "../systems/Inventory";
 import { CITY_ANCHORS } from "../strip/anchors";
 import { locationById } from "../board/locations";
@@ -106,4 +106,39 @@ it("walks every live corner into a beat, day and night, on a new game and on a s
   }
   for (const a of spots) for (const shift of ["day", "night"]) expect(seen).toContain(a.id + shift);
   expect(() => deserialize(serialize(loaded))).not.toThrow();
+});
+it("running with it on you: toss it out of reach and there is nothing to find, toss it in their face and there is", () => {
+  for (const [lead, tossed, phase] of [[9, "clean", "warning"], [2, "seen", "detained"]] as const) {
+    const s = serve(lot("SO-2D"));
+    const p = net.restore(s);
+    net.advance(p, p.at + 7, [player]);
+    const stop = currentStop(s)!, { source } = stop.call;
+    // Nothing to toss until you run, and nothing left to toss after.
+    expect(resolveStop(s, source, "SO-2D", "question", "toss")).toBe(false);
+    resolveStop(s, source, "SO-2D", "question", "run");
+    expect(stopView(stop, s)!.choices.map(([c]) => c)).toEqual(["surrender", "toss"]);
+    Object.assign(stop.officer, { x: player.x + lead, z: player.z });
+    Object.assign(stop.contact.trail!, { x: player.x, z: player.z, seen: p.at });
+    expect(resolveStop(s, source, "SO-2D", "pursuit", "toss")).toBe(true);
+    expect(stop.contact.tossed).toBe(tossed);
+    expect(inventoryOf(s).slots.some(i => i.kind === "merchandise")).toBe(false);
+    expect(stopView(stop, s)!.choices.map(([c]) => c)).toEqual(["surrender"]);
+    const back = deserialize(serialize(s)), again = currentStop(back)!;
+    expect(resolveStop(back, source, "SO-2D", "pursuit", "surrender")).toBe(true);
+    expect(resolveStop(back, source, "SO-2D", "search", "search")).toBe(true);
+    expect(again.contact.phase).toBe(phase);
+    expect(() => deserialize(serialize(back))).not.toThrow();
+  }
+});
+it("keeps after somebody hugging the Lot's fence", () => {
+  const s = serve(lot("SO-2D"));
+  const p = net.restore(s);
+  net.advance(p, p.at + 7, [player]);
+  const stop = currentStop(s)!;
+  resolveStop(s, stop.call.source, "SO-2D", "question", "run");
+  // Where a chase on the live build stood still: in sight, no sidewalk to route from, the player against the fence.
+  Object.assign(stop.officer, { x: 85.13, z: 276.35, from: { x: 85.13, z: 276.35 }, route: [], heading: 0 });
+  Object.assign(stop.contact.trail!, { x: 84.3, z: 284.3, started: p.at - 2 });
+  net.advance(p, p.at + 4, [{ id: "player", x: 84.3, z: 284.3 }]);
+  expect(stop.contact.phase).toBe("search");
 });
