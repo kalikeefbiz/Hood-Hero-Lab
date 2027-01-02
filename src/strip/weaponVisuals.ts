@@ -76,32 +76,6 @@ function makeGlowTexture(inner: string, mid: string): THREE.CanvasTexture {
   return tex;
 }
 
-function makeStatusLabel(text: string, bg: string): THREE.Sprite {
-  const c = document.createElement("canvas");
-  const g = c.getContext("2d")!;
-  const font = "700 22px system-ui, sans-serif";
-  g.font = font;
-  c.width = Math.ceil(g.measureText(text).width) + 26;
-  c.height = 38;
-  g.font = font;
-  g.fillStyle = bg;
-  g.beginPath();
-  g.roundRect(0, 0, c.width, c.height, 16);
-  g.fill();
-  g.fillStyle = "#fff8f0";
-  g.textBaseline = "middle";
-  g.textAlign = "center";
-  g.fillText(text, c.width / 2, c.height / 2 + 1);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }),
-  );
-  sprite.scale.set((c.width / c.height) * 0.42, 0.42, 1);
-  sprite.renderOrder = 998;
-  return sprite;
-}
-
 interface FlashItem {
   sprite: THREE.Sprite;
   life: number;
@@ -117,13 +91,6 @@ interface TracerItem {
   maxLife: number;
 }
 
-interface FallenVisual {
-  root: THREE.Group;
-  label: THREE.Sprite;
-  life: number;
-  fallProgress: number;
-}
-
 const FLASH_POOL_SIZE = 10;
 const TRACER_POOL_SIZE = 10;
 
@@ -133,16 +100,8 @@ export class CombatVfxPool {
   private readonly impactTex: THREE.CanvasTexture;
   private readonly flashes: FlashItem[] = [];
   private readonly tracers: TracerItem[] = [];
-  private readonly fallen: FallenVisual[] = [];
   private flashCursor = 0;
   private tracerCursor = 0;
-
-  private readonly fallenBodyGeo = new THREE.CapsuleGeometry(0.21, 0.96, 4, 8);
-  private readonly fallenHeadGeo = new THREE.SphereGeometry(0.14, 10, 8);
-  private readonly fallenMat = new THREE.MeshStandardMaterial({
-    color: 0x5c5358,
-    roughness: 0.85,
-  });
 
   constructor(private readonly scene: THREE.Scene) {
     this.group.name = "combat-vfx";
@@ -221,41 +180,6 @@ export class CombatVfxPool {
     imp.maxLife = imp.life;
   }
 
-  /**
-   * Short-lived fallen visual for an NPC who was hit and immediately removed from LivingBlockSim
-   * on the next sync (hospitalized or dead), so the player clearly sees the physical outcome.
-   */
-  spawnFallen(
-    x: number,
-    z: number,
-    heading: number,
-    name: string,
-    outcome: "hospital" | "death",
-  ): void {
-    const root = new THREE.Group();
-    root.position.set(x, 0, z);
-    root.rotation.y = heading;
-
-    const pivot = new THREE.Group();
-    pivot.name = "fall-pivot";
-    const body = new THREE.Mesh(this.fallenBodyGeo, this.fallenMat);
-    body.position.y = 0.72;
-    body.castShadow = true;
-    const head = new THREE.Mesh(this.fallenHeadGeo, this.fallenMat);
-    head.position.y = 1.54;
-    head.castShadow = true;
-    pivot.add(body, head);
-    root.add(pivot);
-
-    const text = outcome === "death" ? `${name} · DOWN` : `${name} · HOSPITALIZED`;
-    const bg = outcome === "death" ? "rgba(150,24,24,0.92)" : "rgba(180,82,24,0.92)";
-    const label = makeStatusLabel(text, bg);
-    label.position.set(x, 1.35, z);
-
-    this.group.add(root, label);
-    this.fallen.push({ root, label, life: 14, fallProgress: 0 });
-  }
-
   update(dt: number): void {
     for (const f of this.flashes) {
       if (f.life <= 0) continue;
@@ -279,39 +203,9 @@ export class CombatVfxPool {
         tr.mat.opacity = (tr.life / tr.maxLife) * 0.9;
       }
     }
-
-    for (let i = this.fallen.length - 1; i >= 0; i--) {
-      const f = this.fallen[i]!;
-      f.life -= dt;
-      if (f.fallProgress < 1) {
-        f.fallProgress = Math.min(1, f.fallProgress + dt * 3.2);
-        const pivot = f.root.getObjectByName("fall-pivot");
-        if (pivot) {
-          const ease = 1 - (1 - f.fallProgress) * (1 - f.fallProgress);
-          pivot.rotation.x = -ease * (Math.PI * 0.48);
-          pivot.position.y = ease * 0.2;
-        }
-      }
-      if (f.life <= 0) {
-        this.group.remove(f.root, f.label);
-        f.label.material.map?.dispose();
-        f.label.material.dispose();
-        this.fallen.splice(i, 1);
-      }
-    }
-  }
-
-  clearFallen(): void {
-    for (const f of this.fallen) {
-      this.group.remove(f.root, f.label);
-      f.label.material.map?.dispose();
-      f.label.material.dispose();
-    }
-    this.fallen.length = 0;
   }
 
   dispose(): void {
-    this.clearFallen();
     for (const f of this.flashes) f.sprite.material.dispose();
     for (const tr of this.tracers) {
       tr.line.geometry.dispose();
@@ -319,9 +213,6 @@ export class CombatVfxPool {
     }
     this.flashTex.dispose();
     this.impactTex.dispose();
-    this.fallenBodyGeo.dispose();
-    this.fallenHeadGeo.dispose();
-    this.fallenMat.dispose();
     this.scene.remove(this.group);
   }
 }

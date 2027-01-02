@@ -34,6 +34,7 @@ import { combatEngaged } from "../systems/CombatState";
 import { createHandgunMesh } from "./weaponVisuals";
 import { streetHeight } from "./centralMap";
 import { startCrowd, type Body } from "./crowd";
+import { fallFor } from "./player/wounded";
 
 /** Draw settings for an approved rig from the registry. */
 function specFor(id: string, assets: AvatarAssetDescriptor): AvatarSpec | null {
@@ -220,6 +221,10 @@ export const bystander = (who: string) => BYSTANDERS.find((b) => b.id === who ||
 
 /** People are drawn within VISIBLE metres of the player and let go of (memory included) past FORGET. */
 const VISIBLE = 70, FORGET = 95;
+/** Bodies on the ground at once, and how long one stays before it can be gone the next time nobody is looking, in seconds. */
+const MAX_DOWN = 5, TAKEN = { hurt: 25, dead: 75 };
+/** How long somebody who was shot and walked off is hurting, in seconds from as bad as it gets. */
+const HEALS = 240;
 /** People this near the start are loaded before play begins. */
 const FIRST = 28;
 /** Closer than NEAR metres to the camera: full detail, for at most MAX_NEAR people. Past MIDDLE: the far version. */
@@ -316,11 +321,76 @@ export function startLiving(host: LivingHost) {
   function dropFigure(id: string) {
     const f = figures.get(id);
     if (!f) return;
-    host.scene.remove(f.draw.root, f.tag);
-    f.tag.material.map?.dispose();
-    f.tag.material.dispose();
+    host.scene.remove(f.draw.root);
+    dropTag(f);
     if (!(f.draw instanceof Avatar)) f.draw.dispose();
     figures.delete(id);
+  }
+
+  function dropTag(f: Figure) {
+    host.scene.remove(f.tag);
+    f.tag.material.map?.dispose();
+    f.tag.material.dispose();
+  }
+
+  // ------------------------------------------------------------ shot
+  /** Everybody lying on the ground, oldest first: the same body they were walking around in. */
+  const down: { id: string; avatar: AstraAvatar | null; root: THREE.Object3D; x: number; z: number; age: number; died: boolean }[] = [];
+  /** Who is hurt and still on their feet, 0 to 1. Only for how they move: what it did to them is gameplay's. */
+  const wounds = new Map<string, number>();
+  const bodyOf = (id: string) => {
+    const f = figures.get(id)?.draw;
+    return f instanceof AstraAvatar ? f : crowd?.walkers.find((w) => w.id === id)?.avatar ?? null;
+  };
+  /** A round hit somebody and they are still standing. `push`: the way it was travelling. */
+  function shot(id: string, push: { x: number; z: number }, head: boolean, hurt: number) {
+    wounds.set(id, hurt);
+    bodyOf(id)?.takeHit(push, head);
+  }
+  const hurtOf = (id: string) => wounds.get(id) ?? 0;
+  /** They go down where they are, and stay there. */
+  function fall(id: string, push: { x: number; z: number }, head: boolean, died: boolean) {
+    const f = figures.get(id);
+    let avatar = bodyOf(id);
+    wounds.delete(id);
+    if (f?.draw instanceof Avatar) {
+      // Flacco and Mr. Lewis are still on the older skeleton, which has no fall: they go over stiff, as themselves.
+      dropTag(f); figures.delete(id);
+      const { root } = f.draw;
+      root.rotation.order = "YXZ";
+      down.push({ id, avatar: null, root, x: root.position.x, z: root.position.z, age: 0, died });
+      return;
+    }
+    if (f && !avatar) {
+      // No look of their own yet: one of the neighbours' bodies, not a stand-in shape.
+      const from = f.draw.root;
+      avatar = new AstraAvatar(ASTRA_CAST["resident-reservoir"]!, host.loader, host.url);
+      avatar.root.position.copy(from.position);
+      host.scene.add(avatar.root);
+      avatar.ready.catch(() => {});
+    }
+    if (!avatar) return;
+    if (f) { dropTag(f); figures.delete(id); } else crowd?.handOver(id);
+    const { x, z } = avatar.root.position, h = avatar.facing, clear = (a: number, far: number) => !edgeBlocked(x, z, x + Math.sin(a) * far, z + Math.cos(a) * far, 0.15);
+    let way = fallFor(died, head, push, h), mirror = numberOf(id) % 2 === 1;
+    // No falling through a wall: down on the spot instead, and toward the side with room.
+    if ((way === "back" && !clear(h + Math.PI, 1.5)) || (way === "front" && !clear(h, 1.7))) way = "crumple";
+    if ((way === "crumple" || way === "curl") && !clear(h + (mirror ? Math.PI / 2 : -Math.PI / 2), 1.1)) mirror = !mirror;
+    avatar.goDown(way, mirror);
+    down.push({ id, avatar, root: avatar.root, x, z, age: 0, died });
+    while (down.length > MAX_DOWN) away(0);
+  }
+  function away(i: number) { const d = down.splice(i, 1)[0]; d?.root.removeFromParent(); d?.avatar?.dispose(); }
+  const clearDown = () => { while (down.length) away(0); wounds.clear(); };
+  function keepDown(dt: number, player: Body, eye: THREE.Vector3) {
+    for (const [id, hurt] of wounds) { if (hurt <= dt / HEALS) wounds.delete(id); else wounds.set(id, hurt - dt / HEALS); }
+    for (let i = down.length - 1; i >= 0; i--) {
+      const d = down[i]!, far = Math.hypot(d.x - player.x, d.z - player.z);
+      d.age += dt;
+      if (far > FORGET || (d.age > (d.died ? TAKEN.dead : TAKEN.hurt) && far > 6 && !seen(d.x, d.z))) { away(i); continue; }
+      if (!d.avatar) { const k = Math.min(1, d.age / 0.75) ** 2; d.root.rotation.x = (-k * Math.PI) / 2; d.root.position.y = streetHeight(d.x, d.z) + 0.13 * k; continue; }
+      cast.push({ avatar: d.avatar, pose: { x: d.x, z: d.z, heading: 0, speed: 0, motion: "idle", nearby: [] }, d: Math.hypot(d.x - eye.x, d.z - eye.z), always: d.age < 3 });
+    }
   }
 
   /** Presence for Codex's location API: who the sim has standing at a place right now. */
@@ -549,6 +619,12 @@ export function startLiving(host: LivingHost) {
         around.push({ id: p.id, x: p.x + (b?.x ?? 0), z: p.z + (b?.z ?? 0), who: numberOf(p.id) });
       }
     for (const p of poses) {
+      const body = down.findIndex((b) => b.id === p.id);
+      if (body >= 0) {
+        // Back on their feet some other day: there is only one of them.
+        if (down[body]!.age < 3) continue;
+        away(body);
+      }
       live.add(p.id);
       const d = Math.hypot(p.x - player.x, p.z - player.z);
       const visible = d < VISIBLE;
@@ -581,7 +657,7 @@ export function startLiving(host: LivingHost) {
           for (const j of STORY_JEWELRY) if (j.owner === p.id) f.draw.setWorn(j.piece, state.properties[j.property]?.possession.id === j.owner);
         }
         if (!(f.draw instanceof PlaceholderPerson)) f.draw.sunk = staged.get(p.id)?.sunk ?? 0;
-        if (f.draw instanceof AstraAvatar) f.draw.wear(hats.get(p.id) ?? null);
+        if (f.draw instanceof AstraAvatar) { f.draw.wear(hats.get(p.id) ?? null); f.draw.setHurt(hurtOf(p.id)); }
         const moved = Math.hypot(p.x - f.last.x, p.z - f.last.z);
         const jump = over(p.id);
         const stagedDoes = staged.get(p.id)?.does;
@@ -624,8 +700,10 @@ export function startLiving(host: LivingHost) {
     if (crowd) {
       const hour = worldTime(state).minuteOfDay / 60;
       crowd.update(dt, player, poses.filter((p) => !sim.getNpc(p.id)), seen, hour, danger);
+      for (const w of crowd.walkers) w.avatar.setHurt(hurtOf(w.id));
       for (const w of crowd.walkers) cast.push({ avatar: w.avatar, pose: crowd.view(w), d: Math.hypot(w.x - eye.x, w.z - eye.z), always: false });
     }
+    keepDown(dt, player, eye);
     drawCast(dt);
     // Only the nearest few get a tag, and a tag that would land on top of a nearer one is skipped,
     // so a crowd reads as people, not a pile of labels.
@@ -694,5 +772,5 @@ export function startLiving(host: LivingHost) {
   const officer = (who: string) => [...beat.values()].map((o) => ({ x: o.x, z: o.z, facing: o.heading, look: o.appearance, unit: o.unit.toLowerCase(), name: officerName(o).toLowerCase() }))
     .find((o) => o.look === who || o.unit === who || o.name === who || o.name.endsWith(` ${who}`));
 
-  return { setFight, setGunfire, inView: seen, officers, officer, sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, stage, wear, handsOf, goOver, reloading, figures, assets, withCheckpoint, sync };
+  return { setFight, setGunfire, inView: seen, officers, officer, sim, boot, presence, update, crowd, bodiesNear, firstPeople, peopleNear, stage, wear, handsOf, goOver, reloading, shot, fall, hurtOf, down, clearDown, figures, assets, withCheckpoint, sync };
 }

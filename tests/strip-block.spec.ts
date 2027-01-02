@@ -87,6 +87,35 @@ test("the block: a gun comes out, they have one too, and it ends", async ({ page
   expect(after.calls).toBeLessThanOrEqual(3);
 });
 
+// #354: a round stops somebody and they limp after; going down leaves their own body on the ground.
+test("the block: somebody who gets shot is hurt, and goes down as themselves", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("strip.html?sandbox&block&came=fight&crowd=8&gun=law-19");
+  await page.waitForFunction(() => (window as any).__app?.phase === "playing", null, { timeout: 180_000 });
+  const street = <T>(fn: (s: any) => T) => page.evaluate(`(${fn})(window.__strip)`) as Promise<T>;
+  await street((s) => { s.renderer.render = () => {}; });
+  await street((s) => s.street.askNow());
+  await expect.poll(() => street((s) => s.street.mode), { timeout: 60_000 }).toBe("waiting");
+  const id = await street((s) => s.street.person.id);
+  await page.getByRole("button", { name: "Pull your gun" }).click();
+  await expect.poll(() => street((s) => s.street.mode)).toBe("gun");
+  await street((s) => { s.street.gunpoint = "stands"; });
+  let hurt = 0;
+  await expect(async () => {
+    await page.locator('[data-combat="fire"]').click({ timeout: 1000 }).catch(() => {});
+    hurt = Math.max(hurt, await street((s) => (s.street.person ? s.living.hurtOf(s.street.person.id) : 0)));
+    if (await street((s) => s.session.firearmOf().loaded === 0)) await page.locator('[data-combat="reload"]').click({ timeout: 1000 }).catch(() => {});
+    expect(await street((s) => s.living.down.length)).toBe(1);
+  }).toPass({ timeout: 90_000, intervals: [300] });
+  expect(hurt).toBeGreaterThan(0);
+  const body = () => street((s) => { const d = s.living.down[0]; return { id: d.id, way: d.avatar.down, head: d.avatar.boneWorld("head").y }; });
+  expect((await body()).id).toBe(id);
+  expect(["back", "front", "crumple", "curl"]).toContain((await body()).way);
+  await expect.poll(async () => (await body()).head, { timeout: 40_000 }).toBeLessThan(0.45);
+  // One body, not two: the street let go of them.
+  expect(await street((s) => s.living.crowd.walkers.some((w: any) => w.id === s.living.down[0].id))).toBe(false);
+});
+
 test("the block: call your people over somebody, and they get in it", async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto("strip.html?sandbox&block&came=fight&crowd=8&set");
