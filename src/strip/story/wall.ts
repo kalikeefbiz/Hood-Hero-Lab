@@ -199,7 +199,8 @@ export function mountWall({ session, scene, living, walk, url }: SceneHost) {
         if (pass) return pass.settled ? null : "nothing";
         if (!wanted() || !open()) return null;
         if (w?.status === "asked" && dist(p, zaire) < 2.2) return { text: "Talk · Zaire", act: talkZaire };
-        if (dist(p, imaniAt) < 2) return { text: "Talk · Imani", act: talkImani };
+        // A longer reach while she is who you came to see; with a brush in hand, the wall is.
+        if (dist(p, imaniAt) < (!w || w.status === "own" ? 3 : 2)) return { text: "Talk · Imani", act: talkImani };
         if (w && w.status !== "asked" && toWall(p) < 3.4) return { text: w.status === "own" ? "Add something" : w.marks.length ? "Keep painting" : "Scrub it off", act: paint };
         return null;
       },

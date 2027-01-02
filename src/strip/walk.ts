@@ -231,7 +231,7 @@ export function startWalk(host: WalkHost) {
   let offeredPerson: string | null = null;
   let personPress: { id: string; text: string; input: number | string; act?: () => void } | null = null;
   /** Somebody on the street who isn't in the story, and what the button does about them (story/street.ts). */
-  let strangerOffer: (() => { text: string; act: () => void; first?: boolean } | null) | null = null;
+  let strangerOffer: (() => { text: string; act: () => void; /** Ahead of anybody else standing there. */ first?: boolean; /** Across the street, not within reach. */ afar?: boolean } | null) | null = null;
   let strangerAct: (() => void) | null = null;
   const nameOf = (a: CityAnchor) => a.label.split(" · ").pop()!;
   /** How close counts as "talking distance" (a bit more than the offer radius, so a card stays open). */
@@ -361,9 +361,11 @@ export function startWalk(host: WalkHost) {
     // A person (someone the simulation has right next to you, standing or walking past) and/or a
     // door. With both, the person takes the main prompt and the door gets its own button.
     const press = personPress;
-    // Unless it is somebody the player isn't done with: they come before anybody else standing there.
-    const other = people.open || press ? null : strangerOffer?.() ?? null, first = other?.first ? other : null;
-    const person = people.open || press || first ? null : living.peopleNear(player.x, player.z, TALK_RADIUS)[0];
+    // Unless it is somebody the player isn't done with: they come before anybody else standing there, but never before
+    // who the story sent the player to, and from a way off not before anybody the player walked up to.
+    const other = people.open || press ? null : strangerOffer?.() ?? null, named = people.open || press ? null : living.peopleNear(player.x, player.z, TALK_RADIUS)[0] ?? null;
+    const first = other?.first && !(named && (other.afar || living.sentTo(named.characterId))) ? other : null;
+    const person = first ? null : named;
     // Also check within 12 m for an eligible hostile target to offer direct offensive engagement.
     const hostileNear = !press && !first && !person && !people.open
       ? living.peopleNear(player.x, player.z, 12).find((p) => {

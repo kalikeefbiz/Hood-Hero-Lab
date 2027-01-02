@@ -331,6 +331,11 @@ export function mountOpening(host: OpeningHost) {
     seek: (seconds: number) => { if (shot >= 0) shot = Math.min(SHOT, seconds); },
     askEndDay,
     objective: () => objective,
+    /** Within `r` metres of who or what the story has the player going to. */
+    near(r: number) {
+      const at = objective && !objective.rest && target(objective), p = walk.api.player();
+      return Boolean(at) && Math.hypot((at as { x: number }).x - p.x, (at as { z: number }).z - p.z) < r;
+    },
     update(dt: number) {
       if (revision !== session.revision) {
         const was = open;
