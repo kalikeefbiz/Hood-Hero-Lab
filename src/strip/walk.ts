@@ -16,7 +16,8 @@ import { anchorById, atCounter, isInteractive, type CityAnchor } from "./anchors
 import { interiorAt } from "./interiors/registry";
 import { PlayerController, type CarriedBox } from "./player/controller";
 import { localWalls } from "./wallIndex";
-import { MAP_SOLIDS, firstWallHit, type Circle, type Solids } from "./player/collision";
+import { CLIMB, CRUISE, HIGHEST, HOVER, LOWEST, SPRINT, nearestStand, stickSpeed } from "./noclip";
+import { MAP_SOLIDS, blocked as solidAt, firstWallHit, type Circle, type Solids } from "./player/collision";
 import { AstraAvatar, astraMC } from "./player/astraAvatar";
 import { flagOf } from "../systems/StreetName";
 import { bandana } from "./player/bandana";
@@ -521,6 +522,45 @@ export function startWalk(host: WalkHost) {
 
   let raisedFeet = 0, inAir = false;
   let tip = document.querySelector(".hint.walk-only"), learned = 0;
+  // ------------------------------------------------------------ noclip (noclip.ts)
+  /** Off the ground and through everything; `rise` is the height being eased to, `climb` a held touch button. */
+  let ghost: { rise: number; climb: number } | null = null;
+  function takeOff() {
+    people.hide();
+    player.place(player.x, player.z);   // out of any jump, crouch or cover
+    ghost = { rise: HOVER, climb: 0 };
+    cam.walls = [];
+  }
+  function land() {
+    ghost = null;
+    cam.lift = 0;
+    cam.walls = undefined;
+    const at = nearestStand(player.x, player.z, (x, z) => solidAt(x, z, player.radius, solids)) ?? player;
+    player.place(at.x, at.z);
+    offerKey = "";
+  }
+  /** Straight to where the keys or the stick point, as the camera sees it. Nothing is arrived at until landing. */
+  function glide(dt: number, g: NonNullable<typeof ghost>) {
+    const key = (...names: string[]) => (names.some((n) => keys.has(n)) ? 1 : 0);
+    const kx = key("d", "arrowright") - key("a", "arrowleft"), ky = key("w", "arrowup") - key("s", "arrowdown");
+    const x = kx || ky ? kx : stick.x, y = kx || ky ? ky : stick.y;
+    const pace = kx || ky ? (keys.has("shift") ? SPRINT : CRUISE) : stickSpeed(Math.hypot(x, y));
+    if (pace) {
+      player.heading = cam.groundYaw - Math.atan2(x, y);
+      const b = solids.bounds;
+      player.x = THREE.MathUtils.clamp(player.x + Math.sin(player.heading) * pace * dt, b.x0 + 1, b.x1 - 1);
+      player.z = THREE.MathUtils.clamp(player.z + Math.cos(player.heading) * pace * dt, b.z0 + 1, b.z1 - 1);
+    }
+    g.rise = THREE.MathUtils.clamp(g.rise + (g.climb || key("e", " ") - key("q")) * CLIMB * dt, LOWEST, HIGHEST);
+    cam.lift += (g.rise - cam.lift) * Math.min(1, dt * 8);
+    labelMoves();
+    avatar.update(dt, player);
+    avatar.root.position.y += streetHeight(player.x, player.z) + cam.lift;
+    avatar.root.visible = true;
+    cam.update(dt, player);
+    prompt.hidden = doorPrompt.hidden = true;
+  }
+
   function update(dt: number) {
     if (conditionRev !== preview.session.revision) {
       conditionRev = preview.session.revision;
@@ -544,6 +584,7 @@ export function startWalk(host: WalkHost) {
       const at = cells[0];
       player.place(at.x, at.z, at.heading);
     }
+    if (ghost) { glide(dt, ghost); return; }
     const blocked = offStreet || held || combat.isPlayerMovementBlocked();
     const kx = blocked ? 0 : (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
     const ky = blocked ? 0 : (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
@@ -653,6 +694,11 @@ export function startWalk(host: WalkHost) {
         avatar.root.visible = !riding && (!offStreet || inCustody);
       },
       hold: (on: boolean) => { held = on; },
+      /** Noclip: take off, or come down on the nearest ground there is room to stand on. */
+      ghost: (on: boolean) => { if (on !== Boolean(ghost)) { if (on) takeOff(); else land(); } },
+      /** A touch button held: up (1), down (-1), or let go of (0). */
+      climb: (way: number) => { if (ghost) ghost.climb = way; },
+      height: () => cam.lift,
       /** In the middle of a job by hand, or with something in both hands: the street leaves them to it. */
       working: () => Boolean(player.carrying) || [...tasks].some(([job, t]) => job !== "street" && t.prompt() !== null),
       /** Who else the main button could speak to when nobody from the story is near; null for nobody. */

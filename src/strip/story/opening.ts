@@ -228,7 +228,8 @@ export function mountOpening(host: OpeningHost) {
   const shade = new THREE.Color();
   let route: Route | null = null, routeAge = Infinity, clock = 0;
 
-  function guide(dt: number) {
+  /** `aloft`: the player is in the air (noclip.ts), so the way there is the straight line. */
+  function guide(dt: number, aloft = false) {
     const o = objective;
     const at = o && target(o);
     const busy = body.contains("place-open") || body.contains("in-combat") || body.contains("off-street") || card !== null || talking();
@@ -241,7 +242,7 @@ export function mountOpening(host: OpeningHost) {
     if (routeAge > 0.5) {
       routeAge = 0;
       // Close by with nothing in between, just walk over; the crossing can be the long way round.
-      const clear = straight < 25 && firstWallHit(p.x, p.z, at.x, at.z, WALLS.filter((w) => Math.abs((w.x0 + w.x1) / 2 - p.x) < 60 && Math.abs((w.z0 + w.z1) / 2 - p.z) < 60)) === 1;
+      const clear = aloft || straight < 25 && firstWallHit(p.x, p.z, at.x, at.z, WALLS.filter((w) => Math.abs((w.x0 + w.x1) / 2 - p.x) < 60 && Math.abs((w.z0 + w.z1) / 2 - p.z) < 60)) === 1;
       route = clear ? { points: [{ x: p.x, z: p.z }, { x: at.x, z: at.z }], length: straight } : routeBetween(p, at);
     }
     const metres = route?.length ?? straight;
@@ -249,7 +250,7 @@ export function mountOpening(host: OpeningHost) {
     clock += dt;
     trail.visible = true;
     marker.visible = straight > 2.5;
-    steps.visible = !stock.quiet;
+    steps.visible = !stock.quiet && !aloft;
     marker.position.set(at.x, streetHeight(at.x, at.z) + 2.75 + Math.sin(clock * 2.4) * 0.08, at.z);
     marker.rotation.y = clock * 1.4;
     const marks = route && metres > ARRIVED ? stepsAlong(route, 2.2, STEP_GAP, STEPS) : [];
@@ -346,6 +347,8 @@ export function mountOpening(host: OpeningHost) {
       else if (!card && !talking() && !ending && !body.contains("place-open") && !body.contains("in-combat") && !body.contains("off-street")) passOnWord();
       guide(dt);
     },
+    /** Only the arrow and the distance to what's next, with the story itself standing still (noclip.ts). */
+    point: (dt: number) => guide(dt, true),
     /** Before people are drawn: where the ones in a scene are this frame. */
     stage(dt: number) {
       const on = card || talking() ? 0 : dt;
