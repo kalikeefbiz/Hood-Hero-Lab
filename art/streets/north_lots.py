@@ -192,7 +192,10 @@ def projects(m, x, z, w, d, floors, seed):
                     if not j and abs(a) < 3.4 and turn in [0, pi]:
                         continue
                     y = j * 2.94 + 0.79
-                    m.panel(a, y, 0.047, 2.22, 1.73, WHITE, "Glass", window(32 + rng.randrange(16)))
+                    # A pair of sashes, two rooms of one home.
+                    home = rng.randrange(16)
+                    for s in [-1, 1]:
+                        m.panel(a + s * 0.565, y, 0.047, 1.09, 1.73, WHITE, "Glass", window("projects", home + k + (s > 0) * 7))
                     if k % 2 == 0 and j > 0:
                         m.panel(a, y - 0.53, 0.028, 2.22, 0.48, "695244")
                         if rng.random() < 0.26:
@@ -224,7 +227,7 @@ def community(m, x, z):
                 for y in [0.85, 5.15]:
                     if turn == 0 and y < 3 and abs(a) < 6:
                         continue
-                    m.panel(a, y, 0.061, span / 8 - 0.52, 2.57, WHITE, "Glass", window(16 + k))
+                    m.panel(a, y, 0.061, span / 8 - 0.52, 2.57, WHITE, "Glass", window("civic", k * 5 + int(y)))
         for s in [-1, 1]:
             entrance(m, s * 1.23, 0, 11.05, 2.28, 2.83, IRON)
         m.box(0, 3.29, 11.91, 11.47, 0.32, 2.1, "4a6058")

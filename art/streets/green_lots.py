@@ -246,7 +246,7 @@ def school(m, w, d):
             for y in [0.95, 4.65]:
                 if turn == 0 and y < 3 and abs(a) < 5.4:
                     continue
-                m.panel(a, y, 0.05, span / n - 0.8, 2.15, WHITE, "Glass", window(16 + k % 16))
+                m.panel(a, y, 0.05, span / n - 0.8, 2.15, WHITE, "Glass", window("civic", k * 5 + int(y)))
             m.box(a + span / n / 2, 0, 0.08, 0.3, 7.6, 0.2, "8f6450", "Brick")
     for s in [-1, 1]:
         entrance(m, s * 1.25, 0, d / 2 + 1.52, 2.2, 2.8, IRON)
@@ -329,7 +329,7 @@ def shed(m, x, z):
         for h in [0.3, 1.4]:
             m.box(0.7, h, 1.16, 0.86, 0.1, 0.03, "b98420")
         m.box(-0.65, 0.95, 1.12, 0.95, 0.8, 0.06, YELLOW)
-        m.panel(-0.65, 1.02, 1.156, 0.8, 0.66, WHITE, "Glass", window(33))
+        m.panel(-0.65, 1.02, 1.156, 0.8, 0.66, WHITE, "Glass", window("carriage"))
 
 
 def garden(m, w, d, seed):
