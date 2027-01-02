@@ -14,6 +14,7 @@ import { typeOf } from "../../astra/bodies/types.js";
 import { RelaxedStand } from "./relaxedStand";
 import { numberOf } from "./standing";
 import { StreetPose } from "./streetPose";
+import { GunDraw } from "./gunDraw";
 import { CastModel, type Tints } from "./castModel";
 import type { CarriedBox, PlayerView } from "./controller";
 import { MoveLayer, fitCrossing, type Act } from "./moveLayer";
@@ -123,6 +124,9 @@ export class AstraAvatar {
   /** Jumps, vaults, climbs, crouch and cover (moveLayer.ts), under the weapon stance. */
   private moves: MoveLayer;
   private relaxed: RelaxedStand | null;
+  /** Pulling it from the waist (gunDraw.ts): between the gun being asked for and the stance that holds it. */
+  private pull: GunDraw;
+  private had = false;
   /** Built the first time they sit, eat or carry something. */
   private street: StreetPose | null = null;
   strike?: number;
@@ -165,6 +169,7 @@ export class AstraAvatar {
     this.pose = new Pose(type?.stout ? STOUT : TRIM);
     this.relaxed = spec.cast ? new RelaxedStand(spec.stand ?? numberOf(spec.model)) : null;
     this.moves = new MoveLayer(type?.stout ? 0.6 : 1);
+    this.pull = new GunDraw(type);
     this.ready = this.load(loader, url);
   }
 
@@ -268,7 +273,7 @@ export class AstraAvatar {
   }
   setCombatPose(pose: CombatPose) { this.combatPose = pose; }
   /** No recoil layer on this body yet: the shot's flash and sound carry it. From a crouch, he comes up to shoot. */
-  triggerRecoil() { this.peek = 1.1; }
+  triggerRecoil() { this.peek = 1.1; this.pull.hurry(); }
   /** The gun comes down to the low carry while reloading. */
   triggerReload() { this.reloadT = 0.65; }
 
@@ -317,7 +322,13 @@ export class AstraAvatar {
       if ((!sh.hold && !aimHeld && sh.t > 0.6) || (sh.name.startsWith("act:") && p.speed > 0.4)) this.shot = null;
     }
     this.reloadT = Math.max(0, this.reloadT - dt);
-    this.pose.set(this.stance(p));
+    // Everybody pulls it the same way. Someone who already has it out when they come into view just has it out.
+    const free = !p.action && !p.carrying;
+    if (this.drawn && !this.had && this.placed && free) this.pull.start();
+    else if (!this.drawn || !free) this.pull.hurry();
+    this.had = this.drawn;
+    const stance = this.stance(p);
+    this.pose.set(this.pull.busy ? "off" : stance);
     const m = this.m;
     if (!this.placed && this.spec.cast) m.yaw = p.heading;
     const fresh = !this.placed;
@@ -334,6 +345,7 @@ export class AstraAvatar {
     m.low = Boolean(p.crouched) && !this.peek;
     this.debt += Math.min(dt, 0.2); // far people are posed every few frames
     this.pose.restore(this.rig);
+    this.pull.restore(this.rig);
     this.street?.restore(this.rig);
     this.relaxed?.restore(this.rig);
     this.moves.restore(this.rig);
@@ -349,7 +361,9 @@ export class AstraAvatar {
     this.relaxed?.apply(rig, this.pose, dt, this.time, !moving && !this.drawn && !p.action && !this.lifted && !this.cover && this.crouch < 0.05 && this.strike === undefined && !this.sunk);
     if (p.street && !this.street) { this.street = new StreetPose(); this.model.add(this.street.prop); }
     this.street?.apply(rig, this.pose, fresh ? 1 : dt, this.time, p.street ?? null, p.speed, this.size);
+    this.pull.apply(rig, this.pose, dt, stance === "one" || stance === "two");
     this.pose.apply(rig, dt, this.time, !moving && this.crouch < 0.3);
+    this.pull.place(rig, this.pose.gun, this.drawn);
     (this.palette.image as unknown as { data: Float32Array }).data = rig.skin();
     this.palette.needsUpdate = true;
     for (const mesh of this.surfaces) (mesh.userData.weights as { value: Float32Array }).value.set(rig.morph);

@@ -1,7 +1,7 @@
 # Astra runtime (Motion Lab III) for the city
 
-Copied from BHLab `main` at d2059e1 by `node scripts/sync-astra.mjs ../BHLab`: the runtime
-(`character/3`, `hero/deform.js`, `hero/pose.js`) and the body types (`bodies/`). The script only rewrites
+Copied from BHLab `main` at ca040d2 by `node scripts/sync-astra.mjs ../BHLab`: the runtime
+(`character/3`, `hero/deform.js`, `hero/pose.js`), the body types (`bodies/`), and the library animations the city plays (`clip.js`, `moves/`). The script only rewrites
 import paths. BHLab is the source of truth: when something changes there, run the script again, don't edit the
 copies. The `.d.ts` files are this repository's own, typing only what the city calls.
 
