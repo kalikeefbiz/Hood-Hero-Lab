@@ -564,6 +564,7 @@ body.fly-clean #fly, body.fly-clean .hud, body.fly-clean #fps, body.fly-clean .d
 .police-appeal { position: fixed; top: calc(106px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
   box-sizing: border-box; width: min(90vw, 360px); padding: 9px 14px; border-radius: 12px; color: #fff4d4;
   background: #161410ed; text-align: center; font-size: 15px; pointer-events: none; z-index: 6; }
+body.trapping .police-appeal { top: calc(246px + env(safe-area-inset-top)); }
 .police-stop { position: fixed; inset: auto 0 calc(12px + env(safe-area-inset-bottom)); width: min(440px, 94vw);
   max-height: 72dvh; margin: 0 auto; border: none; padding: 0; background: transparent; color: inherit; z-index: 7; }
 .police-stop .condition-card { box-sizing: border-box; }

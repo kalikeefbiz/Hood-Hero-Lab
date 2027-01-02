@@ -7,6 +7,8 @@ import { record } from "../core/EventLog";
 import type { GameState, ZoneId } from "../core/GameState";
 import { lookOf, policeTime, shiftAt, type Officer, type Police, type Report } from "../systems/PoliceState";
 import { DISTRICT_FRAMES, inBounds } from "../strip/cityGeography";
+import { CITY_ANCHORS } from "../strip/anchors";
+import { locationById } from "../board/locations";
 import { edgeBlocked } from "../strip/navMap";
 import { findNavPath, type NavGraphIndex } from "./pathfinding";
 import { stepPedestrianLocomotion } from "./locomotion";
@@ -18,6 +20,8 @@ export type Observer = Point & { id: string; heading?: number; look?: number; kn
 /** A gap in the campaign clock longer than this (seconds) is a skip, and this much of it is still played out. */
 const SKIP = 330,
   SETTLE = 20;
+/** Seconds an officer stands on a corner people sell from before walking on. */
+const POST = 22;
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 const districts: ZoneId[] = ["reservoir", "downtown", "rio", "south", "nawf"];
 export const districtAt = (p: Point) =>
@@ -161,10 +165,34 @@ export function closeCall(p: Police, c: Report, result: Report["result"]) {
 }
 
 // Share immutable graph indexes across frames, never store a reference to a mutable campaign.
+// A small exchange needs a front-facing view even inside the usual proximity radius.
+function handoff(p: Police, player: Point, target: string, zone: ZoneId, session: string, source: string) {
+  if (p.calls.some(c => c.contact)) return;
+  for (const o of p.officers) {
+    if (!available(o)) continue;
+    const d = distance(o, player);
+    const forward = Math.sin(o.heading) * (player.x - o.x) + Math.cos(o.heading) * (player.z - o.z);
+    if (forward <= d * 0.35 || !sight(o, player, o.shift === "night" ? 10 : 16)) continue;
+    const count = (o.watch?.session === session ? o.watch.count : 0) + 1;
+    const needed = (o.temperament === "steady" ? 1 : 2) + (d > 7 ? 1 : 0);
+    o.watch = {
+      x: player.x, z: player.z, source, session, target, zone, seen: p.at, count,
+      approach: (o.watch?.session === session ? o.watch.approach : null) ?? (count >= needed ? p.at + 2.5 : null),
+    };
+    o.speed = o.stalled = 0;
+    o.route = [];
+    o.destination = null;
+    o.heading = Math.atan2(player.x - o.x, player.z - o.z);
+    trace(p, o, "watching a handoff");
+  }
+}
+
 export class PatrolNetwork {
   /** Set by the host: the player and somebody else on the street have guns on each other. */
   gunsOut = false;
   private sidewalks: NavNode[];
+  /** Where a patrol stands to look over each corner people sell from: the sidewalk node, and the corner itself. */
+  private posts = new Map<string, Point & { zone: ZoneId }>();
   constructor(
     private map: NavMap,
     private graph: NavGraphIndex,
@@ -175,6 +203,29 @@ export class PatrolNetwork {
     this.sidewalks = map.nodes.filter(
       (n) => n.kind === "sidewalk" && graph.componentByNodeId.get(n.id) === main,
     );
+    for (const a of CITY_ANCHORS) {
+      const place = a.locationId ? locationById(a.locationId) : undefined;
+      if (!place?.links.street || place.status !== "live") continue;
+      const zone = districtAt(a);
+      // Far enough to watch from, near enough to see a hand-to-hand even at night.
+      const views = this.sidewalks.filter((n) => districtAt(n) === zone && distance(n, a) > 5 && distance(n, a) < 9.5 &&
+        !edgeBlocked(n.x, n.z, a.x, a.z, 0.04));
+      if (zone && views.length) this.posts.set(this.nearest(a, views).id, { x: a.x, z: a.z, zone });
+    }
+  }
+  /** Put the corners on the beat. On every restore, so a save from before this has them too. */
+  private walkCorners(p: Police) {
+    for (const o of p.officers) {
+      // The Lil Bit Lane unit stays on the lane.
+      if (o.unit.startsWith("RE-1")) continue;
+      for (const [id, post] of this.posts) {
+        if (post.zone !== o.district || o.beat.includes(id)) continue;
+        // A district's two units come by at different points of their rounds.
+        const at = o.role === "detective" ? o.beat.length : 1;
+        o.beat.splice(at, 0, id);
+        if (o.stop > at || (o.stop === at && o.route.length)) o.stop++;
+      }
+    }
   }
   private nearest(at: Point, nodes = this.sidewalks) {
     let best = nodes[0],
@@ -189,7 +240,10 @@ export class PatrolNetwork {
     return best;
   }
   restore(s: GameState): Police {
-    if (s.police) return s.police;
+    if (s.police) {
+      this.walkCorners(s.police);
+      return s.police;
+    }
     const at = policeTime(s),
       officers: Officer[] = [];
     for (const district of districts) {
@@ -250,7 +304,7 @@ export class PatrolNetwork {
         }
       }
     }
-    return (s.police = {
+    s.police = {
       at,
       officers,
       lastEvent: s.events.at(-1)?.id ?? null,
@@ -258,7 +312,9 @@ export class PatrolNetwork {
       log: [],
       fight: null,
       nextFight: at + 45,
-    });
+    };
+    this.walkCorners(s.police);
+    return s.police;
   }
   private route(o: Officer, goal: string, blocked?: string) {
     // Reach the first waypoint on foot. A nearby sidewalk behind a wall is not a valid start.
@@ -399,8 +455,44 @@ export class PatrolNetwork {
     }
   }
 
-  private walk(p: Police, o: Officer, dt: number, bodies: readonly StreetBody[]) {
+  // Give up if the seller leaves the spot or breaks sight. Until the actual
+  // stop this is a walk, never a pursuit, and dispatch can still take the unit.
+  private watch(p: Police, o: Officer, people: readonly Observer[]) {
+    const w = o.watch!;
+    const player = people.find(a => a.id === w.target);
+    if (!available(o) || this.gunsOut || p.calls.some(c => c.contact) ||
+        !player || distance(w, player) > 4 || !sight(o, player, 18) ||
+        p.at - w.seen > (w.approach === null ? 60 : 20)) {
+      delete o.watch;
+      return;
+    }
+    o.heading = Math.atan2(player.x - o.x, player.z - o.z);
+    if (w.approach === null || p.at < w.approach) return;
+    if (distance(o, player) > 2.1) {
+      if (edgeBlocked(o.x, o.z, player.x, player.z, 0.35)) delete o.watch;
+      else {
+        o.from = { x: o.x, z: o.z };
+        return player;
+      }
+      return;
+    }
+    const c = fileReport(p, {
+      x: player.x, z: player.z, source: w.source, zone: w.zone, severity: 1,
+      participants: [w.target], description: "Observed street sale",
+    }, [o.id], [w.target], o);
+    delete o.watch;
+    if (c.closed !== null) return;
+    c.primary = o.id;
+    o.assignment = c.source;
+    c.contact = { target: w.target, grounds: "observed", phase: "question", witnessedViolence: false };
+    this.assess(p, o, c);
+  }
+
+  private walk(p: Police, o: Officer, dt: number, bodies: readonly StreetBody[], approach?: Point) {
+    if (o.watch && !approach) return;
     if (o.duty === "assess" || o.duty === "off" || o.duty === "injured" || o.duty === "blocked") return;
+    // Standing on a corner, looking it over. A call takes them off it.
+    if (!approach && o.duty === "patrol" && p.at < o.retryAt) return;
     // Leave room for the people involved. A wall still requires the rest of the path.
     const call = o.assignment && p.calls.find((c) => c.source === o.assignment);
     const trail = call && call.primary === o.id ? call.contact?.trail : undefined;
@@ -408,12 +500,12 @@ export class PatrolNetwork {
       this.assess(p, o, call);
       return;
     }
-    if (!trail && !o.route.length) {
+    if (!approach && !trail && !o.route.length) {
       o.destination = o.beat[o.stop];
       o.route = this.route(o, o.destination) ?? [];
       o.from = { x: o.x, z: o.z };
     }
-    const n = this.graph.nodeById.get(o.route[0]) ?? trail;
+    const n = approach ?? this.graph.nodeById.get(o.route[0]) ?? trail;
     if (n) {
       const prev = distance(o, n);
       const step = stepPedestrianLocomotion(
@@ -453,10 +545,16 @@ export class PatrolNetwork {
         o.from = { x: n.x, z: n.z };
         o.stalled = 0;
         if (!o.route.length) {
-          if (trail) return;
+          if (trail || approach) return;
           if (call) {
             this.assess(p, o, call);
           } else {
+            const post = this.posts.get(o.beat[o.stop]);
+            if (post) {
+              o.retryAt = p.at + POST;
+              o.speed = 0;
+              o.heading = Math.atan2(post.x - o.x, post.z - o.z);
+            }
             o.stop = (o.stop + 1) % o.beat.length;
             if (o.duty === "return") trace(p, o, "coverage restored");
             o.duty = "patrol";
@@ -592,7 +690,10 @@ export class PatrolNetwork {
           this.send(p, c, "primary");
         }
       }
-      for (const o of p.officers) this.walk(p, o, dt, bodies);
+      for (const o of p.officers) {
+        const approach = o.watch && this.watch(p, o, people);
+        this.walk(p, o, dt, bodies, approach);
+      }
       if (p.fight && p.fight.end <= p.at) p.fight = null;
     }
   }
@@ -771,6 +872,16 @@ export function observeEvents(
       !["crime", "violence", "death"].includes(w.kind)
     )
       continue;
+    // Session money events include misses and robberies too. Never run them
+    // through generic crime perception at the door or replay old sales.
+    const sale = w.kind === "crime" && s.street.transactions.find(t => t.eventId === event.id && t.sessionId);
+    if (sale && sale.sessionId) {
+      if (sale.sold && sale.actor === s.playerId && !gunsOut && !s.end &&
+          s.characters[s.playerId].status === "active" && sale.sessionId === s.activeSession?.id &&
+          sale.sessionCursor === s.activeSession.cursor - 1)
+        handoff(p, player, s.playerId, sale.market, sale.sessionId, event.id);
+      continue;
+    }
     const participants = [
       ...new Set([...event.actors, ...(w.actorIds ?? []), ...(w.subjectId ? [w.subjectId] : [])]),
     ];

@@ -24,7 +24,7 @@ export function stopView(stop: NonNullable<ReturnType<typeof currentStop>>) {
   const title = officerName(officer);
   const charge = stop.call.charges?.find((q) => q.target === contact.target);
   // The player hears the allegation, never the simulation's internal risk or exposure label.
-  const incident = charge?.cause === "witnessed shooting" ? "a shooting" : charge?.cause.includes("robbery")
+  const incident = stop.call.description === "Observed street sale" ? "that handoff I just saw" : charge?.cause === "witnessed shooting" ? "a shooting" : charge?.cause.includes("robbery")
     ? "a robbery"
     : charge?.cause.includes("street work")
       ? "a street sale"

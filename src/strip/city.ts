@@ -494,6 +494,7 @@ export async function startCity(opts: CityOptions, report: Reporter): Promise<Ci
     // ------------------------------------------------------------ stage: simulation
     report({ stage: "simulation" });
     const living = (livingRef = startLiving({
+      lotWitness: session.mode === "sandbox" && params.has("trap") ? params.get("witness") : null,
       patrolProof: openCity && params.get("scenario")==="patrol",
       scene, loader, url,
       state: () => session.state,
