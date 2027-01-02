@@ -25,7 +25,7 @@ import { districtAt } from "./districts";
 import { firstWallHit } from "./player/collision";
 import type { PlayerController } from "./player/controller";
 import type { Avatar } from "./player/avatar";
-import type { AstraAvatar } from "./player/astraAvatar";
+import { AstraAvatar } from "./player/astraAvatar";
 import type { PreviewSession } from "./previewSession";
 import type { startLiving } from "./living";
 import { CombatVfxPool } from "./weaponVisuals";
@@ -176,9 +176,16 @@ export interface CombatHostDeps {
   onResetScenario?: () => void;
 }
 
+/** Seconds a round stops somebody for, and how long the player feels it after. */
+export const REELS = 0.45;
+const SORE_FOR = 40;
+/** How much of their own speed somebody has left, hurt this badly. */
+export const paceHurt = (hurt: number) => 1 - 0.6 * Math.min(1, hurt);
+
 export function startCombatHost(deps: CombatHostDeps) {
   const { scene, camera, session, living, player, avatar } = deps;
   const vfx = new CombatVfxPool(scene);
+  const mc = avatar instanceof AstraAvatar ? avatar : null;
 
   let area: EncounterArea | null = null;
   let lastEncounterId: string | null = null;
@@ -194,6 +201,11 @@ export function startCombatHost(deps: CombatHostDeps) {
 
   const npcSchedules = new Map<string, NpcAiSchedule>();
   const ambushCooldown = new Map<string, number>();
+  /** When each of them is over the last round that hit them, on this host's own clock. */
+  const reeling = new Map<string, number>();
+  let clock = 0;
+  /** What the last few minutes did to the player, 0 to 1, for how they stand and walk. */
+  let sore = 0;
   const muzzleTmp = new THREE.Vector3();
   const projTmp = new THREE.Vector3();
 
@@ -245,6 +257,14 @@ export function startCombatHost(deps: CombatHostDeps) {
     }
     const pos = actorPosition(id);
     return pos ? { x: pos.x, y: 1.35, z: pos.z } : null;
+  }
+
+  const toward = (a: { x: number; z: number }, b: { x: number; z: number }) => ({ x: b.x - a.x, z: b.z - a.z });
+  /** Hit, and still up: it stops them for a moment, and it stays with them. */
+  function struck(id: string, push: { x: number; z: number }, head: boolean) {
+    const enc = session.activeCombat()?.encounter;
+    living.shot(id, push, head, enc ? 1 - healthIn(enc, id) / 100 : Math.max(0.5, living.hurtOf(id)));
+    reeling.set(id, clock + REELS);
   }
 
   function muzzleOf(id: string): { x: number; y: number; z: number } {
@@ -591,14 +611,8 @@ export function startCombatHost(deps: CombatHostDeps) {
         session.state.characters[preHitTargetId],
       );
       if (preHitPose && (newStatus === "hospitalized" || newStatus === "dead")) {
-        vfx.spawnFallen(
-          preHitPose.x,
-          preHitPose.z,
-          preHitPose.heading,
-          preHitName,
-          newStatus === "dead" ? "death" : "hospital",
-        );
-      }
+        living.fall(preHitTargetId, toward(player, preHitPose), shot.zone === "head", newStatus === "dead");
+      } else if (preHitPose) struck(preHitTargetId, toward(player, preHitPose), shot.zone === "head");
       ui.showFeedback(
         shot.down ? `${shot.zone === "head" ? "HEADSHOT" : "HIT"} · ${preHitName} is down` : shot.zone === "head" ? "HEADSHOT" : "HIT",
         "hit",
@@ -708,6 +722,8 @@ export function startCombatHost(deps: CombatHostDeps) {
 
       const foes = liveOpponentsOf(live.encounter, npcId);
       if (!foes.length) continue;
+      if ((reeling.get(npcId) ?? 0) > clock) { living.sim.updateCombatTactics(npcId, {}); continue; }
+      const pace = paceHurt(living.hurtOf(npcId));
 
       // Pick nearest live opponent.
       let nearestFoeId = foes[0]!;
@@ -743,7 +759,7 @@ export function startCombatHost(deps: CombatHostDeps) {
         const len = Math.hypot(awayX, awayZ) || 1;
         const moveTo = { x: myPos.x + (awayX / len) * 6, z: myPos.z + (awayZ / len) * 6 };
         const over = living.goOver(npcId, moveTo);
-        living.sim.updateCombatTactics(npcId, over ? {} : { moveTo, run: true });
+        living.sim.updateCombatTactics(npcId, over ? {} : { moveTo, run: true, pace });
         continue;
       }
 
@@ -779,6 +795,7 @@ export function startCombatHost(deps: CombatHostDeps) {
         moveTo,
         facePos: { x: nearestFoePos.x, z: nearestFoePos.z },
         run,
+        pace,
       });
 
       // Encounter-time gated combat action decisions.
@@ -826,10 +843,6 @@ export function startCombatHost(deps: CombatHostDeps) {
         );
         const preHitTargetId = spatial.aim.targetId;
         const preHitPose = preHitTargetId ? actorPosition(preHitTargetId) : null;
-        const preHitName = preHitTargetId
-          ? session.state.characters[preHitTargetId]?.name ?? preHitTargetId
-          : "";
-
         const frame = buildFrame();
         const res = session.combatIntent(
           npcId,
@@ -842,7 +855,7 @@ export function startCombatHost(deps: CombatHostDeps) {
           const muzzle = muzzleOf(npcId);
           const wasHit = Boolean(res.shot);
           deps.onShot?.(muzzle, fs.equipped);
-          if (res.shot?.on === session.state.playerId) ui.showHurt();
+          if (res.shot?.on === session.state.playerId) { ui.showHurt(); mc?.takeHit(toward(myPos, player), false); }
           vfx.spawnShot(
             muzzle,
             { x: spatial.impactX, y: wasHit ? 1.25 : 1.15, z: spatial.impactZ },
@@ -854,14 +867,8 @@ export function startCombatHost(deps: CombatHostDeps) {
               session.state.characters[preHitTargetId],
             );
             if (preHitPose && (newStatus === "hospitalized" || newStatus === "dead")) {
-              vfx.spawnFallen(
-                preHitPose.x,
-                preHitPose.z,
-                preHitPose.heading,
-                preHitName,
-                newStatus === "dead" ? "death" : "hospital",
-              );
-            }
+              living.fall(preHitTargetId, toward(myPos, preHitPose), false, newStatus === "dead");
+            } else if (preHitPose) struck(preHitTargetId, toward(myPos, preHitPose), false);
           }
         }
       }
@@ -896,7 +903,7 @@ export function startCombatHost(deps: CombatHostDeps) {
     if (session.mode !== "sandbox") return false;
     lastScenario = { kind, unarmed: opts.unarmed, gun: opts.gun };
     living.sim.leaveAllCombat();
-    vfx.clearFallen();
+    living.clearDown();
     ui.hideOutcome();
     deps.onClosePanels();
     area = null;
@@ -957,6 +964,7 @@ export function startCombatHost(deps: CombatHostDeps) {
   // ---------------------------------------------------------------- main per-frame update
   function update(dt: number) {
     vfx.update(dt);
+    clock += dt;
     // A switch keeps going while the trigger is held.
     if (dt > 0 && trigger && (street || session.activeCombat())) {
       const held = firearmState(session.state.characters[session.state.playerId]);
@@ -998,6 +1006,14 @@ export function startCombatHost(deps: CombatHostDeps) {
     // (conditionPanel.ts, C4); this only keeps ambushes off an incapacitated player.
     const pStatus = worldCharacterStatus(st, pChar);
     const playerIncapacitated = pStatus === "dead" || st.end === "killed" || Boolean(hospitalStay(st)) || pStatus === "hospitalized";
+
+    // It hurts while it is going on, and wears off after.
+    const left = active ? healthIn(active.encounter, pid) : street ? street.you() : 100;
+    sore = Math.max(1 - left / 100, sore - dt / SORE_FOR);
+    mc?.setHurt(playerIncapacitated ? 0 : sore);
+    // Shot down in front of you, you go down; and get up again when the condition card is done with you.
+    if (playerIncapacitated && sore > 0.3 && mc && !mc.down) mc.goDown(pStatus === "dead" || st.end === "killed" ? "back" : "curl");
+    else if (!playerIncapacitated && mc?.down) { mc.getUp(); sore = 0; }
 
     if (active) {
       const enc = active.encounter;
@@ -1114,10 +1130,9 @@ export function startCombatHost(deps: CombatHostDeps) {
       if (by === "you") avatar.triggerRecoil();
       deps.onShot?.(from, by === "you" ? firearmState(session.state.characters[session.state.playerId]).equipped : "law-19");
       vfx.spawnShot(from, { x: to.x, y: shot.hit === "head" ? 1.62 : 1.2, z: to.z }, shot.hit !== null);
-      if (by === "them") { if (shot.hit) ui.showHurt(); return; }
+      if (by === "them") { if (shot.hit) { ui.showHurt(); mc?.takeHit(toward(from, to), false); } return; }
       ui.showFeedback(shot.blocked ? "BLOCKED BY COVER" : shot.hit === "head" ? "HEADSHOT" : shot.hit ? `HIT · ${name}` : "MISS", shot.hit ? "hit" : "info", 0.9);
     },
-    streetFallen(x: number, z: number, heading: number, name: string, died: boolean) { vfx.spawnFallen(x, z, heading, name, died ? "death" : "hospital"); },
     /** The encounter's outcome card is open (the condition card waits for it). */
     outcomeOpen: () => ui.outcomeOpen,
     buildFrame,

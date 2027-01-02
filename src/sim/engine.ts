@@ -291,7 +291,7 @@ export class LivingBlockSim {
   private conversationTargets = new Map<string, { x: number; z: number }>();
   private combatTargets = new Map<
     string,
-    { moveTo?: { x: number; z: number }; facePos?: { x: number; z: number }; run?: boolean }
+    { moveTo?: { x: number; z: number }; facePos?: { x: number; z: number }; run?: boolean; pace?: number }
   >();
   private disturbances: DisturbanceEvent[] = [];
   private blockedNodes = new Set<string>();
@@ -1662,7 +1662,7 @@ export class LivingBlockSim {
   /** Updates tactical destination and facing for an NPC already in combat hold. */
   updateCombatTactics(
     npcId: string,
-    opts: { moveTo?: { x: number; z: number }; facePos?: { x: number; z: number }; run?: boolean },
+    opts: { moveTo?: { x: number; z: number }; facePos?: { x: number; z: number }; run?: boolean; /** Share of their own speed they can manage: less when they are hurt. */ pace?: number },
   ): void {
     const npc = this.npcs.find((n) => n.id === npcId);
     if (!npc || npc.goal.activity !== "combat_engage") return;
@@ -2632,7 +2632,7 @@ export class LivingBlockSim {
         const mdz = moveTo.z - npc.z;
         const dist = Math.hypot(mdx, mdz);
         if (dist > 0.35) {
-          const desiredSpeed = tactics.run ? profile.runSpeed : profile.walkSpeed;
+          const desiredSpeed = (tactics.run ? profile.runSpeed : profile.walkSpeed) * (tactics.pace ?? 1);
           const step = Math.min(dist, desiredSpeed * dt);
           const nx = npc.x + (mdx / dist) * step;
           const nz = npc.z + (mdz / dist) * step;

@@ -33,8 +33,9 @@ TILES = {
     "Terracotta": ("plaza_tiles", None, None, 2.4),
 }
 WHITE = "ffffff"
-# The light in each home: city.ts tints a window's glow with this too.
-LIGHTS = ["ffffff", "ffe2b8", "fff2d8", "ffd0b4", "d6e2ff", "c9b593", "a99d8d", "ffe9c6"]
+# The light in each home. windows.ts tints a window's glow with this too, and the alpha says whether anyone is in.
+LIGHTS = ["ffffff", "ffeccd", "fff6e4", "ffe0cc", "e4ecff", "e2d3b8", "cfc5b8", "fff0d8"]
+LIT = 0.5
 
 
 @lru_cache(None)
@@ -132,13 +133,19 @@ class Block:
             self.face(points, distant, "Far", shade=shade)
         _, _, co, si = self.frame
         normal = ((nx * co + nz * si) / length, ny / length, (nz * co - nx * si) / length)
-        if mat == "Glass" and col == WHITE and uv:
+        alpha = 255
+        if mat == "Glass":
             # Two windows with the same picture should not look alike: half are flipped, and each has its own light.
             X, Z = self.transform(a[0], a[2])
             pick = crc32(f"{X:.1f} {a[1]:.1f} {Z:.1f}".encode())
+            pane = uv
+            uv = pane.cut(sqrt(u * u + v * v + w * w), sqrt(sum((j - k) ** 2 for j, k in zip(points[-1], a))), pick)
             if pick & 1:
                 uv = (uv[2], uv[1], uv[0], uv[3])
-            col = LIGHTS[(pick >> 4) % (3 if uv[1] > 0.74 else len(LIGHTS))]
+            if not pane.always_lit:
+                alpha = 255 if (pick >> 12) % 100 < LIT * 100 else 0
+            if col == WHITE:
+                col = LIGHTS[(pick >> 4) % (3 if pane.always_lit else len(LIGHTS))]
         if uv is None:
             scale = TILES.get(mat, (0, 0, 0, 1))[3]
             uv = (
@@ -156,7 +163,7 @@ class Block:
             t.extend(((l, right, right, l)[k], (bottom, bottom, top, top)[k]))
             factor = shade[k] if isinstance(shade, tuple) else shade
             colors.extend(round(val * factor) for val in color)
-            colors.append(255)
+            colors.append(alpha)
         idx.extend((i, i + 1, i + 2))
         if len(points) == 4:
             idx.extend((i, i + 2, i + 3))

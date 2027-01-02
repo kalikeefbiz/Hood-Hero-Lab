@@ -20,7 +20,7 @@ def entrance(m, x, y, z, w=2.3, h=2.87, frame=BRONZE, *, walk_in=False):
     with m.local(x, z):
         m.panel(0, y, 0.018, w + 0.25, h + 0.15, "191e23")
         for s in [-1, 1]:
-            m.panel(s * w * 0.25, y + 0.13, 0.052, w * 0.5 - 0.1, h - 0.18, "d6c9b6", "Glass", window(20))
+            m.panel(s * w * 0.25, y + 0.13, 0.052, w * 0.5 - 0.1, h - 0.18, "d6c9b6", "Glass", window("door"))
             m.box(s * w * 0.5, y, 0.087, 0.1, h, 0.17, frame)
             m.box(0.104 * s, y + 0.85, 0.16, 0.041, 0.65, 0.07, "edcb84")
         m.box(0, y, 0.082, 0.075, h, 0.11, frame)
@@ -61,7 +61,7 @@ def retail(m, width, index, awning=True, store=True):
             2.56,
             WHITE,
             "Glass",
-            window(48 + (j + index) % 16 if store else 16 + (j + index) % 16),
+            window("shop" if store else "downtown", j + index),
         )
         m.box(x - bay / 2, 0.09, 0.13, 0.103, 3.16, 0.22, IRON)
         m.box(x, 0.35, 0.16, bay, 0.15, 0.31, BRONZE)
@@ -105,12 +105,12 @@ def upper(m, w, d, y, floors, rng, style, col, floor=3.25):
                     m.box(x + step / 2, y, 0.069, width, H, 0.16, ["52616d", CREAM, IRON, "afa08b"][style])
             for f in range(floors):
                 low = y + floor * f
-                ww = step * [0.985, 0.8, 0.58, 0.76][style]
+                ww = step * [0.985, 0.8, 0.46, 0.76][style]
                 h = floor * [0.83, 0.73, 0.57, 0.66][style]
                 sill = low + floor * [0.075, 0.18, 0.24, 0.22][style]
-                ix = (0 if style == 0 else 16 if style != 2 else 32) + rng.randrange(16)
+                ix = window("walkup" if style == 2 else "downtown", rng.randrange(16))
                 m.panel(x, sill - 0.081, 0.018, ww + 0.12, h + 0.15, "222832")
-                m.panel(x, sill, 0.035, ww, h, WHITE, "Glass", window(ix))
+                m.panel(x, sill, 0.035, ww, h, WHITE, "Glass", ix)
                 if style == 2 and f < 5:
                     m.box(x, sill - 0.16, 0.134, ww + 0.32, 0.145, 0.31, "bca68e")
                     m.panel(x, sill + h + 0.077, 0.04, ww + 0.32, 0.205, "c9b39c")
@@ -161,7 +161,7 @@ def commercial(m, x, z, w, d, turn, signs, floors, style, seed):
                 for j in range(n):
                     a = (j - (n - 1) * 0.5) * span / n
                     m.panel(
-                        a, 0.68, 0.025, span / n - 0.39, 2.87, WHITE, "Glass", window(16 + rng.randrange(16))
+                        a, 0.68, 0.025, span / n - 0.39, 2.87, WHITE, "Glass", window("downtown", rng.randrange(16))
                     )
                     m.box(a, 3.62, 0.134, span / n - 0.15, 0.16, 0.29, IRON)
                 m.box(0, 0.18, 0.05, span, 0.41, 0.11, IRON)
@@ -233,7 +233,7 @@ def hall(m, x, z):
             m.box(a, 10.67, -4, 1.66, 0.26, 1.66, "f2e1c5", "Stone")
         for a in [-6.74, -3.37, 0, 3.37, 6.74]:
             entrance(m, a, 1.44, -6, 2.33, 3.43)
-            m.panel(a, 5.33, -5.96, 2.26, 4.42, WHITE, "Glass", window(16))
+            m.panel(a, 5.33, -5.96, 2.26, 4.42, WHITE, "Glass", window("civic", round(a)))
             m.box(a, 5, -5.77, 2.63, 0.21, 0.53, "eddbbe", "Stone")
             m.box(a, 9.86, -5.74, 1.44, 0.14, 0.33, "ffe4b4", "Bulb")
         for y, w, h, depth, c in [
@@ -274,7 +274,7 @@ def hall(m, x, z):
                     if side == 0 and abs(a) < 9:
                         continue
                     for y in [1.13, 5.59, 9.4]:
-                        m.panel(a, y, 0.05, 1.63, 2.95, WHITE, "Glass", window(16 + i))
+                        m.panel(a, y, 0.05, 1.63, 2.95, WHITE, "Glass", window("civic", i * 5 + int(y)))
                         m.box(a, y - 0.19, 0.17, 2, 0.18, 0.36, CREAM, "Stone")
                     m.box(a - 1.27, 0, 0.18, 0.38, 12.92, 0.35, CREAM, "Stone")
             m.box(0, 13, 0, 26.8, 0.51, 18.8, "e7d7bc", "Stone")
