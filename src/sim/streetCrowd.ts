@@ -912,7 +912,7 @@ export class StreetCrowdSim {
       const d = Math.hypot(ctx.player.x - s.x, ctx.player.z - s.z);
       if (d < stationDist && !(this.excludeDowntown && s.hood === "downtown")) { stationDist = d; station = s; }
     }
-    // The Nawf's train is a still model, so nobody steps out of it, or into it, while the player is watching. Anybody
+    // The train on the El only comes by (src/strip/elTrain.ts) and its doors stay shut, so nobody steps out of it, or into it, while the player is watching. Anybody
     // can walk out of a door; a few come off each train, and they may put the street a little over its number.
     if (
       station &&

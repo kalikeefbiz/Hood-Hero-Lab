@@ -5,7 +5,7 @@ from math import pi
 from random import Random
 
 from downtown import depot
-from elevated import bend, station, track, train
+from elevated import bend, station, track
 from green_lots import ball_court, blooms, garden, park, row_houses
 from mesh import ROOT, WHITE, Block
 from north_lots import community, court, fence, overhead, projects, tents
@@ -69,10 +69,6 @@ def el(m, i, j, z0, z1):
             for dx in [-2, 2]:
                 m.box(x + dx, 6.65, -118.44, 2.98, 0.66, 0.53, "9c4f2b")
                 m.box(x + dx, 7.28, -118.44, 2.98, 0.18, 0.51, "e1c06f")
-    if (i, j) == (4, 2):
-        train(m, 124, -298.04, pi / 2)
-    if (i, j) == (7, 4):
-        train(m, 262, -202, 0)
 
 
 def lot(m, i, j, x, z, w, d):
